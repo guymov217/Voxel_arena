@@ -102,8 +102,8 @@ func test_the_fight_begins_with_the_gear_he_picked() -> void:
 	menu.queue_free()
 	await get_tree().process_frame
 
-## User: why is the choice of gear so small? The kit screen had been the endless arena's few arms and six pots: a fight of the Arena now has every weapon of the game (but the ones kept
-## aside and the two men's), every ware of the market and the whole of the armourer's shop.
+## User: why is the choice of gear so small? The kit screen had been the endless arena's few arms and six pots: a fight of the Arena (the endless arena too) now has every weapon of the
+## game (but the ones kept aside and the two men's), every ware of the market and the whole of the armourer's shop.
 func test_the_kit_offers_every_weapon_the_game_has() -> void:
 	var menu := _menu()
 	var mains: Array = menu.kit_mains()
@@ -126,7 +126,7 @@ func test_the_kit_offers_every_weapon_the_game_has() -> void:
 		t.eq(seen.size(), list.size(), "no weapon twice")
 	menu.queue_free()
 
-func test_the_kit_screen_has_the_whole_market_for_a_fight_and_the_pots_for_the_endless_arena() -> void:
+func test_the_kit_screen_has_the_whole_market_for_a_fight_and_for_the_endless_arena() -> void:
 	var menu := _menu()
 	await get_tree().process_frame
 	var k: Dictionary = menu._endless_kit()
@@ -149,7 +149,7 @@ func test_the_kit_screen_has_the_whole_market_for_a_fight_and_the_pots_for_the_e
 			(plus[0] as Button).pressed.emit()
 	t.eq(int((menu._endless_kit().bag as Dictionary).get(first, 0)), Throwables.stack_max(first), "its stack fills and no more")
 	t.eq(int(menu._fight_begin_opts("ffa").inventory_override.get(first, 0)), Throwables.stack_max(first), "and the fight begins with it")
-	# The endless arena's own screen keeps its few pots.
+	# The endless arena's own screen has the same market (user: all the wares there too), and its daily challenge and its way in besides.
 	menu.kit_for = "endless"
 	menu.endless_back = "fights"
 	menu.show_screen("endless")
@@ -158,7 +158,11 @@ func test_the_kit_screen_has_the_whole_market_for_a_fight_and_the_pots_for_the_e
 	_all(menu, func(n): return n is Button and (n as Button).text == "+", plus)
 	var toggles := []
 	_all(menu, func(n): return n is Button and (n as Button).toggle_mode and not (n is OptionButton) and not (n is CheckBox), toggles)
-	t.check(plus.is_empty() and toggles.size() == Endless.POTS.size(), "the endless arena: its %d pots to take or leave, no market (%d, %d)" % [Endless.POTS.size(), plus.size(), toggles.size()])
+	t.check(plus.size() == (Data.shop.throwables as Dictionary).size() and toggles.is_empty(), "the endless arena: a + for every ware of the market, no short list of pots (%d, %d)" % [plus.size(), toggles.size()])
+	# It goes in with the bag he picked.
+	menu._endless_kit().bag = {"net": 1, "bandage": 4, "telekinesis": 1}
+	var got: Dictionary = menu._solo_gear().inventory_override
+	t.check(int(got.get("net", 0)) == 1 and int(got.get("bandage", 0)) == 4 and int(got.get("telekinesis", 0)) == 1, "and begins with it (%s)" % str(got))
 	for key in was:
 		k[key] = was[key]
 	if not was.has("bag"):

@@ -256,6 +256,17 @@ func _knit(it: Dictionary, spec: Array, pos: Vector3, vel: Vector3) -> void:
 	it.spin = Vector3.ZERO
 	if headless:
 		return
+	var nd := _net_nodes(net)
+	var root: Node3D = nd.root
+	add_child(root)
+	root.add_to_group("kc_item")
+	it.node = root
+	it.draw = {"mat": nd.mat, "g": nd.g, "b": nd.b, "rope": nd.rope, "lead": nd.lead}
+	net.fill_stones((nd.lead as MeshInstance3D).mesh)
+	net.dirty = false
+
+## What a net is drawn with: a root with the rope's mesh (one fine mesh, put in its place by its shader off the knots' texture) and the lead of its rim.
+func _net_nodes(net: NetSim) -> Dictionary:
 	var root := Node3D.new()
 	root.top_level = true
 	var mat := ShaderMaterial.new()
@@ -276,12 +287,26 @@ func _knit(it: Dictionary, spec: Array, pos: Vector3, vel: Vector3) -> void:
 	lead.material_override = _lead_mat()
 	root.add_child(rope)
 	root.add_child(lead)
+	return {"root": root, "mat": mat, "g": gtex, "b": btex, "rope": rope, "lead": lead}
+
+## The first net of a session would make its rope shader as it came into view, in the colour pass and again in the sun's shadow: two pipelines, and the 7th diagnostic report (RTX 4070, release build) saw
+## each stop the game for 1.1 and 1.3 s. So a small one is made and drawn once, unseen (a bundle a few centimetres across, `at`: under the sand, where the sand hides it), for a few frames of a match's
+## start, and let go. Once a session.
+static var _net_warmed := false
+func warm_net(at: Vector3) -> void:
+	if headless or _net_warmed:
+		return
+	_net_warmed = true
+	var net := NetSim.make(0.4, 3)
+	net.launch(at, Vector3.ZERO, Vector3.UP, 1.0)
+	var nd := _net_nodes(net)
+	var root: Node3D = nd.root
 	add_child(root)
-	root.add_to_group("kc_item")
-	it.node = root
-	it.draw = {"mat": mat, "g": gtex, "b": btex, "rope": rope, "lead": lead}
-	net.fill_stones(lead.mesh)
-	net.dirty = false
+	net.fill_stones((nd.lead as MeshInstance3D).mesh)
+	for i in 4:
+		await get_tree().process_frame
+	if is_instance_valid(root):
+		root.queue_free()
 
 static var _net_shader_res: Shader = null
 static func _net_shader() -> Shader:

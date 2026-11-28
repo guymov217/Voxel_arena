@@ -436,7 +436,7 @@ long campaign on real hardware before a release date is set.
 - Armour: every plate guards its spot until worn through (by its stuff), layers add up, plates
   can be painted at the bench, and knocked-off plates stay off until the armourer mends them.
 - The market: the Hand of Jupiter (a grip on a man, steered by the crosshair and the wheel, F
-  hurls him; twice a bout) and the fireball.
+  hurls him, F held slams him; never used up, it recharges for 20 s) and the fireball.
 - The trainer in the yard: six abilities (strength, blow, wind, hide, blood, footing) bought
   a session at a time for denarii, two per cent a session, no further than a per cent for every
   bout won; a death takes it all. Measured in equal-bot duels (gladius and shield, sides swapped
@@ -482,9 +482,20 @@ long campaign on real hardware before a release date is set.
   with random decisions); they pass on their own and fail now and then in the full run.
 - Everything above was checked headless and with a software renderer; lighting, shadows and
   frame rate must be looked at on a real GPU.
-- The Hand of Jupiter does little: measured, a man hurled by it loses about 4% of his blood and eight voxels and gets up (a hurl
-  leaves at about 10 m/s; the landing blow is capped at 52), and nothing shows the grip but a few sparks. A proposal for it is with
-  the owner (a visible hand and tethers, aim help, a stronger hurl and a slam); not changed yet.
+- The Hand of Jupiter was remade (the owner: "implement all of it", then "invest in the effects"): a visible great golden hand, tethers of
+  lightning, a glow, a sigil and a hum for everyone in the room; a bracket on the foe the grip would take (giants dimmed); a hurl at
+  19 m/s judged at the impact (a standing, healthy man loses about 44% of his blood and 140 voxels; a slam about 207 voxels, with a
+  shock of 3.2 m that throws men down); a recharge of 20 s in place of "twice a bout"; a hard blow on the captor (16 and more) or his
+  death breaks the grip. Tested headless (tests/test_pots.gd: the mechanics, the messages' sanitising, the recharge, the counterplay);
+  the look and the sound were judged only with a software renderer and by their code: lightning, glow, flashes and the hum want a look
+  and a listen on a real GPU. The effects' shaders are made once a session and drawn once, unseen, in the first frames of a match, so
+  that the first grip does not stop the game to compile them.
+
+- The fight camera (the owner: "in every state he sees where he hits, in the third person and a comfortable view, nothing silly"): measured in bot duels (the view kept on the foe, 4 fights, about 100
+  blows) only 43-46% of the blows landed in plain sight (his own head hid 1 in 4, his trunk 1 in 10). Now, while a foe is within reach, the camera sits 0.35 rad further out over its shoulder (once,
+  slowly; back when the foe is far off), 55% in plain sight; a blow he cannot see is marked by a ring on the spot, or an arrow at the edge of the screen (27% of the blows, from 47%); the camera is
+  still turned by the player alone. Settings, "Blows in sight", turns both off. Only the numbers and a software renderer's pictures are in: how the camera's move feels under a real mouse (the old
+  orbit "ran off as he aimed") wants a hand on a real game, and a word from the owner on the 0.35 (0.2 won 10 points of the 12, 0.4 won 15, at a wider stance).
 
 ## Not in yet (later, not needed for the demo)
 

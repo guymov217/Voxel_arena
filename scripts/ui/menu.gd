@@ -1591,8 +1591,7 @@ static func _kit_arms(first: Array, fits: Callable) -> Array:
 		rest.append(String(key))
 	rest.sort_custom(func(a, b): return String(Data.preset(a).get("name", a)) < String(Data.preset(b).get("name", b)))
 	return out + rest
-const ENDLESS_POT_KINDS := 3   # kinds of pot in the bag
-const ENDLESS_POT_EACH := 2    # and of each
+const KIT_POT_EACH := 2    # (the pots an old kit had, two of each: the bag they make)
 
 func _endless_kit() -> Dictionary:
 	if endless_kit.is_empty():
@@ -1617,13 +1616,6 @@ func _endless_arm(side: String):
 	if pick == "none" or not Data.presets.has(pick):
 		return "" if side == "L" else "gladius"
 	return pick
-
-func _endless_bag() -> Dictionary:
-	var bag := {}
-	for id in _endless_kit().get("pots", []):
-		if Endless.POTS.has(id) and bag.size() < ENDLESS_POT_KINDS:
-			bag[String(id)] = ENDLESS_POT_EACH
-	return Throwables.bag_clamp(bag)
 
 func _endless(v: VBoxContainer) -> void:
 	var k := _endless_kit()
@@ -1714,67 +1706,11 @@ func _endless(v: VBoxContainer) -> void:
 			k.daily = x
 			_endless_keep())
 		left.add_child(daily)
-	if own:
-		_endless_pots(right, k)
-	else:
-		# (A fight of the Arena: every ware of the market, as in the training: nothing is paid here.)
-		_arena_bag()   # (the bag he has, made from the pots of the kit the first time)
-		_bag_picker(right, k, _endless_keep, "YOUR BAG · keys 1 to 9 · %d of %d kinds", 400.0)
+	# (Every ware of the market, as in the training: nothing is paid here. The endless arena too, user.)
+	_kit_bag()   # (the bag he has, made from the pots of an older kit the first time)
+	_bag_picker(right, k, _endless_keep, "YOUR BAG · keys 1 to 9 · %d of %d kinds", 400.0)
 	var go := _row(v, [UIStyle.button("Into the arena", _start_endless, true), UIStyle.button("Back", func(): show_screen(endless_back))] if own else [UIStyle.button("Done", func(): show_screen(endless_back), true)])
 	go.alignment = BoxContainer.ALIGNMENT_END
-
-## The endless arena's bag: a few kinds of pot, two of each, picked on and off.
-func _endless_pots(right: VBoxContainer, k: Dictionary) -> void:
-	# The pots: a few kinds, two of each, picked on and off.
-	var pots: Array = (k.get("pots", []) as Array).filter(func(id): return Endless.POTS.has(id))
-	k.pots = pots
-	right.add_child(UIStyle.label(Loc.t("YOUR BAG · %d kinds at most, %d of each") % [ENDLESS_POT_KINDS, ENDLESS_POT_EACH], 13, UIStyle.BRONZE))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
-	right.add_child(grid)
-	for id in Endless.POTS:
-		var on: bool = pots.has(id)
-		var item: Dictionary = Data.shop.get("throwables", {}).get(id, {})
-		var b := Button.new()
-		b.toggle_mode = true
-		b.button_pressed = on
-		b.disabled = not on and pots.size() >= ENDLESS_POT_KINDS
-		b.custom_minimum_size = Vector2(0, 52)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.tooltip_text = Loc.t(String(item.get("desc", "")))
-		var pot_id: String = id
-		b.toggled.connect(func(x):
-			var now: Array = k.get("pots", [])
-			if x and not now.has(pot_id) and now.size() < ENDLESS_POT_KINDS:
-				now.append(pot_id)
-			elif not x:
-				now.erase(pot_id)
-			k.pots = now
-			_endless_keep()
-			show_screen("endless"))
-		grid.add_child(b)
-		var hb := HBoxContainer.new()
-		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hb.offset_left = 8
-		hb.add_theme_constant_override("separation", 10)
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(hb)
-		var tex := TextureRect.new()
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex.custom_minimum_size = Vector2(40, 40)
-		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(tex)
-		var nm := UIStyle.label(Loc.t(String(item.get("name", id))), 15, UIStyle.TEXT if on else UIStyle.MUTED)
-		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
-		nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		nm.size_flags_vertical = Control.SIZE_FILL
-		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(nm)
-		Thumbs.item(tex, id)
 
 ## The armour for the endless arena: the armourer's ready pieces, worn or taken off at a click
 ## (a piece over the same place takes the other off), nothing paid.
@@ -1834,18 +1770,18 @@ func _endless_forge(hand: String) -> void:
 	visible = true
 
 ## What he goes into a fight of the Arena with, alone: the arms, the armour and the pots of his kit, as `start` takes them.
-func _solo_gear(endless := false) -> Dictionary:
+func _solo_gear() -> Dictionary:
 	_endless_keep()
 	var arm := Armory.sanitize(_endless_kit().get("armor", []))
-	return {"loadout_override": {"main": _endless_arm("R"), "off": _endless_arm("L"), "armor": arm, "armor_defs": Armory.defs_of(arm)}, "inventory_override": _endless_bag() if endless else _arena_bag()}
+	return {"loadout_override": {"main": _endless_arm("R"), "off": _endless_arm("L"), "armor": arm, "armor_defs": Armory.defs_of(arm)}, "inventory_override": _kit_bag()}
 
-## The bag of a fight of the Arena: what he picked from the whole market (first made, from the pots the kit had, two of each).
-func _arena_bag() -> Dictionary:
+## The bag a fight of the Arena (the endless arena too) begins with: what he picked from the whole market (first made, from the pots an older kit had, two of each).
+func _kit_bag() -> Dictionary:
 	var k := _endless_kit()
 	if not (k.get("bag") is Dictionary):
 		var b := {}
 		for id in k.get("pots", []):
-			b[String(id)] = ENDLESS_POT_EACH
+			b[String(id)] = KIT_POT_EACH
 		k["bag"] = b
 	return Throwables.bag_clamp(k.bag)
 
@@ -1860,7 +1796,7 @@ func _kit_summary() -> String:
 			return Loc.t("Bare hands") if side == "R" else Loc.t("Nothing")
 		return Loc.t(String(Data.preset(String(a)).get("name", a)))
 	var worn := Armory.sanitize(k.get("armor", []))
-	var pots := _arena_bag().size()
+	var pots := _kit_bag().size()
 	return "%s · %s · %s · %s" % [hand.call("R"), hand.call("L"),
 		(Loc.t("%d pieces of armour") % worn.size()) if worn.size() != 1 else Loc.t("1 piece of armour"),
 		(Loc.t("%d kinds of pot") % pots) if pots != 1 else Loc.t("1 kind of pot")]
@@ -1868,7 +1804,7 @@ func _kit_summary() -> String:
 func _start_endless() -> void:
 	var k := _endless_kit()
 	var opts := {"mode": "endless", "decrees": [], "hazards": [], "endless": {"daily": bool(k.get("daily", false))}}
-	opts.merge(_solo_gear(true), true)
+	opts.merge(_solo_gear(), true)
 	start(opts)
 
 ## Between the waves: the three rewards on cards, the arena held still while one is picked
@@ -3621,6 +3557,7 @@ func _options_game(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "The Emperor's decrees", dsel, "Odd rules the Emperor lays on an arena duel.")
 	v.add_child(_check("Kill cam: the best kill replayed at the end of a fight (alone and online)", bool(st.get("killcam", true)), func(on): _set_opt("killcam", on)))
 	v.add_child(_check("Blurred, doubled view after a blow to the head (from the next fight)", bool(st.get("headBlur", false)), func(on): _set_opt("headBlur", on)))
+	v.add_child(_check("Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach, and a ring marks a blow you cannot see (from the next fight)", bool(st.get("camSight", true)), func(on): _set_opt("camSight", on)))
 
 func _options_controls(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "Mouse sensitivity", _slider(0.3, 2.5, 0.05, float(st.get("sensitivity", 1.0)), func(x): _set_opt("sensitivity", x)))
@@ -5020,7 +4957,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				if data.get("tr") is Dictionary and match_.mode == "tourney":
 					match_.set_bracket(data.tr, Series.human_key(Net.my_id()), clampf(Net.num(data.get("big")), 0.0, 20.0))   # (the tree after the bout, shown large while the banner stands)
 				match_.banner.emit(str(data.get("t", "")).left(60), str(data.get("sub", "")).left(140))
-		"isnap", "zone", "spot", "feed", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go":
+		"isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go":
 			if match_:
 				match_.guest_message(type, data)
 		"music":

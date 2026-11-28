@@ -86,6 +86,17 @@ var blind := {}
 var charge_bar: Control
 var charge_hint: Label
 var charge := 0.0
+var mind_ring: Control          # the Hand of Jupiter's grip, a ring round the crosshair that empties in its three seconds
+var mind_left := 0.0
+var mind_glow: TextureRect      # and a gold light at the edges of the captor's view while it lasts
+var hit_mark_on := true         # Settings (Blows in sight)
+var hit_mark: Control           # where his own blow landed when he cannot see the spot: a ring that closes in on it, over everything; off the screen, an arrow at the edge toward it
+var _mark_t := -1.0             # (the my_hit it is for)
+var _mark_age := 9.0
+var _mark_at := Vector2.ZERO    # (where it is drawn, in the HUD's own units)
+var _mark_out := false
+var _mark_dir := Vector2.ZERO
+const MARK_LIFE := 0.55
 ## The thrust switched on (C): the crosshair turns into a spear's point with the stab's depth
 ## beside it, and a tag under it says so and how to stab and leave (user: a toggle, with a sign
 ## the player sees).
@@ -109,6 +120,7 @@ var hands_t := -100.0
 func _init(m: Match) -> void:
 	match_ = m
 	head_blur = bool(Save.get_value("settings", {}).get("headBlur", false))
+	hit_mark_on = bool(Save.get_value("settings", {}).get("camSight", true))
 
 # ---------- Styles ----------
 
@@ -281,6 +293,25 @@ func _build_vignette() -> void:
 	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vignette.modulate.a = 0.0
 	root.add_child(vignette)
+	# The Hand of Jupiter's grip: the edges of the captor's view glow gold while it lasts.
+	var mg := Gradient.new()
+	mg.set_color(0, Color(1.0, 0.8, 0.3, 0.0))
+	mg.add_point(0.55, Color(1.0, 0.8, 0.3, 0.0))
+	mg.set_color(mg.get_point_count() - 1, Color(1.0, 0.82, 0.35, 0.5))
+	var mt := GradientTexture2D.new()
+	mt.gradient = mg
+	mt.fill = GradientTexture2D.FILL_RADIAL
+	mt.fill_from = Vector2(0.5, 0.5)
+	mt.fill_to = Vector2(0.95, 0.5)
+	mt.width = 256
+	mt.height = 256
+	mind_glow = TextureRect.new()
+	mind_glow.texture = mt
+	mind_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	mind_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mind_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mind_glow.modulate.a = 0.0
+	root.add_child(mind_glow)
 	# Sight knocked about: the view closes in from the edges, as much as the eyes are hurt.
 	var sg := Gradient.new()
 	sg.set_color(0, Color(0, 0, 0, 0.0))
@@ -941,7 +972,87 @@ func _build_crosshair() -> void:
 	charge_hint.add_theme_color_override("font_color", Color(0.85, 0.8, 0.7, 0.85))
 	charge_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	charge_hint.visible = false
+	mind_ring = Control.new()
+	mind_ring.set_anchors_preset(Control.PRESET_CENTER)
+	mind_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mind_ring.draw.connect(func():
+		mind_ring.draw_arc(Vector2.ZERO, 34.0, 0.0, TAU, 48, Color(0, 0, 0, 0.45), 6.0, true)
+		mind_ring.draw_arc(Vector2.ZERO, 34.0, -PI / 2.0, -PI / 2.0 + TAU * clampf(mind_left / Social.MIND_T, 0.0, 1.0), 48, GOLD, 4.0, true))
+	mind_ring.visible = false
+	root.add_child(mind_ring)
 	root.add_child(charge_hint)
+	hit_mark = Control.new()
+	hit_mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hit_mark.draw.connect(_draw_hit_mark)
+	hit_mark.visible = false
+	root.add_child(hit_mark)
+
+## The ring (or, off the screen, the arrow) of `hit_mark`: it closes in on the spot at once and fades.
+func _draw_hit_mark() -> void:
+	var k := clampf(_mark_age / MARK_LIFE, 0.0, 1.0)
+	var a := 1.0 - k * k
+	var c := Color(1.0, 0.9, 0.55, a)
+	var dark := Color(0, 0, 0, 0.55 * a)
+	if _mark_out:
+		var d := _mark_dir
+		var side := Vector2(-d.y, d.x)
+		var base := _mark_at - d * 11.0
+		var tip := _mark_at + d * 19.0
+		hit_mark.draw_colored_polygon(PackedVector2Array([tip + d * 4.0, base + side * 19.0, base - side * 19.0]), dark)
+		hit_mark.draw_colored_polygon(PackedVector2Array([tip, base + side * 14.0, base - side * 14.0]), c)
+		return
+	var r := lerpf(46.0, 19.0, 1.0 - pow(1.0 - minf(1.0, k * 2.5), 2.0))
+	hit_mark.draw_arc(_mark_at, r, 0.0, TAU, 40, dark, 7.0, true)
+	hit_mark.draw_arc(_mark_at, r, 0.0, TAU, 40, c, 3.5, true)
+	for i in 4:
+		var d := Vector2.from_angle(float(i) * PI / 2.0 + PI / 4.0)
+		hit_mark.draw_line(_mark_at + d * (r + 3.0), _mark_at + d * (r + 14.0), dark, 6.0, true)
+		hit_mark.draw_line(_mark_at + d * (r + 3.0), _mark_at + d * (r + 14.0), c, 3.5, true)
+	hit_mark.draw_circle(_mark_at, 5.0, dark)
+	hit_mark.draw_circle(_mark_at, 3.0, c)
+
+## A blow of the player's own that lands where he cannot see it (his own head, trunk, arm or shield between the camera and the spot, the foe's own body, the edge of the screen, or behind the view)
+## is marked: a ring closing in on the spot, drawn over everything, or at the screen's edge an arrow toward it. Decided as the blow lands (CameraRig.spot_hidden); a spot in plain sight gets
+## nothing, the sparks there say it. The camera does not move for it (the player turns it, always).
+func _hit_mark_step(dt: float) -> void:
+	if not hit_mark_on:
+		return
+	var mh: Dictionary = match_.my_hit
+	var cam = match_.cam
+	if not mh.is_empty() and float(mh.t) != _mark_t:
+		_mark_t = float(mh.t)
+		_mark_age = 9.0
+		if is_instance_valid(cam) and cam is CameraRig and (cam as CameraRig).spot_hidden(mh.p, mh.get("f"), mh.get("skip", [])):
+			_mark_age = 0.0
+	if _mark_age >= MARK_LIFE:
+		if hit_mark.visible:
+			hit_mark.visible = false
+		return
+	if not is_instance_valid(cam) or not (cam is CameraRig):
+		_mark_age = 9.0
+		return
+	_mark_age += dt
+	var pos: Vector3 = mh.p
+	var foe = mh.get("f")
+	if is_instance_valid(foe) and foe is Fighter and mh.get("rel") is Vector3:
+		pos = (foe as Fighter).torso.global_position + (mh.rel as Vector3)
+	var local: Vector3 = (cam as CameraRig).global_transform.affine_inverse() * pos
+	var sp := (cam as CameraRig).unproject_position(pos) / ui_scale
+	var edge := 34.0
+	var size := root.size
+	if local.z < 0.0 and sp.x >= edge and sp.x <= size.x - edge and sp.y >= edge and sp.y <= size.y - edge:
+		_mark_out = false
+		_mark_at = sp
+	else:
+		_mark_out = true
+		var d := Vector2(local.x, -local.y)
+		d = d.normalized() if d.length() > 0.001 else Vector2(0.0, 1.0)
+		var half := size * 0.5 - Vector2(edge, edge)
+		_mark_at = size * 0.5 + d * minf(half.x / maxf(absf(d.x), 0.0001), half.y / maxf(absf(d.y), 0.0001))
+		_mark_dir = d
+	hit_mark.visible = true
+	hit_mark.queue_redraw()
 
 # ---------- Events ----------
 
@@ -1050,9 +1161,9 @@ func _prompt_for(f) -> Array:
 	var dying_friend = match_.dying_friend_of(me_e) if me_e else null
 	if dying_friend != null:
 		return [["revive"], Loc.t("Hold to lift %s") % dying_friend.f.display_name]
-	var mnd = match_.social.mind_of(me_e) if me_e and match_.social else null
-	if mnd != null:
-		return [["throw"], Loc.t("%s hangs in your grip · hurl him where you look · %d s") % [mnd.t.display_name, ceili(float(mnd.left))]]
+	var mnd: Dictionary = match_.local_mind()
+	if not mnd.is_empty():
+		return [["throw"], Loc.t("%s hangs in your grip · tap F hurls him, hold F slams him · %d s") % [mnd.t.display_name, ceili(float(mnd.left))]]
 	var croc = f.get_meta("rolled_by") if f.has_meta("rolled_by") else null
 	if croc != null and is_instance_valid(croc) and croc.hug != null and croc.hug.get("target") == f:
 		return [["back", "forward"], "Pull away to prise its jaws open · strike its head"]
@@ -1193,18 +1304,33 @@ func _process(dt: float) -> void:
 		thrust_tag.visible = on
 		thrust_hint.text = Loc.t("Hold a mouse button and push the mouse to stab · %s to switch off") % _key("thrust")
 	var ch := float(match_.last_local_inp.get("charging", 0.0)) if match_.last_local_inp is Dictionary else 0.0
+	# A man in the Hand of Jupiter's grip: the ring is the grip's seconds, and F held is a slam being wound up (the bar fills as it comes); the F that has slammed him shows nothing.
+	var gm: Dictionary = match_.local_mind()
+	if not gm.is_empty():
+		ch = clampf(ch / Social.MIND_SLAM_CHARGE, 0.0, 1.0) if ch > 0.0 else 0.0
+	elif match_.me != null and bool(match_.me.get("mind_f_block", false)):
+		ch = 0.0
+	mind_ring.visible = not gm.is_empty()
+	if mind_ring.visible:
+		mind_left = float(gm.left)
+		mind_ring.queue_redraw()
+	mind_glow.modulate.a = lerpf(mind_glow.modulate.a, (0.6 + 0.4 * sin(Time.get_ticks_msec() / 140.0) * 0.5 + ch * 0.5) if not gm.is_empty() else 0.0, minf(1.0, dt * 6.0))
+	_hit_mark_step(dt)
 	charge_bar.visible = ch > 0.0
 	charge_hint.visible = ch > 0.0
 	if ch > 0.0 and match_.me and is_instance_valid(match_.me.f):
 		var fh = match_.me.f
 		var hand := ""
-		if fh.held_item != null:
+		if not gm.is_empty():
+			charge_hint.text = Loc.t("Keep holding to slam him · let go to hurl him")
+		elif fh.held_item != null:
 			hand = _held_name(fh)
 		else:
 			var side: String = Social.throw_side(fh, match_.last_local_inp)
 			var w = fh.weapons.get(side)
 			hand = (Loc.t("right hand: %s" if side == "R" else "left hand: %s") % Loc.lower(String(w.design.get("name", "weapon")))) if w else Loc.t("nothing in hand")
-		charge_hint.text = Loc.t("%s · left click: the other hand · right click: call it off") % hand
+		if gm.is_empty():
+			charge_hint.text = Loc.t("%s · left click: the other hand · right click: call it off") % hand
 	if ch != charge:
 		charge = ch
 		charge_bar.queue_redraw()
@@ -1282,7 +1408,14 @@ func _process(dt: float) -> void:
 					s.id = id
 					s.pic.texture = null
 					Thumbs.item(s.pic, id)
-				s.count.text = "×%d" % int(inv[id])
+				if id == "telekinesis":
+					# (The glove is not used up: where a count would be, how long till it is ready.)
+					var gwait: float = match_.mind_wait_local()
+					s.count.text = ("%d s" % ceili(gwait)) if gwait > 0.0 else ""
+					s.panel.modulate = Color(1, 1, 1, 0.55 if gwait > 0.0 else 1.0)
+				else:
+					s.count.text = "×%d" % int(inv[id])
+					s.panel.modulate = Color.WHITE
 				s.name.text = "" if s.pic.texture else Loc.t(String(Data.shop.throwables[id].name))
 				s.panel.tooltip_text = Loc.t(String(Data.shop.throwables[id].name))
 				var is_picked: bool = String(f.arrow_pick) == id

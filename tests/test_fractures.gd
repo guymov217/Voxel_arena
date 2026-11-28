@@ -53,7 +53,9 @@ func test_a_blow_cracks_or_breaks_as_hard_as_it_was() -> void:
 	t.check(fo.function() > 0.3 and fo.function() < f0, "cracked, it still works, less well (%.2f, was %.2f)" % [fo.function(), f0])
 	t.check(fo.kink.is_empty(), "and it is not bent")
 	var sh: VoxelPart = v.by_name.shinL
-	k = await _club(v, sh, 27.0)
+	# (A hard blow is one that reaches BREAK_J once HIT_SCALE has taken its share. The 27 this test struck with came to 21.6: a blow that cracks a bone, and breaks it through only by the luck
+	# of a second roll in the same blow, so the test passed or failed by the random numbers drawn before it: it broke the shin in 6 seeds of 24.)
+	k = await _club(v, sh, Fighter.BREAK_J / Fighter.HIT_SCALE + 3.0)
 	t.check(sh.fracture == 2 and sh.fractured, "a hard blow breaks the shin through, under the skin (level %d)" % sh.fracture)
 	t.check(not sh.has_meta("open_break"), "the skin over it whole")
 	var th: VoxelPart = v.by_name.thighR

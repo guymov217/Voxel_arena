@@ -14,21 +14,25 @@ const EMOTES := [
 var m: Node
 
 # ---------- The Hand of Jupiter ----------
-## A man seized in an unseen grip (the "telekinesis" charge from the market): for MIND_T seconds
-## he hangs MIND_DIST ahead of where his captor looks, off his feet, free to swing his arms; F
-## hurls him the way the captor looks, and the ground, a wall or a man he lands on hurts him
-## by how hard he came down. No giants (MIND_S, MIND_MASS); any other foe, a beast or a boss too.
+## A man seized in an unseen grip (the "telekinesis" glove from the market, never used up: it recharges): for MIND_T seconds he hangs MIND_DIST ahead of where his captor looks,
+## off his feet, free to swing his arms. A tap of F hurls him the way the captor looks, F held (MIND_SLAM_CHARGE) slams him into the sand and throws down the men round him; what
+## stops him, the ground, a wall or a man, hurts him by the speed he came down with. A hard blow on the captor (MIND_BREAK_J) breaks the grip, or his fall. No giants (MIND_S,
+## MIND_MASS); any other foe, a beast or a boss too.
 const MIND_T := 3.0
 const MIND_REACH := 12.0
 const MIND_S := 1.45
 const MIND_DIST := 2.8
 const MIND_NEAR := 1.3
 const MIND_FAR := 6.0
-const MIND_HURL := 14.0
-const MIND_COOL := 1.5   # a grip that closed on nothing: a moment before the next
-const MIND_USES := 2     # grips a man gets in one bout, whatever charges he carries
-const MIND_REST := 8.0   # seconds after a grip before the next
-var minds := []   # {e: captor entity, t: the held Fighter, left, flung, prev_v, watch, fx_t}
+const MIND_HURL_V := 19.0     # a hurl leaves at this speed (m/s); the swing he was given adds to it, up to MIND_HURL_MAX
+const MIND_HURL_MAX := 27.0
+const MIND_LAND_K := 1.9      # the landing's blow (J) per m/s of the speed he had when he came down: 19 m/s is 36, the cap of 52 from 27
+const MIND_SLAM_V := 22.0     # a slam drives him down at this speed
+const MIND_SLAM_CHARGE := 0.5 # F held this far (of its 1.1 s) slams him instead of hurling
+const MIND_SHOCK_R := 3.2     # the slam throws down the men this near (m)
+const MIND_RECHARGE := 20.0   # seconds from a grip's end to the glove being ready again
+const MIND_BREAK_J := 16.0    # a blow this hard on the captor breaks the grip
+var minds := []   # {e: captor entity, t: the held Fighter, left, dist, flung, slam, prev_v, peak, sp, watch, fx_t, hit_at, freed}
 
 func _init(match_: Node) -> void:
 	m = match_
@@ -723,13 +727,25 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 	var c = e.f
 	if not (c is Fighter) or c.kind == "beast":
 		return inp
-	# A man in his grip: F hurls him, not the sword in hand.
+	# A man in his grip: F hurls him (a tap) or slams him (held), not the sword in hand; and what is left of the F that slammed him is not a throw.
 	var mnd = mind_of(e)
 	if mnd != null and inp.get("throw", false):
 		_mind_hurl(mnd, _aim_dir(e, inp, _aim_from(e, inp)))
 		inp = inp.duplicate()
 		inp.throw = false
 		inp.charging = 0.0
+	elif mnd != null and float(inp.get("charging", 0.0)) >= MIND_SLAM_CHARGE:
+		_mind_slam(mnd, _aim_dir(e, inp, _aim_from(e, inp)))
+		e.mind_f_block = true
+	if e.get("mind_f_block", false):
+		if inp.get("throw", false) or float(inp.get("charging", 0.0)) > 0.0:
+			inp = inp.duplicate()
+			if inp.get("throw", false):
+				e.erase("mind_f_block")   # (the let-go of the F that slammed him)
+			inp.throw = false
+			inp.charging = 0.0
+		else:
+			e.erase("mind_f_block")
 	if c.taunt_t > 0.0:
 		c.taunt_t -= dt
 	if e.get("taunt_t", 0.0) > 0.0:
@@ -1040,29 +1056,21 @@ static func _aim_dir(e: Dictionary, inp: Dictionary, from: Vector3) -> Vector3:
 	var c: Fighter = e.f
 	return Vector3(sin(c.yaw), 0.1, cos(c.yaw)).normalized()
 
-## Seizes the foe in the crosshair (the nearest one close by when nothing is): true if a man
-## is held. Whoever is too big, or a boss, is beyond the grip.
-func mind_hold(e: Dictionary) -> bool:
-	var c = e.f
-	if not (c is Fighter) or not c.alive or mind_of(e) != null:
-		return false
-	if int(e.get("mind_uses", 0)) >= MIND_USES:
-		_hint(e, "The Hand of Jupiter is spent for this bout")
-		return false
-	if float(e.get("mind_cool", -1.0)) > m.time:
-		_hint(e, Loc.t("The grip needs a moment (%d s)") % ceili(float(e.mind_cool) - m.time))
-		return false
-	var inp: Dictionary = e.get("input", {})
-	var from := _aim_from(e, inp)
-	var dir := _aim_dir(e, inp, from)
+## Seconds until the glove can seize again (0: it is ready).
+func mind_wait(e: Dictionary) -> float:
+	return maxf(0.0, float(e.get("mind_ready", 0.0)) - m.time)
+
+## Whom the grip would take, looking from `from` along `dir`: {"best": the foe nearest the line in its cone (null for none), "big": the nearest one in it that is too big for the
+## grip (null for none)}. What the crosshair marks before the grip closes, and what it takes.
+func mind_pick(e: Dictionary, from: Vector3, dir: Vector3) -> Dictionary:
 	var best = null
+	var big = null
 	var bd := INF
+	var bb := INF
 	for o in m.entities:
 		if o == e or o.team == e.team or not o.f.alive or o.get("harmless", false) or not (o.f is Fighter):
 			continue
 		var t: Fighter = o.f
-		if _is_giant(t):
-			continue
 		var to: Vector3 = t.torso.global_position - from
 		var along := to.dot(dir)
 		if along < 0.3 or along > MIND_REACH:
@@ -1070,29 +1078,78 @@ func mind_hold(e: Dictionary) -> bool:
 		var off := (to - dir * along).length()
 		if off > 0.9 * float(t.S) + 0.15 * along:
 			continue
-		if off < bd:
+		if _is_giant(t):
+			if off < bb:
+				bb = off
+				big = o
+		elif off < bd:
 			bd = off
 			best = o
-	if best == null:
-		# Closed on nothing: nobody is seized, and the grip needs a moment before the next try.
-		e.mind_cool = m.time + MIND_COOL
-		_hint(e, "The grip closes on nothing: look at a foe (no giants)")
+	return {"best": best, "big": big}
+
+## A word to the man whose glove it is, wherever his game is (a guest is sent it).
+func _mind_say(e: Dictionary, text: String) -> void:
+	if e.kind == "local":
+		m.feed.emit(text)
+	elif e.kind == "remote" and Net.active():
+		Net.send_to(int(e.get("peer", -1)), "feed", text)
+
+## Seizes the foe in the crosshair: true if a man is held. Whoever is too big, or a boss of myth, is beyond the grip; a try that finds nobody costs nothing (the glove is
+## never used up: it recharges, MIND_RECHARGE seconds after a grip).
+func mind_hold(e: Dictionary) -> bool:
+	var c = e.f
+	if not (c is Fighter) or not c.alive or mind_of(e) != null:
 		return false
-	var t: Fighter = best.f
+	var wait := mind_wait(e)
+	if wait > 0.0:
+		_mind_say(e, Loc.t("The Hand of Jupiter is recharging (%d s)") % ceili(wait))
+		return false
+	var inp: Dictionary = e.get("input", {})
+	var from := _aim_from(e, inp)
+	var pick := mind_pick(e, from, _aim_dir(e, inp, from))
+	if pick.best == null:
+		_mind_say(e, Loc.t("The grip closes on nothing: look at a foe") if pick.big == null else Loc.t("Too big for the grip: no giants, no monsters"))
+		m.sfx("whoosh", c.torso.global_position, 0.4)
+		return false
+	var t: Fighter = pick.best.f
 	for p in t.parts:
 		if not p.severed:
 			p.angular_velocity *= 0.3
 	t.fall(0.5, true)
 	t.last_attacker = c
-	e.mind_uses = int(e.get("mind_uses", 0)) + 1
-	e.mind_cool = m.time + MIND_REST
-	minds.append({"e": e, "t": t, "left": MIND_T, "dist": MIND_DIST, "flung": false, "prev_v": Vector3.ZERO, "peak": 0.0, "watch": 0.0, "fx_t": 0.0})
-	var seize := "%s seizes %s in an unseen grip! He hangs where you look: F hurls him." if e.kind == "local" else "%s seizes %s in an unseen grip!"
+	var mnd := {"e": e, "t": t, "left": MIND_T, "dist": MIND_DIST, "flung": false, "slam": false, "prev_v": Vector3.ZERO, "peak": 0.0, "sp": 0.0, "watch": 0.0, "fx_t": 0.0, "hit_at": m.time, "freed": false}
+	minds.append(mnd)
+	_mind_tell(mnd, "hold")
+	var seize := "%s seizes %s in an unseen grip! He hangs where you look: tap F hurls him, F held slams him." if e.kind == "local" else "%s seizes %s in an unseen grip!"
 	m.feed.emit(Loc.t(seize) % [c.display_name, t.display_name])
 	m.sfx("whoosh", t.torso.global_position)
 	m.say(t, "grunt", 0.8, "pain")
 	m.crowd_add(c, 10, "the hand of Jupiter")
 	return true
+
+## The room is told of a grip (a guest draws the hand and the tethers of it, and hears it): "hold" as it takes, then how it ended: "hurl", "slam", "drop", "broken" or "gone".
+func _mind_tell(mnd: Dictionary, kind: String) -> void:
+	if m.role != "host":
+		return
+	var te = m.entity_of(mnd.t)
+	if te == null:
+		return
+	var msg := {"k": kind, "c": int(mnd.e.id), "t": int(te.id)}
+	if kind == "hold":
+		msg.left = snappedf(float(mnd.left), 0.01)
+	else:
+		msg.wait = MIND_RECHARGE
+	Net.send_all("mind", msg)
+
+## The grip lets go of him (hurled, slammed, dropped, broken, its captor or he fallen): the glove recharges from now, and the room is told.
+func _mind_let_go(mnd: Dictionary, why: String) -> void:
+	if mnd.freed:
+		return
+	mnd.freed = true
+	mnd.e.mind_ready = m.time + MIND_RECHARGE
+	_mind_tell(mnd, why)
+	if why == "hurl" or why == "slam":
+		m.mind_flight_fx(mnd.t)
 
 ## Too big for the grip: a giant of a man (a cyclops, a troll, a titan: MIND_S), a beast of
 ## MIND_MASS and more (a rhino, an elephant, a mammoth) and the monsters of myth that come as
@@ -1110,40 +1167,43 @@ func minds_tick(dt: float) -> void:
 		var t: Fighter = mnd.t
 		var c = mnd.e.f
 		if not is_instance_valid(t) or not is_instance_valid(c):
+			_mind_let_go(mnd, "gone")
 			minds.erase(mnd)
 			continue
 		if mnd.flung:
-			# In the air: his landing (the ground, a wall, a man) hurts by how hard it stopped him.
-			mnd.watch -= dt
-			var v: Vector3 = t.torso.linear_velocity
-			var peak: float = maxf(float(mnd.peak), v.length())
-			mnd.peak = peak
-			if v.length() < peak * 0.5 and peak > 6.0 and t.alive:
-				_mind_land(mnd, peak - v.length())
-				minds.erase(mnd)
-				continue
-			if v.length() > 1.0:
-				mnd.prev_v = v
-			if mnd.watch <= 0.0:
-				minds.erase(mnd)
+			_mind_flight(mnd, dt)
 			continue
 		if not t.alive or not c.alive:
+			_mind_let_go(mnd, "gone")
 			minds.erase(mnd)
 			continue
 		mnd.left -= dt
 		var inp: Dictionary = mnd.e.get("input", {})
 		var from := _aim_from(mnd.e, inp)
 		var dir := _aim_dir(mnd.e, inp, from)
+		# A hard blow on the captor, from the held man's free hands or from anyone, breaks the grip.
+		var lh: Dictionary = m.last_hit_of.get(c, {})
+		var hit_at := float(lh.get("at", -1.0))
+		if hit_at > float(mnd.hit_at):
+			mnd.hit_at = hit_at
+			if float(lh.get("J", 0.0)) >= MIND_BREAK_J and lh.get("attacker") != c:
+				_mind_let_go(mnd, "broken")
+				minds.erase(mnd)
+				t.fall(0.8, true)
+				m.feed.emit(Loc.t("The grip on %s is broken!") % t.display_name)
+				continue
 		if mnd.left <= 0.0:
 			# The grip fades: he drops where he hangs.
+			_mind_let_go(mnd, "drop")
 			minds.erase(mnd)
 			t.fall(0.8, true)
 			m.feed.emit(Loc.t("The grip on %s lets go") % t.display_name)
 			continue
-		# The wheel draws him in or pushes him off.
+		# The wheel draws him in or pushes him off; F held winds up the slam: he is raised.
 		mnd.dist = clampf(float(mnd.dist) + float(inp.get("wheel", 0.0)) * 0.5, MIND_NEAR, MIND_FAR)
 		var goal := from + dir * float(mnd.dist)
 		goal.y = maxf(goal.y, 1.7 * float(t.S))   # high enough that his feet find no sand
+		goal.y += clampf(float(inp.get("charging", 0.0)) / MIND_SLAM_CHARGE, 0.0, 1.0) * 0.9
 		var pos: Vector3 = t.torso.global_position
 		# A spring to where he should hang, damped, with his weight carried: the trunk is held,
 		# the rest of him dangles (and swings as he likes).
@@ -1158,36 +1218,75 @@ func minds_tick(dt: float) -> void:
 			mnd.fx_t = 0.12
 			m.fx.burst("sparks", pos, 3, Vector3.UP, 0.6)
 
-## F lets go: he flies on with the swing he was given (a fast sweep of the mouse and F sends him
-## the way the sweep went), and a little the way his captor looks.
-func _mind_hurl(mnd: Dictionary, dir: Vector3) -> void:
+## In the air: what stops him, the ground, a wall or a man, hurts him by the speed he came down with. He has landed when he has lost a third of it in a step (a blow), or half of the
+## most he had (a slide).
+func _mind_flight(mnd: Dictionary, dt: float) -> void:
 	var t: Fighter = mnd.t
-	var c = mnd.e.f
-	var v: Vector3 = t.torso.linear_velocity * 1.25 + dir * MIND_HURL * 0.5
-	if v.length() < MIND_HURL * 0.65:
-		v = (v.normalized() if v.length() > 0.5 else dir) * MIND_HURL * 0.65
-	v = v.limit_length(MIND_HURL * 1.7) + Vector3.UP * 0.8
+	mnd.watch -= dt
+	var v: Vector3 = t.torso.linear_velocity
+	var sp := v.length()
+	var before := float(mnd.sp)
+	mnd.sp = sp
+	var peak := maxf(float(mnd.peak), sp)
+	mnd.peak = peak
+	if t.alive and peak > 6.0 and ((before > 6.0 and sp < before * 0.7) or sp < peak * 0.5):
+		_mind_land(mnd)
+		minds.erase(mnd)
+		return
+	if sp > 1.0:
+		mnd.prev_v = v
+	if mnd.watch <= 0.0:
+		minds.erase(mnd)
+
+## Sends him off at `v` (the whole of him), thrown by his captor, to be followed to where he lands.
+func _mind_launch(mnd: Dictionary, v: Vector3, thrown_for: float, watch: float) -> void:
+	var t: Fighter = mnd.t
 	for p in t.parts:
 		if not p.severed:
 			p.linear_velocity = v
 			p.angular_velocity = Vector3.ZERO
 	t.torso.continuous_cd = true
 	t.fall(2.0, true)
-	t.thrown_by = c
-	t.thrown_t = 1.5
+	t.thrown_by = mnd.e.f
+	t.thrown_t = thrown_for
 	mnd.flung = true
 	mnd.prev_v = v
 	mnd.peak = v.length()
-	mnd.watch = 2.5
+	mnd.sp = v.length()
+	mnd.watch = watch
+
+## F, tapped: he flies the way his captor looks, at MIND_HURL_V and with the swing he was given (a fast sweep of the mouse adds to it).
+func _mind_hurl(mnd: Dictionary, dir: Vector3) -> void:
+	var t: Fighter = mnd.t
+	var c = mnd.e.f
+	var v: Vector3 = dir * MIND_HURL_V + t.torso.linear_velocity * 0.6
+	if v.length() < MIND_HURL_V * 0.9:
+		v = dir * MIND_HURL_V * 0.9
+	v = v.limit_length(MIND_HURL_MAX) + Vector3.UP * 0.8
+	_mind_launch(mnd, v, 1.5, 4.0)
 	m.feed.emit(Loc.t("%s HURLS %s!") % [c.display_name, t.display_name])
 	m.sfx("whoosh", t.torso.global_position)
 	m.crowd_add(c, 8, "hurled")
+	_mind_let_go(mnd, "hurl")
 
-## The landing: a blunt blow on the trunk and the skull by how hard he was stopped.
-func _mind_land(mnd: Dictionary, drop: float) -> void:
+## F, held: he is driven into the sand where he hangs, a little the way his captor looks; the men round the place are thrown down by it (_mind_land).
+func _mind_slam(mnd: Dictionary, dir: Vector3) -> void:
 	var t: Fighter = mnd.t
 	var c = mnd.e.f
-	var J := clampf(drop * 2.6, 8.0, 52.0)
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	var v := Vector3.DOWN * MIND_SLAM_V + (flat.normalized() * 3.0 if flat.length() > 0.01 else Vector3.ZERO)
+	mnd.slam = true
+	_mind_launch(mnd, v, 1.0, 1.5)
+	m.feed.emit(Loc.t("%s SLAMS %s into the sand!") % [c.display_name, t.display_name])
+	m.sfx("whoosh", t.torso.global_position)
+	m.crowd_add(c, 10, "slammed")
+	_mind_let_go(mnd, "slam")
+
+## The landing: a blunt blow on the trunk and the skull by the speed he had when he came down (19 m/s, a plain hurl, is 36; a slam 42).
+func _mind_land(mnd: Dictionary) -> void:
+	var t: Fighter = mnd.t
+	var c = mnd.e.f
+	var J := clampf(float(mnd.peak) * MIND_LAND_K, 8.0, 52.0)
 	var pv: Vector3 = mnd.prev_v
 	var dir: Vector3 = -pv.normalized() if pv.length_squared() > 1e-4 else Vector3.DOWN
 	var was_alive := t.alive
@@ -1197,7 +1296,7 @@ func _mind_land(mnd: Dictionary, drop: float) -> void:
 			continue
 		var point := part.global_position
 		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": dir})
-		m.report_hit({"kind": "hit", "p": point, "dir": dir, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": c, "res": res, "killed": was_alive and not t.alive})
+		m.report_hit({"kind": "hit", "p": point, "dir": dir, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": c, "res": res, "killed": was_alive and not t.alive, "landing": true})
 	t.last_attacker = c
 	t.concussion = minf(1.0, t.concussion + 0.3 * J / 52.0)
 	if J > 20.0:
@@ -1205,6 +1304,27 @@ func _mind_land(mnd: Dictionary, drop: float) -> void:
 		if m.me != null and mnd.e == m.me and not m.headless:
 			Achievements.unlock("jupiter_hand")
 	m.sfx("thud", t.torso.global_position, clampf(J / 40.0, 0.4, 1.0))
+	m.mind_land_fx(t.torso.global_position, J, bool(mnd.slam))
+	if bool(mnd.slam):
+		_mind_shock(t.torso.global_position, mnd.e)
+
+## The slam's shock: every man within MIND_SHOCK_R of the place, but the captor and his own side, is thrown off his feet and a little away.
+func _mind_shock(at: Vector3, cap: Dictionary) -> void:
+	for o in m.entities:
+		var f = o.f
+		if not is_instance_valid(f) or f == cap.f or o.team == cap.team or not f.alive or o.get("harmless", false):
+			continue
+		var d: Vector3 = f.torso.global_position - at
+		d.y = 0.0
+		var dist := d.length()
+		if dist > MIND_SHOCK_R:
+			continue
+		var k := 1.0 - dist / MIND_SHOCK_R
+		var away: Vector3 = d.normalized() if dist > 0.05 else Vector3.RIGHT
+		for p in f.parts:
+			if not p.severed:
+				p.apply_central_impulse(Vector3(away.x * 4.0 * k, 1.5 * k, away.z * 4.0 * k) * p.mass)
+		f.fall(1.0 + 0.8 * k, true)
 
 ## Bots: a taunt pulls them onto the taunter; nobody bothers a man playing dead while someone
 ## else is awake.
@@ -1226,6 +1346,7 @@ func target_for(e: Dictionary, candidates: Array):
 
 func clear() -> void:
 	flights.clear()
+	minds.clear()
 	for e in m.entities:
 		if e.f is Fighter and e.f.holding != null:
 			let_go(e.f)

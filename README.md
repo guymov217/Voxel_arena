@@ -134,11 +134,18 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   it is (`Training.effect`): the first sessions count about twice what they did (one is over five
   per cent, three about fifteen), each after it a little less, and at 45 points it is what it always
   was; Ictus raises the damage a blow is held to as well as its weight.
-- **The Hand of Jupiter**: a telekinesis charge from the market seizes the foe under the
-  crosshair, up to 12 m off (a man or a beast; not a giant, not the great monsters of myth), for three seconds (twice a
-  bout), the wheel draws him nearer or further, and F lets him fly with the mouse's sweep; a
-  hard landing hurts. Its price follows the purses (`Market.price`: nine tenths of the best
-  a bout has paid by then, in fives), so its two lifts a bout never cost next to nothing.
+- **The Hand of Jupiter**: a telekinesis glove from the market (never used up: it recharges 20 s after a grip ends, `Social.MIND_RECHARGE`)
+  seizes the foe under the crosshair, up to 12 m off (a man or a beast; not a giant, not the great monsters of myth), for three seconds.
+  A bracket on the man the grip would take shows while the glove is ready (a dim crossed one on a giant it cannot; a miss costs nothing);
+  the wheel draws him nearer or further (1.3 to 6 m); a tap on F hurls him at 19 m/s and F held for half a second slams him into the sand.
+  The landing is judged at the impact, by his speed (`Social.MIND_LAND_K`: a hurl is about 36, nearly half a standing man's blood, a slam
+  about 43, and the men within 3.2 m of a slam are thrown down), and a hard blow on the captor (16 and more) or his death breaks the grip.
+  Every screen in the room sees it (`scripts/game/jupiter_fx.gd`, drawn from `Match.mind_links`, which a guest reads from the host's `mind`
+  messages and the host's `fx` ones; nothing in it touches the fight): a great golden hand comes down out of a shaft of light and closes
+  on him, a glow round him with motes rising, a sigil turning on the sand, lightning from the captor's glove (and a ring on the sand
+  showing how far a wound-up slam's shock will reach), a hum that rises with the grip, a trail of gold behind a hurled man, and where he
+  lands a flash, a ring of shock, sparks, dust, a shake of the view, and for a slam cracks in the sand with bolts running over them. Its
+  price follows the purses (`Market.price`: twice the best a bout has paid by then, in fives).
 - **The market** (`scripts/game/market.gd`): the trader's wares lie in six tabs by what they do
   (Fire & blast, Floor traps, Snares & tricks, Thrown arms, For archers, For the crowd). Something of every
   tab is on the table from the first visit (`Market.BASIC`) and one more ware is brought after
@@ -416,6 +423,15 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   the pad's A press, Esc or the pad's B leave; a bold ring shows where the keys are (not after a
   click), a stall opens on what it sells, and the place is kept when the screen is drawn again
   after a pick or a purchase (`StationKit.pickable`, `focus_key`, `tests/test_stations.gd`).
+- **The fight camera** (`scripts/game/camera_rig.gd`): behind the fighter and over his right shoulder (the left while he holds a two-hander from the left), turned by the player alone: only his mouse and a wall
+  turn it, and it never turns by itself to keep a foe in the frame. The owner asked that he always see where he hits (#391), in the third person and in a comfortable view, and it does three things for it.
+  While a foe is within reach (3.6 body lengths; he is fought until he is further than 5.2) it sits a little further out over its shoulder (`CLEAR_OUT`, 0.35 rad, about where it goes to aim a throw), once
+  and slowly, and goes back when the foe has been far off a second: his own head and trunk then screen less of where blows land. His own head and arms are seen through when they hide the foe or the spot
+  just struck. And a blow of his own that lands where he cannot see it (behind his own body or shield, behind the foe, off the edge of the screen or behind the view) is marked: a ring that closes in on the
+  spot, drawn over everything, or at the screen's edge an arrow toward it (`CameraRig.spot_hidden`, `Hud._hit_mark_step`; a spot in plain sight gets nothing; a guest's own blows are told him by the host's `hit`
+  fx). Measured in bot duels with the view kept on the foe (about 100 blows a try): the blows in plain sight went from 43% to 55%, the ones the ring has to mark from 47% to 27%; a stance of 0.1, 0.2, 0.3,
+  0.4 rad gave 47, 53, 53, 58%, a lift with it won one point in a hundred, and going back across the other way lost ten (33%), so the camera has the one place and no more. Settings, "Blows in sight", turns the
+  camera's place and the ring off (`camSight`).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board
@@ -539,8 +555,8 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   limb; and the co-op campaign, which is the campaign room's. Each fight has its own settings (how
   many rounds, how many bots, how many decrees: `scripts/game/fight_opts.gd`), set on a screen
   of its own before it begins.
-- **The spectacle**: the Emperor's decrees, arena hazards, the crowd's favour and the announcer,
-  and drops from the stands. A lively bout earns a small crowd bonus on the pay, in proportion
+- **The spectacle**: the Emperor's decrees, arena hazards, the crowd's favour (and its cheer for a streak),
+  and drops from the stands. (No announcer's captions: a line on every big moment was too much, user.) A lively bout earns a small crowd bonus on the pay, in proportion
   to how much fighting the crowd saw.
 - **Limbs that stay on**: the parts of a body are rigid bodies on joints, and a joint opens a
   few millimetres under load; on screen each part is drawn against the part it hangs from and
@@ -820,7 +836,7 @@ with: see above). `tests/test_lobby.gd`, `tests/test_coop_slots.gd`; the whole o
 screen, the friends' men (and the yard's own people) are built over the frames that follow a start, and the map used to be on the screen, and the fight on, while they were: the first man in could walk
 and the last came in four or five seconds after, a guest's screen later still. Now the world is held from the first frame (the physics asleep, none of the match asked, the picture not drawn, the men built
 a good share of every frame: `Match.HOLD_BUILD_US`), a veil says "The gladiators gather" with how many are in, and when the host has every man in he says "assembled"; each guest says "ready" when he has
-built them too, and the host says "go": the veil fades and the game begins for everyone at once, its banner and the announcer's word with it. A guest who does not answer is waited for 20 s, a start not done in
+built them too, and the host says "go": the veil fades and the game begins for everyone at once, its banner with it. A guest who does not answer is waited for 20 s, a start not done in
 a minute begins as it stands, one who leaves is not waited for, and a match left while held wakes the world it put to sleep. The host tells the guests in "start" (`hold`) that the start is held; one that holds
 nothing says "go" at once. No room, no friends or no screen (the tests, a lone player): nothing is held, as it was. `tests/test_start_hold.gd`; `STAGED=1 sh tools/mp_e2e.sh` plays it against real guests.
 
@@ -849,7 +865,7 @@ bracket), for the free-for-all, the number of the Emperor's **decrees** (none, o
 the team fight the **length**: minutes on a clock (3, 5 or 10; the free-for-all's default is 5) or none, the last one standing over rounds as it was. Alone, the
 screen also shows the gear he goes in with and lets him change it (`Menu._solo_gear`, `_kit_summary`; the kit screen of the endless arena, titled Your gear,
 opened for that fight: every weapon of the game for either hand (`Menu.kit_mains`, `kit_offs`: not the ones kept aside, `Arms.SHELVED`, nor the two men's), bare hands or a forged one, the armourer's whole shop,
-and a bag from the whole market with a + and a − to each ware (`Menu._bag_picker`, the training's, `Throwables.bag_has_room`: nine kinds, the stacks the bag holds); the endless arena's own screen keeps its few pots (three kinds, two of each); kept for the next fights; `tests/test_arena_gear.gd`); in a room each
+and a bag from the whole market with a + and a − to each ware (`Menu._bag_picker`, the training's, `Throwables.bag_has_room`: nine kinds, the stacks the bag holds); the endless arena's own screen has the same bag; kept for the next fights; `tests/test_arena_gear.gd`); in a room each
 goes in with what he took in the yard. The screen says what the sand will hold ("You and 2 friends, with 3 bots"); a room of eight and the bots with them never
 pass 8 fighters (`FightOpts.MAX_FIGHTERS`: one man with seven bots, a room of eight with none). The host keeps the score between bouts (`Menu._series_after`) and tells the
 guests (`series` message, read back made safe: `Series.clean`); a guest is also told the fight's state line (the wave, the

@@ -31,7 +31,7 @@ var arena: Arena
 var combat: Combat
 var cam: CameraRig
 var input: PlayerInput
-var my_hit := {}               # where the player last struck a foe: {p, f, t}
+var my_hit := {}               # where the player last struck a foe: {p, f, t, rel (from his torso), skip (what struck)}
 var entities: Array = []        # {id, f, kind, team, bot, peer, boss, spec}
 var me = null
 var over := false
@@ -62,6 +62,9 @@ var board: Array = []           # a fight on a clock: the scoreboard, rows [name
 var board_ver := 0
 var _board_sent := ""
 var mind_aim_until := -1.0   # while the local player may hold a man in the Hand of Jupiter
+var jupiter_fx: JupiterFx = null   # the grip drawn and heard (not in a headless run)
+var guest_minds := {}        # (a guest's) the grips the host told of: the held man's entity id -> {c: his captor's id, until_ms}
+var mind_ready_local := 0.0  # (a guest's) the clock at which his glove is ready again, as the host told him
 ## Denarii are scarce: a bout pays well under half of the web game's tables, so a new sword
 ## is saved for over several fights, not bought after the first.
 const PAY_SCALE := 0.5
@@ -255,7 +258,6 @@ func restart_attract(opts: Dictionary) -> void:
 	if Modes.handles(mode):
 		modes = Modes.new(self, mode)
 		modes.setup(opts)
-	spectacle.on_round_start()
 
 ## The menu backdrop: a man who has lain a while is taken away and a fresh one walks on, one
 ## at a time a few seconds apart. (The whole lot was cleared and four men built again in one
@@ -353,6 +355,9 @@ func _setup(opts: Dictionary) -> void:
 	add_child(throwables)
 	items.on_event = throwables.on_item
 	spectacle = Spectacle.new(self)
+	if not headless:
+		jupiter_fx = JupiterFx.new(self)
+		add_child(jupiter_fx)
 	# The kill cam, if the player wants it (Settings): alone, the host and every guest each tape
 	# the fight as they see it and replay the best kill at its end.
 	if (opts.get("killcam", false) or (not headless and bool(Save.get_value("settings", {}).get("killcam", true)))) and not opts.get("autopilot", false) and not attract:
@@ -386,6 +391,7 @@ func _setup(opts: Dictionary) -> void:
 		add_child(input)
 		cam = CameraRig.new()
 		add_child(cam)
+		CameraRig.clear_on = bool(Save.get_value("settings", {}).get("camSight", true))   # (Settings: the camera's place in a fight, and the Hud's ring for a blow he cannot see)
 	if role == "guest":
 		combat.enabled = false
 		guest_bot_on = bool(opts.get("autopilot", false))
@@ -403,7 +409,6 @@ func _setup(opts: Dictionary) -> void:
 		modes.setup(opts)
 		if not decrees.is_empty():
 			_banner("The Emperor decrees", ", ".join(dec.names.map(func(dn): return Loc.t(String(dn)))))
-		_round_start_said()
 		return
 	# Players: the local one, then a fighter for every friend in the room.
 	var lo: Dictionary = opts.get("loadout", {"main": "gladius", "off": "roundShield"})
@@ -466,7 +471,6 @@ func _setup(opts: Dictionary) -> void:
 			_banner("The Ludus yard", "Walk to a station and press G · dummies and throwing boards to play · the gate shows the fights on offer")
 	if not decrees.is_empty():
 		_banner("The Emperor decrees", ", ".join(dec.names.map(func(dn): return Loc.t(String(dn)))))
-	_round_start_said()
 
 # ---------- Spawning ----------
 
@@ -672,7 +676,7 @@ var _hold_waiting := {}     # (the host's) the guests who have not said they are
 var _hold_t0 := 0
 var _hold_used := false     # (a match is held once, at its start: not again when a bout's first round is called a second time)
 var hold_stats := {}        # how the hold ended: {why, men, ms} (what the e2e reads, and the record says)
-var _held_calls: Array = [] # what the start would have said (its banner, the announcer's word), said when it begins
+var _held_calls: Array = [] # what the start would have said (its banner), said when it begins
 var _hold_budget := 0
 var _assembled_seen := false   # (a guest's) the host has said every man is in
 var _ready_sent := false
@@ -774,13 +778,6 @@ func _guest_ready_check() -> void:
 	if _assembled_seen and not _ready_sent and guest_pending.is_empty() and not _guest_building:
 		_ready_sent = true
 		Net.send_host("ready", {})
-
-## The announcer's word of a round's start: at the start of a held game, when it begins.
-func _round_start_said() -> void:
-	if hold:
-		_held_calls.append(func(): spectacle.on_round_start())
-	else:
-		spectacle.on_round_start()
 
 ## A fighter made for `spec` (in the tree, not yet built) and how he is to be built.
 func _new_fighter(spec: Dictionary) -> Array:
@@ -2614,6 +2611,22 @@ func guest_message(type: String, data) -> void:
 		"feed":
 			if data is String:
 				feed.emit(data.left(160))
+		"mind":
+			# The Hand of Jupiter: a grip taken ("hold") or let go (how: "hurl", "slam", "drop", "broken", "gone"), by entity ids, made safe.
+			if data is Dictionary:
+				var mk := str(data.get("k", ""))
+				var held_id := int(clampf(Net.num(data.get("t"), -1.0), -1.0, 100000.0))
+				var cap_id := int(clampf(Net.num(data.get("c"), -1.0), -1.0, 100000.0))
+				if mk == "hold":
+					guest_minds[held_id] = {"c": cap_id, "until_ms": Time.get_ticks_msec() + int(clampf(float(data.get("left", 3.0)), 0.0, 5.0) * 1000.0) + 300}
+				elif ["hurl", "slam", "drop", "broken", "gone"].has(mk):
+					guest_minds.erase(held_id)
+					if (mk == "hurl" or mk == "slam") and jupiter_fx:
+						var fe = entity_by_id(held_id)
+						if fe != null:
+							jupiter_fx.track_flight(fe.f)
+					if me != null and cap_id == int(me.id):
+						mind_ready_local = time + clampf(float(data.get("wait", 20.0)), 0.0, 60.0)
 		"fx":
 			if data is Dictionary and data.get("p") is Array and (data.p as Array).size() == 3:
 				var fp := Vector3(data.p[0], data.p[1], data.p[2])
@@ -2626,6 +2639,8 @@ func guest_message(type: String, data) -> void:
 						elif fj > 6.0:
 							var wv = entity_by_id(int(data.get("v", -1)))
 							hit_fx(fp, fd, fj, str(data.get("t", "blunt")), bool(data.get("s", false)), bool(data.get("a", false)), wv.f if wv else null, int(clampf(float(data.get("o", -1)), -1.0, 2000.0)))
+						if me != null and data.get("b") != null and int(clampf(float(data.get("b", -1)), -1.0, 100000.0)) == int(me.id):
+							_guest_my_hit(fp, int(clampf(float(data.get("v", -1)), -1.0, 100000.0)))
 						if data.get("sn") is Array:
 							for sn in (data.sn as Array).slice(0, 3):
 								if sn is Array and sn.size() == 2 and HIT_SOUNDS.has(str(sn[0])):
@@ -2635,6 +2650,10 @@ func guest_message(type: String, data) -> void:
 						if bool(data.get("sp", true)):
 							fx.burst("sparks", fp, int(clampf(float(data.get("J", 5.0)) * 3.0, 6.0, 90.0)))
 						sfx("clang", fp, minf(1.0, clampf(float(data.get("J", 5.0)), 0.0, 80.0) / 8.0))
+					"mland":
+						# (The Hand of Jupiter's man come down: the flash, the ring of shock, the sparks and the dust, the shake.)
+						if jupiter_fx:
+							jupiter_fx.land(fp, clampf(float(data.get("J", 30.0)), 0.0, 60.0), bool(data.get("s", false)))
 					"pickup":
 						sfx("pickup", fp)
 					"lodge":
@@ -2662,6 +2681,17 @@ func guest_message(type: String, data) -> void:
 							if not vf.is_valid_identifier():
 								vf = ""
 							Sfx.voice(str(data.v), fp, clampf(float(data.get("g", 1.0)), 0.0, 1.5), clampf(float(data.get("h", 1.0)), 0.3, 3.0), vf)
+
+## (A guest) a blow of his own landed on the man `victim_id` at `p`, as the host told it: noted as the host's own are in `_on_hit` (`my_hit`), for the HUD's mark of a spot he cannot see.
+func _guest_my_hit(p: Vector3, victim_id: int) -> void:
+	var ve = entity_by_id(victim_id)
+	if ve == null or me == null or not is_instance_valid(ve.f) or not is_instance_valid(me.f) or ve.f == me.f or ve.team == me.team:
+		return
+	var struck := []
+	for w in [me.f.weapons.get("R"), me.f.weapons.get("L")]:
+		if w != null and is_instance_valid(w) and not w.is_shield:
+			struck.append(w)
+	my_hit = {"p": p, "f": ve.f, "t": time, "rel": p - (ve.f.torso.global_position as Vector3), "skip": struck}
 
 ## The roster for the step's loop over the men (_physics_process): for each team, those a man of it may go for (its foes: not of his team, not harmless) or a beast of it
 ## (its prey: other beasts only where harmless, a goat), and the world a bot of it is given (its own men). nearest_enemy and _world_of asked every entity's record for its
@@ -3766,7 +3796,8 @@ func _on_hit(h: Dictionary) -> void:
 	if me and h.get("attacker") == me.f and h.get("char") is Fighter and h.char.team != me.f.team:
 		hit_by_me[h.char] = true
 		if h.get("p") is Vector3:
-			my_hit = {"p": h.p, "f": h.char, "t": time}
+			# (`rel`: where on him, so that the mark follows him as he reels; `skip`: what struck, which is no hindrance to the sight of the spot: Hud._hit_mark_step)
+			my_hit = {"p": h.p, "f": h.char, "t": time, "rel": (h.p as Vector3) - h.char.torso.global_position, "skip": [h.get("weapon"), h.get("att_part")]}
 		if h.get("punch", false):
 			mission_event("punch")
 		if h.get("part") == h.char.head:
@@ -3801,6 +3832,10 @@ func _on_hit(h: Dictionary) -> void:
 			var ev = entity_of(h.get("char")) if h.get("char") != null else null
 			if ev:
 				msg.v = ev.id
+			# (A guest's own blow: his screen marks where it landed when he cannot see the spot, as the host's does for the host's: Hud._hit_mark_step.)
+			var eb = entity_of(h.get("attacker")) if h.get("attacker") != null else null
+			if eb and eb.kind == "remote":
+				msg.b = eb.id
 			if skid != null:
 				msg.g = [snappedf(skid.x, 0.01), snappedf(skid.y, 0.01), snappedf(skid.z, 0.01)]
 			Net.send_all("fx", msg, false)
@@ -4261,6 +4296,63 @@ func _bow_sway(f, w, dt: float) -> void:
 	input.look_pitch += np - bow_sway.p
 	bow_sway.y = ny
 	bow_sway.p = np
+
+## The grips of the Hand of Jupiter in force, for the drawing: [{c: the captor's Fighter, t: the held Fighter, left: seconds, charge: how far he has wound up a slam}] (a host's own, a
+## guest's as the host told of them).
+func mind_links() -> Array:
+	var out := []
+	if role == "guest":
+		var now := Time.get_ticks_msec()
+		for tid in guest_minds.keys():
+			var g: Dictionary = guest_minds[tid]
+			var te = entity_by_id(int(tid))
+			var ce = entity_by_id(int(g.c))
+			if now >= int(g.until_ms):
+				guest_minds.erase(tid)
+			elif te != null and ce != null and is_instance_valid(te.f) and is_instance_valid(ce.f):
+				out.append({"c": ce.f, "t": te.f, "left": maxf(0.0, float(int(g.until_ms) - now) / 1000.0 - 0.3), "charge": 0.0})
+		return out
+	for mnd in social.minds:
+		if not mnd.flung and not mnd.freed and is_instance_valid(mnd.t) and is_instance_valid(mnd.e.f):
+			out.append({"c": mnd.e.f, "t": mnd.t, "left": float(mnd.left), "charge": clampf(float(mnd.e.get("input", {}).get("charging", 0.0)) / Social.MIND_SLAM_CHARGE, 0.0, 1.0)})
+	return out
+
+## The grip the local player holds, {t: the held Fighter, left: seconds}, or {}.
+func local_mind() -> Dictionary:
+	if me == null:
+		return {}
+	for l in mind_links():
+		if l.c == me.f:
+			return {"t": l.t, "left": l.left}
+	return {}
+
+## Seconds until the local player's glove is ready (0: it is).
+func mind_wait_local() -> float:
+	if me == null:
+		return 0.0
+	if role == "guest":
+		return maxf(0.0, mind_ready_local - time)
+	return social.mind_wait(me)
+
+## Whether the local player has the glove in his bag, recharged and not at work: the grip would close if he used it now.
+func mind_glove_ready() -> bool:
+	if me == null or not is_instance_valid(me.get("f")) or not me.f.alive or over:
+		return false
+	if not Throwables.hotbar_of(me.get("inventory", {})).has("telekinesis"):
+		return false
+	return mind_wait_local() <= 0.0 and local_mind().is_empty()
+
+## A man hurled or slammed is followed through the air by a trail of gold, on this screen (the guests are told by the grip's "hurl" or "slam").
+func mind_flight_fx(t) -> void:
+	if jupiter_fx and is_instance_valid(t):
+		jupiter_fx.track_flight(t)
+
+## A man of the Hand of Jupiter come down where `at` with the blow `J`: the flash, the ring of shock, the sparks and the shake on this screen, and on the guests'.
+func mind_land_fx(at: Vector3, J: float, slam: bool) -> void:
+	if jupiter_fx:
+		jupiter_fx.land(at, J, slam)
+	if role == "host":
+		Net.send_all("fx", {"k": "mland", "p": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)], "J": snappedf(J, 0.1), "s": slam}, false)
 
 var aim_from := Vector3.ZERO   # where the crosshair's line of sight starts (the last aim_point)
 func aim_point(f: Fighter) -> Vector3:
@@ -5306,7 +5398,14 @@ func _process(dt: float) -> void:
 	else:
 		_process_frame(dt)
 
+var _net_warm_asked := false
 func _process_frame(dt: float) -> void:
+	# The rope shader of a net, made before the first net is thrown (Items.warm_net): where a line of sight a little below the middle of the view passes under the sand (in the view, and hidden by the sand).
+	if not _net_warm_asked and not headless and cam != null and items != null:
+		_net_warm_asked = true
+		var down: Vector3 = Basis(cam.global_basis.x, deg_to_rad(-20.0)) * (-cam.global_basis.z)
+		var reach: float = (cam.global_position.y + 0.25) / maxf(-down.y, 0.1) if cam.global_position.y > -0.2 else 6.0
+		items.warm_net(cam.global_position + down * minf(reach, 60.0))
 	if role == "host" and _players_by_frame and Net.active():
 		_send_player_rows()
 	_update_breaths(dt)

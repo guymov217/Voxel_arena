@@ -137,17 +137,13 @@ func test_an_anvil_strikes_hard_and_lies_where_it_falls() -> void:
 	t.check(it.grounded and float(it.p.y) < 0.3 and Vector2(it.p.x, it.p.z).distance_to(Vector2(0, 2.0)) < 1.5, "it dropped at his feet (%s)" % str(it.p))
 	m.queue_free()
 
-## The Hand of Jupiter: a charge from the market seizes the man in the crosshair for three
-## seconds (no giants); he hangs off his feet where his captor looks, and F hurls him that way;
-## his landing hurts him by how hard he came down.
+## The Hand of Jupiter: the glove from the market seizes the man in the crosshair for three seconds (no giants); he hangs off his feet where his captor looks, a tap of F hurls him that way
+## at 19 m/s, and his landing hurts him by the speed he came down with. The glove is not used up: it recharges.
 func test_the_hand_of_jupiter_holds_and_hurls_a_man() -> void:
 	var m := _match()
-	m.me.inventory = {"telekinesis": 2}
+	m.me.inventory = {"telekinesis": 1}
 	m.me.f.teleport(Vector3(0, 0, -4))
 	var v := _victim(m, Vector3(0, 0, 0), func(_e): return {})
-	var g := _victim(m, Vector3(6, 0, 0), func(_e): return {})
-	g.mods.bodyScale = 2.0
-	g.S = 2.0
 	await _steps(20)
 	var me: Dictionary = m.me
 	var phase := {"n": 0, "throw": false}
@@ -165,7 +161,7 @@ func test_the_hand_of_jupiter_holds_and_hurls_a_man() -> void:
 		return out
 	await _steps(3)
 	t.eq(m.social.minds.size(), 1, "seized")
-	t.eq(int(me.inventory.telekinesis), 1, "one charge spent")
+	t.eq(int(me.inventory.telekinesis), 1, "the glove is not used up")
 	await _steps(90)
 	t.check(v.torso.global_position.y > 1.3 and v.state != "stand", "he hangs off his feet (%.2f m up, %s)" % [v.torso.global_position.y, v.state])
 	t.check(v.torso.global_position.z < -0.5, "drawn to where his captor looks (z %.2f)" % v.torso.global_position.z)
@@ -177,41 +173,231 @@ func test_the_hand_of_jupiter_holds_and_hurls_a_man() -> void:
 	phase.throw = true
 	await _steps(4)
 	t.check(m.social.minds.size() == 1 and m.social.minds[0].flung, "F hurls him")
-	t.check(v.torso.linear_velocity.z > 6.0, "the way his captor looks (vz %.1f)" % v.torso.linear_velocity.z)
-	await _steps(160)
+	t.check(v.torso.linear_velocity.z > 14.0, "the way his captor looks, and hard (vz %.1f)" % v.torso.linear_velocity.z)
+	await _steps(200)
 	t.check(m.social.minds.is_empty(), "the grip is done with him")
-	t.check(v.blood < blood_before or v.last_attacker == m.me.f, "his landing hurt him (blood %.0f → %.0f)" % [blood_before, v.blood])
-	# A giant is beyond the grip: the charge is not spent.
-	m.me.f.teleport(Vector3(6, 0, -4))
-	phase.n = 0
-	me.drive = func(_e):
-		phase.n += 1
-		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(6, 1.4, -4), "aimAt": g.torso.global_position}
-		if phase.n == 1:
-			out["useItem"] = 0
-		return out
-	v.die("test")
-	await _steps(3)
-	t.check(m.social.minds.is_empty() and int(me.inventory.telekinesis) == 1, "a giant is beyond the grip, and the charge is kept")
-	t.check(float(me.get("mind_cool", -1.0)) > m.time, "but the grip needs a moment before the next try")
-	# Not to be spammed: two grips a bout, whatever is in the bag, and a rest after each.
-	me.mind_cool = -1.0
-	me.inventory.telekinesis = 5
-	var v2 := _victim(m, Vector3(6, 0, 0), func(_e): return {})
-	phase.n = 0
-	me.drive = func(_e):
-		phase.n += 1
-		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(6, 1.4, -4), "aimAt": v2.torso.global_position}
-		if phase.n == 1 or phase.n == 40:
-			out["useItem"] = 0
-		return out
-	await _steps(3)
-	t.check(m.social.minds.size() == 1 and int(me.mind_uses) == 2, "a second grip")
-	t.check(float(me.mind_cool) > m.time + 5.0, "and a rest after it")
-	await _steps(40)
-	t.eq(int(me.inventory.telekinesis), 4, "a third try in the same bout seizes nobody and spends nothing")
+	t.check(blood_before - v.blood > 15.0, "his landing hurt him, as a fall at 19 m/s does (blood %.0f → %.0f)" % [blood_before, v.blood])
+	t.check(m.social.mind_wait(me) > 10.0, "and the glove recharges (%.0f s)" % m.social.mind_wait(me))
+	t.eq(int(me.inventory.telekinesis), 1, "still in the bag")
 	var packed := PlayerInput.pack({"aimAt": Vector3(1, 2, 3), "aimFrom": Vector3(0, 1, 0), "wheel": -2.0, "look": {"yaw": 0.0, "pitch": 0.0}})
 	t.eq(float(PlayerInput.unpack(packed).get("wheel", 0.0)), -2.0, "a guest's wheel travels with his crosshair")
+	m.queue_free()
+
+## A try that finds nobody costs nothing (user): not a charge, not a moment of waiting, and he is told why.
+func test_a_try_of_the_glove_that_finds_nobody_costs_nothing() -> void:
+	var m := _match()
+	m.me.inventory = {"telekinesis": 1}
+	m.me.f.teleport(Vector3(6, 0, -4))
+	var lines := []
+	m.feed.connect(func(s): lines.append(String(s)))
+	var g := _victim(m, Vector3(6, 0, 0), func(_e): return {})
+	g.mods.bodyScale = 2.0
+	g.S = 2.0
+	await _steps(20)
+	var me: Dictionary = m.me
+	var aim := {"at": g.torso.global_position, "use": false}
+	me.drive = func(_e):
+		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(6, 1.4, -4), "aimAt": aim.at}
+		if aim.use:
+			out["useItem"] = 0
+			aim.use = false
+		return out
+	aim.use = true
+	await _steps(3)
+	t.check(m.social.minds.is_empty() and int(me.inventory.telekinesis) == 1 and m.social.mind_wait(me) == 0.0, "a giant is beyond the grip, and the try costs nothing")
+	t.check(lines.any(func(s): return s.contains("Too big")), "he is told it is too big (%s)" % str(lines))
+	aim.at = Vector3(6, 1.0, -30)
+	await _steps(3)
+	aim.use = true
+	await _steps(3)
+	t.check(m.social.minds.is_empty() and m.social.mind_wait(me) == 0.0, "nobody in the crosshair: nothing is seized, and the glove is ready for the next try")
+	t.check(lines.any(func(s): return s.contains("closes on nothing")), "he is told so (%s)" % str(lines))
+	# What the crosshair would mark: the foe that would be taken, or the one too big (Social.mind_pick, what the bracket on the screen shows).
+	var from := Vector3(6, 1.4, -4)
+	var pick: Dictionary = m.social.mind_pick(me, from, (g.torso.global_position - from).normalized())
+	t.check(pick.best == null and pick.big != null and is_same(pick.big.f, g), "the pick finds the giant as too big, and nobody to take")
+	var v := _victim(m, Vector3(6, 0, 3), func(_e): return {})
+	await _steps(10)
+	pick = m.social.mind_pick(me, from, (v.torso.global_position - from).normalized())
+	t.check(pick.best != null and is_same(pick.best.f, v), "and the man behind it as the one it would take")
+	m.queue_free()
+
+## It is never used up: it recharges in twenty seconds after each grip, and says so if tried too soon.
+func test_the_glove_recharges_after_each_grip() -> void:
+	var m := _match()
+	m.me.inventory = {"telekinesis": 1}
+	m.me.f.teleport(Vector3(0, 0, -4))
+	var lines := []
+	m.feed.connect(func(s): lines.append(String(s)))
+	var v := _victim(m, Vector3(0, 0, 0), func(_e): return {})
+	await _steps(20)
+	var me: Dictionary = m.me
+	var use := {"n": 0}
+	me.drive = func(_e):
+		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(0, 1.4, -4), "aimAt": v.torso.global_position}
+		if use.n > 0:
+			out["useItem"] = 0
+			use.n -= 1
+		return out
+	use.n = 1
+	await _steps(3)
+	t.eq(m.social.minds.size(), 1, "a grip")
+	await _steps(380)
+	t.check(m.social.minds.is_empty() and v.state != "stand" or v.state == "down", "it fades after its three seconds and he drops")
+	var wait: float = m.social.mind_wait(me)
+	t.check(wait > 15.0 and wait <= Social.MIND_RECHARGE, "the glove recharges from there (%.1f s)" % wait)
+	use.n = 1
+	await _steps(3)
+	t.check(m.social.minds.is_empty() and lines.any(func(s): return s.contains("recharging")), "tried too soon, it says it is recharging (%s)" % str(lines.slice(-2)))
+	me.mind_ready = m.time - 1.0
+	use.n = 1
+	await _steps(3)
+	t.check(m.social.minds.size() == 1 and int(me.inventory.telekinesis) == 1, "ready again: a second grip, and the glove still in the bag")
+	m.queue_free()
+
+## F held (user: slam): he is driven into the sand where he hangs, and the men within three metres of the place but the captor's own side are thrown down.
+func test_a_slam_drives_him_into_the_sand_and_throws_down_the_men_round_him() -> void:
+	var m := _match()
+	m.me.inventory = {"telekinesis": 1}
+	m.me.f.teleport(Vector3(0, 0, -4))
+	var v := _victim(m, Vector3(0, 0, 0), func(_e): return {})
+	var near := _victim(m, Vector3(2.0, 0, -1.0), func(_e): return {})
+	var far := _victim(m, Vector3(9.0, 0, -1.0), func(_e): return {})
+	var ally = m.spawn_fighter({"kind": "bot", "name": "Ally", "loadout": {}, "team": int(m.me.team), "pos": Vector3(-2.0, 0, -1.0), "yaw": PI})
+	ally.erase("bot")
+	ally.drive = func(_e): return {}
+	await _steps(30)
+	var me: Dictionary = m.me
+	var ph := {"n": 0, "charge": 0.0}
+	me.drive = func(_e):
+		ph.n += 1
+		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(0, 1.4, -4), "aimAt": v.torso.global_position}
+		if ph.n == 1:
+			out["useItem"] = 0
+		if ph.charge > 0.0:
+			out["charging"] = ph.charge
+		return out
+	await _steps(60)
+	t.eq(m.social.minds.size(), 1, "held")
+	var blood0 := v.blood
+	ph.charge = 0.3
+	await _steps(10)
+	t.check(m.social.minds.size() == 1 and not m.social.minds[0].flung, "a short hold of F only winds it up: he is still held")
+	ph.charge = 0.7
+	await _steps(4)
+	t.check(m.social.minds.is_empty() or m.social.minds[0].slam, "F held far enough slams him")
+	await _steps(30)
+	t.check(_lost(v) > 100, "he is driven into the sand and loses voxels by the hundred (%d)" % _lost(v))
+	t.check(near.state != "stand", "a man two metres from the place is thrown down (%s)" % near.state)
+	t.check(ally.f.state == "stand", "the captor's own side is not (%s)" % ally.f.state)
+	t.check(far.state == "stand", "nor a man nine metres off (%s)" % far.state)
+	ph.charge = 0.0
+	await _steps(5)
+	await _steps(200)
+	t.check(blood0 - v.blood > 25.0, "and bleeds for it (blood %.0f → %.0f)" % [blood0, v.blood])
+	t.check(m.social.mind_wait(me) > 10.0 and bool(me.get("mind_f_block", false)) == false, "the glove recharges, and the F let go of is no throw")
+	m.queue_free()
+
+## A hard blow on the captor breaks the grip (user: counterplay), and so does his fall; a light one does not.
+func test_a_hard_blow_on_the_captor_breaks_the_grip() -> void:
+	var m := _match()
+	m.me.inventory = {"telekinesis": 1}
+	m.me.f.teleport(Vector3(0, 0, -4))
+	var lines := []
+	m.feed.connect(func(s): lines.append(String(s)))
+	var v := _victim(m, Vector3(0, 0, 0), func(_e): return {})
+	await _steps(20)
+	var me: Dictionary = m.me
+	var ph := {"n": 0}
+	me.drive = func(_e):
+		ph.n += 1
+		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(0, 1.4, -4), "aimAt": v.torso.global_position}
+		if ph.n == 1:
+			out["useItem"] = 0
+		return out
+	await _steps(30)
+	t.eq(m.social.minds.size(), 1, "held")
+	m.last_hit_of[me.f] = {"at": m.time, "J": Social.MIND_BREAK_J - 6.0, "attacker": v}
+	await _steps(3)
+	t.eq(m.social.minds.size(), 1, "a light blow (J %.0f) does not break it" % (Social.MIND_BREAK_J - 6.0))
+	m.last_hit_of[me.f] = {"at": m.time, "J": Social.MIND_BREAK_J + 14.0, "attacker": v}
+	await _steps(3)
+	t.check(m.social.minds.is_empty(), "a hard one (J %.0f) does" % (Social.MIND_BREAK_J + 14.0))
+	t.check(v.state == "down", "he falls free (%s)" % v.state)
+	t.check(m.social.mind_wait(me) > 10.0 and lines.any(func(s): return s.contains("broken")), "and the glove has to recharge (%s)" % str(lines.slice(-1)))
+	# The captor's own fall ends it too.
+	me.mind_ready = m.time - 1.0
+	ph.n = 0
+	await _steps(30)
+	t.eq(m.social.minds.size(), 1, "a second grip")
+	me.f.die("test")
+	await _steps(3)
+	t.check(m.social.minds.is_empty(), "the captor dead, the grip is gone")
+	m.queue_free()
+
+## What a guest is told of a grip (the host's `mind` message, read as data) and what he draws and waits for.
+func test_a_guest_draws_the_grip_the_host_tells_of_and_waits_for_his_glove() -> void:
+	var m := _match()
+	m.role = "guest"
+	var v := _victim(m, Vector3(0, 0, 0), func(_e): return {})
+	var ve = m.entity_of(v)
+	await _steps(5)
+	m.guest_message("mind", {"k": "hold", "c": int(m.me.id), "t": int(ve.id), "left": 3.0})
+	var links := m.mind_links()
+	t.check(links.size() == 1 and is_same(links[0].t, v) and is_same(links[0].c, m.me.f), "the hand is drawn on the man it holds, from his captor")
+	t.check(not m.local_mind().is_empty() and float(m.local_mind().left) > 2.0, "the captor's own screen has the ring (%s)" % str(m.local_mind().get("left")))
+	m.guest_message("mind", {"k": "hurl", "c": int(m.me.id), "t": int(ve.id), "wait": 20.0})
+	t.check(m.mind_links().is_empty() and m.local_mind().is_empty(), "let go: nothing is drawn")
+	t.check(m.mind_wait_local() > 19.0, "and his glove is told to recharge (%.0f s)" % m.mind_wait_local())
+	# Nonsense is no grip and no crash.
+	m.guest_message("mind", {"k": "hold", "c": "x", "t": [1, 2], "left": "soon"})
+	m.guest_message("mind", {"k": 5, "c": null, "t": 1e30})
+	m.guest_message("mind", "hold")
+	t.check(m.mind_links().is_empty(), "what is not a grip is not drawn")
+	m.role = "local"
+	m.queue_free()
+
+## The hand, the tethers and the glow of a grip are made, follow the man and go when it lets go (JupiterFx; nothing of it is in a headless run, so one is made by hand here).
+func test_the_grip_is_drawn_and_goes_when_it_lets_go() -> void:
+	var m := _match()
+	m.me.inventory = {"telekinesis": 1}
+	m.me.f.teleport(Vector3(0, 0, -4))
+	var v := _victim(m, Vector3(0, 0, 0), func(_e): return {})
+	await _steps(20)
+	var fx := JupiterFx.new(m)
+	m.add_child(fx)
+	var me: Dictionary = m.me
+	var ph := {"n": 0, "throw": false}
+	me.drive = func(_e):
+		ph.n += 1
+		var out := {"look": {"yaw": 0.0, "pitch": 0.0}, "aimFrom": Vector3(0, 1.4, -4), "aimAt": v.torso.global_position}
+		if ph.n == 1:
+			out["useItem"] = 0
+		if ph.throw:
+			out["throw"] = true
+			ph.throw = false
+		return out
+	await _steps(30)
+	t.eq(fx._vis.size(), 1, "a grip: one hand drawn")
+	var vis: Dictionary = fx._vis[v]
+	t.check((vis.aura as MeshInstance3D).global_position.distance_to(v.torso.global_position) < 0.5, "its glow is on the man")
+	t.check(((vis.hand as Dictionary).root as Node3D).global_position.y > v.torso.global_position.y, "and its hand over his head")
+	t.check(((vis.tether as MeshInstance3D).mesh as ImmediateMesh).get_surface_count() == 10, "three bolts of lightning run to him and two fork off them, each a soft ribbon and a hot one")
+	ph.throw = true
+	await _steps(120)
+	t.check(fx._vis.is_empty(), "let go of, it is gone (%d left)" % fx._vis.size())
+	fx.shock(Vector3(0, 0, 0), 3.0)
+	fx.land(Vector3(0, 0.5, 0), 45.0, true)
+	await _steps(5)
+	t.check(not fx._rings.is_empty() and not fx._marks.is_empty(), "a landing: rings of shock, and a flash, cracks and bolts on the sand")
+	await _steps(140)
+	t.check(fx._rings.is_empty(), "a ring of shock spreads and goes")
+	t.check(fx._marks.size() == 1 and String(fx._marks[0].kind) == "cracks", "the flash and the bolts go, the cracks in the sand stay a while")
+	fx.track_flight(v)
+	await _steps(5)
+	t.eq(fx._flights.size(), 1, "a man in flight is followed by a trail")
+	t.check(JupiterFx._bracket_tex(JupiterFx.GOLD, false).get_width() == 128 and JupiterFx._bracket_tex(Color(0.6, 0.6, 0.6), true).get_height() == 128, "the brackets are made")
+	fx.queue_free()
 	m.queue_free()
 
 ## The smoke pot (user: it looked horrible, and nobody could tell what it did: it did nothing): a cloud of smoke that stands eight seconds and that nobody sees across, whoever is in it

@@ -17,8 +17,12 @@ var _ambience: AudioStreamPlayer = null
 var _crowd_want := 0.3
 var _duck := 0.0
 var music: Music = null
+## The Hand of Jupiter's hum, a loop (JupiterFx plays it from the held man while the grip lasts).
+func hum_stream() -> AudioStream:
+	return _make("hum", 1)
+
 var _ui_player: AudioStreamPlayer = null
-const LENGTH := {"grunt": 0.3, "pain": 0.45, "scream": 0.9, "growl": 0.7, "hiss": 0.6, "trumpet": 1.0, "screech": 0.6, "roar": 1.1, "clang": 0.5, "whoosh": 0.35, "cheer": 1.4, "boo": 1.2, "honk": 0.45, "slap": 0.12, "pickup": 0.12, "bell": 1.2, "horn": 1.0, "draw": 0.5, "twang": 0.4, "shatter": 0.45, "thump": 0.28, "boing": 0.5, "squeak": 0.18, "freeze": 0.4, "giggle": 0.6, "tick": 0.07, "scrape": 0.32, "chop": 0.22, "crunch": 0.28, "flat": 0.14, "slash": 0.2, "stab": 0.22, "boom": 1.8, "buzz": 0.6}
+const LENGTH := {"grunt": 0.3, "pain": 0.45, "scream": 0.9, "growl": 0.7, "hiss": 0.6, "trumpet": 1.0, "screech": 0.6, "roar": 1.1, "clang": 0.5, "whoosh": 0.35, "cheer": 1.4, "boo": 1.2, "honk": 0.45, "slap": 0.12, "pickup": 0.12, "bell": 1.2, "horn": 1.0, "draw": 0.5, "twang": 0.4, "shatter": 0.45, "thump": 0.28, "boing": 0.5, "squeak": 0.18, "freeze": 0.4, "giggle": 0.6, "tick": 0.07, "scrape": 0.32, "chop": 0.22, "crunch": 0.28, "flat": 0.14, "slash": 0.2, "stab": 0.22, "boom": 1.8, "buzz": 0.6, "crack": 0.5, "hum": 1.0, "zap": 0.3, "thunder": 1.5}
 
 func _ready() -> void:
 	_vary.randomize()
@@ -45,7 +49,7 @@ func _ready() -> void:
 ## thread of its own makes them all from the game's start, the blows first; one asked for before
 ## its turn is made then and there, as it was. (The same sounds: each is made of its kind and
 ## its take alone.)
-const BANK := ["tick", "murmur", "thud", "slash", "chop", "flat", "stab", "crunch", "scrape", "whoosh", "clang", "slap", "thump", "pickup", "horn", "cheer", "boo", "bell", "draw", "twang", "shatter", "boom", "buzz", "boing", "honk", "squeak", "freeze", "giggle", "grunt", "pain", "scream", "growl", "hiss", "trumpet", "screech", "roar"]
+const BANK := ["tick", "murmur", "thud", "slash", "chop", "flat", "stab", "crunch", "scrape", "whoosh", "clang", "slap", "thump", "pickup", "horn", "cheer", "boo", "bell", "draw", "twang", "shatter", "boom", "buzz", "crack", "hum", "zap", "thunder", "boing", "honk", "squeak", "freeze", "giggle", "grunt", "pain", "scream", "growl", "hiss", "trumpet", "screech", "roar"]
 var _bank_thread: Thread = null
 var _bank_stop := false
 var _cache_lock := Mutex.new()   # the sounds made (_cache), read and written from both threads
@@ -235,6 +239,11 @@ func _render(kind: String, take: int) -> AudioStreamWAV:
 			ts += rng.randf_range(0.008, 0.04) * (1.0 + ts * 4.0)
 			if ts > 0.36:
 				break
+	# The hum's crackle: where, in its second, a spark of noise cracks (the same each time round: it loops).
+	var pops := []
+	if kind == "hum":
+		for j in 16:
+			pops.append(rng.randf())
 	var buf := PackedFloat32Array()
 	buf.resize(n)
 	for i in n:
@@ -276,6 +285,31 @@ func _render(kind: String, take: int) -> AudioStreamWAV:
 				var env := sin(PI * t / L) * (0.75 + 0.25 * sin(TAU * (7.0 if kind == "cheer" else 3.0) * t))
 				ph += TAU * 120.0 * (1.0 - 0.3 * t / L) / RATE
 				s = (lp2 * 2.2 + (0.0 if kind == "cheer" else 0.25 * sin(ph))) * env * 0.9
+			"hum":
+				# The Hand of Jupiter's grip: a low chord that wavers, whole cycles to the second, so that it loops with no seam.
+				var wav := 1.0 + 0.2 * sin(TAU * 4.0 * t)
+				s = (0.5 * sin(TAU * 110.0 * t + 0.8 * sin(TAU * 3.0 * t)) + 0.3 * sin(TAU * 165.0 * t) + 0.2 * sin(TAU * 220.0 * t + 0.5 * sin(TAU * 2.0 * t)) + 0.07 * sin(TAU * 1320.0 * t) * (0.5 + 0.5 * sin(TAU * 5.0 * t))) * wav * 0.42
+				for pt in pops:
+					var u: float = t - float(pt)
+					if u >= 0.0 and u < 0.007:
+						s += rng.randf_range(-1.0, 1.0) * 0.55 * (1.0 - u / 0.007)
+			"zap":
+				# An electric snap: noise chopped fast, with a pitch that climbs through it, dying away.
+				var kz := _lp_k(7000.0)
+				lp += (rng.randf_range(-1, 1) - lp) * kz
+				var gate := 1.0 if fmod(t * 140.0, 1.0) < 0.55 else 0.3
+				s = (lp * 1.8 * gate + sin(TAU * (900.0 + 3200.0 * t) * t) * 0.25) * exp(-t * 11.0)
+			"thunder":
+				# Thunder: a crack at the front of it, and a long low rumble that swells and dies.
+				var kt := _lp_k(170.0)
+				lp += (rng.randf_range(-1, 1) - lp) * kt
+				lp2 += (lp - lp2) * kt
+				s = lp2 * 11.0 * exp(-t * 2.0) * (0.7 + 0.3 * sin(TAU * 6.0 * t)) + sin(TAU * 52.0 * t) * exp(-t * 3.0) * 0.5 + rng.randf_range(-1.0, 1.0) * exp(-t * 60.0) * 0.9
+			"crack":
+				# A bolt let go: a sharp crack of noise, a thump falling in pitch under it, a ring of metal after.
+				var kc := _lp_k(6000.0)
+				lp += (rng.randf_range(-1, 1) - lp) * kc
+				s = lp * 2.4 * exp(-t * 55.0) + sin(TAU * (130.0 - 70.0 * minf(1.0, t / 0.18)) * t) * exp(-t * 9.0) * 0.8 + sin(TAU * 1760.0 * tone * t) * exp(-t * 22.0) * 0.25
 			"honk":
 				# A clown's horn: a square tone, its harmonics stopped below the hiss (a raw square
 				# clicked at every edge).
@@ -353,13 +387,18 @@ func _render(kind: String, take: int) -> AudioStreamWAV:
 				ph += TAU * 90.0 * tone * (1.0 - 2.0 * t) / RATE
 				s = (sin(ph) + lp2 * 1.5) * exp(-t * 20.0) * 0.9
 		buf[i] = s
-	_finish(buf)
+	if kind != "hum":
+		_finish(buf)   # (a loop has no ends to fade)
 	for i in n:
 		data.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32000))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
 	w.data = data
+	if kind == "hum":
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = n
 	return w
 
 ## The blows' own sounds (a cut biting in, the flat of a blade, bone giving, steel skidding off

@@ -1179,3 +1179,36 @@ hand asked in four ways, the turn to start from, the pace and the elbow as last 
 
 **Left of section 30's list**: the shoulder guards' script round `guard_reach` and `guard_cut_near` (860 microseconds a frame, 27 of them each call of `guard_cut_near`), the cones of `_limbs_in_armor` (270),
 the parts' loop (200), the grip (155), the bend (140) and the foot (90).
+
+## 32. The eighth report (`9c4cbf6`): the step as it stands, two stops of a second with a cause, and the room
+
+The report of the owner's machine (i5-14600KF, RTX 4070, 2560x1440, the editor's debug binary for the windowed parts) after the Arena commit; the seventh report (`1e899fe`) beside it:
+
+| | seventh (`1e899fe`) | eighth (`9c4cbf6`) |
+|---|---|---|
+| a step, no window, debug: 4 men / 8 / 8 + 3 foes / 8 + 8 foes (ms) | 1.58 / 2.53 / 4.62 / 7.78 | 1.45 / 2.42 / 5.46 / 7.76 (8 + 3: median 4.35 -> 4.84, p99 8.4 -> 15.5) |
+| the same, release build: 8 / 8 + 3 / 8 + 8 | 2.22 / 3.93 / 6.50 | 2.14 / 3.89 / 6.19 |
+| the native core's share of the 8-man step | -49% | -55% (2.42 ms; 5.34 with the script's own ways) |
+| the fight in a window: debug / release | 22.5 ms, 98% / 19.8 ms, 100% | 33.4 ms, 94% / 21.6 ms, 95% (46 frames a second) |
+| the room, release, 7 friend windows: speed, frames a second by half minute | 100%: 42, 60, 46, 42, 59 | 100%: 41, 48, 51, 32 (a second match began in it), 55 |
+
+The step did not move (the Arena commit changed no physics: the differences are the foes' wave, which the gate lets in while the step is under its line, and the machine's evening). The frame of the fight is worse in
+the windowed parts only because all eight foes were in at 12 s here (3.8 steps a frame of 6.6 ms), where in the seventh report fewer were.
+
+**Two stops of a second, new in this report** (none in the six before): `HITCH at 1.1 s: 1069 ms (4 steps, 2 pipelines)` in the release fight, and `1266 ms (10 steps, 2 pipelines)` in the room (267 inputs of the friends
+queued behind it). Between the two builds one shader was added, `shaders/net.gdshader` (the thrown net, #375), and a spatial shader is two pipelines: its colour pass and the sun's shadow, which the alpha-scissored ropes
+cast. The first net a bot threw in a session made both in the middle of the fight. The cure is `Items.warm_net`: at a match's first frame a small net is made the way a thrown one is (`Items._net_nodes`, one function for
+both) and drawn for four frames unseen, a few metres ahead of the view **under the sand**, which hides it; once a session. The Hand of Jupiter's effects were made the same way (`JupiterFx._warm_step`: each of its
+shaders drawn once with nothing to show, and the shaders themselves made once for the session). Not measured here (this container has no card): the next report should show the HITCH lines with pipelines gone.
+
+**The first 3D frame of a process** cost 2.0 s (debug) and 3.1 s (release, with 752 resources made) for 237 pipelines, against 1.7 and 1.9 s in the seventh report; the caches are on. The tests start straight in a fight; the
+game starts in a menu whose backdrop draws men first, so only a guest who joins straight into a yard (#329) meets all of it.
+
+**The room** holds its speed (100%; 95% in the half minute in which one match ended and another began, 98 frames over 50 ms in it). With 8 men and the step at 5.4-6.6 ms the gate keeps the foes to three at a time (1 held,
+3 on their way in), so the machine plays Endless for eight against about three foes at 41-55 frames a second. A frame of the first half minute is 24.1 ms: the steps 15.9 (2.9 a frame, each the scripts' 4.40 and the engine's
+1.09, with a gap of 5.8 between them), the scripts 2.0, the card and the waiting 5.7. The step of the room is about 1.4 times that of the same men and foes alone in the release step test (5.5 against 3.9 ms): what the room
+adds, the host's own work for seven peers (806 KB/s out) and the seven windows on the same cores (350% of a core between them), is some 1.6 ms a step. The clusters of 55-63 ms frames with 6-7 steps at a wave's
+entrance (eleven of them in two seconds at 13.7-15.5 s) are the catch-up of section 28 still.
+
+**Next**: count the host's network work in instructions as sections 21-25 counted the men's (the 1.6 ms a step is the largest piece not yet looked at), and what a foe's coming in costs the frame (the +28 to +42 nodes of the
+55-63 ms frames).

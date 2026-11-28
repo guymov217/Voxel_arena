@@ -66,7 +66,7 @@ func test_the_hand_of_jupiter_costs_more_as_the_purses_grow() -> void:
 			cheaper.append(st)
 		last = p
 	t.eq(cheaper, [], "never cheaper further on")
-	t.check(Market.price("telekinesis", 90, 60) > 900, "by bout 60 it costs most of a bout's purse (%d)" % Market.price("telekinesis", 90, 60))
+	t.check(Market.price("telekinesis", 90, 60) > 1800, "by bout 60 it costs more than a bout's purse, being bought once and recharging (%d)" % Market.price("telekinesis", 90, 60))
 	t.eq(Market.price("thunderPot", 50, 60), 50, "the other wares keep their price")
 
 func test_the_road_lists_what_each_boss_brings() -> void:

@@ -86,8 +86,10 @@ static func _blocked(f, eye: Vector3, pts: Array, tip := -1) -> float:
 ## Whether the part stands on the line from `eye` to `to` (the segment against its box, a slab
 ## test), short of the point itself.
 static func _hides(p, eye: Vector3, to: Vector3) -> bool:
-	var inv: Transform3D = p.global_transform.affine_inverse()
-	var e: Vector3 = p.half_ext * 1.1
+	return _hides_in(p.global_transform.affine_inverse(), p.half_ext * 1.1, eye, to)
+
+## The same for a box given by its world-to-its-own transform and its half extents.
+static func _hides_in(inv: Transform3D, e: Vector3, eye: Vector3, to: Vector3) -> bool:
 	var a: Vector3 = inv * eye
 	var d: Vector3 = inv * to - a
 	var t0 := 0.0
@@ -104,6 +106,80 @@ static func _hides(p, eye: Vector3, to: Vector3) -> bool:
 			if t0 > t1:
 				return false
 	return t1 < 0.97
+
+## Whether the spot `p` (where a blow of his landed on `foe`) is out of his sight from here: behind the camera, off the screen (or in its outer margin), or with a body or a weapon between
+## (a ray from the eye is stopped more than a hand's breadth short of it; the foe's own near surface, and what struck, `skip`, are not in the way: they are what he sees land). Only that
+## it is told: the camera never moves for it (user: the player turns it, always, and only a wall moves it); the HUD marks the spot (Hud._hit_mark_step).
+const SPOT_MARGIN := 0.05    # (of the screen's size) how near its edge a spot is lost to sight
+func spot_hidden(p: Vector3, foe = null, skip: Array = []) -> bool:
+	if not is_inside_tree():
+		return false
+	if is_position_behind(p):
+		return true
+	var size := get_viewport().get_visible_rect().size
+	var sp := unproject_position(p)
+	if sp.x < size.x * SPOT_MARGIN or sp.x > size.x * (1.0 - SPOT_MARGIN) or sp.y < size.y * SPOT_MARGIN or sp.y > size.y * (1.0 - SPOT_MARGIN):
+		return true
+	var q := PhysicsRayQueryParameters3D.create(global_position, p, VoxelPart.LAYER_BODY | VoxelPart.LAYER_WEAPON | VoxelPart.LAYER_CORPSE)
+	var ex: Array[RID] = []
+	for o in skip:
+		if is_instance_valid(o) and o is CollisionObject3D:   # (what struck may have gone: a weapon let go of, a man freed)
+			ex.append((o as CollisionObject3D).get_rid())
+	var space := get_world_3d().direct_space_state
+	for i in 8:
+		q.exclude = ex
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return false
+		var col = hit.collider
+		var reach: float = (hit.position as Vector3).distance_to(p)
+		if reach <= 0.2:
+			return false   # (its own surface, where it landed)
+		if foe != null and col is VoxelPart and col.fighter == foe and reach <= 0.5:
+			return false   # (the foe's near side, with the blow some way into him)
+		if col is VoxelPart and (col as VoxelPart).severed:
+			ex.append((col as CollisionObject3D).get_rid())   # (a cut-off piece does not hide a thing)
+			continue
+		return true
+	return true
+
+## The camera in a fight (user: in every state the player must see where he hits the foe, in the third person and in a comfortable view, nothing silly). It is still the player's, turned by his
+## mouse and by nothing else but a wall; only its place is let go a little. While a foe is within reach it sits a little further out over the shoulder it is on (`CLEAR_OUT`: about where it goes to
+## aim a throw), where his own head and trunk screen less of the foe and of where blows land, and the character stands a little left of the middle of the picture with the foe in it; it goes there
+## slowly, once, and stays while the fight does, and goes back when the foe is far off a good while (`_clear_scan`). Measured in bot duels (the view kept on the foe, ~100 blows a try): the blows
+## in plain sight went from 43% (straight behind 0.0: the same camera) to 47, 53, 53, 58% at 0.1, 0.2, 0.3, 0.4 radians out; back across the other way 33%; a lift of a quarter of his height with it
+## won one point in a hundred, so there is none. It once went by every move of the blade, round him and up and about (ORBIT), and ran off as he aimed: this is the one place, not the many.
+const CLEAR_OUT := 0.35          # (radians round him, out along his shoulder)
+const CLEAR_RATE := 1.5          # (of the way a second it goes to its place)
+const CLEAR_LOOK := 0.1          # (s) between two looks
+const CLEAR_REST := 1.5          # (s) a place is kept at least
+const CLEAR_BACK := 1.0          # (s) the foe is far off before it goes back
+const CLEAR_NEAR_IN := 3.6       # (body lengths) a foe nearer than this is one he is fighting
+const CLEAR_NEAR_OUT := 5.2      # (and he is fought until he is further than this)
+static var clear_on := true      # (the camera's place in a fight: this way unless the player has turned it off in Settings)
+var clear_goal := Vector2.ZERO   # (turn out, up) it is going to
+var _engaged := false            # a foe within reach
+var _clear_ok := 0.0             # how long the foe has been far off
+var _clear_hold := 0.0           # how long yet a place is kept
+
+## One look at the fight: whether there is a foe within reach (and, once there is, until he is further off than `CLEAR_NEAR_OUT`), and so where the camera is to be.
+func _clear_scan(base: Vector3, S: float, pts: Array) -> void:
+	var mid: Vector3 = pts[0]
+	var dist := Vector2(mid.x - base.x, mid.z - base.z).length()
+	_engaged = dist < (CLEAR_NEAR_OUT if _engaged else CLEAR_NEAR_IN) * S
+	if _engaged:
+		_clear_ok = 0.0
+		if clear_goal.x != CLEAR_OUT and _clear_hold <= 0.0:
+			clear_goal = Vector2(CLEAR_OUT, 0.0)
+			_clear_hold = CLEAR_REST
+	elif clear_goal != Vector2.ZERO:
+		_clear_ok += CLEAR_LOOK
+		if _clear_ok >= CLEAR_BACK and _clear_hold <= 0.0:
+			clear_goal = Vector2.ZERO
+			_clear_hold = CLEAR_REST
+			_clear_ok = 0.0
+	else:
+		_clear_ok = 0.0
 
 ## Your own body between the camera and the fight is seen through (user: my own body sometimes
 ## hides where my weapon lands on the foe), but only his head and his arms, the parts that come
@@ -234,11 +310,8 @@ func watch(points: Array, yaw: float, pitch: float, dt: float) -> void:
 var aim_k := 0.0
 var shift := Vector2.ZERO   # (turn round him in radians, up in body heights): where the camera has gone to see past its own fighter
 var scan_t := 0.0
-var hide_k := 0.0            # how much of the foe your own body hid, last looked
-## How far round him the camera turns in close fighting (radians), and how fast it goes round
-## as the foe comes and goes: turned further (0.9) and quicker (1.5 a second), the view went
-## round and back with every step he took in or out while you aimed (user: the camera runs off).
-const ORBIT := 0.6
+## How fast the camera draws back as a foe comes close and forward as he goes (it drew back quicker
+## once, and the view went in and out with every step he took while you aimed: user, it runs off).
 const NEAR_RATE := 0.6
 var near_k := 0.0    # 0..1: how far it has drawn back for a foe close in
 var assist := Vector2.ZERO   # the turn (yaw, pitch) it adds to keep the foe in the frame
@@ -294,23 +367,16 @@ func follow(f, yaw: float, pitch: float, dt: float, aiming := false, foe = null,
 		side_k = move_toward(side_k, view_side, dt * 2.5)
 		var want := base + Vector3(0, lerpf(0.75, 0.95, aim_k) * S - sin(pitch) * 1.6 * S + 0.35 * S * near_k, 0) - fwd * back + right * lerpf(0.55, 1.05, aim_k) * S * side_k
 		want.y = maxf(0.3, want.y)
-		# Close in, the camera turns part way round him, off the side his weapon arm is on: a
-		# blow lands an arm's length in front of the chest, and from straight behind the
-		# striking arm, the shoulder and the head were on the line to it (a third of the blows
-		# landed out of sight: user; measured in bot duels, from straight behind 71% of the
-		# blows that landed could be seen, turned 0.9 round about 80%: ORBIT). And when even so your
-		# own body is between the camera and his middle or head, it rises a little.
-		# (It no longer turns round him by itself, nor rises over him when his own body hides the
-		# foe, nor turns to keep the foe in the frame: the player turns it, always, and only a wall
-		# moves it (user: stop the camera moving and locking onto the giant's face; the player
-		# controls the camera in every state, but where a corner of the arena pushes it).)
-		var turn := 0.0
-		var lift := 0.0
-		if f.alive and not pts.is_empty() and aim_k < 0.5:
+		# While a foe is within reach it sits a little further out over its shoulder (`_clear_scan`:
+		# his own head and trunk then screen less of where blows land); otherwise it goes where the
+		# player turns it, and only a wall moves it besides.
+		var side := 1.0 if view_side >= 0.0 else -1.0
+		if clear_on and f.alive and not pts.is_empty() and aim_k < 0.5:
 			scan_t -= dt
+			_clear_hold = maxf(0.0, _clear_hold - dt)
 			if scan_t <= 0.0:
-				scan_t = 0.1
-				hide_k = _blocked(f, _spot(base, want, Vector2(turn, 0.0), S), pts, tip)
+				scan_t = CLEAR_LOOK
+				_clear_scan(base, S, pts)
 				var now_in := _hiders(f, eye, pts, tip)
 				hiders = {}
 				for p in now_in:
@@ -320,7 +386,11 @@ func follow(f, yaw: float, pitch: float, dt: float, aiming := false, foe = null,
 		else:
 			hiders.clear()
 			seen.clear()
-		shift = shift.lerp(Vector2(turn, lift * (1.0 - aim_k)), minf(1.0, dt * 2.0))
+			clear_goal = Vector2.ZERO
+			_engaged = false
+			_clear_ok = 0.0
+		var go := clear_goal * (1.0 - aim_k)
+		shift = shift.lerp(Vector2(go.x * side, go.y), minf(1.0, dt * CLEAR_RATE))
 		want = _spot(base, want, shift, S)
 		pos = pos.lerp(want, minf(1.0, dt * 10.0))
 		eye = _clear_of_walls(base + Vector3(0, 0.5 * S, 0), pos, S, dt)

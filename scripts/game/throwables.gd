@@ -53,7 +53,7 @@ func _init(match_: Node) -> void:
 ## What a bag holds: nine kinds at most (one for each number key), and of each as many as can
 ## be carried into a fight: one of a heavy thing, three pots or bombs, five of something light.
 const BAG_KINDS := 9
-const STACK_HEAVY := ["anvil", "goat", "bigNet", "harpoon"]
+const STACK_HEAVY := ["anvil", "goat", "bigNet", "harpoon", "telekinesis"]
 const STACK_LIGHT := ["bandage", "bread", "wine", "waterSkin", "bananas", "cheese", "darts", "caltrops", "discus"]
 
 static func stack_max(id: String) -> int:
@@ -2251,13 +2251,11 @@ func use_item(e: Dictionary, slot: int) -> bool:
 	if hand_type != null and player:
 		hold_item(e, hand_type, id)   # still in the kit (and on the hotbar) until it is thrown
 		return true
+	if id == "telekinesis":
+		# The Hand of Jupiter: a man in the crosshair seized in an unseen grip (Social). The glove is not used up: it recharges (Social.MIND_RECHARGE).
+		return m.social.mind_hold(e)
 	inv[id] = int(inv[id]) - 1
 	match id:
-		"telekinesis":
-			# The Hand of Jupiter: a man in the crosshair seized in an unseen grip (Social).
-			if not m.social.mind_hold(e):
-				inv[id] = int(inv[id]) + 1   # nothing to seize: the charge is not spent
-				return false
 		"bandage":
 			# A friend down beside him: the bandage is for the friend, who is on his feet twice
 			# as soon. Otherwise his own wounds.

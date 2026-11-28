@@ -149,6 +149,9 @@ const KINDS := {
 	"fumes": {"color": Color(0.45, 0.8, 0.25, 0.35), "life": 1.8, "speed": [0.1, 0.4], "spread": 30.0, "gravity": 0.5, "size": [0.08, 0.2], "tex": "soft", "drag": 0.8, "grow": 2.2, "shade": true},
 	"poisondrip": {"color": Color(0.4, 0.85, 0.15), "life": 0.9, "speed": [0.02, 0.15], "spread": 20.0, "gravity": -9.8, "size": [0.02, 0.035], "tex": "", "emit": 0.8},
 	"debris": {"color": Color(0.6, 0.5, 0.4), "life": 1.2, "speed": [1.0, 4.0], "spread": 80.0, "gravity": -9.8, "size": [0.025, 0.05], "tex": "", "shade": true},
+	# The Hand of Jupiter (JupiterFx): little gold voxels that drift up off a held man, and a spray of them where he comes down.
+	"goldmote": {"color": Color(1.0, 0.85, 0.36), "life": 1.2, "speed": [0.15, 0.7], "spread": 180.0, "gravity": 1.1, "size": [0.03, 0.06], "tex": "", "emit": 6.0, "drag": 0.5, "shrink": true},
+	"goldspark": {"color": Color(1.0, 0.9, 0.45), "life": 0.8, "speed": [3.0, 9.5], "spread": 75.0, "gravity": -7.0, "size": [0.03, 0.06], "tex": "", "emit": 7.0, "drag": 0.7, "shrink": true},
 }
 
 static func _process_mat(kind: String) -> ParticleProcessMaterial:

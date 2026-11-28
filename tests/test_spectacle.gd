@@ -1,6 +1,6 @@
 extends Node
-## The Emperor's decrees, traps, the crowd, the announcer and the drops (decrees.js, hazards.js,
-## crowd.js, announcer.js, drops.js).
+## The Emperor's decrees, traps, the crowd and the drops (decrees.js, hazards.js, crowd.js, drops.js).
+## (The announcer's captions are gone: user.)
 
 var t
 
@@ -68,7 +68,7 @@ func test_a_spike_trap_comes_up_under_a_man() -> void:
 	t.check(not hurt.is_empty(), "the spikes came up through his feet (%d hits)" % hurt.size())
 	m.queue_free()
 
-func test_the_crowd_and_the_announcer_follow_the_blows() -> void:
+func test_the_crowd_follows_the_blows_and_nobody_calls_them() -> void:
 	var m := _match()
 	var lines := []
 	m.feed.connect(func(s): lines.append(s))
@@ -77,12 +77,26 @@ func test_the_crowd_and_the_announcer_follow_the_blows() -> void:
 	var f0: float = m.spectacle.get_favor(a)
 	m.spectacle.on_hit({"attacker": a, "char": v, "J": 40.0, "res": {"severed": [v.arm.R.fore]}, "killed": false})
 	t.check(m.spectacle.get_favor(a) > f0 + 20.0, "the crowd loves a severed arm (%.0f)" % m.spectacle.get_favor(a))
-	t.check(lines.any(func(s): return s.contains("FIRST BLOOD") or s.contains("first")), "first blood called (%s)" % str(lines))
-	t.check(lines.any(func(s): return s.contains("forearm") or s.contains("loses") or s.contains("relieves") or s.contains("There goes")), "the limb called")
+	m.spectacle.on_hit({"attacker": a, "char": v, "J": 60.0, "res": {"organs": ["heart"], "broke": "ribs"}, "killed": false})
 	v.last_attacker = a
 	m.spectacle.on_death(v)
-	t.check(lines.any(func(s): return s.contains(v.display_name) and (s.contains("kill") or s.contains("finishes") or s.contains("Farewell") or s.contains("down for good"))), "the kill called")
+	t.check(lines.is_empty(), "no announcer's line in the feed for a first blood, a limb, a heart, a big hit or a kill (%s)" % str(lines))
 	t.eq(m.spectacle.verdict(a).thumb, "side" if m.spectacle.get_favor(a) < 55.0 else "up", "the Emperor's thumb follows the favour")
+	m.queue_free()
+
+## Three kills in ten seconds and the crowd chants (a cheer, no caption).
+func test_a_streak_is_cheered_without_a_caption() -> void:
+	var m := _match()
+	var lines := []
+	m.feed.connect(func(s): lines.append(s))
+	var a = m.me.f
+	for k in 3:
+		var v = m.entities[1].f
+		v.last_attacker = a
+		m.spectacle.on_death(v)
+		m.spectacle.time += 1.0
+	t.check(lines.is_empty(), "three kills and not a word in the feed (%s)" % str(lines))
+	t.eq(m.spectacle.kill_times.get(a, []).size(), 3, "but the streak is counted for the cheer")
 	m.queue_free()
 
 func test_the_crowd_throws_down_a_weapon_and_guests_hear_of_it() -> void:

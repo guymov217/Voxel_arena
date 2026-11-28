@@ -1,8 +1,9 @@
 class_name Spectacle
 extends RefCounted
-## The crowd and the man with the scroll (crowd.js, announcer.js, drops.js): how much the
-## spectators love each fighter (and their boredom), the Emperor's verdict, the announcer's
-## lines on every big moment, and the weapons the crowd throws down into the sand mid-fight.
+## The crowd and the man with the scroll (crowd.js, drops.js): how much the spectators love each
+## fighter (and their boredom), the Emperor's verdict, the crowd's cheer for a streak, and the
+## weapons the crowd throws down into the sand mid-fight. (The announcer's captions, a line in the
+## feed on every big moment, are gone: user.)
 
 const FAVOR_GIFTS := [40, 70, 100]
 const DROPS := [
@@ -20,34 +21,6 @@ const DROPS := [
 	["flamePole", "A flame pole! C breathes fire.", 1], ["twoPersonSword", "A two-person sword. Grab a friend.", 1],
 ]
 const DROP_INTERVAL := [110.0, 190.0]
-const LINES := {
-	"firstBlood": ["FIRST BLOOD! {a} opens the account.", "And {a} draws first blood! The crowd approves.", "{a} strikes first. Someone wake up the Emperor."],
-	"decap": ["OFF WITH THE HEAD! {v} will not be needing a helmet.", "A clean cut! {v}'s head goes one way, the rest goes the other.", "DECAPITATION! {a} sends {v}'s head to the stands."],
-	"limb": ["{v} loses a {part}! That's going to leave a mark.", "There goes {v}'s {part}. The surgeons sigh.", "{a} relieves {v} of a {part}. The crowd wants more."],
-	"heart": ["THROUGH THE HEART! {v} has seconds left, and knows it.", "{a} finds {v}'s heart. The crowd holds its breath.", "Right in the heart! {v} is already a statue."],
-	"lung": ["{a} opens {v}'s lung! Listen to that wheeze.", "{v} is breathing through the wrong hole now.", "A lung for {a}! {v} will not be running far."],
-	"liver": ["{a} carves into {v}'s liver. That one bleeds and bleeds.", "The liver! {v}'s wine days are over."],
-	"guts": ["{a} opens {v}'s belly! Mind your step down there.", "{v}'s guts see the sun. The front rows regret their seats."],
-	"stomach": ["{a} skewers {v}'s stomach. Lunch is cancelled."],
-	"spine": ["{a} cuts {v}'s spine! Those legs belong to nobody now.", "THE SPINE! {v} folds like a wet sail."],
-	"brain": ["{a} into the brain! {v} forgets what day it is. Forever.", "That blow reached {v}'s brain. Goodnight."],
-	"bones": ["CRACK! That was {v}'s {part}.", "{a} breaks {v}'s {part}. The front row heard that one.", "Bones go! {v}'s {part}, in pieces."],
-	"bigHit": ["WHAT A HIT! {a} nearly folds {v} in half.", "OOOH! {v} felt that one in the afterlife.", "{a} with the mighty blow! The Emperor spills his wine."],
-	"kill": ["{v} is down for good. {a} takes the kill.", "{a} finishes {v}! The sand drinks again.", "Farewell, {v}. {a} sends their regards."],
-	"double": ["DOUBLE KILL! {a} is on a rampage!", "Two down for {a}! Someone check if that is legal."],
-	"triple": ["TRIPLE KILL! {a} IS UNSTOPPABLE!", "{a} with THREE! The crowd is on its feet!"],
-	"comeback": ["{a} was nearly dead and still took {v} with them! COMEBACK!", "Bleeding, limping, and still winning: {a} takes {v}!"],
-	"friendly": ["{a} hits their own teammate {v}. The crowd laughs. {v} does not.", "FRIENDLY FIRE! {a}, that was {v}, your friend!", "{a} forgets which colour they are wearing. {v} pays for it."],
-	"bored": ["The crowd is yawning. Hit someone!", "The Emperor checks his sundial. Do something!", "Thirty seconds without blood. Shameful."],
-	"streakChant": ["{A}! {A}! {A}!"],
-	"revenge": ["REVENGE! {a} pays {v} back!", "{a} remembers who hit them. {v} regrets it."],
-	"survived": ["{v} is still standing with almost no blood left. Made of iron!"],
-	"weaponThrow": ["{a} throws the weapon... and HITS {v}! Incredible!", "A flying weapon from {a} finds {v}!"],
-	"beast": ["{a} slays the beast! The Emperor's pet is no more.", "BEAST SLAYER! {a} brings down the {v}!"],
-	"roundStart": ["Gladiators, to your marks! Let the sand be red!", "The Emperor raises his hand... FIGHT!", "Welcome to the games! Try not to die in the first ten seconds."],
-	"longFight": ["Two minutes and still going! The crowd is placing side bets."],
-}
-
 var m: Node
 var favor := {}          # fighter -> 0..100
 var gifted := {}
@@ -57,14 +30,8 @@ var events: Array = []   # {f, amount, reason} for the HUD
 var last_blow := -99.0   # the last real blow by anyone
 var lively_t := 0.0      # the fight's seconds spent within a few of a blow
 var fight_t := 0.0
-# The announcer.
-var cool := {}
-var first_blood := false
+# The streaks the crowd chants for.
 var kill_times := {}
-var last_hit := {}
-var quiet_t := 0.0
-var said_long := false
-var round_time := 0.0
 # Drops.
 var drop_t := 6.0
 var recent_drops: Array = []
@@ -82,13 +49,7 @@ func reset() -> void:
 	lively_t = 0.0
 	fight_t = 0.0
 	events.clear()
-	cool.clear()
-	first_blood = false
 	kill_times.clear()
-	last_hit.clear()
-	quiet_t = 0.0
-	said_long = false
-	round_time = 0.0
 
 # ---------- Crowd favour ----------
 
@@ -131,35 +92,8 @@ func verdict(winner) -> Dictionary:
 		return {"thumb": "side", "text": "The Emperor nods, unimpressed", "bonus": roundi(f / 3.0)}
 	return {"thumb": "down", "text": "The Emperor yawns. Next time: lions.", "bonus": 0}
 
-# ---------- The announcer ----------
-
-func say(key: String, a = null, v = null, part := "", _center := false, cooldown := 1.5) -> bool:
-	if cool.get(key, -1.0) > time:
-		return false
-	cool[key] = time + cooldown
-	var lines: Array = LINES[key]
-	var an: String = a.display_name if a is Object and is_instance_valid(a) else (a.get("name", "someone") if a is Dictionary else "someone")
-	var vn: String = v.display_name if v is Object and is_instance_valid(v) else (v.get("name", "someone") if v is Dictionary else "someone")
-	var up := ""
-	for ch in an.to_upper():
-		if ch >= "A" and ch <= "Z" and up.length() < 7:
-			up += ch
-	var line: String = Loc.t(lines[randi() % lines.size()]).replace("{a}", an).replace("{v}", vn).replace("{part}", Loc.lower(part) if part != "" else "limb").replace("{A}", up if up != "" else "ROME")
-	# In the feed at the side only: across the middle of the screen a shout hid the fight.
-	m.feed.emit(line)
-	if m.role == "host":
-		Net.send_all("feed", line)
-	return true
-
-func on_round_start() -> void:
-	say("roundStart", null, null, "", false, 0.0)
-
-## The bones a blow breaks with no part of their own to name (Fighter's res.broke), as words.
-const BROKE_WORDS := {"ribs": "Ribs", "skull": "Skull", "pelvis": "Pelvis", "ribs into the lung": "Ribs into the lung"}
-
 ## Every hit the host deals out (after the damage).
 func on_hit(h: Dictionary) -> void:
-	quiet_t = 0.0
 	var a = h.get("attacker")
 	var v = h.get("char")
 	if a == null or a == v or not is_instance_valid(a) or v == null:
@@ -190,42 +124,8 @@ func on_hit(h: Dictionary) -> void:
 			"spine": add(a, 25, "Spine cut!")
 			"brain": add(a, 30, "Brain strike!")
 			_: add(a, 8, "")
-	# The announcer.
-	var ea = m.entity_of(a)
-	var ev = m.entity_of(v)
-	if not first_blood and J > 4.0:
-		first_blood = true
-		say("firstBlood", a, null, "", false, 0.0)
-	if ea and ev and ea.team == ev.team and J > 5.0 and not ev.get("harmless", false):
-		say("friendly", a, v, "", false, 6.0)
-	var broke := ""
-	if res.get("fractured") is VoxelPart:
-		broke = Loc.lower(String(res.fractured.label))
-	elif res.get("broke", "") != "":
-		broke = Loc.lower(String(BROKE_WORDS.get(res.broke, res.broke)))
-	if broke != "":
+	if res.get("fractured") is VoxelPart or res.get("broke", "") != "":
 		add(a, 12, "Bone breaker!")
-		say("bones", a, v, broke, false, 5.0)
-	# Inside: the worst organ the blow reached, once per organ and victim in a while.
-	for o in ["heart", "brain", "spine", "lung", "liver", "guts", "stomach"]:
-		if organs.has(o) and LINES.has(o):
-			say(o, a, v, "", o == "heart" or o == "spine", 8.0)
-			break
-	if not severed.is_empty():
-		var sp: VoxelPart = severed[0]
-		if sp.part_name == "head":
-			say("decap", a, v, "", true, 0.0)
-		else:
-			say("limb", a, v, String(sp.label), false, 2.0)
-	elif J > 34.0:
-		say("bigHit", a, v, "", false, 5.0)
-	if h.get("thrown", false) and J > 6.0:
-		say("weaponThrow", a, v, "", false, 6.0)
-	if last_hit.get(a) == v and J > 8.0:
-		say("revenge", a, v, "", false, 12.0)
-	last_hit[v] = a
-	if v.alive and v.blood < 12.0 and J > 6.0:
-		say("survived", null, v, "", false, 15.0)
 
 func on_death(c) -> void:
 	var a = c.last_attacker
@@ -235,22 +135,11 @@ func on_death(c) -> void:
 	list.append(time)
 	kill_times[a] = list
 	var recent := list.filter(func(t): return time - t < 10.0).size()
-	if c.kind == "beast":
-		say("beast", a, {"name": c.display_name.to_lower()}, "", true, 0.0)
-	elif recent >= 3:
-		say("triple", a, null, "", true, 0.0)
-		chant(a)
-	elif recent == 2:
-		say("double", a, null, "", true, 0.0)
-	elif a.blood < 25.0 and a.alive:
-		say("comeback", a, c, "", true, 0.0)
-	else:
-		say("kill", a, c, "", false, 3.0)
-	if (list.size() == 5 or list.size() == 10) and c.kind != "beast":
+	# The crowd chants for a streak: three kills in ten seconds, and the fifth and the tenth of a fight (a beast's death is no part of it).
+	if c.kind != "beast" and (recent >= 3 or list.size() == 5 or list.size() == 10):
 		chant(a)
 
 func chant(a) -> void:
-	say("streakChant", a, null, "", true, 0.0)
 	m.sfx("cheer", a.torso.global_position if is_instance_valid(a) else Vector3.ZERO)
 
 # ---------- Each step ----------
@@ -259,7 +148,6 @@ func update(dt: float) -> void:
 	if m.over:
 		return
 	time += dt
-	round_time += dt
 	fight_t += dt
 	if time - last_blow < 5.0:
 		lively_t += dt
@@ -281,13 +169,6 @@ func update(dt: float) -> void:
 		# Passive gladiators slowly lose the crowd.
 		if time - last_action > 6.0:
 			favor[f] = maxf(0.0, get_favor(f) - dt * 1.2)
-	quiet_t += dt
-	if quiet_t > 30.0:
-		quiet_t = 10.0
-		say("bored", null, null, "", false, 0.0)
-	if round_time > 120.0 and not said_long:
-		said_long = true
-		say("longFight", null, null, "", false, 0.0)
 	if drops_on:
 		drop_t -= dt
 		if drop_t <= 0.0:

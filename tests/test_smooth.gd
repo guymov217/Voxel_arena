@@ -576,6 +576,11 @@ func test_the_arm_armour_shows_beside_his_chest() -> void:
 			for ci in ad.cells.size():
 				xf.append(Physique.plate_xf(p, ad.cells[ci], ad.pts[ci] as Vector3, String(ad.id)))
 			ad["xf"] = xf
+			# (And where each is drawn as the core wants them, as the fighter keeps them: without it the clipping stopped at its first plate with a script error, and the checks below passed on nothing.)
+			var xo := PackedVector3Array()
+			for x in xf:
+				xo.append((x as Transform3D).origin)
+			ad["xo"] = xo
 			var fresh := PackedByteArray()
 			fresh.resize(ad.cells.size())
 			ad["clip"] = fresh

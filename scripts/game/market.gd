@@ -87,8 +87,8 @@ static func opened(coop: bool, stage: int, lap: int) -> int:
 		Save.set_value(_key(coop), n)
 	return n
 
-## What `id` costs at `stage`: its list price; the Hand of Jupiter's, nine tenths of the best purse
-## a bout has paid by then (its two lifts a bout cost next to nothing once the purses grew).
+## What `id` costs at `stage`: its list price; the Hand of Jupiter's, twice the best purse a bout has paid by then (it is bought once and recharges, where a charge of it, with two lifts a
+## bout, cost nine tenths of that and was used up: it cost next to nothing once the purses grew).
 static func price(id: String, list_price: int, stage: int) -> int:
 	if id != "telekinesis":
 		return list_price
@@ -96,4 +96,4 @@ static func price(id: String, list_price: int, stage: int) -> int:
 	for n in range(1, clampi(stage, 1, maxi(1, (Data.campaign.get("stages", []) as Array).size())) + 1):
 		var st: Dictionary = Data.stage(n)
 		best = maxi(best, int(round(float(st.get("stagePay", 30)) * Match.PAY_SCALE)) + int(round(float(st.get("roundPay", 10)) * Match.PAY_SCALE)))
-	return maxi(list_price, int(round(0.9 * best / 5.0)) * 5)
+	return maxi(list_price, int(round(2.0 * best / 5.0)) * 5)
