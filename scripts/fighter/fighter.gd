@@ -139,6 +139,7 @@ var kick_timer := 0.0
 var kick_wind := 0
 var kick_hold := 0.0
 var kick_push := 0.0
+var kick_side := "R"   # the leg that kicks: the right standing, walking the one that is behind (_kick_leg)
 var kick_e0 := 0.0   # the kick's clock (s into it) as it was let go
 var kick_key := false   # the kick's key was down at the last step of a kick: the foot does not strike while the knee comes up to be held (kick_strike)
 var kick_landed := false   # a push kick has landed (it is one blow: the foot pressed on the man goes on to no more, Combat)
@@ -179,6 +180,42 @@ func _push_lean() -> float:
 	if kick_wind == 2 and kick_push > 0.0:
 		return PUSH_LEAN_IN * kick_push * (1.0 - PD.smooth(PUSH_OUT - 0.1, PUSH_OUT + 0.05, KICK_TIME - kick_timer))
 	return 0.0
+## The leg that kicks. Standing: the right, as it always was. Walking or running, the one that is behind: the foot that is ahead (or in the air, mid-step, coming down ahead) is the one that
+## carries him, and the one left behind is free to come up. A body let go on over a foot left behind it sinks over it and pitches forward, the knee does not come up and the kick goes out
+## low, at a man's shins (user: a push kick in a step could not be lifted: the right leg kicked whichever foot was down).
+func _kick_leg() -> String:
+	var v := Vector3(torso.linear_velocity.x, 0.0, torso.linear_velocity.z)
+	if v.length() < KICK_MOVING:
+		return "R"
+	var d := v.normalized()
+	var ahead := {}
+	var air := {}
+	for sd in ["R", "L"]:
+		var ft = feet.get(sd)
+		var th: VoxelPart = _legs[sd][0]
+		var sh: VoxelPart = _legs[sd][1]
+		if ft == null or th.severed or sh.severed or sh.hanging or leg_func(sd) < 0.3:
+			ahead[sd] = INF   # (a leg that cannot kick does not)
+			air[sd] = false
+			continue
+		air[sd] = bool(ft.swing)
+		var at: Vector3 = (ft.anchor as Vector3) if not ft.swing else (sh.global_transform * Vector3(0, -4 * V * S, 0))
+		ahead[sd] = (at - torso.global_position).dot(d)
+	return kick_leg_of(float(ahead["R"]), float(ahead["L"]), bool(air["R"]), bool(air["L"]))
+## The rule alone: each foot's place ahead of his trunk (m, along the way he goes; INF for a leg that cannot kick) and whether it is in the air (a step: it will come down ahead of where it is, and
+## counts as KICK_STEP m farther on); the one behind kicks, the right where there is nothing between them.
+static func kick_leg_of(ahead_r: float, ahead_l: float, air_r: bool, air_l: bool) -> String:
+	var r := ahead_r + (KICK_STEP if air_r else 0.0)
+	var l := ahead_l + (KICK_STEP if air_l else 0.0)
+	return "L" if l < r else "R"
+const KICK_STEP := 1.0
+const KICK_MOVING := 0.6     # the pace (m/s) from which a man is walking and not standing, for _kick_leg
+## How much of his walk a man has left in a push kick, from the knee held up to the foot set down: he stands on the one foot for it. (Walking on at his pace, the body ran on over the foot that
+## carried it, sank and pitched forward; a run left the kick at the sand.)
+const PUSH_STILL := 0.25
+## A push kick is on (the knee held, or the foot going out): he stands on the one foot for it (PUSH_STILL).
+func _push_planted() -> bool:
+	return kick_timer > 0.0 and (kick_wind == 1 or (kick_wind == 2 and kick_push > 0.0))
 ## How far a push kick's knee is drawn up to the height of his waist, `w` (0..1) of the way to the held pose: all the way by two fifths of it.
 static func kick_raise(w: float) -> float:
 	return PD.smooth(0.0, 0.4, w)
@@ -392,7 +429,7 @@ func walk_pace() -> float:
 	for m in ["beast_hold", "rolled_by"]:
 		if has_meta(m) and is_instance_valid(get_meta(m)):
 			return 0.0
-	return pace_now
+	return pace_now * (PUSH_STILL if _push_planted() else 1.0)   # (standing to a push kick he is held to a quarter of his walk, and the guest's model of him with it)
 
 ## Off the sand for long enough to be in a jump or a fall, not a stride's flight: nothing steers him there.
 func in_air() -> bool:
@@ -4398,6 +4435,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	pace_now = speed / (3.8 if sprint else 2.1)
 	var dir_f = (1.0 + 0.35 * move_local.z if move_local.z < 0.0 else 1.0) * (1.0 - 0.15 * abs(move_local.x))
 	var move_world = yaw_q * move_local * speed * dir_f
+	if _push_planted():
+		move_world *= PUSH_STILL
 	last_move = yaw_q * move_local if live else Vector3.ZERO
 	var planted := 0
 	var anchor_v := Vector3.ZERO
@@ -4429,9 +4468,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		# As the knee comes up the weight goes over the standing foot (sideways only, and only
 		# then: drawn on over it through the kick, the body went into the kick with the foot and
 		# it landed half as hard again).
-		if kick_timer > KICK_TIME - 0.12 and stomp_at == null and punt_at == null and feet.L and not feet.L.swing and not by_name["shinL"].severed:
+		var k_stand := "L" if kick_side == "R" else "R"   # (the foot that stands: the other than the kicking leg's)
+		if kick_timer > KICK_TIME - 0.12 and stomp_at == null and punt_at == null and feet[k_stand] and not feet[k_stand].swing and not by_name["shin" + k_stand].severed:
 			var side_k := yaw_q * Vector3(1, 0, 0)
-			var off_k := Vector3(feet.L.anchor.x - t_pos.x, 0, feet.L.anchor.z - t_pos.z)
+			var off_k := Vector3(feet[k_stand].anchor.x - t_pos.x, 0, feet[k_stand].anchor.z - t_pos.z)
 			move_world += PD.clamp_len(side_k * off_k.dot(side_k) * STANCE_K, 0.2)
 		if planted == 2 and feet.L and feet.R:
 			var mid: Vector3 = ((feet.L.anchor as Vector3) + (feet.R.anchor as Vector3)) * 0.5
@@ -4611,6 +4651,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		var spot = null if colossal_punt else _stomp_spot(yaw_q)
 		if spot != null or not stamp_in:
 			kick_timer = KICK_TIME
+			kick_side = "R" if spot != null or colossal_punt else _kick_leg()   # (a stamp and a colossus's punt as they were)
 			kick_wind = 0
 			kick_hold = 0.0
 			kick_push = 0.0
@@ -4634,7 +4675,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		# no longer holds), only held loosely; he hops on the other.
 		if thigh.fractured or shin.fractured:
 			f = 0.03
-		var kicking = side == "R" and kick_timer > 0.0
+		var kicking = side == kick_side and kick_timer > 0.0
 		var l1 := 8 * V * S
 		var l2 := 8 * V * S
 		var hip := t_pos + t_rot * (thigh.pa)

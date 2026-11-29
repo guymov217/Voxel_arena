@@ -255,6 +255,105 @@ func test_a_push_kick_lands_on_a_beast_as_a_blow_and_a_shove() -> void:
 		await _steps(2)
 	t.check(landed >= 1, "it landed on the boar at one of the gaps at least (%d of 4)" % landed)
 
+## The height (m) of a man's foot above the sand: the sole of the shin of `side`.
+func _sole_y(f: Fighter, side: String) -> float:
+	var shin: VoxelPart = f._legs[side][1]
+	return (shin.global_transform * Vector3(0, -shin.half_ext.y, 0)).y
+
+## A man walking on (`inputs`: mx, mz, sprint; none, he stands) who presses the kick `delay` s into the walk and holds the key for `hold` s, nobody before him, and how his kick came out: {side (the leg
+## that kicked), foot (the kicking foot's top height, m), low (his trunk's lowest, m), pushed, pace (his flat speed as the key went down, m/s), wound (his top flat speed once the knee is held up, m/s),
+## slow (his lowest flat speed through the first 0.4 s of the kick), model (what share of his walk a guest's model of him is given, MovePredictor, with the knee held)}.
+func _stride(delay: float, hold: float, inputs: Dictionary, sd: int) -> Dictionary:
+	seed(300 + sd)
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none", "respawn": false}, "headless": true, "seed": 7 + sd, "decrees": [], "hazards": []})
+	m.me.f.teleport(Vector3(0, 0, -30))
+	var a = m.spawn_fighter({"kind": "bot", "name": "A", "loadout": {}, "team": 2, "pos": Vector3(0, 0, -12), "yaw": 0.0})
+	a.erase("bot")
+	var st := {"kick": false, "hold": false}
+	a.drive = func(_e):
+		var o := {"kick": st.kick, "kickHold": st.hold, "mx": float(inputs.get("mx", 0.0)), "mz": float(inputs.get("mz", 0.0)), "sprint": bool(inputs.get("sprint", false))}
+		st.kick = false
+		return o
+	await _steps(100)
+	if inputs.has("mx") or inputs.has("mz"):
+		await _steps(int((1.2 + delay) * 120.0))
+	var f: Fighter = a.f
+	var lv: Vector3 = f.torso.linear_velocity
+	var out := {"side": "?", "foot": 0.0, "low": 9.0, "pushed": false, "pace": Vector2(lv.x, lv.z).length(), "wound": 0.0, "slow": 99.0, "model": 1.0}
+	st.kick = true
+	st.hold = hold > 0.0
+	var t_hold := 0.0
+	var steps := int((hold + 0.9) * 120.0)
+	for k in steps:
+		await get_tree().physics_frame
+		if st.hold:
+			t_hold += 1.0 / 120.0
+			if t_hold >= hold:
+				st.hold = false
+		out.side = f.kick_side
+		out.foot = maxf(out.foot, _sole_y(f, f.kick_side))
+		out.low = minf(out.low, f.torso.global_position.y)
+		if f.kick_push > 0.0:
+			out.pushed = true
+		var w: Vector3 = f.torso.linear_velocity
+		var pace_now := Vector2(w.x, w.z).length()
+		if f.kick_wind == 1 and f.kick_hold > 0.08:
+			out.wound = maxf(out.wound, pace_now)
+			out.model = f.walk_pace() / maxf(0.01, f.pace_now)
+		if k >= 12 and k < 48:
+			out.slow = minf(out.slow, pace_now)
+	m.queue_free()
+	await _steps(2)
+	return out
+
+## User: "the push kick does not always come out right, and when it is while walking he cannot kick upward, he is in the middle of a step". The one behind is the leg that kicks (the other, ahead of him or in
+## the air mid-step, carries him), the right as it was where they stand level.
+func test_the_leg_that_kicks_in_a_stride_is_the_one_behind() -> void:
+	# (feet ahead of the trunk, in m along the way he goes; and whether each is in the air)
+	t.check(Fighter.kick_leg_of(0.0, 0.0, false, false) == "R", "standing level, the right as it was")
+	t.check(Fighter.kick_leg_of(-0.3, 0.3, false, false) == "R" and Fighter.kick_leg_of(0.3, -0.3, false, false) == "L", "both feet down: the one behind kicks, either")
+	t.check(Fighter.kick_leg_of(-0.5, -0.3, true, false) == "L", "the right foot in the air (it will come down ahead), the left down behind it: the left kicks")
+	t.check(Fighter.kick_leg_of(-0.3, -0.5, false, true) == "R", "the left foot in the air, the right down: the right kicks")
+	t.check(Fighter.kick_leg_of(0.4, -0.6, true, false) == "L", "and the foot in the air counts as ahead wherever it is on its way")
+	t.check(Fighter.kick_leg_of(INF, 0.2, false, false) == "L" and Fighter.kick_leg_of(0.2, INF, false, false) == "R", "a leg that cannot kick does not (INF), whichever it is")
+	t.check(Fighter.kick_leg_of(INF, INF, false, false) == "R", "and with neither able it is the right, as it was")
+
+func test_a_push_kick_in_a_stride_comes_up_and_the_man_stands_to_it() -> void:
+	# A man standing: the foot goes up to his belt. Walking, running, going aside: the same, at whatever step he is in (nine of them across the walk, as the press falls on them).
+	var still := await _stride(0.0, 0.6, {}, 0)
+	t.check(still.pushed and still.foot > 1.0 and still.side == "R", "standing, the right foot comes up to %.2f m" % still.foot)
+	var sides := {}
+	for mode in [["walking", {"mz": 1.0}, 0.7], ["running", {"mz": 1.0, "sprint": true}, 0.7], ["going aside", {"mx": 1.0}, 99.0]]:   # (aside, the weight goes over the foot that carries him, sideways: no pace asked)
+		var worst := 9.0
+		var low := 9.0
+		var all_pushed := true
+		var at := 0.0
+		var wound_ratio := 0.0
+		for i in 9:
+			var d := float(i) * 0.075
+			var r := await _stride(d, 0.6, mode[1], i)
+			sides[r.side] = true
+			if r.foot < worst:
+				worst = r.foot
+				at = d
+			low = minf(low, r.low)
+			all_pushed = all_pushed and r.pushed
+			wound_ratio = maxf(wound_ratio, r.wound / maxf(0.1, r.pace))
+		t.check(all_pushed, "%s: every one goes out as the push kick" % mode[0])
+		t.check(worst > 0.7, "%s: the foot comes up to his belt at every step (lowest %.2f m, the press %.3f s into the walk; standing it is %.2f; it was 0.1 to 0.3 m)" % [mode[0], worst, at, still.foot])
+		t.check(low > 0.85, "%s: and his trunk does not sink over the foot that carries him (lowest %.2f m)" % [mode[0], low])
+		t.check(wound_ratio < float(mode[2]), "%s: he stands to it, not walking on over the foot (his pace with the knee held is at most %.2f of what it was)" % [mode[0], wound_ratio])
+	t.check(sides.has("L") and sides.has("R"), "both legs are used for it, by where the feet are (%s)" % str(sides.keys()))
+	var walk := await _stride(0.2, 0.6, {"mz": 1.0}, 3)
+	t.check(absf(walk.model - Fighter.PUSH_STILL) < 0.01, "a guest's model of his walk is held to it as the host holds him (%.2f of his pace)" % walk.model)
+
+func test_a_tap_of_the_key_in_a_stride_does_not_stop_the_man() -> void:
+	# (The plain kick is thrown on the move as it was: only the push kick is stood to.)
+	var r := await _stride(0.2, 0.0, {"mz": 1.0}, 0)
+	t.check(not r.pushed and r.slow > 0.6 * r.pace, "his pace through a plain kick (lowest %.2f m/s of %.2f)" % [r.slow, r.pace])
+
 func test_the_held_key_goes_over_the_wire() -> void:
 	var inp := {"mx": 1.0, "mz": -1.0, "sprint": true, "crouch": true, "jump": true, "kick": true, "kickHold": true, "grabHands": "both", "grip": true, "revive": true, "depthOn": true, "depth": 0.5, "aimAt": Vector3(1, 2, 3), "aimFrom": Vector3(0, 1, 0), "look": {"yaw": 1.5, "pitch": 0.2}, "seq": 77}
 	var back := PlayerInput.unpack(PlayerInput.pack(inp))

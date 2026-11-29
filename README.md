@@ -211,7 +211,12 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   not a launch), and fells him most times; a tap is the kick it was. Its harm is modest (user: "really strong"): the blow is
   J 28 against the plain kick's 20 (it was 40), which takes some two dozen voxels and under 2% of his blood off the belly
   (62 and 5%, with an organ, before); the shove does not come from the blow, so it is as hard as it was. The held key rides in bit 21 of the input word
-  (`PlayerInput`); bots do not use it. (`tests/test_push_kick.gd`.)
+  (`PlayerInput`); bots do not use it. **In a stride** (user: the push kick did not always come out, and walking he could not kick up, he was in the middle of a step): the right
+  leg kicks standing, as it always did; walking or running it is the leg that is behind (`Fighter._kick_leg`, `kick_leg_of`: the foot ahead of his trunk, or in the air mid-step and
+  coming down ahead, carries him), and a man in a push kick stands to it, his walk left at a quarter (`PUSH_STILL`, `_push_planted`) from the knee held to the foot set down: walking on
+  at his pace the body ran on over the foot that carried it, sank (0.2 m) and pitched forward, and the knee would not come up (the foot's top height, over nine presses across a stride:
+  under 0.7 m in 7 of a walk, as low as 0.14 m, in all 9 of a run and in 3 of a side-step; now 0.8 m and over in every one, 1.06 m standing). The plain kick is thrown on the move as
+  it was; a stamp and a colossus's punt keep the right leg; a guest's model of his walk is held to the same quarter (`walk_pace`). (`tests/test_push_kick.gd`.)
 - **A spear is thrown as a javelin is, over the shoulder** (user: the javelin was held a third of
   the way up its shaft where it balances two thirds of the way, and its wind-up never drew the arm
   back; then, of a hold drawn back at the shoulder's height: spears are thrown over the shoulder;
