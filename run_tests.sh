@@ -62,6 +62,21 @@ hs=$?
 rm -rf "$STEAM_FAKE_DIR"
 grep -E "^(HOST|GUEST)" /tmp/va_netsteam_host.log /tmp/va_netsteam_guest.log
 if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (steam path): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (steam path): ok"; fi
+# The public rooms (tests/net_public_host.gd, net_public_guest.gd; Steam stands in as above): a room for friends only is not in the other game's list, made
+# public from the lobby's switch it comes into the list by itself under its name (a room of another build counted, not listed), the guest joins it from the
+# list, and taken back to invite only it is out of the list again.
+export STEAM_FAKE_DIR=$(mktemp -d)
+export NET_PORT=$((NET_PORT + 1))
+timeout 150 "$G" --headless --path . -- --probe net_public_host > /tmp/va_netpublic_host.log 2>&1 &
+hp=$!
+sleep 2
+timeout 140 "$G" --headless --path . -- --probe net_public_guest > /tmp/va_netpublic_guest.log 2>&1
+gs=$?
+wait $hp
+hs=$?
+rm -rf "$STEAM_FAKE_DIR"
+grep -E "^(HOST|GUEST)" /tmp/va_netpublic_host.log /tmp/va_netpublic_guest.log
+if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (public rooms): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (public rooms): ok"; fi
 # The endless arena with a friend over ENet: the waves grow with the party, each one's rewards go to him over the wire and his pick
 # comes back, the fallen stand up again, and the guest reads the host's state line (tests/net_party_host.gd, net_party_guest.gd).
 export NET_PORT=$((NET_PORT + 1))

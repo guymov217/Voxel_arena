@@ -36,6 +36,11 @@ fight came out one way after one set of tests and another way after a different 
 
 ## Conventions
 
+- **Every new line of text a player can read comes with its translation in all fifteen languages, in the same change** (owner's standing
+  order). Write the line in English in the code (through `Loc.t()` when it is made up with names or numbers in it), run
+  `python3 tools/i18n_extract.py . i18n/catalog.json` (it prints nothing of the missing ones: compare the catalog with `i18n/<code>.json`),
+  add the line to each `i18n/<code>.json` with its placeholders in the same order, and run `--test test_loc`, which fails for a language that
+  lacks any line of the catalog. Use the words the files already use (room, host, bout, yard...).
 - GDScript: `:=` cannot infer from a Variant or an untyped call; give the type. Avoid names that
   shadow native properties (`scale`, `name`...).
 - Full-screen Controls: use `set_anchors_and_offsets_preset`, not `set_anchors_preset`.

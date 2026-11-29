@@ -582,7 +582,7 @@ func test_the_room_list_is_narrowed_by_its_filters_and_says_which_has_a_password
 	menu.lobby_filter = {"kind": "campaign", "free": true, "open": true}
 	menu._on_lobbies(list)
 	await _steps(2)
-	t.check(lines.call().size() == 1 and String(lines.call()[0]).contains(Loc.t("No open rooms. Host one and invite your friends.")), "no room fits: it says so")
+	t.check(lines.call().size() == 1 and String(lines.call()[0]).contains(Loc.t("No public rooms are open right now. Open one, and others can join it from this list.")), "no room fits: it says so")
 	menu.lobby_filter = {"kind": "any", "free": true, "open": false}
 	menu.queue_free()
 
@@ -611,3 +611,11 @@ func test_quick_play_joins_the_best_open_arena_room_or_says_there_is_none() -> v
 	t.check(not menu._quick_pending, "the best room was taken")
 	menu.queue_free()
 	Net.leave_reason = ""
+
+func test_a_room_by_address_has_no_switch_for_who_can_find_it() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	menu.show_screen("room")
+	await _steps(3)
+	t.check(_named(menu, "LobbyVisibility") == null, "only a Steam room is public or not: a room by address is found by the address alone")
+	_leave_room_menu(pair)

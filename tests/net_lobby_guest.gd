@@ -7,6 +7,7 @@ extends Node
 const MenuScript := preload("res://scripts/ui/menu.gd")
 
 var menu: Node
+var ways_back := 0
 
 func _ready() -> void:
 	var port := int(OS.get_environment("NET_PORT")) if OS.get_environment("NET_PORT") != "" else 17781
@@ -16,6 +17,10 @@ func _ready() -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	# (The ways back begun, counted as they begin: the host cuts the line as soon as it sees the yard, which this game may not have finished building.)
+	Net.reconnect_changed.connect(func():
+		if Net.reconnecting:
+			ways_back += 1)
 	var ok := true
 	# A wrong word: turned away, and the screen says why.
 	menu.show_screen("mp")
@@ -75,10 +80,15 @@ func _ready() -> void:
 	ok = await _until(func(): return menu.in_yard() and menu.match_.humans().size() == 2, 40.0, "the yard") and ok
 	print("GUEST in the yard with the host: ", menu.in_yard())
 	var saw_back_screen2 := false
+	var last_state := ""
 	t0 = Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 90000:
 		await get_tree().process_frame
-		if menu.screen == "reconnect" and Net.reconnecting:
+		var state := "%s/%s/%s" % [menu.screen, Net.reconnecting, menu.in_yard()]
+		if state != last_state:
+			last_state = state
+			print("GUEST (after ", Time.get_ticks_msec() - t0, " ms) screen/reconnecting/in the yard: ", state)
+		if ways_back >= 2:
 			saw_back_screen2 = true
 		if saw_back_screen2 and not Net.reconnecting and menu.in_yard() and menu.match_.humans().size() == 2:
 			break

@@ -33,6 +33,17 @@ func _ready() -> void:
 	if args.has("--steam-check"):
 		_steam_check()
 		return
+	# Steam on this PC alone, for two windows of the game to see each other's public rooms (multiplayer_public_rooms.bat): `-- --fake-steam <folder> <name> <port>`.
+	# The folder plays Valve's servers and the port is the one the two windows' bytes go over (tests/steam_loopback.gd, which a built game does not carry).
+	if args.has("--fake-steam"):
+		var fi := args.find("--fake-steam")
+		var folder: String = args[fi + 1] if args.size() > fi + 1 else OS.get_user_data_dir().path_join("fake_steam")
+		var who: String = args[fi + 2] if args.size() > fi + 2 else "Gladiator"
+		var fport: int = int(args[fi + 3]) if args.size() > fi + 3 and String(args[fi + 3]).is_valid_int() else 17777
+		if ResourceLoader.exists("res://tests/steam_loopback.gd"):
+			load("res://tests/steam_loopback.gd").install(folder, 76561198000000000 + (who.hash() % 100000), who, fport)
+		else:
+			push_warning("--fake-steam: this build has no stand-in for Steam (tests/steam_loopback.gd)")
 	# The player's language (Options, else the system's): the tests and probes above stay in the
 	# game's own English.
 	if not args.has("--diag-phase"):

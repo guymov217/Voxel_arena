@@ -3186,5 +3186,14 @@
  "%ds": "%d秒",
  "Too easy": "簡単すぎ",
  "Just right": "ちょうどいい",
- "Too hard": "難しすぎ"
+ "Too hard": "難しすぎ",
+ "Public room": "公開の部屋",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "公開の部屋：このバージョンを遊ぶ誰もが一覧で部屋を見つけられます。フレンドのみ：Steamのフレンドが参加できます。招待のみ：招待した人だけが参加できます。",
+ "PUBLIC ROOMS": "公開されている部屋",
+ "Room name (optional)": "部屋の名前（任意）",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "公開の部屋はSteam経由で一覧に表示されます。Steamがない場合は、友達にアドレスを伝えてください（アドレスで作成）。",
+ "Rooms on another version of the game: %d": "別バージョンの部屋：%d",
+ "Who can find this room": "この部屋を見つけられる人",
+ "Public (listed for everyone)": "公開（誰でも見つけられる）",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "今は公開されている部屋がありません。部屋を作れば、ほかの人がこの一覧から参加できます。"
 }

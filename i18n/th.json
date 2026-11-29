@@ -3186,5 +3186,14 @@
  "%ds": "%d วินาที",
  "Too easy": "ง่ายเกินไป",
  "Just right": "พอดี",
- "Too hard": "ยากเกินไป"
+ "Too hard": "ยากเกินไป",
+ "Public room": "ห้องสาธารณะ",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "ห้องสาธารณะ: ทุกคนที่เล่นเวอร์ชันนี้จะเห็นห้องในรายการ เพื่อนเท่านั้น: เพื่อน Steam ของคุณเข้าร่วมได้ เฉพาะผู้ได้รับเชิญ: เฉพาะคนที่คุณเชิญ",
+ "PUBLIC ROOMS": "ห้องสาธารณะ",
+ "Room name (optional)": "ชื่อห้อง (ไม่บังคับ)",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "ห้องสาธารณะแสดงผ่าน Steam หากไม่มี Steam ให้บอกที่อยู่กับเพื่อนของคุณ (สร้างด้วยที่อยู่)",
+ "Rooms on another version of the game: %d": "ห้องของเกมเวอร์ชันอื่น: %d",
+ "Who can find this room": "ใครหาห้องนี้เจอได้บ้าง",
+ "Public (listed for everyone)": "สาธารณะ (แสดงให้ทุกคน)",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "ตอนนี้ไม่มีห้องสาธารณะที่เปิดอยู่ เปิดห้องขึ้นมา แล้วคนอื่นจะเข้าร่วมจากรายการนี้ได้"
 }

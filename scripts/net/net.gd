@@ -218,6 +218,13 @@ var coop_run := 0               # the run of the party's campaign the room plays
 var seats := Seats.new()        # (the host) the places kept for guests whose connection dropped
 var _seq := 0                   # (the host) the order guests come in, kept by a place that is kept
 var room_password := ""         # (the host) the word a guest brings to come in ("": none)
+## Who can find a Steam room: everyone (it is in the list of public rooms), the host's Steam friends, or only those he invites.
+const VIS_PUBLIC := "public"
+const VIS_FRIENDS := "friends"
+const VIS_PRIVATE := "private"
+var room_visibility := VIS_PUBLIC   # (the host, Steam)
+var room_title := ""                # (the host, Steam) the name the room is listed under ("": the host's, as "NAME's arena")
+signal visibility_changed
 var room_plan: Dictionary = {}  # what the host has told of the room's plan (a campaign room: its bout and how death is dealt with)
 var my_ready := false           # (a guest) he has said he is ready, in the waiting room
 var chat_log: Array = []        # what is said in the waiting room (LobbyChat): the last lines
@@ -423,7 +430,24 @@ static func _addr_rank(a: String) -> int:
 		return 2 if second >= 16 and second <= 31 else 3
 	return 3
 
-func host_steam(public := true, pw := "", invite_only := false) -> void:
+## Steam's lobby type for who can find a room: public 2 (in everyone's list), friends only 1, private 0 (by invitation).
+static func lobby_type_of(vis: String) -> int:
+	return 2 if vis == VIS_PUBLIC else (1 if vis == VIS_FRIENDS else 0)
+
+## The host changes who can find the room while it is open: false where there is nothing to change (not a Steam room, not the host, not a kind of finding).
+func set_room_visibility(vis: String) -> bool:
+	if not (steam_ready and lobby_id != 0 and is_host() and transport == "steam"):
+		return false
+	if vis != VIS_PUBLIC and vis != VIS_FRIENDS and vis != VIS_PRIVATE:
+		return false
+	if not steam.has_method("setLobbyType"):
+		return false
+	room_visibility = vis
+	steam.call("setLobbyType", lobby_id, lobby_type_of(vis))
+	visibility_changed.emit()
+	return true
+
+func host_steam(public := true, pw := "", invite_only := false, title := "") -> void:
 	if not steam_available():
 		connection_failed.emit(Loc.t(steam_problem if steam_problem != "" else "Steam is not running"))
 		return
@@ -432,7 +456,9 @@ func host_steam(public := true, pw := "", invite_only := false) -> void:
 		leave()
 	room_kind = kind
 	room_password = pw.left(32)
-	steam.call("createLobby", 0 if invite_only else (2 if public else 1), room_cap()) # LOBBY_TYPE_PRIVATE (invite only) = 0, FRIENDS_ONLY = 1, PUBLIC = 2
+	room_title = clean_name(title, 32, "")
+	room_visibility = VIS_PRIVATE if invite_only else (VIS_PUBLIC if public else VIS_FRIENDS)
+	steam.call("createLobby", lobby_type_of(room_visibility), room_cap()) # LOBBY_TYPE_PRIVATE (invite only) = 0, FRIENDS_ONLY = 1, PUBLIC = 2
 
 func _on_lobby_created(result: int, id: int) -> void:
 	if result != 1:
@@ -444,7 +470,8 @@ func _on_lobby_created(result: int, id: int) -> void:
 	steam.call("setLobbyData", id, "kind", room_kind)
 	steam.call("setLobbyData", id, "pw", "1" if room_password != "" else "0")
 	steam.call("setLobbyData", id, "cap", str(room_cap()))
-	steam.call("setLobbyData", id, "name", (Loc.t("%s's arena") if room_kind == KIND_ARENA else Loc.t("%s's party")) % my_name)   # (as the lobby screen's title says)
+	# (The name a room is listed under: the one the host gave it, else his own, as the lobby screen's title says.)
+	steam.call("setLobbyData", id, "name", room_title if room_title != "" else (Loc.t("%s's arena") if room_kind == KIND_ARENA else Loc.t("%s's party")) % my_name)
 	steam.call("setLobbyJoinable", id, true)
 	var p = _steam_peer()
 	var err = p.call("create_host", 0) if p != null else ERR_UNAVAILABLE
@@ -463,7 +490,7 @@ func list_steam_lobbies() -> void:
 		lobbies.emit([])
 		return
 	steam.call("addRequestLobbyListStringFilter", "game", LOBBY_KEY, 0)   # (0: equal)
-	steam.call("addRequestLobbyListStringFilter", "ver", build_tag(), 0)
+	# (Rooms of every build are asked for, and told apart in the list: a player whose game is a version behind sees that there are rooms and why he cannot join them.)
 	# Rooms anywhere, with a place free, not just the ones near this player (Steam's default).
 	if steam.has_method("addRequestLobbyListDistanceFilter"):
 		steam.call("addRequestLobbyListDistanceFilter", 3)   # (3: worldwide)
@@ -477,7 +504,8 @@ func _describe(list: Array) -> Array:
 	var out := []
 	for id in list:
 		# (A stranger's lobby names itself: shown as a name, never as markup.)
-		out.append({"id": int(id), "name": clean_name(steam.call("getLobbyData", id, "name"), 40), "players": int(steam.call("getNumLobbyMembers", id)), "mode": clean_name(steam.call("getLobbyData", id, "mode"), 20, ""), "kind": clean_kind(steam.call("getLobbyData", id, "kind")), "pw": str(steam.call("getLobbyData", id, "pw")) == "1", "cap": clampi(int(str(steam.call("getLobbyData", id, "cap")).to_int()), 0, MAX_PLAYERS)})
+		var ver := clean_name(steam.call("getLobbyData", id, "ver"), 32, "")
+		out.append({"id": int(id), "name": clean_name(steam.call("getLobbyData", id, "name"), 40), "players": int(steam.call("getNumLobbyMembers", id)), "mode": clean_name(steam.call("getLobbyData", id, "mode"), 20, ""), "kind": clean_kind(steam.call("getLobbyData", id, "kind")), "pw": str(steam.call("getLobbyData", id, "pw")) == "1", "cap": clampi(int(str(steam.call("getLobbyData", id, "cap")).to_int()), 0, MAX_PLAYERS), "ver": ver, "ver_ok": ver == build_tag()})
 	return out
 
 ## Join a Steam lobby: from the room list, or a friend's invite ("Join Game", or the overlay's). In a room already, that
@@ -739,6 +767,9 @@ func _service_dying(dt: float) -> void:
 			if p != null:
 				p.close()
 			_dying.erase(d)
+		elif p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+			p.close()   # (the other side has closed it already, as when a guest is turned away: nothing is left to service)
+			_dying.erase(d)
 		else:
 			p.poll()
 
@@ -773,6 +804,8 @@ func leave(keep_rejoin := false) -> void:
 	_chat_last.clear()
 	room_plan = {}
 	room_password = ""
+	room_title = ""
+	room_visibility = VIS_PUBLIC
 	my_ready = false
 	_closing = false
 	if not keep_rejoin:
@@ -782,7 +815,7 @@ func leave(keep_rejoin := false) -> void:
 		join_password = ""
 	if multiplayer.multiplayer_peer:
 		var old := multiplayer.multiplayer_peer
-		if said and not (old is OfflineMultiplayerPeer):
+		if said and not (old is OfflineMultiplayerPeer) and old.get_connection_status() != MultiplayerPeer.CONNECTION_DISCONNECTED:
 			_dying.append({"peer": old, "left": GOODBYE_S})   # (serviced a moment, so that the goodbye is out before the line is closed)
 		else:
 			old.close()
@@ -939,7 +972,8 @@ func _on_server_disconnected() -> void:
 	disconnected.emit()
 
 func _can_rejoin() -> bool:
-	return not is_host() and not rejoin.is_empty() and my_token != "" and not _closing and leave_reason == ""
+	# (Only a guest has a way back, `rejoin`; the line is already down here, and a host is not asked whether it is one: the peer would say it is not active.)
+	return not rejoin.is_empty() and my_token != "" and not _closing and leave_reason == ""
 
 func _begin_reconnect() -> void:
 	reconnecting = true

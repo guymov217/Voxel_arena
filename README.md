@@ -745,9 +745,9 @@ Then:
 
 1. Run with Steam open. During development the app id is 480 (Spacewar), or whatever the `SteamAppId` environment variable
    says. Outside Steam, a `steam_appid.txt` next to the program does the same; it is never put in a depot.
-2. **Multiplayer → Host a Steam lobby** makes a room. Public lobbies show up in the room list (only those of this game and
-   this build), a friend joins from the Steam overlay, and **Invite friends (Steam)** in the room screen opens Steam's invite
-   window. A friend who accepts an invite while the game is closed starts it with `+connect_lobby <id>` and lands in the room.
+2. **Multiplayer → Public room** makes a room that everyone playing the game finds in the list of public rooms (**Friends only**
+   and **Invite only** make one that is not listed); a friend joins from the Steam overlay, and **Invite friends (Steam)** in the
+   room screen opens Steam's invite window. A friend who accepts an invite while the game is closed starts it with `+connect_lobby <id>` and lands in the room.
    Traffic goes through Steam's relay, so no ports need opening.
 3. **One build to a room.** The host's lobby and every guest's hello carry `Net.build_tag()` (version, net protocol, edition);
    a guest on another build is not listed and, if invited, told to update. Bump `Net.PROTOCOL` when what two games say to
@@ -839,6 +839,21 @@ host tells every guest who is in the room (`Net` "roster": id, name and round tr
 someone comes or goes and every two seconds); `Net.room_list()` gives either side the same list, and the lobby follows it by
 itself. A campaign room's host also has, under the cards, the row of his campaigns (one for each group of friends he plays
 with: see above). `tests/test_lobby.gd`, `tests/test_coop_slots.gd`; the whole of it, with two games, in `tests/e2e_*.gd`.
+
+**Public rooms** (`Net.host_steam`, `Net.set_room_visibility`, `LobbyFilter`, `Menu._mp`). A Steam room is **Public** (Steam's public lobby: in
+the list of public rooms that every player of the game sees on the Multiplayer screen), **Friends only** (his Steam friends join it from their
+friends list) or **Invite only** (a private lobby: by his invitation alone), chosen when it is opened and changed while it is open by the switch
+"Who can find this room" in the host's lobby (`Net.room_visibility`, Steam's `setLobbyType`). A room may be given a name, which is what the list
+shows (else the host's: "NAME's arena"); a stranger's name is made plain (no markup, 32 letters). The list (**PUBLIC ROOMS**, with the filters, **Quick
+play** and **Refresh rooms**) asks Steam again every ten seconds while the screen is open (`Menu.ROOMS_REFRESH_S`); it shows each room's name, kind, places,
+mode and whether it asks a password, the fullest first. Rooms of another build are asked for too and **counted, not listed** ("Rooms on another version of
+the game: 2"), so that a player whose game is a version behind sees why the list looks empty (`LobbyFilter.other_versions`; a room is joined only by the build
+it runs, `Net.build_tag`). The list of public rooms is Steam's: a game started without Steam (the download for people without Steam) has none, and says so
+(by address, the host gives his friends the address). To see it on one PC without Steam: `multiplayer_public_rooms.bat` opens two windows with Steam
+standing in (`-- --fake-steam <folder> <name> <port>`, tests/steam_loopback.gd, which lists only public lobbies as Steam does). `tests/test_net_steam.gd`,
+`tests/test_room_rules.gd`, and with two games `tests/net_public_host.gd`, `tests/net_public_guest.gd` (`run_tests.sh`, "net (public rooms)": a room for friends
+only is not in the other game's list, made public it comes into it by itself, the other build's room is counted, the guest joins from the list, invite only takes
+it out again).
 
 **What the waiting room adds.** *Ready, kit and plan:* a guest has an **I'm ready** button (`Net.set_ready`, "lready"; the host is never waited
 for, the head counts "2 of 3 ready" and a ready card says READY; nothing is enforced, it is a word to the friends), every card says what its man

@@ -34,7 +34,12 @@ func test_every_language_keeps_the_placeholders() -> void:
 		if c == "en":
 			continue
 		var d := _read("res://i18n/%s.json" % c)
-		t.check(d.size() >= cat.size() - 5, "%s: %d of %d lines" % [c, d.size(), cat.size()])
+		# (Every line the game says has its translation in every language: a line added without them fails here.)
+		var missing := []
+		for k in cat:
+			if not d.has(k) or String(d[k]).strip_edges() == "":
+				missing.append(k)
+		t.check(missing.is_empty(), "%s: every one of the %d lines is translated (%d are not: %s)" % [c, cat.size(), missing.size(), " | ".join(missing.slice(0, 3))])
 		var bad := []
 		for k in d:
 			var src: Array = cat.get(k, [])

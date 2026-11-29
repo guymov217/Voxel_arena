@@ -154,6 +154,16 @@ func test_the_list_is_narrowed_and_the_fullest_room_comes_first() -> void:
 	t.eq(ids.call(LobbyFilter.apply(list, {"kind": "any", "free": true, "open": true})), [2, 5, 1], "without a password")
 	t.eq(LobbyFilter.apply([], LobbyFilter.clean({})), [], "an empty list stays empty")
 
+func test_a_room_of_another_build_is_counted_and_never_listed() -> void:
+	var list := [_room(1, Net.KIND_ARENA, 2), _room(2, Net.KIND_ARENA, 6), _room(3, Net.KIND_ARENA, 7)]
+	list[1]["ver_ok"] = false
+	list[2]["ver_ok"] = true
+	t.eq(LobbyFilter.other_versions(list), 1, "one room runs another build")
+	t.eq(LobbyFilter.apply(list, LobbyFilter.clean({})).map(func(r): return int(r.id)), [3, 1], "the others are listed: the fullest first")
+	t.eq(int(LobbyFilter.best(list).id), 3, "Quick play takes the fullest of them (the one of another build has more people, and is not for him)")
+	t.eq(LobbyFilter.other_versions([]), 0, "none")
+	t.eq(LobbyFilter.other_versions(["junk", null, {"ver_ok": false}]), 1, "what is not a room is not counted")
+
 func test_quick_play_takes_the_fullest_open_arena_room_with_a_place() -> void:
 	var list := [_room(1, Net.KIND_ARENA, 2), _room(2, Net.KIND_CAMPAIGN, 3), _room(3, Net.KIND_ARENA, 8), _room(4, Net.KIND_ARENA, 6, true), _room(5, Net.KIND_ARENA, 5)]
 	t.eq(int(LobbyFilter.best(list).id), 5, "an Arena room, a place free, no password, the fullest: not the campaign's, the full one's or the locked one")

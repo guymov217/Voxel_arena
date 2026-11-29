@@ -316,9 +316,30 @@ func _build_bar(bar: HBoxContainer, arena: bool, host: bool) -> Button:
 		_ready_btn = _action("I'm ready", func(): Net.set_ready(not Net.my_ready), "LobbyReady", false)
 		_ready_btn.custom_minimum_size.x = 220
 		bar.add_child(_ready_btn)
+	if host and Net.transport == "steam":
+		bar.add_child(_visibility_box())
 	bar.add_child(_spacer())
 	bar.add_child(_action("Close the room" if host else "Leave the room", acts.get("leave", func(): pass), "LobbyLeave", false))
 	return first
+
+## Who can find the room, for the host of a Steam room: everyone (the list of public rooms), his Steam friends, or only those he invites. Changed at once.
+func _visibility_box() -> Control:
+	var box := HBoxContainer.new()
+	box.name = "LobbyVisibilityBox"
+	box.add_theme_constant_override("separation", 8)
+	var l := UIStyle.label("Who can find this room", 14, UIStyle.MUTED)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.add_child(l)
+	var ob := OptionButton.new()
+	ob.name = "LobbyVisibility"
+	var order := [Net.VIS_PUBLIC, Net.VIS_FRIENDS, Net.VIS_PRIVATE]
+	for t in ["Public (listed for everyone)", "Friends only", "Invite only"]:
+		ob.add_item(Loc.t(t))
+	ob.select(maxi(0, order.find(Net.room_visibility)))
+	ob.item_selected.connect(func(i): Net.set_room_visibility(order[i]))
+	ob.custom_minimum_size = Vector2(280, 48)
+	box.add_child(ob)
+	return box
 
 ## The host of a campaign room: how death is dealt with before the first bout, then the campaign, which begins as it does alone,
 ## in the yard (the lobby: the smith, the market, the physician, and the gate to the bout).

@@ -20,6 +20,7 @@ var cmd_bot := false
 var room_list: VBoxContainer
 var room_pw_edit: LineEdit
 var join_pw_edit: LineEdit
+var room_title := ""            # the name a Steam room is opened under (the Multiplayer screen keeps it between its redrawings)
 var room_pw := ""               # the password a room is opened with, and the one given to come into one (the Multiplayer screen keeps them between its redrawings)
 var join_pw := ""
 var lobby_filter := {"kind": "any", "free": true, "open": false}   # the room list's filters (LobbyFilter)
@@ -3302,50 +3303,83 @@ func _kind_card(k: String) -> Button:
 
 func _mp(v: VBoxContainer) -> void:
 	v.add_child(UIStyle.title("Multiplayer", 34))
+	# (Everything but the title and the way back scrolls: a window of 720 lines is too low for the rooms and the list.)
+	var sc := ScrollContainer.new()
+	sc.name = "MpScroll"
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.custom_minimum_size = Vector2(0, clampf(get_viewport_rect().size.y - 240.0, 360.0, 800.0))
+	v.add_child(sc)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	sc.add_child(body)
 	var kinds := HBoxContainer.new()
 	kinds.add_theme_constant_override("separation", 12)
 	kinds.add_child(_kind_card(Net.KIND_ARENA))
 	kinds.add_child(_kind_card(Net.KIND_CAMPAIGN))
-	v.add_child(kinds)
-	v.add_child(UIStyle.label("OPEN A ROOM", 13, UIStyle.BRONZE))
-	room_pw_edit = _pw_edit("RoomPassword", Loc.t("Room password (optional)"), room_pw, func(t): room_pw = t)
-	v.add_child(room_pw_edit)
+	body.add_child(kinds)
+	body.add_child(UIStyle.label("OPEN A ROOM", 13, UIStyle.BRONZE))
+	room_pw_edit = _line_edit("RoomPassword", Loc.t("Room password (optional)"), room_pw, func(t): room_pw = t)
 	if Net.steam_available():
-		_row(v, [UIStyle.button("Host a Steam lobby", func(): _host_room(func(): Net.host_steam(true, room_pw)), true), UIStyle.button("Friends only", func(): _host_room(func(): Net.host_steam(false, room_pw))), UIStyle.button("Invite only", func(): _host_room(func(): Net.host_steam(false, room_pw, true)))])
+		_row(body, [_line_edit("RoomName", Loc.t("Room name (optional)"), room_title, func(t): room_title = t), room_pw_edit])
+		_row(body, [UIStyle.button("Public room", func(): _host_room(func(): Net.host_steam(true, room_pw, false, room_title)), true), UIStyle.button("Friends only", func(): _host_room(func(): Net.host_steam(false, room_pw, false, room_title))), UIStyle.button("Invite only", func(): _host_room(func(): Net.host_steam(false, room_pw, true, room_title)))])
+		var why := UIStyle.label("Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.", 13, UIStyle.MUTED)
+		why.name = "RoomVisibilityNote"
+		body.add_child(why)
 	else:
+		body.add_child(room_pw_edit)
 		var line := Loc.t("Steam is not running")
 		if Net.steam_problem.begins_with("Steam is running"):
 			line = Loc.t("Steam multiplayer is not in this build")
-		v.add_child(UIStyle.label(line, 14, UIStyle.MUTED))
-	v.add_child(UIStyle.button("Host by address", func():
+		body.add_child(UIStyle.label(line, 14, UIStyle.MUTED))
+		var note := UIStyle.label("Public rooms are listed through Steam. Without it, give your friends the address (Host by address).", 13, UIStyle.MUTED)
+		note.name = "NoPublicRoomsNote"
+		body.add_child(note)
+	body.add_child(UIStyle.button("Host by address", func():
 		_host_room(func():
 			var err := Net.host_enet(Net.PORT, room_pw)
 			if err != OK:
 				show_screen("mp", Loc.t("Could not open port %d") % Net.PORT))))
-	v.add_child(UIStyle.label("JOIN A ROOM", 13, UIStyle.BRONZE))
-	join_pw_edit = _pw_edit("JoinPassword", Loc.t("Password of the room, if it has one"), join_pw, func(t): join_pw = t)
-	v.add_child(join_pw_edit)
+	body.add_child(UIStyle.label("JOIN A ROOM", 13, UIStyle.BRONZE))
+	join_pw_edit = _line_edit("JoinPassword", Loc.t("Password of the room, if it has one"), join_pw, func(t): join_pw = t)
 	if Net.steam_available():
-		v.add_child(_lobby_filters())
-		_row(v, [UIStyle.button("Quick play", func(): _quick_play(), true), UIStyle.button("Refresh rooms", func(): Net.list_steam_lobbies())])
+		body.add_child(_lobby_filters())
+		_row(body, [join_pw_edit, UIStyle.button("Quick play", func(): _quick_play(), true), UIStyle.button("Refresh rooms", func(): Net.list_steam_lobbies())])
+		body.add_child(UIStyle.label("PUBLIC ROOMS", 13, UIStyle.BRONZE))
+		var ls := ScrollContainer.new()
+		ls.name = "RoomListScroll"
+		ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		ls.custom_minimum_size = Vector2(0, 150)
+		body.add_child(ls)
 		room_list = VBoxContainer.new()
-		v.add_child(room_list)
+		room_list.name = "RoomList"
+		room_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ls.add_child(room_list)
+		# (The list keeps itself up to date while the screen is open: rooms come and go.)
+		var tw := room_list.create_tween().set_loops()
+		tw.tween_interval(ROOMS_REFRESH_S)
+		tw.tween_callback(func(): Net.list_steam_lobbies())
 		Net.list_steam_lobbies()
+	else:
+		body.add_child(join_pw_edit)
 	var addr := LineEdit.new()
 	addr.placeholder_text = "Host address, e.g. 192.168.1.20"
 	addr.custom_minimum_size = Vector2(300, 0)
 	addr.text_submitted.connect(func(_t): _join_address(addr.text))
-	_row(v, [addr, UIStyle.button("Join", func(): _join_address(addr.text))])
+	_row(body, [addr, UIStyle.button("Join", func(): _join_address(addr.text))])
 	v.add_child(UIStyle.button("Back", func(): show_screen("main")))
 
-## A line to type a room's password in (kept in `keep` as it is typed, so that the screen drawn again has it).
-func _pw_edit(edit_name: String, hint: String, text: String, keep: Callable) -> LineEdit:
+const ROOMS_REFRESH_S := 10.0   # (the public rooms' list asks again this often while the Multiplayer screen is open)
+
+## A line to type in (a room's name or password), kept in `keep` as it is typed, so that the screen drawn again has it.
+func _line_edit(edit_name: String, hint: String, text: String, keep: Callable) -> LineEdit:
 	var e := LineEdit.new()
 	e.name = edit_name
 	e.placeholder_text = hint
 	e.max_length = 32
 	e.text = text
-	e.custom_minimum_size = Vector2(300, 0)
+	e.custom_minimum_size = Vector2(220, 0)
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	e.text_changed.connect(keep)
 	return e
 
@@ -3490,12 +3524,17 @@ func _on_lobbies(list: Array) -> void:
 		c.queue_free()
 	var shown := LobbyFilter.apply(list, LobbyFilter.clean(lobby_filter))
 	if shown.is_empty():
-		room_list.add_child(UIStyle.label("No open rooms. Host one and invite your friends.", 14, UIStyle.MUTED))
+		room_list.add_child(UIStyle.label("No public rooms are open right now. Open one, and others can join it from this list.", 14, UIStyle.MUTED))
 	for l in shown:
 		var arena_kind: bool = String(l.get("kind", "")) == Net.KIND_ARENA
 		var tag := Loc.t("Arena") if arena_kind else Loc.t("Campaign")
 		var lock := ("  · " + Loc.t("Password")) if bool(l.get("pw", false)) else ""
 		_row(room_list, [UIStyle.label("[%s]  %s · %d/%d · %s%s" % [tag, l.name, l.players, LobbyFilter.cap_of(l), l.mode, lock], 15), UIStyle.button("Join", func(): Net.join_steam(l.id, join_pw))])
+	var other := LobbyFilter.other_versions(list)
+	if other > 0:
+		var ol := UIStyle.label(Loc.t("Rooms on another version of the game: %d") % other, 13, UIStyle.MUTED)
+		ol.name = "OtherVersions"
+		room_list.add_child(ol)
 
 ## The room's waiting room (LobbyScreen): who is in it, how friends come in, and what is done next. The host sees it first
 ## after opening a room and opens the gates (the yard) when everyone is here; a guest waits in it until he does. Over a running game

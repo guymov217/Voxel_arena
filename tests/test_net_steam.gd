@@ -43,6 +43,9 @@ class FakeSteam extends Object:
 		return str(data.get(id, {}).get(k, ""))
 	func setLobbyJoinable(_id, _on) -> bool:
 		return true
+	func setLobbyType(id, kind) -> bool:
+		calls.append(["setLobbyType", id, kind])
+		return true
 	func getLobbyOwner(id) -> int:
 		return int(owner.get(id, 0))
 	func getNumLobbyMembers(_id) -> int:
@@ -248,12 +251,160 @@ class OldSteam extends Object:
 	func run_callbacks() -> void:
 		pass
 
-func test_the_list_asks_for_this_build_anywhere_with_a_place_free() -> void:
+func test_the_list_asks_for_this_games_rooms_of_every_build_anywhere_with_a_place_free() -> void:
 	var fake := _steam()
 	Net.list_steam_lobbies()
-	for want in [["filter", "game", Net.LOBBY_KEY, 0], ["filter", "ver", Net.build_tag(), 0], ["distance", 3], ["slots", 1], ["count", 50], ["requestLobbyList"]]:
+	for want in [["filter", "game", Net.LOBBY_KEY, 0], ["distance", 3], ["slots", 1], ["count", 50], ["requestLobbyList"]]:
 		t.check(_called(fake, want), "asks %s" % str(want))
+	t.check(not fake.calls.any(func(c): return c[0] == "filter" and c[1] == "ver"), "no build is asked for: rooms of another build are told apart in the list, not left out of it")
 	t.eq(fake.calls.back(), ["requestLobbyList"], "the filters first, then the request")
+	_done(fake)
+
+func test_a_room_is_public_friends_only_or_invite_only_and_may_be_named() -> void:
+	var fake := _steam()
+	Net.host_steam(true, "", false, "Newbies welcome")
+	t.check(_called(fake, ["createLobby", 2, 4]), "a public room is Steam's public lobby")
+	t.eq(Net.room_visibility, Net.VIS_PUBLIC, "and says so")
+	t.eq(fake.data[Net.lobby_id].name, "Newbies welcome", "listed under the name its host gave it")
+	Net.host_steam(false, "", false, "[b]Friends[/b]")
+	t.check(_called(fake, ["createLobby", 1, 4]), "friends only is Steam's friends-only lobby")
+	t.eq(Net.room_visibility, Net.VIS_FRIENDS, "and says so")
+	t.eq(fake.data[Net.lobby_id].name, "(b)Friends(/b)", "a name is made safe: no markup")
+	Net.host_steam(false, "", true)
+	t.check(_called(fake, ["createLobby", 0, 4]), "invite only is Steam's private lobby")
+	t.eq(Net.room_visibility, Net.VIS_PRIVATE, "and says so")
+	t.eq(fake.data[Net.lobby_id].name, "Tester's party", "a room with no name of its own is the host's")
+	Net.host_steam(true, "", false, "x".repeat(60))
+	t.eq(String(fake.data[Net.lobby_id].name).length(), 32, "a name is 32 letters at most")
+	Net.leave()
+	t.eq([Net.room_visibility, Net.room_title], [Net.VIS_PUBLIC, ""], "a room that is left forgets its name and who could find it")
+	_done(fake)
+
+func test_the_host_changes_who_can_find_his_room_while_it_is_open() -> void:
+	var fake := _steam()
+	var told := [0]
+	var cb := func(): told[0] += 1
+	Net.visibility_changed.connect(cb)
+	t.check(not Net.set_room_visibility(Net.VIS_FRIENDS), "no room, nothing to change")
+	Net.host_steam(true)
+	var id := Net.lobby_id
+	t.check(Net.set_room_visibility(Net.VIS_FRIENDS) and _called(fake, ["setLobbyType", id, 1]), "friends only is Steam's friends-only type")
+	t.check(Net.set_room_visibility(Net.VIS_PRIVATE) and _called(fake, ["setLobbyType", id, 0]), "invite only is the private one")
+	t.check(Net.set_room_visibility(Net.VIS_PUBLIC) and _called(fake, ["setLobbyType", id, 2]), "and public again")
+	t.eq(told[0], 3, "each change is told")
+	t.check(not Net.set_room_visibility("everyone and his dog"), "a way of being found that is not one is refused")
+	t.eq(Net.room_visibility, Net.VIS_PUBLIC, "and nothing changes")
+	t.eq(told[0], 3, "and nothing is told")
+	Net.visibility_changed.disconnect(cb)
+	Net.leave()
+	_done(fake)
+
+func test_the_list_tells_rooms_of_this_build_from_the_others() -> void:
+	var fake := _steam()
+	fake.data[5001] = {"game": Net.LOBBY_KEY, "ver": Net.build_tag(), "name": "Mine", "kind": "arena", "mode": "Duel", "pw": "0", "cap": "8"}
+	fake.data[5002] = {"game": Net.LOBBY_KEY, "ver": "0.0.1.1.full", "name": "Old", "kind": "arena", "cap": "8"}
+	fake.data[5003] = {"game": Net.LOBBY_KEY, "name": "No build"}
+	var rows: Array = Net._describe([5001, 5002, 5003])
+	t.eq(rows.map(func(r): return r.ver_ok), [true, false, false], "the room of this build can be joined, the others cannot (a lobby with no build tag is another version too)")
+	t.eq(rows[1].ver, "0.0.1.1.full", "and the build it runs is known")
+	t.eq(LobbyFilter.other_versions(rows), 2, "two are of another build")
+	t.eq(LobbyFilter.apply(rows, LobbyFilter.clean({"free": false})).map(func(r): return int(r.id)), [5001], "only the one of this build is listed")
+	t.eq(int(LobbyFilter.best(rows).get("id", 0)), 5001, "and Quick play takes only that one")
+	_done(fake)
+
+func _menu_over_steam() -> Node:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	return menu
+
+func test_the_multiplayer_screen_offers_the_three_kinds_of_room_and_the_list_of_public_ones() -> void:
+	var fake := _steam()
+	var menu := _menu_over_steam()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	menu.show_screen("mp")
+	await get_tree().process_frame
+	var texts: Array = menu.find_children("*", "Button", true, false).map(func(b): return String(b.text))
+	for want in ["Public room", "Friends only", "Invite only", "Quick play", "Refresh rooms", "Host by address"]:
+		t.check(texts.has(want), "a button: %s" % want)
+	t.check(not texts.has("Host a Steam lobby"), "the old name of the public room's button is gone")
+	t.check(menu.find_child("RoomName", true, false) is LineEdit, "a box for the room's name")
+	t.check(menu.find_child("RoomVisibilityNote", true, false) != null, "and a line that says what public, friends only and invite only are")
+	t.check(menu.find_child("NoPublicRoomsNote", true, false) == null, "with Steam there is nothing to say of its lack")
+	t.check(menu.find_child("RoomList", true, false) is VBoxContainer and menu.find_child("RoomListScroll", true, false) is ScrollContainer, "the list of public rooms, in a box of its own that scrolls")
+	t.check(menu.find_child("MpScroll", true, false) is ScrollContainer, "the screen scrolls when the window is too low for it")
+	t.check(_called(fake, ["requestLobbyList"]), "the list is asked for as the screen opens")
+	t.check(menu.ROOMS_REFRESH_S > 3.0 and menu.ROOMS_REFRESH_S < 30.0, "and again by itself, every few seconds")
+	# The rooms that come, and the one of another build: counted.
+	fake.data[6001] = {"game": Net.LOBBY_KEY, "ver": Net.build_tag(), "name": "Open house", "kind": "arena", "mode": "Duel", "pw": "1", "cap": "8"}
+	fake.data[6002] = {"game": Net.LOBBY_KEY, "ver": "0.0.1.1.full", "name": "Old house", "kind": "arena", "cap": "8"}
+	fake.lobby_match_list.emit([6001, 6002])
+	await get_tree().process_frame
+	var rows := _list_lines(menu)
+	t.eq(rows.size(), 1, "one room is listed: %s" % str(rows))
+	t.check(rows.size() == 1 and rows[0].contains("Open house") and rows[0].contains("3/8") and rows[0].contains(Loc.t("Password")), "with its name, its places and that it asks a password")
+	var other: Label = menu.find_child("OtherVersions", true, false)
+	t.check(other != null and String(other.text) == Loc.t("Rooms on another version of the game: %d") % 1, "and the room of another build is counted")
+	fake.lobby_match_list.emit([])
+	await get_tree().process_frame
+	t.check(menu.find_children("*", "Label", true, false).any(func(l): return not l.is_queued_for_deletion() and String(l.text).begins_with("No public rooms are open")), "no room: it says so, and what to do")
+	# "Public room" opens a public room under the name in the box.
+	menu.room_title = "Open house"
+	var pub: Button = menu.find_children("*", "Button", true, false).filter(func(b): return b.text == "Public room")[0]
+	pub.pressed.emit()
+	await get_tree().process_frame
+	t.check(_called(fake, ["createLobby", 2, 4]) or _called(fake, ["createLobby", 2, 8]), "the button opens a public lobby")
+	t.eq(fake.data[Net.lobby_id].get("name"), "Open house", "under the name in the box")
+	menu._end_match()
+	menu._box_off()
+	menu.queue_free()
+	_done(fake)
+
+func _list_lines(menu: Node) -> Array:
+	var out := []
+	var list: Node = menu.find_child("RoomList", true, false)
+	for row in list.get_children():
+		if row.is_queued_for_deletion() or not (row is HBoxContainer):
+			continue
+		out.append(String((row.find_children("*", "Label", true, false)[0] as Label).text))
+	return out
+
+func test_without_steam_the_multiplayer_screen_says_where_public_rooms_are() -> void:
+	Net.leave()
+	var menu := _menu_over_steam()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	menu.show_screen("mp")
+	await get_tree().process_frame
+	t.check(menu.find_child("NoPublicRoomsNote", true, false) != null, "no Steam: the screen says that public rooms are listed through Steam, and that a friend is given the address")
+	t.check(menu.find_child("RoomList", true, false) == null and menu.find_child("RoomName", true, false) == null, "and has no list and no room name to give")
+	t.check(menu.find_child("RoomPassword", true, false) is LineEdit and menu.find_child("JoinPassword", true, false) is LineEdit, "the passwords are there still, for a room by address")
+	menu.queue_free()
+
+func test_the_host_of_a_steam_room_has_a_switch_for_who_can_find_it() -> void:
+	var fake := _steam()
+	var menu := _menu_over_steam()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	menu._set_mp_kind(Net.KIND_ARENA)
+	menu._host_room(func(): Net.host_steam(true, "", false, "Open house"))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	t.eq(menu.screen, "room", "the room is open")
+	var box: OptionButton = menu.find_child("LobbyVisibility", true, false)
+	t.check(box != null and box.item_count == 3, "its lobby has the switch: public, friends only, invite only")
+	t.eq(box.selected, 0, "on public, as the room was opened")
+	box.item_selected.emit(1)
+	t.check(_called(fake, ["setLobbyType", Net.lobby_id, 1]) and Net.room_visibility == Net.VIS_FRIENDS, "friends only: Steam is told, and the room says it")
+	box.item_selected.emit(2)
+	t.check(_called(fake, ["setLobbyType", Net.lobby_id, 0]) and Net.room_visibility == Net.VIS_PRIVATE, "invite only: Steam is told")
+	box.item_selected.emit(0)
+	t.check(_called(fake, ["setLobbyType", Net.lobby_id, 2]) and Net.room_visibility == Net.VIS_PUBLIC, "and public again")
+	menu._end_match()
+	menu._box_off()
+	menu.queue_free()
+	Net.leave()
 	_done(fake)
 
 func test_joining_a_room_of_this_build_makes_a_client_to_its_owner() -> void:

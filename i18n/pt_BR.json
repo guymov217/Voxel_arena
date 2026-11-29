@@ -3186,5 +3186,14 @@
  "%ds": "%d s",
  "Too easy": "Fácil demais",
  "Just right": "Na medida",
- "Too hard": "Difícil demais"
+ "Too hard": "Difícil demais",
+ "Public room": "Sala pública",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "Sala pública: qualquer pessoa que jogue esta versão encontra a sala na lista. Só amigos: seus amigos da Steam podem entrar. Só por convite: apenas quem você convidar.",
+ "PUBLIC ROOMS": "SALAS PÚBLICAS",
+ "Room name (optional)": "Nome da sala (opcional)",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "As salas públicas aparecem pela Steam. Sem ela, passe o endereço aos seus amigos (Criar por endereço).",
+ "Rooms on another version of the game: %d": "Salas de outra versão do jogo: %d",
+ "Who can find this room": "Quem pode encontrar esta sala",
+ "Public (listed for everyone)": "Pública (visível para todos)",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "Nenhuma sala pública aberta agora. Abra uma e os outros poderão entrar por esta lista."
 }

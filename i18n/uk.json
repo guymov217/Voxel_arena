@@ -3186,5 +3186,14 @@
  "%ds": "%d с",
  "Too easy": "Надто легко",
  "Just right": "Якраз",
- "Too hard": "Надто важко"
+ "Too hard": "Надто важко",
+ "Public room": "Публічна кімната",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "Публічна кімната: кожен, хто грає цією версією, знайде кімнату в списку. Лише друзі: приєднатися можуть ваші друзі зі Steam. Лише за запрошенням: тільки ті, кого ви запросите.",
+ "PUBLIC ROOMS": "ПУБЛІЧНІ КІМНАТИ",
+ "Room name (optional)": "Назва кімнати (необов'язково)",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "Публічні кімнати показуються через Steam. Без нього повідомте друзям адресу (Створити за адресою).",
+ "Rooms on another version of the game: %d": "Кімнат іншої версії гри: %d",
+ "Who can find this room": "Хто може знайти цю кімнату",
+ "Public (listed for everyone)": "Публічна (видна всім)",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "Зараз немає відкритих публічних кімнат. Відкрийте свою, і інші зможуть приєднатися до неї з цього списку."
 }

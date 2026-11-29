@@ -3186,5 +3186,14 @@
  "%ds": "%d秒",
  "Too easy": "太简单",
  "Just right": "刚刚好",
- "Too hard": "太难"
+ "Too hard": "太难",
+ "Public room": "公开房间",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "公开房间：所有玩这个版本的人都能在列表中找到房间。仅限好友：你的 Steam 好友可以加入。仅限邀请：只有你邀请的人能加入。",
+ "PUBLIC ROOMS": "公开房间",
+ "Room name (optional)": "房间名称（可选）",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "公开房间通过 Steam 列出。没有 Steam 时，请把地址告诉你的朋友（通过地址创建）。",
+ "Rooms on another version of the game: %d": "其他游戏版本的房间：%d",
+ "Who can find this room": "谁能找到这个房间",
+ "Public (listed for everyone)": "公开（所有人可见）",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "目前没有开放的公开房间。创建一个，其他人就能从这个列表加入。"
 }

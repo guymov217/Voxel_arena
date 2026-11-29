@@ -3186,5 +3186,14 @@
  "%ds": "%d с",
  "Too easy": "Слишком легко",
  "Just right": "В самый раз",
- "Too hard": "Слишком трудно"
+ "Too hard": "Слишком трудно",
+ "Public room": "Публичная комната",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "Публичная комната: любой игрок этой версии найдёт комнату в списке. Только друзья: войти смогут ваши друзья из Steam. Только по приглашению: войдут лишь те, кого вы пригласите.",
+ "PUBLIC ROOMS": "ПУБЛИЧНЫЕ КОМНАТЫ",
+ "Room name (optional)": "Название комнаты (необязательно)",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "Публичные комнаты показываются через Steam. Без него сообщите друзьям адрес (Создать по адресу).",
+ "Rooms on another version of the game: %d": "Комнат другой версии игры: %d",
+ "Who can find this room": "Кто может найти эту комнату",
+ "Public (listed for everyone)": "Публичная (видна всем)",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "Сейчас нет открытых публичных комнат. Откройте свою, и другие смогут войти в неё из этого списка."
 }

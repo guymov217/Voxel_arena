@@ -186,6 +186,15 @@ func setLobbyData(id: int, key: String, value: String) -> bool:
 func getLobbyData(id: int, key: String) -> String:
 	return String((_read(int(id)).get("data", {}) as Dictionary).get(key, ""))
 
+## (Steam: a room is found by a search only when it is public, or invisible; friends only and private ones are not.)
+func setLobbyType(id: int, type: int) -> bool:
+	var d := _read(int(id))
+	if d.is_empty() or String(d.owner) != str(user):
+		return false
+	d.type = type
+	_write(int(id), d)
+	return true
+
 func setLobbyJoinable(id: int, on: bool) -> bool:
 	var d := _read(int(id))
 	if d.is_empty():
@@ -243,11 +252,13 @@ func requestLobbyList() -> void:
 			continue
 		var id := int(f.trim_prefix("lobby_").trim_suffix(".json"))
 		var d := _read(id)
-		if d.is_empty() or not bool(d.get("joinable", false)):
+		if d.is_empty() or not bool(d.get("joinable", false)) or int(d.get("type", 2)) < 2:
 			continue
 		var fits := true
 		for k in _filters:
-			if (d.data as Dictionary).get(k, "") != _filters[k][0]:
+			var got: String = String((d.data as Dictionary).get(k, ""))
+			var want: String = String(_filters[k][0])
+			if (int(_filters[k][1]) == 3 and got == want) or (int(_filters[k][1]) != 3 and got != want):   # (3: not equal)
 				fits = false
 		if _slots > 0 and getNumLobbyMembers(id) + _slots > int(d.get("max", 0)):
 			fits = false

@@ -3186,5 +3186,14 @@
  "%ds": "%d sn",
  "Too easy": "Çok kolay",
  "Just right": "Tam kararında",
- "Too hard": "Çok zor"
+ "Too hard": "Çok zor",
+ "Public room": "Herkese açık oda",
+ "Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": "Herkese açık oda: bu sürümü oynayan herkes odayı listede bulur. Sadece arkadaşlar: Steam arkadaşların katılabilir. Sadece davetle: yalnızca davet ettiklerin katılabilir.",
+ "PUBLIC ROOMS": "HERKESE AÇIK ODALAR",
+ "Room name (optional)": "Oda adı (isteğe bağlı)",
+ "Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": "Herkese açık odalar Steam üzerinden listelenir. Steam yoksa arkadaşlarına adresi ver (Adresle kur).",
+ "Rooms on another version of the game: %d": "Oyunun başka sürümündeki odalar: %d",
+ "Who can find this room": "Bu odayı kimler bulabilir",
+ "Public (listed for everyone)": "Herkese açık (herkese listelenir)",
+ "No public rooms are open right now. Open one, and others can join it from this list.": "Şu an açık herkese açık oda yok. Bir tane aç, başkaları bu listeden katılabilir."
 }

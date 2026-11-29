@@ -86,6 +86,10 @@ the fight for everyone and after the bout everyone is back in the yard.
   a + is a free place, and for the host it is a button: it copies the address of this computer for a friend to join by.
   *Mute* is for you alone; *Remove* asks twice and the friend cannot come back until a new room is opened.
   Esc in the yard opens the pause menu: *The room* is the same lobby over the game.
+- **Public rooms on one PC, without Steam.** `multiplayer_public_rooms.bat` opens two windows, Aulus and Brutus, with Steam standing in for itself
+  (a folder the two share): in Aulus open Multiplayer, give the room a name and press **Public room**; in Brutus open Multiplayer: the room is in
+  PUBLIC ROOMS under its name (within ten seconds, or press **Refresh rooms**) and **Join** takes him in. In Aulus's lobby "Who can find this room" takes it
+  out of the list (Friends only, Invite only) and back. One room at a time: the two windows share one port.
 - **What the lobby adds.** The guest's **I'm ready** turns his card READY and the head counts "2 of 3 ready"; each card says in
   a line what its man carries; a campaign room says "Campaign · bout N · how a fall is dealt with"; the line under the cards
   takes typed words and six quick phrases for everyone. A room opened with a password turns away a wrong one ("Wrong
@@ -155,7 +159,7 @@ before the demo goes out:
 
 1. **Steam build.** Upload the build to a private beta branch (docs/DEMO.md) and give the testers
    keys or the branch password. The game needs GodotSteam and the Steam client running: the
-   Multiplayer menu then offers **Host a Steam lobby**.
+   Multiplayer menu then offers **Public room**, **Friends only** and **Invite only**.
 2. **Rounds of players.** 2 players first, then 4, then a full room of 8. Each round, a campaign
    bout with enemies and a free-for-all, 10 minutes. Change who hosts: a fast computer, then an
    ordinary one (the host's computer runs the whole fight), and players far apart (another
@@ -264,8 +268,9 @@ its own build.
 
 | # | A | B | You should see |
 |---|---|---|---|
-| 1 | Multiplayer → Host a Steam lobby | | A is in a room; Steam shows A as "In an arena" to friends |
-| 2 | | Multiplayer → the room list | A's room is listed with A's name and 1 player |
+| 1 | Multiplayer → type a room name → Public room | | A is in a room; Steam shows A as "In an arena" to friends |
+| 2 | | Multiplayer → PUBLIC ROOMS | A's room is listed under its name with 1 player (the list asks again by itself every ten seconds) |
+| 2b | In the lobby, "Who can find this room" → Friends only | Refresh rooms | A's room is gone from B's list; back on Public it is there again |
 | 3 | | Join it | B appears in A's room; both see each other walk in the yard |
 | 4 | Start a bout (the gate) | | both fight; damage and voxels show on both screens; the round ends for both |
 | 5 | | Esc → Leave | A sees B go; B lands on the multiplayer screen |

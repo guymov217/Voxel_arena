@@ -33,19 +33,19 @@
 ],
 "Gladiator": [
 "scripts/net/net.gd:45",
-"scripts/ui/menu.gd:218",
-"scripts/ui/menu.gd:630",
-"scripts/ui/menu.gd:1036",
-"scripts/ui/menu.gd:1185",
-"scripts/ui/menu.gd:2774",
-"scripts/ui/menu.gd:2784",
-"scripts/ui/menu.gd:4043",
-"scripts/ui/menu.gd:4280",
-"scripts/ui/menu.gd:4555",
-"scripts/ui/menu.gd:4667",
-"scripts/ui/menu.gd:4891",
-"scripts/ui/menu.gd:5271",
-"scripts/ui/menu.gd:5474",
+"scripts/ui/menu.gd:219",
+"scripts/ui/menu.gd:631",
+"scripts/ui/menu.gd:1037",
+"scripts/ui/menu.gd:1186",
+"scripts/ui/menu.gd:2775",
+"scripts/ui/menu.gd:2785",
+"scripts/ui/menu.gd:4082",
+"scripts/ui/menu.gd:4319",
+"scripts/ui/menu.gd:4594",
+"scripts/ui/menu.gd:4706",
+"scripts/ui/menu.gd:4930",
+"scripts/ui/menu.gd:5310",
+"scripts/ui/menu.gd:5513",
 "scripts/fighter/fighter.gd:85",
 "scripts/game/yard.gd:44",
 "scripts/game/modes.gd:105",
@@ -63,76 +63,77 @@
 ],
 "Steam is not running": [
 "scripts/net/net.gd:166",
-"scripts/net/net.gd:428",
-"scripts/net/net.gd:487",
-"scripts/ui/menu.gd:3316"
+"scripts/net/net.gd:452",
+"scripts/net/net.gd:515",
+"scripts/ui/menu.gd:3331"
 ],
 "Steam is running but this game has no Steam multiplayer library": [
 "scripts/net/net.gd:173"
 ],
 "The host": [
-"scripts/net/net.gd:285"
+"scripts/net/net.gd:292"
 ],
 "Guest": [
-"scripts/net/net.gd:376",
-"scripts/net/net.gd:910",
-"scripts/net/net.gd:1291",
-"scripts/net/net.gd:1487",
-"scripts/net/net.gd:1528"
+"scripts/net/net.gd:383",
+"scripts/net/net.gd:940",
+"scripts/net/net.gd:953",
+"scripts/net/net.gd:1338",
+"scripts/net/net.gd:1536",
+"scripts/net/net.gd:1577"
 ],
 "Steam could not make the lobby (%d)": [
-"scripts/net/net.gd:439"
+"scripts/net/net.gd:465"
 ],
 "%s's arena": [
-"scripts/net/net.gd:447",
+"scripts/net/net.gd:474",
 "scripts/ui/lobby_screen.gd:249"
 ],
 "%s's party": [
-"scripts/net/net.gd:447",
+"scripts/net/net.gd:474",
 "scripts/ui/lobby_screen.gd:249"
 ],
 "Steam networking failed (%d)": [
-"scripts/net/net.gd:454",
-"scripts/net/net.gd:526"
+"scripts/net/net.gd:481",
+"scripts/net/net.gd:554"
 ],
 "Joining a friend's room...": [
-"scripts/net/net.gd:493"
+"scripts/net/net.gd:521"
 ],
 "Could not join that lobby (%d)": [
-"scripts/net/net.gd:503"
+"scripts/net/net.gd:531"
 ],
 "That room runs another version of the game (%s; yours is %s): update the game and join again.": [
-"scripts/net/net.gd:514"
-],
-"This room has a password: type it in the password box above the rooms, and join again": [
-"scripts/net/net.gd:519"
-],
-"In an arena": [
 "scripts/net/net.gd:542"
 ],
+"This room has a password: type it in the password box above the rooms, and join again": [
+"scripts/net/net.gd:547"
+],
+"In an arena": [
+"scripts/net/net.gd:570"
+],
 "CN=": [
-"scripts/net/net.gd:669"
+"scripts/net/net.gd:697"
 ],
 "Could not get back into the room": [
-"scripts/net/net.gd:948"
+"scripts/net/net.gd:995"
 ],
 "Weapon": [
-"scripts/net/net.gd:1367",
+"scripts/net/net.gd:1414",
 "scripts/ui/weapon_view.gd:49",
-"scripts/ui/menu.gd:3174",
+"scripts/ui/menu.gd:3175",
 "scripts/game/match.gd:3024"
 ],
 "The host's game is another version (%s; yours is %s): update the game and join again.": [
-"scripts/net/net.gd:1447"
+"scripts/net/net.gd:1494"
 ],
 "The room is full": [
-"scripts/net/net.gd:1449"
+"scripts/net/net.gd:1496"
 ],
 "Wrong password": [
-"scripts/net/net.gd:1451"
+"scripts/net/net.gd:1498"
 ],
 "The host removed you from the room": [
-"scripts/net/net.gd:1453"
+"scripts/net/net.gd:1500"
 ],
 "For the crowd": [
 "scripts/ui/gate_screen.gd:89",
@@ -188,9 +189,9 @@
 ],
 "The arena gate": [
 "scripts/ui/gate_screen.gd:190",
-"scripts/ui/menu.gd:678",
-"scripts/ui/menu.gd:874",
-"scripts/ui/menu.gd:956",
+"scripts/ui/menu.gd:679",
+"scripts/ui/menu.gd:875",
+"scripts/ui/menu.gd:957",
 "scripts/game/yard.gd:8"
 ],
 "Bout %s of the ladder · choose your fight": [
@@ -204,7 +205,7 @@
 ],
 "◀  Back to the yard  (Esc)": [
 "scripts/ui/gate_screen.gd:244",
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "through the gate": [
 "scripts/ui/gate_screen.gd:279"
@@ -287,7 +288,7 @@
 ],
 "The ": [
 "scripts/ui/bracket_view.gd:117",
-"scripts/ui/menu.gd:1179"
+"scripts/ui/menu.gd:1180"
 ],
 "BLOOD": [
 "scripts/ui/hud.gd:479",
@@ -306,7 +307,7 @@
 ],
 "Kills": [
 "scripts/ui/hud.gd:835",
-"scripts/ui/menu.gd:5391",
+"scripts/ui/menu.gd:5430",
 "scripts/game/bout_report.gd:17",
 "scripts/game/run_scroll.gd:8"
 ],
@@ -446,8 +447,8 @@
 ],
 "The market": [
 "scripts/ui/market_screen.gd:71",
-"scripts/ui/menu.gd:2668",
-"scripts/ui/menu.gd:2711",
+"scripts/ui/menu.gd:2669",
+"scripts/ui/menu.gd:2712",
 "scripts/game/yard.gd:10"
 ],
 "Drag to turn it": [
@@ -459,9 +460,9 @@
 ],
 "Main menu": [
 "scripts/ui/market_screen.gd:126",
-"scripts/ui/menu.gd:2674",
-"scripts/ui/menu.gd:2704",
-"scripts/ui/menu.gd:5553"
+"scripts/ui/menu.gd:2675",
+"scripts/ui/menu.gd:2705",
+"scripts/ui/menu.gd:5592"
 ],
 "LOCKED": [
 "scripts/ui/market_screen.gd:227"
@@ -491,10 +492,10 @@
 "scripts/ui/market_screen.gd:381",
 "scripts/ui/armour_shop.gd:260",
 "scripts/ui/armour_shop.gd:285",
-"scripts/ui/menu.gd:2010",
-"scripts/ui/menu.gd:2338",
-"scripts/ui/menu.gd:2911",
-"scripts/ui/menu.gd:2923",
+"scripts/ui/menu.gd:2011",
+"scripts/ui/menu.gd:2339",
+"scripts/ui/menu.gd:2912",
+"scripts/ui/menu.gd:2924",
 "scripts/ui/physician_screen.gd:480",
 "scripts/game/circus.gd:141"
 ],
@@ -516,7 +517,7 @@
 "scripts/ui/forge.gd:344",
 "scripts/ui/forge.gd:354",
 "scripts/ui/forge.gd:357",
-"scripts/ui/lobby_screen.gd:439",
+"scripts/ui/lobby_screen.gd:460",
 "scripts/ui/station_kit.gd:121"
 ],
 "Label": [
@@ -580,7 +581,7 @@
 "Clear": [
 "scripts/ui/armour_forge.gd:216",
 "scripts/ui/forge.gd:1200",
-"scripts/ui/menu.gd:3697"
+"scripts/ui/menu.gd:3736"
 ],
 "Cover all round": [
 "scripts/ui/armour_forge.gd:220"
@@ -595,7 +596,7 @@
 ],
 "Plain": [
 "scripts/ui/armour_forge.gd:245",
-"scripts/ui/menu.gd:4301"
+"scripts/ui/menu.gd:4340"
 ],
 "◀ Turn": [
 "scripts/ui/armour_forge.gd:271"
@@ -630,7 +631,7 @@
 ],
 "Keep it": [
 "scripts/ui/armour_forge.gd:370",
-"scripts/ui/menu.gd:1998"
+"scripts/ui/menu.gd:1999"
 ],
 "%d plates": [
 "scripts/ui/armour_forge.gd:386"
@@ -662,37 +663,37 @@
 ],
 "Head": [
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:2043",
+"scripts/ui/menu.gd:2044",
 "scripts/game/armory.gd:80",
 "data/body.json#label"
 ],
 "Body": [
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:2043",
-"scripts/ui/menu.gd:2051",
+"scripts/ui/menu.gd:2044",
+"scripts/ui/menu.gd:2052",
 "scripts/game/armory.gd:81"
 ],
 "Arms": [
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:2043"
+"scripts/ui/menu.gd:2044"
 ],
 "Legs": [
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:2043"
+"scripts/ui/menu.gd:2044"
 ],
 "My designs": [
 "scripts/ui/armour_shop.gd:9",
 "scripts/ui/armour_shop.gd:79",
 "scripts/ui/armour_shop.gd:92",
 "scripts/ui/forge.gd:209",
-"scripts/ui/menu.gd:1493",
-"scripts/ui/menu.gd:2131",
-"scripts/ui/menu.gd:2138"
+"scripts/ui/menu.gd:1494",
+"scripts/ui/menu.gd:2132",
+"scripts/ui/menu.gd:2139"
 ],
 "WORN": [
 "scripts/ui/armour_shop.gd:161",
 "scripts/ui/armour_shop.gd:223",
-"scripts/ui/menu.gd:2110"
+"scripts/ui/menu.gd:2111"
 ],
 "Swap · %d denarii back": [
 "scripts/ui/armour_shop.gd:166",
@@ -700,14 +701,14 @@
 ],
 "Protection %s · %.1f kg": [
 "scripts/ui/armour_shop.gd:232",
-"scripts/ui/menu.gd:2119"
+"scripts/ui/menu.gd:2120"
 ],
 "Your own design, from the bench.": [
 "scripts/ui/armour_shop.gd:235"
 ],
 "Replaces your %s": [
 "scripts/ui/armour_shop.gd:241",
-"scripts/ui/menu.gd:2123"
+"scripts/ui/menu.gd:2124"
 ],
 "%d of %d plates knocked off · condition %d%%": [
 "scripts/ui/armour_shop.gd:254"
@@ -746,15 +747,15 @@
 ],
 "%d piece · %.1f kg": [
 "scripts/ui/armour_shop.gd:313",
-"scripts/ui/menu.gd:2187"
+"scripts/ui/menu.gd:2188"
 ],
 "%d pieces · %.1f kg": [
 "scripts/ui/armour_shop.gd:313",
-"scripts/ui/menu.gd:2187"
+"scripts/ui/menu.gd:2188"
 ],
 "Breath ×%.2f · pace %d%%": [
 "scripts/ui/armour_shop.gd:316",
-"scripts/ui/menu.gd:2188"
+"scripts/ui/menu.gd:2189"
 ],
 "Speed": [
 "scripts/ui/forge.gd:115",
@@ -843,9 +844,9 @@
 ],
 "Armour": [
 "scripts/ui/forge.gd:219",
-"scripts/ui/menu.gd:1713",
-"scripts/ui/menu.gd:1744",
-"scripts/ui/menu.gd:3075",
+"scripts/ui/menu.gd:1714",
+"scripts/ui/menu.gd:1745",
+"scripts/ui/menu.gd:3076",
 "scripts/ui/smith_screen.gd:124"
 ],
 "Make a piece of armour, plate by plate: where it goes, what it is made of": [
@@ -853,7 +854,7 @@
 ],
 "Name": [
 "scripts/ui/forge.gd:226",
-"scripts/ui/menu.gd:4286"
+"scripts/ui/menu.gd:4325"
 ],
 "Pin it": [
 "scripts/ui/forge.gd:235",
@@ -878,19 +879,19 @@
 "Back": [
 "scripts/ui/forge.gd:302",
 "scripts/ui/trainer_screen.gd:257",
-"scripts/ui/menu.gd:1232",
-"scripts/ui/menu.gd:1499",
-"scripts/ui/menu.gd:1732",
-"scripts/ui/menu.gd:1747",
-"scripts/ui/menu.gd:2207",
-"scripts/ui/menu.gd:2400",
-"scripts/ui/menu.gd:2506",
-"scripts/ui/menu.gd:2834",
-"scripts/ui/menu.gd:3021",
-"scripts/ui/menu.gd:3189",
-"scripts/ui/menu.gd:3339",
-"scripts/ui/menu.gd:3556",
-"scripts/ui/menu.gd:3595"
+"scripts/ui/menu.gd:1233",
+"scripts/ui/menu.gd:1500",
+"scripts/ui/menu.gd:1733",
+"scripts/ui/menu.gd:1748",
+"scripts/ui/menu.gd:2208",
+"scripts/ui/menu.gd:2401",
+"scripts/ui/menu.gd:2507",
+"scripts/ui/menu.gd:2835",
+"scripts/ui/menu.gd:3022",
+"scripts/ui/menu.gd:3190",
+"scripts/ui/menu.gd:3370",
+"scripts/ui/menu.gd:3595",
+"scripts/ui/menu.gd:3634"
 ],
 "Leave it as it was": [
 "scripts/ui/forge.gd:302"
@@ -917,7 +918,7 @@
 ],
 "Fights back": [
 "scripts/ui/forge.gd:720",
-"scripts/ui/menu.gd:1187"
+"scripts/ui/menu.gd:1188"
 ],
 "Try it in the arena": [
 "scripts/ui/forge.gd:724"
@@ -952,7 +953,7 @@
 ],
 "New weapon": [
 "scripts/ui/forge.gd:815",
-"scripts/ui/menu.gd:2945",
+"scripts/ui/menu.gd:2946",
 "scripts/game/forge_lib.gd:17"
 ],
 "Cut": [
@@ -1065,8 +1066,8 @@
 "Off": [
 "scripts/ui/forge.gd:1195",
 "scripts/ui/forge.gd:2715",
-"scripts/ui/menu.gd:3814",
-"scripts/ui/menu.gd:3914"
+"scripts/ui/menu.gd:3853",
+"scripts/ui/menu.gd:3953"
 ],
 "Surprise me": [
 "scripts/ui/forge.gd:1202"
@@ -1076,16 +1077,16 @@
 ],
 "More": [
 "scripts/ui/forge.gd:1207",
-"scripts/ui/menu.gd:2465"
+"scripts/ui/menu.gd:2466"
 ],
 "Take every block off but the grip, or let the forge surprise you": [
 "scripts/ui/forge.gd:1207"
 ],
 "Main hand": [
 "scripts/ui/forge.gd:1257",
-"scripts/ui/menu.gd:1200",
-"scripts/ui/menu.gd:1547",
-"scripts/ui/menu.gd:1705",
+"scripts/ui/menu.gd:1201",
+"scripts/ui/menu.gd:1548",
+"scripts/ui/menu.gd:1706",
 "scripts/ui/smith_screen.gd:328",
 "scripts/ui/smith_screen.gd:629"
 ],
@@ -1412,7 +1413,7 @@
 ],
 "Copy": [
 "scripts/ui/forge.gd:2352",
-"scripts/ui/menu.gd:3694"
+"scripts/ui/menu.gd:3733"
 ],
 "Leave the picked blocks where they are: the next move carries a copy of them": [
 "scripts/ui/forge.gd:2353"
@@ -1475,22 +1476,22 @@
 ],
 "Arena": [
 "scripts/ui/lobby_screen.gd:265",
-"scripts/ui/menu.gd:611",
-"scripts/ui/menu.gd:3293",
-"scripts/ui/menu.gd:3496",
-"scripts/ui/menu.gd:4105"
+"scripts/ui/menu.gd:612",
+"scripts/ui/menu.gd:3294",
+"scripts/ui/menu.gd:3530",
+"scripts/ui/menu.gd:4144"
 ],
 "Campaign": [
 "scripts/ui/lobby_screen.gd:265",
-"scripts/ui/menu.gd:3293",
-"scripts/ui/menu.gd:3496"
+"scripts/ui/menu.gd:3294",
+"scripts/ui/menu.gd:3530"
 ],
 "Go to the gate": [
 "scripts/ui/lobby_screen.gd:293"
 ],
 "Back to the fight": [
 "scripts/ui/lobby_screen.gd:295",
-"scripts/ui/menu.gd:5670"
+"scripts/ui/menu.gd:5709"
 ],
 "Enter the yard": [
 "scripts/ui/lobby_screen.gd:300"
@@ -1500,91 +1501,105 @@
 ],
 "I'm ready": [
 "scripts/ui/lobby_screen.gd:316",
-"scripts/ui/lobby_screen.gd:768",
-"scripts/ui/menu.gd:3236"
+"scripts/ui/lobby_screen.gd:789",
+"scripts/ui/menu.gd:3237"
 ],
 "Close the room": [
-"scripts/ui/lobby_screen.gd:320"
+"scripts/ui/lobby_screen.gd:322"
 ],
 "Leave the room": [
-"scripts/ui/lobby_screen.gd:320",
-"scripts/ui/menu.gd:3408"
+"scripts/ui/lobby_screen.gd:322",
+"scripts/ui/menu.gd:3442"
+],
+"Who can find this room": [
+"scripts/ui/lobby_screen.gd:330"
+],
+"Public (listed for everyone)": [
+"scripts/ui/lobby_screen.gd:336"
+],
+"Friends only": [
+"scripts/ui/lobby_screen.gd:336",
+"scripts/ui/menu.gd:3325"
+],
+"Invite only": [
+"scripts/ui/lobby_screen.gd:336",
+"scripts/ui/menu.gd:3325"
 ],
 "Begin the campaign": [
-"scripts/ui/lobby_screen.gd:339",
-"scripts/ui/menu.gd:599"
+"scripts/ui/lobby_screen.gd:360",
+"scripts/ui/menu.gd:600"
 ],
 "Continue the campaign": [
-"scripts/ui/lobby_screen.gd:339",
-"scripts/ui/menu.gd:599"
+"scripts/ui/lobby_screen.gd:360",
+"scripts/ui/menu.gd:600"
 ],
 "%d at most": [
-"scripts/ui/lobby_screen.gd:343"
+"scripts/ui/lobby_screen.gd:364"
 ],
 "Invite": [
-"scripts/ui/lobby_screen.gd:541"
+"scripts/ui/lobby_screen.gd:562"
 ],
 "Copied": [
-"scripts/ui/lobby_screen.gd:584"
+"scripts/ui/lobby_screen.gd:605"
 ],
 "HOST": [
-"scripts/ui/lobby_screen.gd:621"
+"scripts/ui/lobby_screen.gd:642"
 ],
 "YOU": [
-"scripts/ui/lobby_screen.gd:623",
-"scripts/ui/menu.gd:1197"
+"scripts/ui/lobby_screen.gd:644",
+"scripts/ui/menu.gd:1198"
 ],
 "READY": [
-"scripts/ui/lobby_screen.gd:626"
+"scripts/ui/lobby_screen.gd:647"
 ],
 "The round trip to the host: under 60 ms is smooth, over 180 ms will feel late.": [
-"scripts/ui/lobby_screen.gd:648"
+"scripts/ui/lobby_screen.gd:669"
 ],
 "Unmute": [
-"scripts/ui/lobby_screen.gd:662",
-"scripts/ui/lobby_screen.gd:670"
+"scripts/ui/lobby_screen.gd:683",
+"scripts/ui/lobby_screen.gd:691"
 ],
 "Mute": [
-"scripts/ui/lobby_screen.gd:662",
-"scripts/ui/lobby_screen.gd:670"
+"scripts/ui/lobby_screen.gd:683",
+"scripts/ui/lobby_screen.gd:691"
 ],
 "Stop hearing this player's voice (only for you)": [
-"scripts/ui/lobby_screen.gd:664"
+"scripts/ui/lobby_screen.gd:685"
 ],
 "Remove": [
-"scripts/ui/lobby_screen.gd:673"
+"scripts/ui/lobby_screen.gd:694"
 ],
 "Send this player out of the room: they cannot come back until you open a new one": [
-"scripts/ui/lobby_screen.gd:675"
+"scripts/ui/lobby_screen.gd:696"
 ],
 "Sure?": [
-"scripts/ui/lobby_screen.gd:679"
+"scripts/ui/lobby_screen.gd:700"
 ],
 "%d pieces of armour": [
-"scripts/ui/lobby_screen.gd:696",
-"scripts/ui/menu.gd:1821"
+"scripts/ui/lobby_screen.gd:717",
+"scripts/ui/menu.gd:1822"
 ],
 "1 piece of armour": [
-"scripts/ui/lobby_screen.gd:696",
-"scripts/ui/menu.gd:1821"
+"scripts/ui/lobby_screen.gd:717",
+"scripts/ui/menu.gd:1822"
 ],
 "Connection lost: the place is kept": [
-"scripts/ui/lobby_screen.gd:729"
+"scripts/ui/lobby_screen.gd:750"
 ],
 "Give the place up": [
-"scripts/ui/lobby_screen.gd:739"
+"scripts/ui/lobby_screen.gd:760"
 ],
 "%d of %d ready": [
-"scripts/ui/lobby_screen.gd:763"
+"scripts/ui/lobby_screen.gd:784"
 ],
 "Not ready": [
-"scripts/ui/lobby_screen.gd:768"
+"scripts/ui/lobby_screen.gd:789"
 ],
 "Campaign · bout %d · %s": [
-"scripts/ui/lobby_screen.gd:777"
+"scripts/ui/lobby_screen.gd:798"
 ],
 "Say something to the room": [
-"scripts/ui/lobby_screen.gd:794"
+"scripts/ui/lobby_screen.gd:815"
 ],
 "Quick start": [
 "scripts/ui/forge_lesson.gd:12"
@@ -1705,7 +1720,7 @@
 ],
 "THE RUDIS": [
 "scripts/ui/ending_scene.gd:245",
-"scripts/ui/menu.gd:5504"
+"scripts/ui/menu.gd:5543"
 ],
 "The wooden sword: you are free.": [
 "scripts/ui/ending_scene.gd:245"
@@ -1780,1489 +1795,1498 @@
 "scripts/ui/weapon_view.gd:97"
 ],
 "Hat": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Hair": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Hair colour": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Beard": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Cape": [
-"scripts/ui/menu.gd:48",
+"scripts/ui/menu.gd:49",
 "data/armor.json#name"
 ],
 "Eyes": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Eye colour": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Mouth": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Face": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Nose": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "Scar": [
-"scripts/ui/menu.gd:48"
+"scripts/ui/menu.gd:49"
 ],
 "%s is back": [
-"scripts/ui/menu.gd:168"
+"scripts/ui/menu.gd:169"
 ],
 "In the lobby": [
-"scripts/ui/menu.gd:190"
+"scripts/ui/menu.gd:191"
 ],
 "The host left": [
-"scripts/ui/menu.gd:214"
+"scripts/ui/menu.gd:215"
 ],
 "Joining your friend's room...": [
-"scripts/ui/menu.gd:223"
+"scripts/ui/menu.gd:224"
 ],
 "%s  (Ironman)": [
-"scripts/ui/menu.gd:353"
+"scripts/ui/menu.gd:354"
 ],
 "Won by taking the rudis on Ironman, never once fallen": [
-"scripts/ui/menu.gd:353"
+"scripts/ui/menu.gd:354"
 ],
 "%s  (the rudis)": [
-"scripts/ui/menu.gd:354"
+"scripts/ui/menu.gd:355"
 ],
 "Won with the rudis: the whole campaign won": [
-"scripts/ui/menu.gd:354"
+"scripts/ui/menu.gd:355"
 ],
 "◀  Leave the market  (Esc)": [
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "◀  Leave the smith  (Esc)": [
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "◀  Leave the physician  (Esc)": [
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "◀  Leave the board  (Esc)": [
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "◀  Leave the gate  (Esc)": [
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "◀  Leave the stall  (Esc)": [
-"scripts/ui/menu.gd:464"
+"scripts/ui/menu.gd:465"
 ],
 "DEMO": [
-"scripts/ui/menu.gd:561"
+"scripts/ui/menu.gd:562"
 ],
 "FORGE  ·  FIGHT  ·  FALL": [
-"scripts/ui/menu.gd:574"
+"scripts/ui/menu.gd:575"
 ],
 "Bout %s of %d · %s": [
-"scripts/ui/menu.gd:600"
+"scripts/ui/menu.gd:601"
 ],
 "Sixty-four bouts to freedom": [
-"scripts/ui/menu.gd:600"
+"scripts/ui/menu.gd:601"
 ],
 "Bread & Circuses": [
-"scripts/ui/menu.gd:606",
-"scripts/ui/menu.gd:986"
+"scripts/ui/menu.gd:607",
+"scripts/ui/menu.gd:987"
 ],
 "Your gladiator": [
-"scripts/ui/menu.gd:607",
-"scripts/ui/menu.gd:4266"
+"scripts/ui/menu.gd:608",
+"scripts/ui/menu.gd:4305"
 ],
 "The Ludus yard (admin)": [
-"scripts/ui/menu.gd:609"
+"scripts/ui/menu.gd:610"
 ],
 "Training": [
-"scripts/ui/menu.gd:612",
-"scripts/ui/menu.gd:1131"
+"scripts/ui/menu.gd:613",
+"scripts/ui/menu.gd:1132"
 ],
 "The forge": [
-"scripts/ui/menu.gd:613"
+"scripts/ui/menu.gd:614"
 ],
 "Multiplayer": [
-"scripts/ui/menu.gd:614",
-"scripts/ui/menu.gd:3304"
+"scripts/ui/menu.gd:615",
+"scripts/ui/menu.gd:3305"
 ],
 "Settings": [
-"scripts/ui/menu.gd:623",
-"scripts/ui/menu.gd:5692"
+"scripts/ui/menu.gd:624",
+"scripts/ui/menu.gd:5731"
 ],
 "Credits": [
-"scripts/ui/menu.gd:624"
-],
-"Quit": [
 "scripts/ui/menu.gd:625"
 ],
+"Quit": [
+"scripts/ui/menu.gd:626"
+],
 "%s  ·  %d denarii%s": [
-"scripts/ui/menu.gd:630"
+"scripts/ui/menu.gd:631"
 ],
 "  ·  Unbroken": [
-"scripts/ui/menu.gd:630"
+"scripts/ui/menu.gd:631"
 ],
 "Back in the yard": [
-"scripts/ui/menu.gd:661"
+"scripts/ui/menu.gd:662"
 ],
 "The host picks the fight for the room": [
-"scripts/ui/menu.gd:678"
+"scripts/ui/menu.gd:679"
 ],
 "The host leads the party through": [
-"scripts/ui/menu.gd:874"
+"scripts/ui/menu.gd:875"
 ],
 "Close the room (main menu)": [
-"scripts/ui/menu.gd:889",
-"scripts/ui/menu.gd:996",
-"scripts/ui/menu.gd:5706"
+"scripts/ui/menu.gd:890",
+"scripts/ui/menu.gd:997",
+"scripts/ui/menu.gd:5745"
 ],
 "Pick the fight. You come back to the yard afterwards.": [
-"scripts/ui/menu.gd:957"
+"scripts/ui/menu.gd:958"
 ],
 "You have finished the demo": [
-"scripts/ui/menu.gd:963",
-"scripts/ui/menu.gd:979"
+"scripts/ui/menu.gd:964",
+"scripts/ui/menu.gd:980"
 ],
 "Next co-op bout: %s · %s": [
-"scripts/ui/menu.gd:968"
+"scripts/ui/menu.gd:969"
 ],
 "Bout %d": [
-"scripts/ui/menu.gd:968",
-"scripts/ui/menu.gd:983",
+"scripts/ui/menu.gd:969",
+"scripts/ui/menu.gd:984",
 "scripts/game/yard_play.gd:203",
 "scripts/game/match.gd:454",
 "scripts/autoload/data.gd:149"
 ],
 "The co-op campaign · bout %d (all of you)": [
-"scripts/ui/menu.gd:969"
+"scripts/ui/menu.gd:970"
 ],
 "The host leads the party through the gate.": [
-"scripts/ui/menu.gd:973"
+"scripts/ui/menu.gd:974"
 ],
 "Next bout: %s · %s": [
-"scripts/ui/menu.gd:983"
-],
-"The Campaign · bout %d": [
 "scripts/ui/menu.gd:984"
 ],
+"The Campaign · bout %d": [
+"scripts/ui/menu.gd:985"
+],
 "Fights and party modes": [
-"scripts/ui/menu.gd:990"
+"scripts/ui/menu.gd:991"
 ],
 "Invite friends (Steam)": [
-"scripts/ui/menu.gd:995",
-"scripts/ui/menu.gd:5705"
+"scripts/ui/menu.gd:996",
+"scripts/ui/menu.gd:5744"
 ],
 "Leave the room (main menu)": [
-"scripts/ui/menu.gd:996",
-"scripts/ui/menu.gd:5706"
+"scripts/ui/menu.gd:997",
+"scripts/ui/menu.gd:5745"
 ],
 "Leave the yard (main menu)": [
-"scripts/ui/menu.gd:998"
+"scripts/ui/menu.gd:999"
 ],
 "The mission board": [
-"scripts/ui/menu.gd:1010",
+"scripts/ui/menu.gd:1011",
 "scripts/game/yard.gd:11"
 ],
 "Rank: %s · reputation %d%s": [
-"scripts/ui/menu.gd:1012"
+"scripts/ui/menu.gd:1013"
 ],
 " · %s at %d": [
-"scripts/ui/menu.gd:1012"
+"scripts/ui/menu.gd:1013"
 ],
 " · the highest rank": [
-"scripts/ui/menu.gd:1012"
+"scripts/ui/menu.gd:1013"
 ],
 "For the next fight:": [
-"scripts/ui/menu.gd:1022"
+"scripts/ui/menu.gd:1023"
 ],
 "%s  %s  (%d/%d) · %d denarii, %d reputation": [
-"scripts/ui/menu.gd:1027"
+"scripts/ui/menu.gd:1028"
 ],
 "+%d reputation": [
-"scripts/ui/menu.gd:1050"
+"scripts/ui/menu.gd:1051"
 ],
 " · missions done: %s (+%d denarii)": [
-"scripts/ui/menu.gd:1052"
+"scripts/ui/menu.gd:1053"
 ],
 " · NEW RANK: %s!": [
-"scripts/ui/menu.gd:1054"
+"scripts/ui/menu.gd:1055"
 ],
 "Controls": [
-"scripts/ui/menu.gd:1063",
-"scripts/ui/menu.gd:3529"
+"scripts/ui/menu.gd:1064",
+"scripts/ui/menu.gd:3568"
 ],
 "Click a key, then press the new one (Esc cancels). Gamepad: left stick walks, right stick looks; hold the right trigger and the right stick moves the sword hand, the left trigger the shield hand. A jump, B kick, X grab, Y throw, LB shove, RB thrust, D-pad uses the kit.": [
-"scripts/ui/menu.gd:1064"
+"scripts/ui/menu.gd:1065"
 ],
 "Press a key…": [
-"scripts/ui/menu.gd:1081"
+"scripts/ui/menu.gd:1082"
 ],
 "Reset to defaults": [
-"scripts/ui/menu.gd:1086"
+"scripts/ui/menu.gd:1087"
 ],
 "Back to the defaults": [
-"scripts/ui/menu.gd:1088"
+"scripts/ui/menu.gd:1089"
 ],
 "Done": [
-"scripts/ui/menu.gd:1088",
-"scripts/ui/menu.gd:1732"
+"scripts/ui/menu.gd:1089",
+"scripts/ui/menu.gd:1733"
 ],
 "That key cannot be bound": [
-"scripts/ui/menu.gd:1101"
+"scripts/ui/menu.gd:1102"
 ],
 "Tutorial": [
-"scripts/ui/menu.gd:1134"
+"scripts/ui/menu.gd:1135"
 ],
 "THE ENEMY": [
-"scripts/ui/menu.gd:1175"
+"scripts/ui/menu.gd:1176"
 ],
 "Who": [
-"scripts/ui/menu.gd:1185"
+"scripts/ui/menu.gd:1186"
 ],
 "Nobody": [
-"scripts/ui/menu.gd:1185"
+"scripts/ui/menu.gd:1186"
 ],
 "How many": [
-"scripts/ui/menu.gd:1186"
+"scripts/ui/menu.gd:1187"
 ],
 "One": [
-"scripts/ui/menu.gd:1186"
+"scripts/ui/menu.gd:1187"
 ],
 "Two": [
-"scripts/ui/menu.gd:1186"
+"scripts/ui/menu.gd:1187"
 ],
 "Three": [
-"scripts/ui/menu.gd:1186"
+"scripts/ui/menu.gd:1187"
 ],
 "Behaviour": [
-"scripts/ui/menu.gd:1187"
+"scripts/ui/menu.gd:1188"
 ],
 "Defends only": [
-"scripts/ui/menu.gd:1187"
+"scripts/ui/menu.gd:1188"
 ],
 "Stands still (a dummy)": [
-"scripts/ui/menu.gd:1187"
+"scripts/ui/menu.gd:1188"
 ],
 "Walks about, never attacks": [
-"scripts/ui/menu.gd:1187"
+"scripts/ui/menu.gd:1188"
 ],
 "Difficulty": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1197"
 ],
 "Easy": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1197"
 ],
 "Medium": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1197"
 ],
 "Hard": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1197"
 ],
 "Extreme": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1197"
 ],
 "Forged: %s": [
-"scripts/ui/menu.gd:1200",
-"scripts/ui/menu.gd:1702"
+"scripts/ui/menu.gd:1201",
+"scripts/ui/menu.gd:1703"
 ],
 "none yet": [
-"scripts/ui/menu.gd:1200",
-"scripts/ui/menu.gd:1202",
-"scripts/ui/menu.gd:1702",
-"scripts/ui/menu.gd:2666"
+"scripts/ui/menu.gd:1201",
+"scripts/ui/menu.gd:1203",
+"scripts/ui/menu.gd:1703",
+"scripts/ui/menu.gd:2667"
 ],
 "Your campaign arms": [
-"scripts/ui/menu.gd:1200",
-"scripts/ui/menu.gd:1202"
+"scripts/ui/menu.gd:1201",
+"scripts/ui/menu.gd:1203"
 ],
 "Bare hands": [
-"scripts/ui/menu.gd:1200",
-"scripts/ui/menu.gd:1705",
-"scripts/ui/menu.gd:1816"
+"scripts/ui/menu.gd:1201",
+"scripts/ui/menu.gd:1706",
+"scripts/ui/menu.gd:1817"
 ],
 "Design: %s": [
-"scripts/ui/menu.gd:1202"
+"scripts/ui/menu.gd:1203"
 ],
 "Off hand": [
-"scripts/ui/menu.gd:1202",
-"scripts/ui/menu.gd:1551",
-"scripts/ui/menu.gd:1706",
+"scripts/ui/menu.gd:1203",
+"scripts/ui/menu.gd:1552",
+"scripts/ui/menu.gd:1707",
 "scripts/ui/smith_screen.gd:328",
 "scripts/ui/smith_screen.gd:629"
 ],
 "Nothing": [
-"scripts/ui/menu.gd:1202",
-"scripts/ui/menu.gd:1706",
-"scripts/ui/menu.gd:1816"
+"scripts/ui/menu.gd:1203",
+"scripts/ui/menu.gd:1707",
+"scripts/ui/menu.gd:1817"
 ],
 "Round shield": [
-"scripts/ui/menu.gd:1202",
-"scripts/ui/menu.gd:3204"
+"scripts/ui/menu.gd:1203",
+"scripts/ui/menu.gd:3205"
 ],
 "Scutum": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Dagger": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "scripts/game/forge_lib.gd:858",
 "scripts/game/forge_lib.gd:1001",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Gladius": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "scripts/game/forge_lib.gd:996",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Axe": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "scripts/game/forge_lib.gd:854",
 "scripts/game/forge_lib.gd:998",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Mace": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "scripts/game/forge_lib.gd:855",
 "scripts/game/forge_lib.gd:1002",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Spear": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "scripts/game/forge_lib.gd:857",
 "scripts/game/forge_lib.gd:1000",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Longsword": [
-"scripts/ui/menu.gd:1202",
+"scripts/ui/menu.gd:1203",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Weapons from My designs": [
-"scripts/ui/menu.gd:1207"
+"scripts/ui/menu.gd:1208"
 ],
 "Forge main hand": [
-"scripts/ui/menu.gd:1208",
-"scripts/ui/menu.gd:1710"
-],
-"Build a weapon for the main hand: free in training": [
-"scripts/ui/menu.gd:1209"
-],
-"Forge off hand": [
-"scripts/ui/menu.gd:1211",
+"scripts/ui/menu.gd:1209",
 "scripts/ui/menu.gd:1711"
 ],
+"Build a weapon for the main hand: free in training": [
+"scripts/ui/menu.gd:1210"
+],
+"Forge off hand": [
+"scripts/ui/menu.gd:1212",
+"scripts/ui/menu.gd:1712"
+],
 "Build a weapon for the off hand: free in training": [
-"scripts/ui/menu.gd:1212"
+"scripts/ui/menu.gd:1213"
 ],
 "Armour: %d pieces · %.1f kg": [
-"scripts/ui/menu.gd:1219",
-"scripts/ui/menu.gd:1718"
+"scripts/ui/menu.gd:1220",
+"scripts/ui/menu.gd:1719"
 ],
 "Armour: none": [
-"scripts/ui/menu.gd:1219",
-"scripts/ui/menu.gd:1718"
+"scripts/ui/menu.gd:1220",
+"scripts/ui/menu.gd:1719"
 ],
 "Armour (free in training)": [
-"scripts/ui/menu.gd:1221"
+"scripts/ui/menu.gd:1222"
 ],
 "I cannot die": [
-"scripts/ui/menu.gd:1223"
+"scripts/ui/menu.gd:1224"
 ],
 "The enemy comes back": [
-"scripts/ui/menu.gd:1227"
+"scripts/ui/menu.gd:1228"
 ],
 "Start training": [
-"scripts/ui/menu.gd:1232"
+"scripts/ui/menu.gd:1233"
 ],
 "YOUR BAG · free in training · keys 1 to 9 · %d of %d kinds": [
-"scripts/ui/menu.gd:1268"
+"scripts/ui/menu.gd:1269"
 ],
 "Trying it out": [
-"scripts/ui/menu.gd:1394"
+"scripts/ui/menu.gd:1395"
 ],
 "Esc: back to the forge": [
-"scripts/ui/menu.gd:1394"
+"scripts/ui/menu.gd:1395"
 ],
 "Trying %s against %s": [
-"scripts/ui/menu.gd:1418"
+"scripts/ui/menu.gd:1419"
 ],
 "the weapon": [
-"scripts/ui/menu.gd:1418"
+"scripts/ui/menu.gd:1419"
 ],
 "Esc: back to the forge · R: start again": [
-"scripts/ui/menu.gd:1428"
+"scripts/ui/menu.gd:1429"
 ],
 "%d hits · last blow %d · best %d · %d limbs off · %d kills": [
-"scripts/ui/menu.gd:1453"
+"scripts/ui/menu.gd:1454"
 ],
 "Forge a new one": [
-"scripts/ui/menu.gd:1497"
-],
-"Forge one for the off hand": [
 "scripts/ui/menu.gd:1498"
 ],
+"Forge one for the off hand": [
+"scripts/ui/menu.gd:1499"
+],
 "Pick a weapon you saved in the forge for either hand": [
-"scripts/ui/menu.gd:1501"
+"scripts/ui/menu.gd:1502"
 ],
 "Nothing saved yet: save a design in the forge first": [
-"scripts/ui/menu.gd:1504"
+"scripts/ui/menu.gd:1505"
 ],
 "%.1f kg · reach %.1f m%s": [
-"scripts/ui/menu.gd:1537"
+"scripts/ui/menu.gd:1538"
 ],
 " · two hands": [
-"scripts/ui/menu.gd:1537"
+"scripts/ui/menu.gd:1538"
 ],
 "In your %s": [
-"scripts/ui/menu.gd:1542"
+"scripts/ui/menu.gd:1543"
 ],
 "main hand": [
-"scripts/ui/menu.gd:1542",
+"scripts/ui/menu.gd:1543",
 "scripts/ui/smith_screen.gd:673"
 ],
 "off hand": [
-"scripts/ui/menu.gd:1542",
+"scripts/ui/menu.gd:1543",
 "scripts/ui/smith_screen.gd:673"
 ],
 "In both hands": [
-"scripts/ui/menu.gd:1542"
+"scripts/ui/menu.gd:1543"
 ],
 "The endless arena": [
-"scripts/ui/menu.gd:1646"
+"scripts/ui/menu.gd:1647"
 ],
 "Your gear": [
-"scripts/ui/menu.gd:1646",
-"scripts/ui/menu.gd:2471"
+"scripts/ui/menu.gd:1647",
+"scripts/ui/menu.gd:2472"
 ],
 "Arms, armour and pots.": [
-"scripts/ui/menu.gd:1651"
+"scripts/ui/menu.gd:1652"
 ],
 "Wave after wave.": [
-"scripts/ui/menu.gd:1653",
-"scripts/ui/menu.gd:2365"
+"scripts/ui/menu.gd:1654",
+"scripts/ui/menu.gd:2366"
 ],
 "Friends fight beside you with this kit.": [
-"scripts/ui/menu.gd:1657"
+"scripts/ui/menu.gd:1658"
 ],
 "Friends who come in later join the next run.": [
-"scripts/ui/menu.gd:1657"
+"scripts/ui/menu.gd:1658"
 ],
 "Best: wave %d": [
-"scripts/ui/menu.gd:1662",
+"scripts/ui/menu.gd:1663",
 "scripts/game/endless.gd:566"
 ],
 "Today's challenge: wave %d": [
-"scripts/ui/menu.gd:1664"
+"scripts/ui/menu.gd:1665"
 ],
 "YOUR ARMS": [
-"scripts/ui/menu.gd:1678"
+"scripts/ui/menu.gd:1679"
 ],
 "Pick your armour": [
-"scripts/ui/menu.gd:1720"
+"scripts/ui/menu.gd:1721"
 ],
 "Today's challenge: the same waves for everyone": [
-"scripts/ui/menu.gd:1723",
+"scripts/ui/menu.gd:1724",
 "scripts/game/endless.gd:178"
 ],
 "YOUR BAG · keys 1 to 9 · %d of %d kinds": [
-"scripts/ui/menu.gd:1731"
-],
-"Into the arena": [
 "scripts/ui/menu.gd:1732"
 ],
+"Into the arena": [
+"scripts/ui/menu.gd:1733"
+],
 "Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.": [
-"scripts/ui/menu.gd:1749",
-"scripts/ui/menu.gd:2209"
+"scripts/ui/menu.gd:1750",
+"scripts/ui/menu.gd:2210"
 ],
 "No armour: put on what you like from the right.": [
-"scripts/ui/menu.gd:1758"
+"scripts/ui/menu.gd:1759"
 ],
 "Take it all off": [
-"scripts/ui/menu.gd:1760",
-"scripts/ui/menu.gd:2220"
+"scripts/ui/menu.gd:1761",
+"scripts/ui/menu.gd:2221"
 ],
 "Take off": [
-"scripts/ui/menu.gd:1769",
-"scripts/ui/menu.gd:2182",
-"scripts/ui/menu.gd:2233",
-"scripts/ui/menu.gd:3222"
+"scripts/ui/menu.gd:1770",
+"scripts/ui/menu.gd:2183",
+"scripts/ui/menu.gd:2234",
+"scripts/ui/menu.gd:3223"
 ],
 "Wear": [
-"scripts/ui/menu.gd:1769",
-"scripts/ui/menu.gd:2233"
+"scripts/ui/menu.gd:1770",
+"scripts/ui/menu.gd:2234"
 ],
 "Forged": [
-"scripts/ui/menu.gd:1814"
+"scripts/ui/menu.gd:1815"
 ],
 "%d kinds of pot": [
-"scripts/ui/menu.gd:1822"
+"scripts/ui/menu.gd:1823"
 ],
 "1 kind of pot": [
-"scripts/ui/menu.gd:1822"
+"scripts/ui/menu.gd:1823"
 ],
 "Wave %d beaten!": [
-"scripts/ui/menu.gd:1859",
+"scripts/ui/menu.gd:1860",
 "scripts/game/endless.gd:234"
 ],
 "Pick a reward: 1, 2 or 3": [
-"scripts/ui/menu.gd:1860"
+"scripts/ui/menu.gd:1861"
 ],
 "%d s to pick, else the first is taken": [
-"scripts/ui/menu.gd:1867"
+"scripts/ui/menu.gd:1868"
 ],
 "Both your hands are full. Which one does Vulcanus take for the %s?": [
-"scripts/ui/menu.gd:1955"
+"scripts/ui/menu.gd:1956"
 ],
 "Sell the %s (main hand) · pay %d": [
-"scripts/ui/menu.gd:1962"
+"scripts/ui/menu.gd:1963"
 ],
 "Sell the %s (off hand) · pay %d": [
-"scripts/ui/menu.gd:1962"
+"scripts/ui/menu.gd:1963"
 ],
 "Keep both": [
-"scripts/ui/menu.gd:1970"
+"scripts/ui/menu.gd:1971"
 ],
 "Sell the %s to Vulcanus? It is gone for good.": [
-"scripts/ui/menu.gd:1991"
+"scripts/ui/menu.gd:1992"
 ],
 "You get %d denarii · you will have %d": [
-"scripts/ui/menu.gd:1994"
-],
-"Sell it": [
 "scripts/ui/menu.gd:1995"
 ],
+"Sell it": [
+"scripts/ui/menu.gd:1996"
+],
 "· %d worn": [
-"scripts/ui/menu.gd:2146"
+"scripts/ui/menu.gd:2147"
 ],
 "YOU WEAR": [
-"scripts/ui/menu.gd:2162"
+"scripts/ui/menu.gd:2163"
 ],
 "%s · %.1f kg": [
-"scripts/ui/menu.gd:2177",
-"scripts/ui/menu.gd:3219"
+"scripts/ui/menu.gd:2178",
+"scripts/ui/menu.gd:3220"
 ],
 "Take off the %s": [
-"scripts/ui/menu.gd:2183"
+"scripts/ui/menu.gd:2184"
 ],
 "Armour for training": [
-"scripts/ui/menu.gd:2200"
+"scripts/ui/menu.gd:2201"
 ],
 "Make a piece at the bench (free)": [
-"scripts/ui/menu.gd:2204"
+"scripts/ui/menu.gd:2205"
 ],
 "You wear no armour in training. Put on what you like from the right.": [
-"scripts/ui/menu.gd:2218"
+"scripts/ui/menu.gd:2219"
 ],
 "Delete the design": [
-"scripts/ui/menu.gd:2237"
+"scripts/ui/menu.gd:2238"
 ],
 "%s kept in My designs and worn": [
-"scripts/ui/menu.gd:2310"
+"scripts/ui/menu.gd:2311"
 ],
 "The piece": [
-"scripts/ui/menu.gd:2310"
+"scripts/ui/menu.gd:2311"
 ],
 "%s kept in My designs": [
-"scripts/ui/menu.gd:2310"
+"scripts/ui/menu.gd:2311"
 ],
 "Single combat": [
-"scripts/ui/menu.gd:2359"
-],
-"The melee": [
 "scripts/ui/menu.gd:2360"
 ],
-"Beasts and waves": [
+"The melee": [
 "scripts/ui/menu.gd:2361"
 ],
-"Games for the Emperor": [
+"Beasts and waves": [
 "scripts/ui/menu.gd:2362"
 ],
-"One on one.": [
-"scripts/ui/menu.gd:2366"
+"Games for the Emperor": [
+"scripts/ui/menu.gd:2363"
 ],
-"The winner stays on.": [
+"One on one.": [
 "scripts/ui/menu.gd:2367"
 ],
-"Knockout.": [
+"The winner stays on.": [
 "scripts/ui/menu.gd:2368"
 ],
-"Most kills wins.": [
+"Knockout.": [
 "scripts/ui/menu.gd:2369"
 ],
-"Red against Blue.": [
+"Most kills wins.": [
 "scripts/ui/menu.gd:2370"
 ],
-"Beasts in waves.": [
+"Red against Blue.": [
 "scripts/ui/menu.gd:2371"
 ],
-"Hold the circle.": [
+"Beasts in waves.": [
 "scripts/ui/menu.gd:2372"
 ],
-"A limb lost every 15 s.": [
+"Hold the circle.": [
 "scripts/ui/menu.gd:2373"
 ],
-"Forge, then fight.": [
+"A limb lost every 15 s.": [
 "scripts/ui/menu.gd:2374"
 ],
+"Forge, then fight.": [
+"scripts/ui/menu.gd:2375"
+],
 "The Arena": [
-"scripts/ui/menu.gd:2378"
+"scripts/ui/menu.gd:2379"
 ],
 "Your yard arms stay home.": [
-"scripts/ui/menu.gd:2381"
+"scripts/ui/menu.gd:2382"
 ],
 "Back to the yard, all of you": [
-"scripts/ui/menu.gd:2398"
+"scripts/ui/menu.gd:2399"
 ],
 "Fewer": [
-"scripts/ui/menu.gd:2464"
+"scripts/ui/menu.gd:2465"
 ],
 "Choose your gear": [
-"scripts/ui/menu.gd:2473"
+"scripts/ui/menu.gd:2474"
 ],
 "Duellists": [
-"scripts/ui/menu.gd:2495"
+"scripts/ui/menu.gd:2496"
 ],
 "against": [
-"scripts/ui/menu.gd:2497",
-"scripts/ui/menu.gd:4572",
-"scripts/ui/menu.gd:4615"
+"scripts/ui/menu.gd:2498",
+"scripts/ui/menu.gd:4611",
+"scripts/ui/menu.gd:4654"
 ],
 "A fight needs at least two: add a bot.": [
-"scripts/ui/menu.gd:2503"
-],
-"Begin": [
 "scripts/ui/menu.gd:2504"
 ],
+"Begin": [
+"scripts/ui/menu.gd:2505"
+],
 "Choose your team": [
-"scripts/ui/menu.gd:2524"
+"scripts/ui/menu.gd:2525"
 ],
 "The co-op campaign takes %d players at most, and %d of you are in the room. The arena modes take up to %d.": [
-"scripts/ui/menu.gd:2608"
+"scripts/ui/menu.gd:2609"
 ],
 "III": [
-"scripts/ui/menu.gd:2626",
+"scripts/ui/menu.gd:2627",
 "scripts/game/match.gd:1357",
 "scripts/game/masterworks.gd:113"
 ],
 "VII": [
-"scripts/ui/menu.gd:2626",
+"scripts/ui/menu.gd:2627",
 "scripts/game/match.gd:1357"
 ],
 "SEVEN DAYS · THE EMPEROR'S GAMES": [
-"scripts/ui/menu.gd:2630"
-],
-"BREAD & CIRCUSES": [
 "scripts/ui/menu.gd:2631"
 ],
-"The gods are watching": [
-"scripts/ui/menu.gd:2640"
+"BREAD & CIRCUSES": [
+"scripts/ui/menu.gd:2632"
 ],
-"Day %s is over. Pick one blessing for the rest of the run.": [
+"The gods are watching": [
 "scripts/ui/menu.gd:2641"
 ],
+"Day %s is over. Pick one blessing for the rest of the run.": [
+"scripts/ui/menu.gd:2642"
+],
 "%s blesses you": [
-"scripts/ui/menu.gd:2648"
+"scripts/ui/menu.gd:2649"
 ],
 "Day %s · %s": [
-"scripts/ui/menu.gd:2653"
+"scripts/ui/menu.gd:2654"
 ],
 "  · boss": [
-"scripts/ui/menu.gd:2658"
+"scripts/ui/menu.gd:2659"
 ],
 "Gold: %d · blessings: %s · kit: %s%s": [
-"scripts/ui/menu.gd:2666"
+"scripts/ui/menu.gd:2667"
 ],
 "nothing yet": [
-"scripts/ui/menu.gd:2667"
-],
-" · DAILY GAMES": [
-"scripts/ui/menu.gd:2667"
-],
-"Fight: %s": [
 "scripts/ui/menu.gd:2668"
 ],
-"Give up the run": [
+" · DAILY GAMES": [
+"scripts/ui/menu.gd:2668"
+],
+"Fight: %s": [
 "scripts/ui/menu.gd:2669"
 ],
-"gave up": [
-"scripts/ui/menu.gd:2672"
+"Give up the run": [
+"scripts/ui/menu.gd:2670"
 ],
-"You walk out of the arena. The ludus keeps what you earned.": [
+"gave up": [
 "scripts/ui/menu.gd:2673"
 ],
-"Seven days of bouts, beasts and bosses for the Emperor. Gold buys pots between bouts; after each day a god offers a blessing. Fall once and the run is over.": [
-"scripts/ui/menu.gd:2678"
+"You walk out of the arena. The ludus keeps what you earned.": [
+"scripts/ui/menu.gd:2674"
 ],
-"Begin a new run": [
+"Seven days of bouts, beasts and bosses for the Emperor. Gold buys pots between bouts; after each day a god offers a blessing. Fall once and the run is over.": [
 "scripts/ui/menu.gd:2679"
 ],
-"Day I begins": [
-"scripts/ui/menu.gd:2681"
+"Begin a new run": [
+"scripts/ui/menu.gd:2680"
 ],
-"The Daily Games · %s": [
+"Day I begins": [
 "scripts/ui/menu.gd:2682"
 ],
-"Today's games: the same bouts, decrees and blessings for everyone": [
-"scripts/ui/menu.gd:2684"
+"The Daily Games · %s": [
+"scripts/ui/menu.gd:2683"
 ],
-"The ludus · %d denarii": [
+"Today's games: the same bouts, decrees and blessings for everyone": [
 "scripts/ui/menu.gd:2685"
 ],
+"The ludus · %d denarii": [
+"scripts/ui/menu.gd:2686"
+],
 "%s (%d/%d) · maxed": [
-"scripts/ui/menu.gd:2690"
+"scripts/ui/menu.gd:2691"
 ],
 "%s bought": [
-"scripts/ui/menu.gd:2694"
+"scripts/ui/menu.gd:2695"
 ],
 "Hall of Fame": [
-"scripts/ui/menu.gd:2700"
+"scripts/ui/menu.gd:2701"
 ],
 "%d. %s · %s · %d bouts, %d kills%s": [
-"scripts/ui/menu.gd:2703"
+"scripts/ui/menu.gd:2704"
 ],
 "won the rudis": [
-"scripts/ui/menu.gd:2703"
+"scripts/ui/menu.gd:2704"
 ],
 "fell on day %s to %s": [
-"scripts/ui/menu.gd:2703"
+"scripts/ui/menu.gd:2704"
 ],
 " · daily": [
-"scripts/ui/menu.gd:2703"
+"scripts/ui/menu.gd:2704"
 ],
 " · the campaign": [
-"scripts/ui/menu.gd:2703"
+"scripts/ui/menu.gd:2704"
 ],
 "crowned by the Emperor": [
-"scripts/ui/menu.gd:2703"
+"scripts/ui/menu.gd:2704"
 ],
 "the arena": [
-"scripts/ui/menu.gd:2703",
-"scripts/ui/menu.gd:2799"
-],
-"Gold: %d · what you buy is used in the next bouts (keys 1 to 8)": [
-"scripts/ui/menu.gd:2712"
-],
-"Buy · %d gold": [
-"scripts/ui/menu.gd:2732"
-],
-"Not enough gold": [
-"scripts/ui/menu.gd:2735"
-],
-"Back to the games": [
-"scripts/ui/menu.gd:2750"
-],
-"The ludus earns %d denarii from this run.": [
-"scripts/ui/menu.gd:2776"
-],
-"Victory! +%d gold": [
-"scripts/ui/menu.gd:2790"
-],
-"Victory! +%d gold. The day is done.": [
-"scripts/ui/menu.gd:2792"
-],
-"PLUTO SAYS NO: you are sent back from the underworld. Fight the bout again.": [
-"scripts/ui/menu.gd:2794"
-],
-"THE EMPEROR CROWNS YOU! Seven days, and you still stand. %s": [
-"scripts/ui/menu.gd:2797"
-],
-"You fell on day %s. %s": [
+"scripts/ui/menu.gd:2704",
 "scripts/ui/menu.gd:2800"
 ],
+"Gold: %d · what you buy is used in the next bouts (keys 1 to 8)": [
+"scripts/ui/menu.gd:2713"
+],
+"Buy · %d gold": [
+"scripts/ui/menu.gd:2733"
+],
+"Not enough gold": [
+"scripts/ui/menu.gd:2736"
+],
+"Back to the games": [
+"scripts/ui/menu.gd:2751"
+],
+"The ludus earns %d denarii from this run.": [
+"scripts/ui/menu.gd:2777"
+],
+"Victory! +%d gold": [
+"scripts/ui/menu.gd:2791"
+],
+"Victory! +%d gold. The day is done.": [
+"scripts/ui/menu.gd:2793"
+],
+"PLUTO SAYS NO: you are sent back from the underworld. Fight the bout again.": [
+"scripts/ui/menu.gd:2795"
+],
+"THE EMPEROR CROWNS YOU! Seven days, and you still stand. %s": [
+"scripts/ui/menu.gd:2798"
+],
+"You fell on day %s. %s": [
+"scripts/ui/menu.gd:2801"
+],
 "Press its number: used on you at once": [
-"scripts/ui/menu.gd:2805"
-],
-"Press its number: laid or bowled in front of you": [
-"scripts/ui/menu.gd:2805"
-],
-"Its number takes it in hand; hold F to aim, let go to throw": [
-"scripts/ui/menu.gd:2805"
-],
-"Its number picks it for your bow: every arrow you loose is this one till they run out; its number again puts it back": [
 "scripts/ui/menu.gd:2806"
 ],
+"Press its number: laid or bowled in front of you": [
+"scripts/ui/menu.gd:2806"
+],
+"Its number takes it in hand; hold F to aim, let go to throw": [
+"scripts/ui/menu.gd:2806"
+],
+"Its number picks it for your bow: every arrow you loose is this one till they run out; its number again puts it back": [
+"scripts/ui/menu.gd:2807"
+],
 "Back to the arena": [
-"scripts/ui/menu.gd:2896"
+"scripts/ui/menu.gd:2897"
 ],
 "Off-hand weapon": [
-"scripts/ui/menu.gd:2945",
-"scripts/ui/menu.gd:3155"
+"scripts/ui/menu.gd:2946",
+"scripts/ui/menu.gd:3156"
 ],
 "Mend it first: the smith reshapes only a sound weapon": [
-"scripts/ui/menu.gd:2964"
+"scripts/ui/menu.gd:2965"
 ],
 "Only the host of a room starts Forge and Fight": [
-"scripts/ui/menu.gd:2995"
+"scripts/ui/menu.gd:2996"
 ],
 "Forge and Fight": [
-"scripts/ui/menu.gd:3000",
-"scripts/ui/menu.gd:3039",
-"scripts/ui/menu.gd:3191"
+"scripts/ui/menu.gd:3001",
+"scripts/ui/menu.gd:3040",
+"scripts/ui/menu.gd:3192"
 ],
 "Time to forge the weapons": [
-"scripts/ui/menu.gd:3005"
+"scripts/ui/menu.gd:3006"
 ],
 "Time to make the armour": [
-"scripts/ui/menu.gd:3005"
+"scripts/ui/menu.gd:3006"
 ],
 "Time limit on the fight": [
-"scripts/ui/menu.gd:3005"
+"scripts/ui/menu.gd:3006"
 ],
 "%d min": [
-"scripts/ui/menu.gd:3012"
+"scripts/ui/menu.gd:3013"
 ],
 "No armour": [
-"scripts/ui/menu.gd:3012"
+"scripts/ui/menu.gd:3013"
 ],
 "To the death": [
-"scripts/ui/menu.gd:3012",
+"scripts/ui/menu.gd:3013",
 "scripts/game/modes.gd:14"
 ],
 "Wait for at least one friend in the room: it is a fight between players.": [
-"scripts/ui/menu.gd:3018"
-],
-"To the forges!": [
 "scripts/ui/menu.gd:3019"
 ],
+"To the forges!": [
+"scripts/ui/menu.gd:3020"
+],
 "Weapons": [
-"scripts/ui/menu.gd:3075",
+"scripts/ui/menu.gd:3076",
 "scripts/ui/smith_screen.gd:124"
 ],
 "My weapon": [
-"scripts/ui/menu.gd:3155"
+"scripts/ui/menu.gd:3156"
 ],
 "%s · %.1f kg · reach %.2f m": [
-"scripts/ui/menu.gd:3174"
+"scripts/ui/menu.gd:3175"
 ],
 "A round shield": [
-"scripts/ui/menu.gd:3176"
-],
-"Nothing yet: bare fists": [
 "scripts/ui/menu.gd:3177"
 ],
+"Nothing yet: bare fists": [
+"scripts/ui/menu.gd:3178"
+],
 "Forge and Fight is over.": [
-"scripts/ui/menu.gd:3188"
+"scripts/ui/menu.gd:3189"
 ],
 "Forge your weapons: %d min. When the time is up, everyone fights with what is on his anvil.": [
-"scripts/ui/menu.gd:3194"
+"scripts/ui/menu.gd:3195"
 ],
 "MAIN HAND": [
-"scripts/ui/menu.gd:3196"
+"scripts/ui/menu.gd:3197"
 ],
 "OFF HAND": [
-"scripts/ui/menu.gd:3196"
+"scripts/ui/menu.gd:3197"
 ],
 "Keep forging": [
-"scripts/ui/menu.gd:3202"
+"scripts/ui/menu.gd:3203"
 ],
 "Forge it": [
-"scripts/ui/menu.gd:3202"
+"scripts/ui/menu.gd:3203"
 ],
 "Empty hand": [
-"scripts/ui/menu.gd:3207"
+"scripts/ui/menu.gd:3208"
 ],
 "Make your armour at the bench: %d min. A piece counts once it is made.": [
-"scripts/ui/menu.gd:3212"
+"scripts/ui/menu.gd:3213"
 ],
 "No armour made yet.": [
-"scripts/ui/menu.gd:3215"
+"scripts/ui/menu.gd:3216"
 ],
 "Make a piece at the bench": [
-"scripts/ui/menu.gd:3227"
+"scripts/ui/menu.gd:3228"
 ],
 "The forges go cold. To the sand!": [
-"scripts/ui/menu.gd:3231"
+"scripts/ui/menu.gd:3232"
 ],
 "Not ready yet": [
-"scripts/ui/menu.gd:3236"
-],
-"%d still forging": [
 "scripts/ui/menu.gd:3237"
 ],
+"%d still forging": [
+"scripts/ui/menu.gd:3238"
+],
 "Fights, tournaments, teams and the endless arena. Everyone has a gladiator of his own here and money is no object; your campaign is never touched.": [
-"scripts/ui/menu.gd:3297"
+"scripts/ui/menu.gd:3298"
 ],
 "The co-op campaign, bout after bout. The party's purse is the host's, so money is limited as in the campaign.": [
-"scripts/ui/menu.gd:3297"
+"scripts/ui/menu.gd:3298"
 ],
 "Fights · teams · endless · money is no object": [
-"scripts/ui/menu.gd:3298"
+"scripts/ui/menu.gd:3299"
 ],
 "Co-op · bout after bout": [
-"scripts/ui/menu.gd:3298"
+"scripts/ui/menu.gd:3299"
 ],
 "OPEN A ROOM": [
-"scripts/ui/menu.gd:3310"
+"scripts/ui/menu.gd:3321"
 ],
 "Room password (optional)": [
-"scripts/ui/menu.gd:3311"
+"scripts/ui/menu.gd:3322"
 ],
-"Host a Steam lobby": [
-"scripts/ui/menu.gd:3314"
+"Room name (optional)": [
+"scripts/ui/menu.gd:3324"
 ],
-"Friends only": [
-"scripts/ui/menu.gd:3314"
-],
-"Invite only": [
-"scripts/ui/menu.gd:3314"
-],
-"Steam multiplayer is not in this build": [
-"scripts/ui/menu.gd:3318"
-],
-"Host by address": [
-"scripts/ui/menu.gd:3320"
-],
-"Could not open port %d": [
-"scripts/ui/menu.gd:3324",
-"scripts/ui/menu.gd:3440"
-],
-"JOIN A ROOM": [
+"Public room": [
 "scripts/ui/menu.gd:3325"
 ],
-"Password of the room, if it has one": [
+"Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.": [
 "scripts/ui/menu.gd:3326"
 ],
-"Quick play": [
-"scripts/ui/menu.gd:3330"
+"Steam multiplayer is not in this build": [
+"scripts/ui/menu.gd:3333"
 ],
-"Refresh rooms": [
-"scripts/ui/menu.gd:3330"
-],
-"Host address, e.g. 192.168.1.20": [
+"Public rooms are listed through Steam. Without it, give your friends the address (Host by address).": [
 "scripts/ui/menu.gd:3335"
 ],
+"Host by address": [
+"scripts/ui/menu.gd:3338"
+],
+"Could not open port %d": [
+"scripts/ui/menu.gd:3342",
+"scripts/ui/menu.gd:3474"
+],
+"JOIN A ROOM": [
+"scripts/ui/menu.gd:3343"
+],
+"Password of the room, if it has one": [
+"scripts/ui/menu.gd:3344"
+],
+"Quick play": [
+"scripts/ui/menu.gd:3347"
+],
+"Refresh rooms": [
+"scripts/ui/menu.gd:3347"
+],
+"PUBLIC ROOMS": [
+"scripts/ui/menu.gd:3348"
+],
+"Host address, e.g. 192.168.1.20": [
+"scripts/ui/menu.gd:3366"
+],
 "Join": [
-"scripts/ui/menu.gd:3338",
-"scripts/ui/menu.gd:3498"
+"scripts/ui/menu.gd:3369",
+"scripts/ui/menu.gd:3532"
 ],
 "Arena rooms": [
-"scripts/ui/menu.gd:3355"
+"scripts/ui/menu.gd:3389"
 ],
 "Campaign rooms": [
-"scripts/ui/menu.gd:3357"
+"scripts/ui/menu.gd:3391"
 ],
 "All rooms": [
-"scripts/ui/menu.gd:3358"
+"scripts/ui/menu.gd:3392"
 ],
 "With a place free": [
-"scripts/ui/menu.gd:3373"
+"scripts/ui/menu.gd:3407"
 ],
 "Without a password": [
-"scripts/ui/menu.gd:3373"
+"scripts/ui/menu.gd:3407"
 ],
 "Could not connect": [
-"scripts/ui/menu.gd:3393"
+"scripts/ui/menu.gd:3427"
 ],
 "Connection lost": [
-"scripts/ui/menu.gd:3397"
+"scripts/ui/menu.gd:3431"
 ],
 "Trying to come back into the room (%s left)": [
-"scripts/ui/menu.gd:3403"
+"scripts/ui/menu.gd:3437"
 ],
 "Could not connect to %s": [
-"scripts/ui/menu.gd:3452"
+"scripts/ui/menu.gd:3486"
 ],
 "No open Arena room right now: host one and invite your friends.": [
-"scripts/ui/menu.gd:3483"
+"scripts/ui/menu.gd:3517"
 ],
-"No open rooms. Host one and invite your friends.": [
-"scripts/ui/menu.gd:3493"
+"No public rooms are open right now. Open one, and others can join it from this list.": [
+"scripts/ui/menu.gd:3527"
 ],
 "Password": [
-"scripts/ui/menu.gd:3497"
+"scripts/ui/menu.gd:3531"
+],
+"Rooms on another version of the game: %d": [
+"scripts/ui/menu.gd:3535"
 ],
 "Game": [
-"scripts/ui/menu.gd:3529"
+"scripts/ui/menu.gd:3568"
 ],
 "Graphics": [
-"scripts/ui/menu.gd:3529",
-"scripts/ui/menu.gd:3724"
+"scripts/ui/menu.gd:3568",
+"scripts/ui/menu.gd:3763"
 ],
 "Sound": [
-"scripts/ui/menu.gd:3529",
-"scripts/ui/menu.gd:3805",
+"scripts/ui/menu.gd:3568",
+"scripts/ui/menu.gd:3844",
 "scripts/ui/smith_screen.gd:654"
 ],
 "Options": [
-"scripts/ui/menu.gd:3533"
+"scripts/ui/menu.gd:3572"
 ],
 "Back to the game": [
-"scripts/ui/menu.gd:3556"
+"scripts/ui/menu.gd:3595"
 ],
 "Credits & licences": [
-"scripts/ui/menu.gd:3566"
+"scripts/ui/menu.gd:3605"
 ],
 "Automatic": [
-"scripts/ui/menu.gd:3632"
+"scripts/ui/menu.gd:3671"
 ],
 "Language": [
-"scripts/ui/menu.gd:3646"
+"scripts/ui/menu.gd:3685"
 ],
 "Full": [
-"scripts/ui/menu.gd:3648"
+"scripts/ui/menu.gd:3687"
 ],
 "Reduced": [
-"scripts/ui/menu.gd:3649"
+"scripts/ui/menu.gd:3688"
 ],
 "Gore": [
-"scripts/ui/menu.gd:3652"
+"scripts/ui/menu.gd:3691"
 ],
 "Reduced: the insides drawn as plain flesh, no guts spill. The wounds hurt the same. From the next fight.": [
-"scripts/ui/menu.gd:3652"
+"scripts/ui/menu.gd:3691"
 ],
 "No decrees": [
-"scripts/ui/menu.gd:3655",
+"scripts/ui/menu.gd:3694",
 "scripts/game/fight_opts.gd:94"
 ],
 "Decrees sometimes": [
-"scripts/ui/menu.gd:3655"
+"scripts/ui/menu.gd:3694"
 ],
 "Decrees always": [
-"scripts/ui/menu.gd:3655"
+"scripts/ui/menu.gd:3694"
 ],
 "The Emperor's decrees": [
-"scripts/ui/menu.gd:3659"
+"scripts/ui/menu.gd:3698"
 ],
 "Odd rules the Emperor lays on an arena duel.": [
-"scripts/ui/menu.gd:3659"
+"scripts/ui/menu.gd:3698"
 ],
 "Kill cam: the best kill replayed at the end of a fight (alone and online)": [
-"scripts/ui/menu.gd:3660"
+"scripts/ui/menu.gd:3699"
 ],
 "Blurred, doubled view after a blow to the head (from the next fight)": [
-"scripts/ui/menu.gd:3661"
+"scripts/ui/menu.gd:3700"
 ],
 "Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach, and a ring marks a blow you cannot see (from the next fight)": [
-"scripts/ui/menu.gd:3662"
+"scripts/ui/menu.gd:3701"
 ],
 "HOW HARD THE BOUTS WERE": [
-"scripts/ui/menu.gd:3668"
-],
-"After a campaign bout you can say whether it was too easy, just right or too hard. What you say stays on this computer, and is listed here to copy and send.": [
-"scripts/ui/menu.gd:3670"
-],
-"%d bouts rated: %d too easy, %d just right, %d too hard": [
-"scripts/ui/menu.gd:3673"
-],
-"Mouse sensitivity": [
-"scripts/ui/menu.gd:3705"
-],
-"Left-handed (the right button swings the main weapon)": [
-"scripts/ui/menu.gd:3706"
-],
-"Invert vertical look": [
 "scripts/ui/menu.gd:3707"
 ],
-"Rebind keys · gamepad": [
-"scripts/ui/menu.gd:3708"
-],
-"Mouse looks; hold the left button and move the mouse to swing the main hand, the right button for the shield. WASD move, Shift run, Space jump, Ctrl crouch, E kick, C thrust, the wheel turns the blade, H takes it in both hands, J swaps hands, Esc frees the mouse.": [
+"After a campaign bout you can say whether it was too easy, just right or too hard. What you say stays on this computer, and is listed here to copy and send.": [
 "scripts/ui/menu.gd:3709"
 ],
-"Low: no shadows or effects lighting. Ultra: global illumination and fog.": [
-"scripts/ui/menu.gd:3724"
+"%d bouts rated: %d too easy, %d just right, %d too hard": [
+"scripts/ui/menu.gd:3712"
 ],
-"Anti-aliasing": [
-"scripts/ui/menu.gd:3732"
+"Mouse sensitivity": [
+"scripts/ui/menu.gd:3744"
 ],
-"MSAA smooths the edges of the blocks and keeps everything else sharp (4x is the best balance; 8x for strong cards). FXAA is the lightest but blurs the picture.": [
-"scripts/ui/menu.gd:3732"
+"Left-handed (the right button swings the main weapon)": [
+"scripts/ui/menu.gd:3745"
 ],
-"Detailed (new)": [
-"scripts/ui/menu.gd:3734"
+"Invert vertical look": [
+"scripts/ui/menu.gd:3746"
 ],
-"Classic": [
-"scripts/ui/menu.gd:3735"
+"Rebind keys · gamepad": [
+"scripts/ui/menu.gd:3747"
 ],
-"Characters": [
-"scripts/ui/menu.gd:3741"
-],
-"Detailed: gladiators, giants and beasts in voxels half the size, with muscles, hands and feet; wounds open on skin, fat, flesh and bone. Classic: the blocks as they were. Only the look: every blow lands the same.": [
-"scripts/ui/menu.gd:3741"
-],
-"Voxel shading: corners and creases between blocks in soft shadow": [
-"scripts/ui/menu.gd:3742"
-],
-"Smooth": [
+"Mouse looks; hold the left button and move the mouse to swing the main hand, the right button for the shield. WASD move, Shift run, Space jump, Ctrl crouch, E kick, C thrust, the wheel turns the blade, H takes it in both hands, J swaps hands, Esc frees the mouse.": [
 "scripts/ui/menu.gd:3748"
 ],
+"Low: no shadows or effects lighting. Ultra: global illumination and fog.": [
+"scripts/ui/menu.gd:3763"
+],
+"Anti-aliasing": [
+"scripts/ui/menu.gd:3771"
+],
+"MSAA smooths the edges of the blocks and keeps everything else sharp (4x is the best balance; 8x for strong cards). FXAA is the lightest but blurs the picture.": [
+"scripts/ui/menu.gd:3771"
+],
+"Detailed (new)": [
+"scripts/ui/menu.gd:3773"
+],
+"Classic": [
+"scripts/ui/menu.gd:3774"
+],
+"Characters": [
+"scripts/ui/menu.gd:3780"
+],
+"Detailed: gladiators, giants and beasts in voxels half the size, with muscles, hands and feet; wounds open on skin, fat, flesh and bone. Classic: the blocks as they were. Only the look: every blow lands the same.": [
+"scripts/ui/menu.gd:3780"
+],
+"Voxel shading: corners and creases between blocks in soft shadow": [
+"scripts/ui/menu.gd:3781"
+],
+"Smooth": [
+"scripts/ui/menu.gd:3787"
+],
 "Blocky voxels": [
-"scripts/ui/menu.gd:3749"
+"scripts/ui/menu.gd:3788"
 ],
 "Bodies": [
-"scripts/ui/menu.gd:3752"
+"scripts/ui/menu.gd:3791"
 ],
 "Smooth: a skin drawn over the voxels (they still take every cut). Applies from the next fight.": [
-"scripts/ui/menu.gd:3752"
+"scripts/ui/menu.gd:3791"
 ],
 "Display": [
-"scripts/ui/menu.gd:3760"
+"scripts/ui/menu.gd:3799"
 ],
 "F11 toggles full screen. F3 shows the frame rate.": [
-"scripts/ui/menu.gd:3760"
+"scripts/ui/menu.gd:3799"
 ],
 "%d × %d (this screen)": [
-"scripts/ui/menu.gd:3765"
+"scripts/ui/menu.gd:3804"
 ],
 "Window": [
-"scripts/ui/menu.gd:3771",
-"scripts/ui/menu.gd:3813"
+"scripts/ui/menu.gd:3810",
+"scripts/ui/menu.gd:3852"
 ],
 "3D resolution": [
-"scripts/ui/menu.gd:3779"
+"scripts/ui/menu.gd:3818"
 ],
 "Auto: full up to 1440p, sharpened down on 4K and wider screens. Menus are always sharp.": [
-"scripts/ui/menu.gd:3779"
+"scripts/ui/menu.gd:3818"
 ],
 "Draws in step with the screen: no tearing, no wasted frames.": [
-"scripts/ui/menu.gd:3786"
+"scripts/ui/menu.gd:3825"
 ],
 "Frame rate cap": [
-"scripts/ui/menu.gd:3794"
+"scripts/ui/menu.gd:3833"
 ],
 "A ceiling on the frames drawn a second: cooler and quieter on a strong PC, steadier on a laptop.": [
-"scripts/ui/menu.gd:3794"
+"scripts/ui/menu.gd:3833"
 ],
 "Text and menus": [
-"scripts/ui/menu.gd:3802"
+"scripts/ui/menu.gd:3841"
 ],
 "The size of the menus and the HUD: larger for a TV, a 4K screen or the Deck. Changes at once.": [
-"scripts/ui/menu.gd:3802"
+"scripts/ui/menu.gd:3841"
 ],
 "Music": [
-"scripts/ui/menu.gd:3808",
+"scripts/ui/menu.gd:3847",
 "scripts/autoload/music.gd:91",
 "scripts/autoload/music.gd:94",
 "scripts/autoload/music.gd:102"
 ],
 "Full screen": [
-"scripts/ui/menu.gd:3813"
+"scripts/ui/menu.gd:3852"
 ],
 "Full screen (exclusive)": [
-"scripts/ui/menu.gd:3813"
+"scripts/ui/menu.gd:3852"
 ],
 "Window, maximized": [
-"scripts/ui/menu.gd:3813"
+"scripts/ui/menu.gd:3852"
 ],
 "FXAA (soft)": [
-"scripts/ui/menu.gd:3814"
+"scripts/ui/menu.gd:3853"
 ],
 "SMAA": [
-"scripts/ui/menu.gd:3814"
+"scripts/ui/menu.gd:3853"
 ],
 "MSAA 2x": [
-"scripts/ui/menu.gd:3814"
+"scripts/ui/menu.gd:3853"
 ],
 "MSAA 4x": [
-"scripts/ui/menu.gd:3814"
+"scripts/ui/menu.gd:3853"
 ],
 "MSAA 8x": [
-"scripts/ui/menu.gd:3814"
+"scripts/ui/menu.gd:3853"
 ],
 "Auto": [
-"scripts/ui/menu.gd:3832"
+"scripts/ui/menu.gd:3871"
 ],
 "Smaller": [
-"scripts/ui/menu.gd:3915"
+"scripts/ui/menu.gd:3954"
 ],
 "Small": [
-"scripts/ui/menu.gd:3915"
+"scripts/ui/menu.gd:3954"
 ],
 "Normal": [
-"scripts/ui/menu.gd:3915"
+"scripts/ui/menu.gd:3954"
 ],
 "Large": [
-"scripts/ui/menu.gd:3915"
+"scripts/ui/menu.gd:3954"
 ],
 "Larger": [
-"scripts/ui/menu.gd:3915"
+"scripts/ui/menu.gd:3954"
 ],
 "Largest": [
-"scripts/ui/menu.gd:3915"
+"scripts/ui/menu.gd:3954"
 ],
 "Campaign · stage %d": [
-"scripts/ui/menu.gd:4107"
+"scripts/ui/menu.gd:4146"
 ],
 "How the crowd will know you. The champion on the right wears it as you choose.": [
-"scripts/ui/menu.gd:4267"
+"scripts/ui/menu.gd:4306"
 ],
 "Skin": [
-"scripts/ui/menu.gd:4288"
+"scripts/ui/menu.gd:4327"
 ],
 "Loincloth and cape": [
-"scripts/ui/menu.gd:4290"
+"scripts/ui/menu.gd:4329"
 ],
 "Natural": [
-"scripts/ui/menu.gd:4301"
+"scripts/ui/menu.gd:4340"
 ],
 "Broad nose": [
-"scripts/ui/menu.gd:4301"
+"scripts/ui/menu.gd:4340"
 ],
 "None": [
-"scripts/ui/menu.gd:4301"
+"scripts/ui/menu.gd:4340"
 ],
 "◀  Turn": [
-"scripts/ui/menu.gd:4319"
+"scripts/ui/menu.gd:4358"
 ],
 "Turn  ▶": [
-"scripts/ui/menu.gd:4319"
+"scripts/ui/menu.gd:4358"
 ],
 "or drag him round": [
-"scripts/ui/menu.gd:4319"
+"scripts/ui/menu.gd:4358"
 ],
 "Random": [
-"scripts/ui/menu.gd:4320"
+"scripts/ui/menu.gd:4359"
 ],
 "Done  (Esc)": [
-"scripts/ui/menu.gd:4331"
+"scripts/ui/menu.gd:4370"
 ],
 "You were carried off the sand: the physician will see to your wounds.": [
-"scripts/ui/menu.gd:4439"
+"scripts/ui/menu.gd:4478"
 ],
 "Round %d of %d next": [
-"scripts/ui/menu.gd:4516"
+"scripts/ui/menu.gd:4555"
 ],
 "A deciding round next": [
-"scripts/ui/menu.gd:4516"
+"scripts/ui/menu.gd:4555"
 ],
 "%s is King of the Arena!": [
-"scripts/ui/menu.gd:4640"
+"scripts/ui/menu.gd:4679"
 ],
 "%s holds the arena (%d)": [
-"scripts/ui/menu.gd:4640",
+"scripts/ui/menu.gd:4679",
 "scripts/game/modes.gd:673"
 ],
 "Next: %s": [
-"scripts/ui/menu.gd:4641"
+"scripts/ui/menu.gd:4680"
 ],
 "Crixus": [
-"scripts/ui/menu.gd:4672",
+"scripts/ui/menu.gd:4711",
 "scripts/game/modes.gd:115",
 "scripts/game/modes.gd:223"
 ],
 "%s goes on": [
-"scripts/ui/menu.gd:4739"
+"scripts/ui/menu.gd:4778"
 ],
 "%s is out": [
-"scripts/ui/menu.gd:4740"
+"scripts/ui/menu.gd:4779"
 ],
 "%s is the champion!": [
-"scripts/ui/menu.gd:4742"
+"scripts/ui/menu.gd:4781"
 ],
 "The tournament is won": [
-"scripts/ui/menu.gd:4743"
+"scripts/ui/menu.gd:4782"
 ],
 "The tournament is over": [
-"scripts/ui/menu.gd:4745"
+"scripts/ui/menu.gd:4784"
 ],
 "No player is left in it": [
-"scripts/ui/menu.gd:4746"
+"scripts/ui/menu.gd:4785"
 ],
 "You fell. Back to the last checkpoint: bout %d, as you left it.": [
-"scripts/ui/menu.gd:4822",
-"scripts/ui/menu.gd:4931",
+"scripts/ui/menu.gd:4861",
+"scripts/ui/menu.gd:4970",
 "scripts/game/match.gd:3209"
 ],
 "Stage %d cleared: %d denarii.": [
-"scripts/ui/menu.gd:4833",
-"scripts/ui/menu.gd:4875"
+"scripts/ui/menu.gd:4872",
+"scripts/ui/menu.gd:4914"
 ],
 "The trader brings a new ware: %s.": [
-"scripts/ui/menu.gd:4883"
+"scripts/ui/menu.gd:4922"
 ],
 "You fell. The campaign is over; a new one begins at bout 1.": [
-"scripts/ui/menu.gd:4931"
+"scripts/ui/menu.gd:4970"
 ],
 "Up again in %d s": [
-"scripts/ui/menu.gd:5194"
+"scripts/ui/menu.gd:5233"
 ],
 "You fall": [
-"scripts/ui/menu.gd:5248",
+"scripts/ui/menu.gd:5287",
 "scripts/game/match.gd:3210"
 ],
 "Bout %d won": [
-"scripts/ui/menu.gd:5250",
+"scripts/ui/menu.gd:5289",
 "scripts/game/match.gd:3237"
 ],
 "Stage %d cleared": [
-"scripts/ui/menu.gd:5250",
+"scripts/ui/menu.gd:5289",
 "scripts/game/match.gd:3237"
 ],
 "Continue": [
-"scripts/ui/menu.gd:5274"
+"scripts/ui/menu.gd:5313"
 ],
 "How was this bout?": [
-"scripts/ui/menu.gd:5285"
+"scripts/ui/menu.gd:5324"
 ],
 "Most kills: %s (%d)": [
-"scripts/ui/menu.gd:5316"
+"scripts/ui/menu.gd:5355"
 ],
 "Lifted the most friends: %s (%d)": [
-"scripts/ui/menu.gd:5316"
+"scripts/ui/menu.gd:5355"
 ],
 "Left the most limbs on the sand: %s (%d)": [
-"scripts/ui/menu.gd:5317"
+"scripts/ui/menu.gd:5356"
 ],
 "The crowd's favourite most often: %s (%d bouts)": [
-"scripts/ui/menu.gd:5317"
+"scripts/ui/menu.gd:5356"
 ],
 "The weapon that killed the most: %s (%d)": [
-"scripts/ui/menu.gd:5348"
+"scripts/ui/menu.gd:5387"
 ],
 "THE SCROLL OF THE GAMES": [
-"scripts/ui/menu.gd:5368",
-"scripts/ui/menu.gd:5517"
+"scripts/ui/menu.gd:5407",
+"scripts/ui/menu.gd:5556"
 ],
 "The run is over. The scribe reads out what you did in it.": [
-"scripts/ui/menu.gd:5370"
+"scripts/ui/menu.gd:5409"
 ],
 "Back to the yard": [
-"scripts/ui/menu.gd:5372",
-"scripts/ui/menu.gd:5379",
-"scripts/ui/menu.gd:5670"
+"scripts/ui/menu.gd:5411",
+"scripts/ui/menu.gd:5418",
+"scripts/ui/menu.gd:5709"
 ],
 "The run is over. The scribe reads out what each of you did in it.": [
-"scripts/ui/menu.gd:5374"
+"scripts/ui/menu.gd:5413"
 ],
 "Back to the room": [
-"scripts/ui/menu.gd:5377",
-"scripts/ui/menu.gd:5553"
+"scripts/ui/menu.gd:5416",
+"scripts/ui/menu.gd:5592"
 ],
 "Bouts": [
-"scripts/ui/menu.gd:5391"
+"scripts/ui/menu.gd:5430"
 ],
 "Friends lifted": [
-"scripts/ui/menu.gd:5391",
+"scripts/ui/menu.gd:5430",
 "scripts/game/bout_report.gd:23"
 ],
 "Limbs lost": [
-"scripts/ui/menu.gd:5391",
+"scripts/ui/menu.gd:5430",
 "scripts/game/bout_report.gd:22",
 "scripts/game/run_scroll.gd:8"
 ],
 "Crowned": [
-"scripts/ui/menu.gd:5391"
+"scripts/ui/menu.gd:5430"
 ],
 "ONE RUDIS": [
-"scripts/ui/menu.gd:5423"
+"scripts/ui/menu.gd:5462"
 ],
 "The Emperor rises. The crowd is on its feet. He holds out one wooden sword, not one for each of you: one of you goes free. Share the glory, all of you named on the scroll, or fight one another for it on the sand?": [
-"scripts/ui/menu.gd:5424"
+"scripts/ui/menu.gd:5463"
 ],
 "Share the glory": [
-"scripts/ui/menu.gd:5431"
+"scripts/ui/menu.gd:5470"
 ],
 "Fight for it": [
-"scripts/ui/menu.gd:5432"
+"scripts/ui/menu.gd:5471"
 ],
 "You would share the glory. %d of %d have spoken.": [
-"scripts/ui/menu.gd:5435"
+"scripts/ui/menu.gd:5474"
 ],
 "You would fight for it. %d of %d have spoken.": [
-"scripts/ui/menu.gd:5435"
+"scripts/ui/menu.gd:5474"
 ],
 "Settle it with those who have spoken": [
-"scripts/ui/menu.gd:5438"
+"scripts/ui/menu.gd:5477"
 ],
 "%s took the one rudis, won on the sand from the friends who walked the ladder with him.": [
-"scripts/ui/menu.gd:5506"
+"scripts/ui/menu.gd:5545"
 ],
 "The glory shared: %s, named together in the Hall of Fame.": [
-"scripts/ui/menu.gd:5508"
+"scripts/ui/menu.gd:5547"
 ],
 "The Emperor rises. The crowd is on its feet. The wooden sword is put in your hand: %d bouts, every beast and monster of the ladder, and you are free.": [
-"scripts/ui/menu.gd:5509"
+"scripts/ui/menu.gd:5548"
 ],
 "Your name is in the Hall of Fame.": [
-"scripts/ui/menu.gd:5511"
+"scripts/ui/menu.gd:5550"
 ],
 "The Emperor's gilded rudis hangs on the smith's rack, yours to fight with, and the freedman's cap is yours to wear (Your gladiator: Hat).": [
-"scripts/ui/menu.gd:5513"
+"scripts/ui/menu.gd:5552"
 ],
 "UNBROKEN. One life, and you never fell. The Emperor sets a laurel of gold on your head (Your gladiator: Hat), and Doctore will teach you Virtus, which no death can take.": [
-"scripts/ui/menu.gd:5521"
+"scripts/ui/menu.gd:5560"
 ],
 "But the arena calls. Campaign %s waits in the yard: your gladiator, his arms and his purse as they are; the foes a third tougher, the beasts bigger.": [
-"scripts/ui/menu.gd:5524"
+"scripts/ui/menu.gd:5563"
 ],
 "Back to the ludus": [
-"scripts/ui/menu.gd:5525"
+"scripts/ui/menu.gd:5564"
 ],
 "Rudis": [
-"scripts/ui/menu.gd:5534",
+"scripts/ui/menu.gd:5573",
 "data/presets.json#name"
 ],
 "The end of the demo": [
-"scripts/ui/menu.gd:5545"
+"scripts/ui/menu.gd:5584"
 ],
 "You have fought through all %d bouts of the demo.": [
-"scripts/ui/menu.gd:5546"
+"scripts/ui/menu.gd:5585"
 ],
 "Play the demo again from bout 1": [
-"scripts/ui/menu.gd:5548"
+"scripts/ui/menu.gd:5587"
 ],
 "Screenshot saved: %s": [
-"scripts/ui/menu.gd:5566"
+"scripts/ui/menu.gd:5605"
 ],
 "A NEW CAMPAIGN": [
-"scripts/ui/menu.gd:5614"
+"scripts/ui/menu.gd:5653"
 ],
 " · CO-OP": [
-"scripts/ui/menu.gd:5614"
+"scripts/ui/menu.gd:5653"
 ],
 "How will you die?": [
-"scripts/ui/menu.gd:5615"
+"scripts/ui/menu.gd:5654"
 ],
 "Earned: the Unbroken laurel, and Virtus from the trainer.": [
-"scripts/ui/menu.gd:5641"
+"scripts/ui/menu.gd:5680"
 ],
 "The reward: the Unbroken laurel, and Virtus from the trainer.": [
-"scripts/ui/menu.gd:5641"
+"scripts/ui/menu.gd:5680"
 ],
 "Begin as a legionary": [
-"scripts/ui/menu.gd:5644"
+"scripts/ui/menu.gd:5683"
 ],
 "Begin as an ironman": [
-"scripts/ui/menu.gd:5644"
+"scripts/ui/menu.gd:5683"
 ],
 "A new campaign begins · %s": [
-"scripts/ui/menu.gd:5646"
-],
-"Paused": [
-"scripts/ui/menu.gd:5669"
-],
-"The Arena: pick a fight for the room": [
-"scripts/ui/menu.gd:5672"
-],
-"Back to the forge": [
-"scripts/ui/menu.gd:5676"
-],
-"Restart the campaign": [
-"scripts/ui/menu.gd:5681"
-],
-"Click again: start over from bout 1 (all progress lost)": [
 "scripts/ui/menu.gd:5685"
 ],
+"Paused": [
+"scripts/ui/menu.gd:5708"
+],
+"The Arena: pick a fight for the room": [
+"scripts/ui/menu.gd:5711"
+],
+"Back to the forge": [
+"scripts/ui/menu.gd:5715"
+],
+"Restart the campaign": [
+"scripts/ui/menu.gd:5720"
+],
+"Click again: start over from bout 1 (all progress lost)": [
+"scripts/ui/menu.gd:5724"
+],
 "Back to the yard (everyone)": [
-"scripts/ui/menu.gd:5696"
+"scripts/ui/menu.gd:5735"
 ],
 "The host called the party back": [
-"scripts/ui/menu.gd:5698"
+"scripts/ui/menu.gd:5737"
 ],
 "The room · %d of %d": [
-"scripts/ui/menu.gd:5701"
+"scripts/ui/menu.gd:5740"
 ],
 "Leave the fight": [
-"scripts/ui/menu.gd:5710"
+"scripts/ui/menu.gd:5749"
 ],
 "The physician": [
 "scripts/ui/physician_screen.gd:111",
