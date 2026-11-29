@@ -46,11 +46,11 @@
 "scripts/ui/menu.gd:4930",
 "scripts/ui/menu.gd:5310",
 "scripts/ui/menu.gd:5513",
-"scripts/fighter/fighter.gd:85",
+"scripts/fighter/fighter.gd:91",
 "scripts/game/yard.gd:44",
 "scripts/game/modes.gd:105",
-"scripts/game/match.gd:416",
-"scripts/game/match.gd:1234",
+"scripts/game/match.gd:424",
+"scripts/game/match.gd:1254",
 "scripts/autoload/save.gd:5"
 ],
 "Could not reach the host": [
@@ -75,11 +75,11 @@
 ],
 "Guest": [
 "scripts/net/net.gd:383",
-"scripts/net/net.gd:940",
-"scripts/net/net.gd:953",
-"scripts/net/net.gd:1338",
-"scripts/net/net.gd:1536",
-"scripts/net/net.gd:1577"
+"scripts/net/net.gd:943",
+"scripts/net/net.gd:956",
+"scripts/net/net.gd:1342",
+"scripts/net/net.gd:1540",
+"scripts/net/net.gd:1581"
 ],
 "Steam could not make the lobby (%d)": [
 "scripts/net/net.gd:465"
@@ -115,25 +115,25 @@
 "scripts/net/net.gd:697"
 ],
 "Could not get back into the room": [
-"scripts/net/net.gd:995"
+"scripts/net/net.gd:999"
 ],
 "Weapon": [
-"scripts/net/net.gd:1414",
+"scripts/net/net.gd:1418",
 "scripts/ui/weapon_view.gd:49",
 "scripts/ui/menu.gd:3175",
-"scripts/game/match.gd:3024"
+"scripts/game/match.gd:3148"
 ],
 "The host's game is another version (%s; yours is %s): update the game and join again.": [
-"scripts/net/net.gd:1494"
-],
-"The room is full": [
-"scripts/net/net.gd:1496"
-],
-"Wrong password": [
 "scripts/net/net.gd:1498"
 ],
-"The host removed you from the room": [
+"The room is full": [
 "scripts/net/net.gd:1500"
+],
+"Wrong password": [
+"scripts/net/net.gd:1502"
+],
+"The host removed you from the room": [
+"scripts/net/net.gd:1504"
 ],
 "For the crowd": [
 "scripts/ui/gate_screen.gd:89",
@@ -240,11 +240,11 @@
 "%d denarii": [
 "scripts/ui/gate_screen.gd:494",
 "scripts/ui/report_screen.gd:71",
-"scripts/ui/physician_screen.gd:382",
+"scripts/ui/physician_screen.gd:387",
 "scripts/ui/smith_screen.gd:654",
 "scripts/ui/smith_screen.gd:662",
 "scripts/ui/smith_screen.gd:712",
-"scripts/game/match.gd:3231"
+"scripts/game/match.gd:3385"
 ],
 "Your pick": [
 "scripts/ui/gate_screen.gd:1005"
@@ -263,15 +263,15 @@
 ],
 "%d denarii to each of you": [
 "scripts/ui/report_screen.gd:71",
-"scripts/game/match.gd:3231"
+"scripts/game/match.gd:3385"
 ],
 ", %d of them the crowd's": [
 "scripts/ui/report_screen.gd:73",
-"scripts/game/match.gd:3233"
+"scripts/game/match.gd:3387"
 ],
 ", %d for its favourite, %s": [
 "scripts/ui/report_screen.gd:75",
-"scripts/game/match.gd:3235"
+"scripts/game/match.gd:3389"
 ],
 "Standing": [
 "scripts/ui/report_screen.gd:163"
@@ -486,7 +486,7 @@
 "Buy · %d denarii": [
 "scripts/ui/market_screen.gd:337",
 "scripts/ui/armour_shop.gd:280",
-"scripts/ui/physician_screen.gd:467"
+"scripts/ui/physician_screen.gd:472"
 ],
 "Not enough denarii": [
 "scripts/ui/market_screen.gd:381",
@@ -496,7 +496,7 @@
 "scripts/ui/menu.gd:2339",
 "scripts/ui/menu.gd:2912",
 "scripts/ui/menu.gd:2924",
-"scripts/ui/physician_screen.gd:480",
+"scripts/ui/physician_screen.gd:485",
 "scripts/game/circus.gd:141"
 ],
 "The trader's road · a new ware after every boss": [
@@ -543,28 +543,28 @@
 ],
 "Blue": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/fighter/physique.gd:1084",
+"scripts/fighter/physique.gd:1106",
 "scripts/game/modes.gd:699",
 "scripts/game/modes.gd:713",
 "scripts/game/series.gd:220"
 ],
 "Gold": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/fighter/physique.gd:1085",
+"scripts/fighter/physique.gd:1107",
 "scripts/game/forge_lib.gd:1023",
 "data/materials.json#name"
 ],
 "White": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/fighter/physique.gd:1082"
+"scripts/fighter/physique.gd:1104"
 ],
 "Black": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/fighter/physique.gd:1081"
+"scripts/fighter/physique.gd:1103"
 ],
 "Green": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/fighter/physique.gd:1084",
+"scripts/fighter/physique.gd:1106",
 "scripts/game/series.gd:220"
 ],
 "Purple": [
@@ -1948,8 +1948,8 @@
 "scripts/ui/menu.gd:969",
 "scripts/ui/menu.gd:984",
 "scripts/game/yard_play.gd:203",
-"scripts/game/match.gd:454",
-"scripts/autoload/data.gd:149"
+"scripts/game/match.gd:462",
+"scripts/autoload/data.gd:161"
 ],
 "The co-op campaign · bout %d (all of you)": [
 "scripts/ui/menu.gd:970"
@@ -2273,7 +2273,7 @@
 ],
 "Best: wave %d": [
 "scripts/ui/menu.gd:1663",
-"scripts/game/endless.gd:566"
+"scripts/game/endless.gd:569"
 ],
 "Today's challenge: wave %d": [
 "scripts/ui/menu.gd:1665"
@@ -2286,7 +2286,7 @@
 ],
 "Today's challenge: the same waves for everyone": [
 "scripts/ui/menu.gd:1724",
-"scripts/game/endless.gd:178"
+"scripts/game/endless.gd:181"
 ],
 "YOUR BAG · keys 1 to 9 · %d of %d kinds": [
 "scripts/ui/menu.gd:1732"
@@ -2326,7 +2326,7 @@
 ],
 "Wave %d beaten!": [
 "scripts/ui/menu.gd:1860",
-"scripts/game/endless.gd:234"
+"scripts/game/endless.gd:237"
 ],
 "Pick a reward: 1, 2 or 3": [
 "scripts/ui/menu.gd:1861"
@@ -2465,12 +2465,12 @@
 ],
 "III": [
 "scripts/ui/menu.gd:2627",
-"scripts/game/match.gd:1357",
+"scripts/game/match.gd:1377",
 "scripts/game/masterworks.gd:113"
 ],
 "VII": [
 "scripts/ui/menu.gd:2627",
-"scripts/game/match.gd:1357"
+"scripts/game/match.gd:1377"
 ],
 "SEVEN DAYS · THE EMPEROR'S GAMES": [
 "scripts/ui/menu.gd:2631"
@@ -3094,7 +3094,7 @@
 "You fell. Back to the last checkpoint: bout %d, as you left it.": [
 "scripts/ui/menu.gd:4861",
 "scripts/ui/menu.gd:4970",
-"scripts/game/match.gd:3209"
+"scripts/game/match.gd:3363"
 ],
 "Stage %d cleared: %d denarii.": [
 "scripts/ui/menu.gd:4872",
@@ -3111,15 +3111,15 @@
 ],
 "You fall": [
 "scripts/ui/menu.gd:5287",
-"scripts/game/match.gd:3210"
+"scripts/game/match.gd:3364"
 ],
 "Bout %d won": [
 "scripts/ui/menu.gd:5289",
-"scripts/game/match.gd:3237"
+"scripts/game/match.gd:3391"
 ],
 "Stage %d cleared": [
 "scripts/ui/menu.gd:5289",
-"scripts/game/match.gd:3237"
+"scripts/game/match.gd:3391"
 ],
 "Continue": [
 "scripts/ui/menu.gd:5313"
@@ -3300,31 +3300,34 @@
 ],
 "  (%d more needed)": [
 "scripts/ui/physician_screen.gd:159",
-"scripts/ui/physician_screen.gd:329"
+"scripts/ui/physician_screen.gd:334"
 ],
 "%s lost": [
 "scripts/ui/physician_screen.gd:225"
 ],
+"%s turned to stone": [
+"scripts/ui/physician_screen.gd:242"
+],
 "A torn or bruised brain leaves a ringing that does not clear: slower on your feet, weaker in the arm, slow to see a blow coming. No needle or splint mends it. Only the god's own cure gives it back.": [
-"scripts/ui/physician_screen.gd:249"
+"scripts/ui/physician_screen.gd:254"
 ],
 "a damaged brain": [
-"scripts/ui/physician_screen.gd:250",
-"scripts/game/body.gd:407",
-"scripts/game/body.gd:437"
+"scripts/ui/physician_screen.gd:255",
+"scripts/game/body.gd:450",
+"scripts/game/body.gd:482"
 ],
 "Nothing he needs to see to.": [
-"scripts/ui/physician_screen.gd:267"
+"scripts/ui/physician_screen.gd:272"
 ],
 "Supplies for the fight": [
-"scripts/ui/physician_screen.gd:273",
-"scripts/ui/physician_screen.gd:407"
+"scripts/ui/physician_screen.gd:278",
+"scripts/ui/physician_screen.gd:412"
 ],
 "%s · %d denarii": [
-"scripts/ui/physician_screen.gd:326"
+"scripts/ui/physician_screen.gd:331"
 ],
 "The god's own cure": [
-"scripts/ui/physician_screen.gd:376"
+"scripts/ui/physician_screen.gd:381"
 ],
 "Your arms": [
 "scripts/ui/smith_screen.gd:9"
@@ -3461,7 +3464,7 @@
 ],
 "Nothing finer can be made": [
 "scripts/ui/smith_screen.gd:715",
-"scripts/game/body.gd:161"
+"scripts/game/body.gd:178"
 ],
 "Costs %d · you have %d": [
 "scripts/ui/smith_screen.gd:721"
@@ -3595,56 +3598,65 @@
 "scripts/ui/armour_bench.gd:213"
 ],
 "Bull horns": [
-"scripts/fighter/monster_look.gd:18"
-],
-"Bull muzzle": [
-"scripts/fighter/monster_look.gd:19"
-],
-"Nose ring": [
-"scripts/fighter/monster_look.gd:20"
-],
-"Troll nose": [
 "scripts/fighter/monster_look.gd:21"
 ],
-"Troll ears": [
+"Bull muzzle": [
 "scripts/fighter/monster_look.gd:22"
 ],
-"Tusks": [
+"Nose ring": [
 "scripts/fighter/monster_look.gd:23"
 ],
-"Moss hair": [
+"Troll nose": [
 "scripts/fighter/monster_look.gd:24"
+],
+"Troll ears": [
+"scripts/fighter/monster_look.gd:25"
+],
+"Tusks": [
+"scripts/fighter/monster_look.gd:26"
+],
+"Moss hair": [
+"scripts/fighter/monster_look.gd:27"
+],
+"Snakes": [
+"scripts/fighter/monster_look.gd:29"
+],
+"Snakes (pale)": [
+"scripts/fighter/monster_look.gd:30"
+],
+"Snake eyes": [
+"scripts/fighter/monster_look.gd:31"
 ],
 "Broken %s": [
 "scripts/fighter/weapon.gd:1034"
 ],
 "Blade arm": [
-"scripts/fighter/fighter.gd:760",
+"scripts/fighter/fighter.gd:776",
 "scripts/game/body.gd:16"
 ],
 "The grip is too short for two hands": [
-"scripts/fighter/fighter.gd:4140"
+"scripts/fighter/fighter.gd:4217"
 ],
 "Your left hand holds the %s: swap hands (J) or throw it (F) first": [
-"scripts/fighter/fighter.gd:4142"
+"scripts/fighter/fighter.gd:4219"
 ],
 "Your right hand holds the %s: swap hands (J) or throw it (F) first": [
-"scripts/fighter/fighter.gd:4142"
+"scripts/fighter/fighter.gd:4219"
 ],
 "Your right arm is broken: the weapon stays in your left hand": [
-"scripts/fighter/fighter.gd:4148"
+"scripts/fighter/fighter.gd:4225"
 ],
 "Your left arm is broken: the weapon stays in your right hand": [
-"scripts/fighter/fighter.gd:4148"
+"scripts/fighter/fighter.gd:4225"
 ],
 "%s is at death's door": [
-"scripts/fighter/fighter.gd:8884"
+"scripts/fighter/fighter.gd:8961"
 ],
 "%s is lifted": [
-"scripts/fighter/fighter.gd:8900"
+"scripts/fighter/fighter.gd:8977"
 ],
 "ribs into the lung": [
-"scripts/fighter/fighter.gd:11083"
+"scripts/fighter/fighter.gd:11186"
 ],
 "Detailed gladiators": [
 "scripts/fighter/physique.gd:28"
@@ -3696,185 +3708,185 @@
 "scripts/fighter/physique.gd:45"
 ],
 "Champion %s": [
-"scripts/fighter/physique.gd:79",
-"scripts/game/match.gd:1237"
+"scripts/fighter/physique.gd:81",
+"scripts/game/match.gd:1257"
 ],
 "Wide eyes": [
-"scripts/fighter/physique.gd:1070"
+"scripts/fighter/physique.gd:1092"
 ],
 "Side-eye": [
-"scripts/fighter/physique.gd:1070"
+"scripts/fighter/physique.gd:1092"
 ],
 "Cross-eyed": [
-"scripts/fighter/physique.gd:1070"
+"scripts/fighter/physique.gd:1092"
 ],
 "Angry brows": [
-"scripts/fighter/physique.gd:1070"
+"scripts/fighter/physique.gd:1092"
 ],
 "Sleepy": [
-"scripts/fighter/physique.gd:1071"
+"scripts/fighter/physique.gd:1093"
 ],
 "Blue eyes": [
-"scripts/fighter/physique.gd:1071"
+"scripts/fighter/physique.gd:1093"
 ],
 "Green eyes": [
-"scripts/fighter/physique.gd:1071"
+"scripts/fighter/physique.gd:1093"
 ],
 "Mad stare": [
-"scripts/fighter/physique.gd:1071"
+"scripts/fighter/physique.gd:1093"
 ],
 "Wink": [
-"scripts/fighter/physique.gd:1072"
+"scripts/fighter/physique.gd:1094"
 ],
 "Brown eyes": [
-"scripts/fighter/physique.gd:1072"
+"scripts/fighter/physique.gd:1094"
 ],
 "Scarred eye": [
-"scripts/fighter/physique.gd:1072"
+"scripts/fighter/physique.gd:1094"
 ],
 "Tired": [
-"scripts/fighter/physique.gd:1072"
+"scripts/fighter/physique.gd:1094"
 ],
 "Missing tooth": [
-"scripts/fighter/physique.gd:1073"
+"scripts/fighter/physique.gd:1095"
 ],
 "Full grin": [
-"scripts/fighter/physique.gd:1073"
+"scripts/fighter/physique.gd:1095"
 ],
 "Snarl": [
-"scripts/fighter/physique.gd:1073"
+"scripts/fighter/physique.gd:1095"
 ],
 "Stern": [
-"scripts/fighter/physique.gd:1073"
+"scripts/fighter/physique.gd:1095"
 ],
 "War cry": [
-"scripts/fighter/physique.gd:1074"
+"scripts/fighter/physique.gd:1096"
 ],
 "Tongue out": [
-"scripts/fighter/physique.gd:1074"
+"scripts/fighter/physique.gd:1096"
 ],
 "One tooth left": [
-"scripts/fighter/physique.gd:1074"
+"scripts/fighter/physique.gd:1096"
 ],
 "Smirk": [
-"scripts/fighter/physique.gd:1074"
+"scripts/fighter/physique.gd:1096"
 ],
 "Buck teeth": [
-"scripts/fighter/physique.gd:1075"
+"scripts/fighter/physique.gd:1097"
 ],
 "Frown": [
-"scripts/fighter/physique.gd:1075"
+"scripts/fighter/physique.gd:1097"
 ],
 "Gold tooth": [
-"scripts/fighter/physique.gd:1075"
+"scripts/fighter/physique.gd:1097"
 ],
 "Grimace": [
-"scripts/fighter/physique.gd:1075"
+"scripts/fighter/physique.gd:1097"
 ],
 "Freckles": [
-"scripts/fighter/physique.gd:1076"
+"scripts/fighter/physique.gd:1098"
 ],
 "Stubble": [
-"scripts/fighter/physique.gd:1076",
+"scripts/fighter/physique.gd:1098",
 "data/armor.json#name"
 ],
 "Scarred cheek": [
-"scripts/fighter/physique.gd:1076"
+"scripts/fighter/physique.gd:1098"
 ],
 "Split lip": [
-"scripts/fighter/physique.gd:1076"
+"scripts/fighter/physique.gd:1098"
 ],
 "Scar through the brow": [
-"scripts/fighter/physique.gd:1077"
+"scripts/fighter/physique.gd:1099"
 ],
 "Heavy brows": [
-"scripts/fighter/physique.gd:1077"
+"scripts/fighter/physique.gd:1099"
 ],
 "One brow": [
-"scripts/fighter/physique.gd:1077"
+"scripts/fighter/physique.gd:1099"
 ],
 "Blue woad": [
-"scripts/fighter/physique.gd:1078"
+"scripts/fighter/physique.gd:1100"
 ],
 "War stripes": [
-"scripts/fighter/physique.gd:1078"
+"scripts/fighter/physique.gd:1100"
 ],
 "Red ochre band": [
-"scripts/fighter/physique.gd:1078"
+"scripts/fighter/physique.gd:1100"
 ],
 "Tattooed cheek": [
-"scripts/fighter/physique.gd:1078"
+"scripts/fighter/physique.gd:1100"
 ],
 "Rosy cheeks": [
-"scripts/fighter/physique.gd:1079"
+"scripts/fighter/physique.gd:1101"
 ],
 "Skull paint": [
-"scripts/fighter/physique.gd:1079"
+"scripts/fighter/physique.gd:1101"
 ],
 "Clown paint": [
-"scripts/fighter/physique.gd:1079"
+"scripts/fighter/physique.gd:1101"
 ],
 "Straight nose": [
-"scripts/fighter/physique.gd:1080"
+"scripts/fighter/physique.gd:1102"
 ],
 "Roman nose": [
-"scripts/fighter/physique.gd:1080"
+"scripts/fighter/physique.gd:1102"
 ],
 "Broken nose": [
-"scripts/fighter/physique.gd:1080"
+"scripts/fighter/physique.gd:1102"
 ],
 "Small nose": [
-"scripts/fighter/physique.gd:1080"
+"scripts/fighter/physique.gd:1102"
 ],
 "Dark brown": [
-"scripts/fighter/physique.gd:1081"
+"scripts/fighter/physique.gd:1103"
 ],
 "Brown": [
-"scripts/fighter/physique.gd:1081",
-"scripts/fighter/physique.gd:1084"
+"scripts/fighter/physique.gd:1103",
+"scripts/fighter/physique.gd:1106"
 ],
 "Auburn": [
-"scripts/fighter/physique.gd:1081"
+"scripts/fighter/physique.gd:1103"
 ],
 "Ginger": [
-"scripts/fighter/physique.gd:1081"
+"scripts/fighter/physique.gd:1103"
 ],
 "Blond": [
-"scripts/fighter/physique.gd:1082"
+"scripts/fighter/physique.gd:1104"
 ],
 "Platinum": [
-"scripts/fighter/physique.gd:1082"
+"scripts/fighter/physique.gd:1104"
 ],
 "Grey": [
-"scripts/fighter/physique.gd:1082",
-"scripts/fighter/physique.gd:1084"
+"scripts/fighter/physique.gd:1104",
+"scripts/fighter/physique.gd:1106"
 ],
 "Dyed blue": [
-"scripts/fighter/physique.gd:1083"
+"scripts/fighter/physique.gd:1105"
 ],
 "Dyed green": [
-"scripts/fighter/physique.gd:1083"
+"scripts/fighter/physique.gd:1105"
 ],
 "Dyed pink": [
-"scripts/fighter/physique.gd:1083"
+"scripts/fighter/physique.gd:1105"
 ],
 "Dyed purple": [
-"scripts/fighter/physique.gd:1083"
+"scripts/fighter/physique.gd:1105"
 ],
 "Hazel": [
-"scripts/fighter/physique.gd:1084"
+"scripts/fighter/physique.gd:1106"
 ],
 "Amber": [
-"scripts/fighter/physique.gd:1085"
+"scripts/fighter/physique.gd:1107"
 ],
 "Demon red": [
-"scripts/fighter/physique.gd:1085"
+"scripts/fighter/physique.gd:1107"
 ],
 "Violet": [
-"scripts/fighter/physique.gd:1085"
+"scripts/fighter/physique.gd:1107"
 ],
 "Ghost white": [
-"scripts/fighter/physique.gd:1085"
+"scripts/fighter/physique.gd:1107"
 ],
 "Jmax": [
 "scripts/fighter/combat.gd:187",
@@ -3991,73 +4003,97 @@
 "You do not wear it": [
 "scripts/game/armory.gd:406"
 ],
+"Medusa": [
+"scripts/game/endless.gd:43",
+"scripts/game/ladder.gd:80",
+"data/campaign.json#label",
+"data/modes.json#name"
+],
+"Talos": [
+"scripts/game/endless.gd:43",
+"scripts/game/ladder.gd:58",
+"data/campaign.json#label",
+"data/modes.json#name"
+],
+"The Nemean Lion": [
+"scripts/game/endless.gd:43",
+"scripts/game/ladder.gd:67",
+"data/beasts_myth.json#name",
+"data/modes.json#name"
+],
+"The Phoenix": [
+"scripts/game/endless.gd:43",
+"scripts/game/ladder.gd:76",
+"data/beasts_myth.json#name",
+"data/modes.json#name"
+],
 "To the last breath!": [
-"scripts/game/endless.gd:178"
+"scripts/game/endless.gd:181"
 ],
 "Wave after wave, until you fall": [
-"scripts/game/endless.gd:178"
+"scripts/game/endless.gd:181"
 ],
 "Wave %d beaten! · %d still choosing": [
-"scripts/game/endless.gd:233"
-],
-"Wave %d in %d": [
 "scripts/game/endless.gd:236"
 ],
+"Wave %d in %d": [
+"scripts/game/endless.gd:239"
+],
 "Wave %d · %d slain": [
-"scripts/game/endless.gd:237"
+"scripts/game/endless.gd:240"
 ],
 "Wave %d": [
-"scripts/game/endless.gd:279",
+"scripts/game/endless.gd:282",
 "scripts/game/modes.gd:727"
 ],
 "A great foe walks in: %s!": [
-"scripts/game/endless.gd:281"
+"scripts/game/endless.gd:284"
 ],
 "Bind your wounds": [
-"scripts/game/endless.gd:449"
+"scripts/game/endless.gd:452"
 ],
 "Your bones set, your wounds bound, all your blood back": [
-"scripts/game/endless.gd:449"
+"scripts/game/endless.gd:452"
 ],
 "Mend your weapons": [
-"scripts/game/endless.gd:451"
+"scripts/game/endless.gd:454"
 ],
 "Every chip and crack made good": [
-"scripts/game/endless.gd:451"
+"scripts/game/endless.gd:454"
 ],
 "Two × %s": [
-"scripts/game/endless.gd:453"
+"scripts/game/endless.gd:456"
 ],
 "A gift from the stands": [
-"scripts/game/endless.gd:453"
+"scripts/game/endless.gd:456"
 ],
 "%s in your right hand (yours is left on the sand)": [
-"scripts/game/endless.gd:455"
+"scripts/game/endless.gd:458"
 ],
 "A new weapon": [
-"scripts/game/endless.gd:455"
+"scripts/game/endless.gd:458"
 ],
 "A piece of armour": [
-"scripts/game/endless.gd:457"
+"scripts/game/endless.gd:460"
 ],
 "Taken: %s": [
-"scripts/game/endless.gd:514"
+"scripts/game/endless.gd:517"
 ],
 "%s took: %s": [
-"scripts/game/endless.gd:514"
+"scripts/game/endless.gd:517"
 ],
 "Waves beaten: %d": [
-"scripts/game/endless.gd:568"
+"scripts/game/endless.gd:571"
 ],
 "%d more great foes wait in the full game": [
-"scripts/game/endless.gd:570"
+"scripts/game/endless.gd:573"
 ],
 "You fell in wave %d": [
-"scripts/game/endless.gd:571",
+"scripts/game/endless.gd:574",
 "scripts/game/modes.gd:630"
 ],
 "The party fell in wave %d": [
-"scripts/game/endless.gd:571"
+"scripts/game/endless.gd:574"
 ],
 "Walk": [
 "scripts/game/tutorial.gd:14"
@@ -4190,29 +4226,29 @@
 ],
 "Next, the forge: how to make a weapon of your own.": [
 "scripts/game/tutorial.gd:81",
-"scripts/game/match.gd:1672"
+"scripts/game/match.gd:1696"
 ],
 "You are ready": [
 "scripts/game/tutorial.gd:81",
-"scripts/game/match.gd:1672"
+"scripts/game/match.gd:1696"
 ],
 "Training dummy": [
 "scripts/game/tutorial.gd:86",
 "scripts/game/yard_play.gd:74"
 ],
 "First Blood": [
-"scripts/game/ladder.gd:22",
+"scripts/game/ladder.gd:28",
 "scripts/game/achievements.gd:7"
 ],
 "Pork Chops": [
-"scripts/game/ladder.gd:23",
+"scripts/game/ladder.gd:29",
 "data/modes.json#name"
 ],
 "Two Swords": [
-"scripts/game/ladder.gd:24"
+"scripts/game/ladder.gd:30"
 ],
 "The Cyclops": [
-"scripts/game/ladder.gd:25",
+"scripts/game/ladder.gd:31",
 "data/campaign.json#title",
 "data/campaign.json#label",
 "data/campaign.json[]",
@@ -4235,17 +4271,17 @@
 "data/modes.json#name"
 ],
 "The Coward's Friend": [
-"scripts/game/ladder.gd:26"
+"scripts/game/ladder.gd:32"
 ],
 "The Pack": [
-"scripts/game/ladder.gd:27",
+"scripts/game/ladder.gd:33",
 "data/modes.json#name"
 ],
 "The Skirmisher": [
-"scripts/game/ladder.gd:28"
+"scripts/game/ladder.gd:34"
 ],
 "The Big Lion": [
-"scripts/game/ladder.gd:29",
+"scripts/game/ladder.gd:35",
 "data/campaign.json#name",
 "data/campaign.json#title",
 "data/campaign.json#title",
@@ -4276,30 +4312,30 @@
 "data/modes.json#name"
 ],
 "Arrows and Teeth": [
-"scripts/game/ladder.gd:31"
+"scripts/game/ladder.gd:37"
 ],
 "Mirror, Mirror": [
-"scripts/game/ladder.gd:32"
+"scripts/game/ladder.gd:38"
 ],
 "The Wall": [
-"scripts/game/ladder.gd:33"
+"scripts/game/ladder.gd:39"
 ],
 "The Elephant": [
-"scripts/game/ladder.gd:34",
+"scripts/game/ladder.gd:40",
 "data/beasts.json#name",
 "data/modes.json#name"
 ],
 "Laughter in the Sand": [
-"scripts/game/ladder.gd:35"
+"scripts/game/ladder.gd:41"
 ],
 "The Net and the Axe": [
-"scripts/game/ladder.gd:36"
+"scripts/game/ladder.gd:42"
 ],
 "The Sewer": [
-"scripts/game/ladder.gd:37"
+"scripts/game/ladder.gd:43"
 ],
 "Polyphemus the Giant": [
-"scripts/game/ladder.gd:38",
+"scripts/game/ladder.gd:44",
 "data/campaign.json#title",
 "data/campaign.json#title",
 "data/campaign.json#title",
@@ -4319,30 +4355,30 @@
 "data/campaign.json#title"
 ],
 "The Headsman": [
-"scripts/game/ladder.gd:40",
+"scripts/game/ladder.gd:46",
 "data/campaign.json[]"
 ],
 "The Coils": [
-"scripts/game/ladder.gd:41"
+"scripts/game/ladder.gd:47"
 ],
 "The Bull": [
-"scripts/game/ladder.gd:42"
+"scripts/game/ladder.gd:48"
 ],
 "The Griffin": [
-"scripts/game/ladder.gd:43",
+"scripts/game/ladder.gd:49",
 "data/modes.json#name"
 ],
 "Greek Fire": [
-"scripts/game/ladder.gd:44"
+"scripts/game/ladder.gd:50"
 ],
 "The Tiger": [
-"scripts/game/ladder.gd:45"
+"scripts/game/ladder.gd:51"
 ],
 "Helm and Axe": [
-"scripts/game/ladder.gd:46"
+"scripts/game/ladder.gd:52"
 ],
 "The Hound of Hades": [
-"scripts/game/ladder.gd:47",
+"scripts/game/ladder.gd:53",
 "data/campaign.json#title",
 "data/campaign.json#title",
 "data/campaign.json#title",
@@ -4363,29 +4399,26 @@
 "data/modes.json#name"
 ],
 "The Rhinoceros": [
-"scripts/game/ladder.gd:49",
+"scripts/game/ladder.gd:55",
 "data/modes.json#name"
 ],
 "The Guard": [
-"scripts/game/ladder.gd:50"
+"scripts/game/ladder.gd:56"
 ],
 "The Crocodile Pit": [
-"scripts/game/ladder.gd:51"
-],
-"The Troll": [
-"scripts/game/ladder.gd:52"
+"scripts/game/ladder.gd:57"
 ],
 "The Champion's Doctors": [
-"scripts/game/ladder.gd:53"
+"scripts/game/ladder.gd:59"
 ],
 "The Sting": [
-"scripts/game/ladder.gd:54"
+"scripts/game/ladder.gd:60"
 ],
 "The Phalanx": [
-"scripts/game/ladder.gd:55"
+"scripts/game/ladder.gd:61"
 ],
 "The Minotaur": [
-"scripts/game/ladder.gd:56",
+"scripts/game/ladder.gd:62",
 "data/campaign.json#title",
 "data/campaign.json#label",
 "data/campaign.json[]",
@@ -4408,29 +4441,25 @@
 "data/modes.json#name"
 ],
 "The Bear": [
-"scripts/game/ladder.gd:58"
-],
-"Brothers in Arms": [
-"scripts/game/ladder.gd:59"
-],
-"The Spider": [
-"scripts/game/ladder.gd:60"
-],
-"The Gorilla": [
-"scripts/game/ladder.gd:61",
-"data/beasts.json#name"
-],
-"Shields and Arrows": [
-"scripts/game/ladder.gd:62"
-],
-"The Last of the Ludus": [
-"scripts/game/ladder.gd:63"
-],
-"The Bear and the Pack": [
 "scripts/game/ladder.gd:64"
 ],
+"Brothers in Arms": [
+"scripts/game/ladder.gd:65"
+],
+"The Spider": [
+"scripts/game/ladder.gd:66"
+],
+"Shields and Arrows": [
+"scripts/game/ladder.gd:68"
+],
+"The Last of the Ludus": [
+"scripts/game/ladder.gd:69"
+],
+"The Bear and the Pack": [
+"scripts/game/ladder.gd:70"
+],
 "The Titan": [
-"scripts/game/ladder.gd:65",
+"scripts/game/ladder.gd:71",
 "data/campaign.json#title",
 "data/campaign.json#label",
 "data/campaign.json#title",
@@ -4452,77 +4481,61 @@
 "data/modes.json#name"
 ],
 "The Pit": [
-"scripts/game/ladder.gd:67",
+"scripts/game/ladder.gd:73",
 "data/modes.json#name"
 ],
 "Two Headsmen": [
-"scripts/game/ladder.gd:68"
+"scripts/game/ladder.gd:74"
 ],
 "Under the Arrows": [
-"scripts/game/ladder.gd:69"
-],
-"The Chimera": [
-"scripts/game/ladder.gd:70"
+"scripts/game/ladder.gd:75"
 ],
 "The River": [
-"scripts/game/ladder.gd:71"
-],
-"The Champion's Seconds": [
-"scripts/game/ladder.gd:72"
-],
-"The Stampede": [
-"scripts/game/ladder.gd:73"
-],
-"The Mammoth": [
-"scripts/game/ladder.gd:74",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/campaign.json#title",
-"data/modes.json#name"
-],
-"The Praetorian Guard": [
-"scripts/game/ladder.gd:76",
-"data/modes.json#name"
-],
-"The Nest": [
 "scripts/game/ladder.gd:77"
 ],
-"Fire from Both Gates": [
+"The Champion's Seconds": [
 "scripts/game/ladder.gd:78"
 ],
-"The Basilisk": [
+"The Stampede": [
 "scripts/game/ladder.gd:79"
 ],
-"Tooth and Claw": [
-"scripts/game/ladder.gd:80"
-],
-"Stripes and Claws": [
-"scripts/game/ladder.gd:81"
-],
-"The Shield Wall": [
+"The Praetorian Guard": [
 "scripts/game/ladder.gd:82",
 "data/modes.json#name"
 ],
-"The Manticore": [
+"The Nest": [
 "scripts/game/ladder.gd:83"
 ],
-"Scales and Stings": [
+"Fire from Both Gates": [
+"scripts/game/ladder.gd:84"
+],
+"The Basilisk": [
+"scripts/game/ladder.gd:85"
+],
+"Tooth and Claw": [
+"scripts/game/ladder.gd:86"
+],
+"Stripes and Claws": [
 "scripts/game/ladder.gd:87"
 ],
-"The Butchers": [
-"scripts/game/ladder.gd:88"
+"The Shield Wall": [
+"scripts/game/ladder.gd:88",
+"data/modes.json#name"
 ],
-"The Legion": [
+"The Manticore": [
 "scripts/game/ladder.gd:89"
 ],
+"Scales and Stings": [
+"scripts/game/ladder.gd:93"
+],
+"The Butchers": [
+"scripts/game/ladder.gd:94"
+],
+"The Legion": [
+"scripts/game/ladder.gd:95"
+],
 "The Hydra": [
-"scripts/game/ladder.gd:90",
+"scripts/game/ladder.gd:96",
 "data/campaign.json#title",
 "data/campaign.json#title",
 "data/campaign.json#title",
@@ -4543,18 +4556,18 @@
 "data/modes.json#name"
 ],
 "The Menagerie": [
-"scripts/game/ladder.gd:91"
+"scripts/game/ladder.gd:97"
 ],
 "Venom": [
-"scripts/game/ladder.gd:92",
+"scripts/game/ladder.gd:98",
 "scripts/game/arms.gd:430",
 "scripts/game/forge_lib.gd:1032"
 ],
 "The Emperor's Champion": [
-"scripts/game/ladder.gd:93"
+"scripts/game/ladder.gd:99"
 ],
 "The Dragon": [
-"scripts/game/ladder.gd:94",
+"scripts/game/ladder.gd:100",
 "data/campaign.json#title",
 "data/campaign.json#title",
 "data/campaign.json#title",
@@ -4567,11 +4580,11 @@
 "data/modes.json#name"
 ],
 "a gladiator": [
-"scripts/game/ladder.gd:110",
+"scripts/game/ladder.gd:116",
 "scripts/game/yard_play.gd:216"
 ],
 "%s and %d more": [
-"scripts/game/ladder.gd:115"
+"scripts/game/ladder.gd:121"
 ],
 "The game": [
 "scripts/game/credits.gd:17"
@@ -4860,15 +4873,15 @@
 ],
 "Veteran": [
 "scripts/game/yard.gd:45",
-"scripts/game/match.gd:1237"
+"scripts/game/match.gd:1257"
 ],
 "Heavy armour is for sale to you.": [
 "scripts/game/yard.gd:45"
 ],
 "Champion": [
 "scripts/game/yard.gd:46",
-"scripts/game/match.gd:192",
-"scripts/game/match.gd:1237"
+"scripts/game/match.gd:195",
+"scripts/game/match.gd:1257"
 ],
 "Missions pay half again.": [
 "scripts/game/yard.gd:46"
@@ -5079,7 +5092,7 @@
 "scripts/game/modes.gd:713",
 "scripts/game/modes.gd:715",
 "scripts/game/modes.gd:726",
-"scripts/game/match.gd:1066"
+"scripts/game/match.gd:1083"
 ],
 "%s %ds to go": [
 "scripts/game/modes.gd:724"
@@ -5352,7 +5365,7 @@
 ],
 "BOOM!": [
 "scripts/game/throwables.gd:765",
-"scripts/game/match.gd:4127"
+"scripts/game/match.gd:4292"
 ],
 "Caltrops all over the sand. Watch your step.": [
 "scripts/game/throwables.gd:794"
@@ -5625,128 +5638,154 @@
 "Remade in hammered, polished iron by Vulcanus's own hand: it works a fifth better than the physician's, nearly as a limb of your own. A blade arm's blade keener still.": [
 "scripts/game/body.gd:29"
 ],
+"Left arm": [
+"scripts/game/body.gd:95",
+"data/body.json#label"
+],
+"Right arm": [
+"scripts/game/body.gd:96",
+"data/body.json#label"
+],
+"Left leg": [
+"scripts/game/body.gd:97"
+],
+"Right leg": [
+"scripts/game/body.gd:98"
+],
 "%d broken ribs": [
-"scripts/game/body.gd:101"
+"scripts/game/body.gd:118"
 ],
 "%d broken rib": [
-"scripts/game/body.gd:101"
+"scripts/game/body.gd:118"
 ],
 "a cracked pelvis": [
-"scripts/game/body.gd:103"
+"scripts/game/body.gd:120"
 ],
 "a cracked %s": [
-"scripts/game/body.gd:104"
+"scripts/game/body.gd:121"
 ],
 "a broken %s": [
-"scripts/game/body.gd:104"
+"scripts/game/body.gd:121"
 ],
 "an open break of the %s": [
-"scripts/game/body.gd:104"
+"scripts/game/body.gd:121"
 ],
 "There is no prosthetic there": [
-"scripts/game/body.gd:158"
+"scripts/game/body.gd:175"
 ],
 "lost the %s": [
-"scripts/game/body.gd:359"
+"scripts/game/body.gd:396"
 ],
 "the %s was knocked off": [
-"scripts/game/body.gd:359"
+"scripts/game/body.gd:396"
 ],
 "a new scar on the %s": [
-"scripts/game/body.gd:383"
+"scripts/game/body.gd:420"
 ],
 "lost the right eye": [
-"scripts/game/body.gd:392"
-],
-"lost the left eye": [
-"scripts/game/body.gd:392"
-],
-"no %s": [
 "scripts/game/body.gd:429"
 ],
+"lost the left eye": [
+"scripts/game/body.gd:429"
+],
+"the %s turned to stone": [
+"scripts/game/body.gd:444"
+],
+"no %s": [
+"scripts/game/body.gd:472"
+],
 "glass right eye": [
-"scripts/game/body.gd:433"
+"scripts/game/body.gd:476"
 ],
 "glass left eye": [
-"scripts/game/body.gd:433"
+"scripts/game/body.gd:476"
 ],
 "blind in the right eye": [
-"scripts/game/body.gd:433"
+"scripts/game/body.gd:476"
 ],
 "blind in the left eye": [
-"scripts/game/body.gd:433"
+"scripts/game/body.gd:476"
+],
+"a stone %s": [
+"scripts/game/body.gd:480"
 ],
 "%d scarred parts": [
-"scripts/game/body.gd:439"
+"scripts/game/body.gd:484"
 ],
 "%d scarred part": [
-"scripts/game/body.gd:439"
+"scripts/game/body.gd:484"
 ],
 "whole": [
-"scripts/game/body.gd:440"
+"scripts/game/body.gd:485"
 ],
 "Treat everything": [
-"scripts/game/body.gd:497"
+"scripts/game/body.gd:542"
 ],
 "Every broken bone set and splinted, every fresh wound cleaned and stitched, all at once: whole by the next bout, and cheaper than one at a time.": [
-"scripts/game/body.gd:497"
+"scripts/game/body.gd:542"
 ],
 "Glass eye (right)": [
-"scripts/game/body.gd:508"
+"scripts/game/body.gd:553"
 ],
 "Glass eye (left)": [
-"scripts/game/body.gd:508"
+"scripts/game/body.gd:553"
 ],
 "Set the %s": [
-"scripts/game/body.gd:513"
+"scripts/game/body.gd:558"
 ],
 "The bone pulled straight, set and splinted: it knits by the next bout. Left alone it stays broken, and the limb no use.": [
-"scripts/game/body.gd:514"
+"scripts/game/body.gd:559"
 ],
 "Bind the ribs": [
-"scripts/game/body.gd:516"
+"scripts/game/body.gd:561"
 ],
 "The broken ribs bound tight: you breathe freely again by the next bout. Left alone, every breath is short.": [
-"scripts/game/body.gd:517"
+"scripts/game/body.gd:562"
 ],
 "Mend the skull": [
-"scripts/game/body.gd:519"
+"scripts/game/body.gd:564"
 ],
 "The cracked bone lifted and bound, the head kept still: the ringing and the blurring stop. Left alone, every knock to the head goes straight to the brain.": [
-"scripts/game/body.gd:520"
+"scripts/game/body.gd:565"
 ],
 "Bind the pelvis": [
-"scripts/game/body.gd:522"
+"scripts/game/body.gd:567"
 ],
 "The hips bound tight in linen: the legs bear you again. Left alone, they buckle.": [
-"scripts/game/body.gd:523"
+"scripts/game/body.gd:568"
 ],
 "Splint the cracked %s": [
-"scripts/game/body.gd:525"
+"scripts/game/body.gd:570"
 ],
 "The crack splinted until it holds: whole again by the next bout. Left alone it stays weak, and a lesser blow breaks it through.": [
-"scripts/game/body.gd:526"
+"scripts/game/body.gd:571"
 ],
 "The bone that came out through the skin cleaned, pushed back, set and the wound sewn over it: it knits by the next bout. Left alone it stays broken, and the limb no use.": [
-"scripts/game/body.gd:528"
+"scripts/game/body.gd:573"
+],
+"Wake the %s": [
+"scripts/game/body.gd:577"
+],
+"The grey flesh bathed in brine and rue and tapped free of its stone with a small hammer, a stroke at a time: the limb is a limb again by the next bout. Left alone it stays stone, and the limb no use.": [
+"scripts/game/body.gd:577"
 ],
 "Stitch and dress your wounds": [
-"scripts/game/body.gd:534"
+"scripts/game/body.gd:582"
 ],
 "The cuts and the crushed flesh of your last fight, cleaned, stitched and bound: they heal without a mark. Left alone, they scar over for good.": [
-"scripts/game/body.gd:534"
+"scripts/game/body.gd:582"
 ],
 "Rare medicine": [
-"scripts/game/body.gd:539"
+"scripts/game/body.gd:587"
 ],
 "A jar of something black from the East. The physician has one today. It makes the worst hurt part of you (the %s) whole again, flesh and bone, as if it had never been hurt.": [
-"scripts/game/body.gd:539"
+"scripts/game/body.gd:587"
 ],
 "Elixir of Asclepius": [
-"scripts/game/body.gd:544"
+"scripts/game/body.gd:592"
 ],
 "A small blue bottle, sealed with the god's serpent. One swallow and the body grows back as it was before the arena: lost hands and legs, a blind eye, every old wound. It costs a fortune, and it is worth it.": [
-"scripts/game/body.gd:544"
+"scripts/game/body.gd:592"
 ],
 "Embers": [
 "scripts/game/arena.gd:933"
@@ -6117,227 +6156,227 @@
 "scripts/game/hazards.gd:96"
 ],
 "The Emperor decrees": [
-"scripts/game/match.gd:411",
-"scripts/game/match.gd:473"
+"scripts/game/match.gd:419",
+"scripts/game/match.gd:481"
 ],
 "For the crowd: %s": [
-"scripts/game/match.gd:453"
+"scripts/game/match.gd:461"
 ],
 "One on one: %s": [
-"scripts/game/match.gd:453"
+"scripts/game/match.gd:461"
 ],
 "Together: %s": [
-"scripts/game/match.gd:453"
+"scripts/game/match.gd:461"
 ],
 "your opponent": [
-"scripts/game/match.gd:454"
+"scripts/game/match.gd:462"
 ],
 "Stage %d": [
-"scripts/game/match.gd:456"
+"scripts/game/match.gd:464"
 ],
 "Round 1 of 3": [
-"scripts/game/match.gd:456"
+"scripts/game/match.gd:464"
 ],
 "The friends' yard": [
-"scripts/game/match.gd:469"
+"scripts/game/match.gd:477"
 ],
 "Shop and train as you like: money is no object here, your campaign is not touched · the gate opens the Arena's fights": [
-"scripts/game/match.gd:469"
+"scripts/game/match.gd:477"
 ],
 "The Ludus yard": [
-"scripts/game/match.gd:471"
+"scripts/game/match.gd:479"
 ],
 "Walk to a station and press G · dummies and throwing boards to play · the gate shows the fights on offer": [
-"scripts/game/match.gd:471"
+"scripts/game/match.gd:479"
 ],
 "%s beats its chest and roars!": [
-"scripts/game/match.gd:955"
+"scripts/game/match.gd:963"
 ],
 "%s raises its spiked tail!": [
-"scripts/game/match.gd:955"
+"scripts/game/match.gd:963"
 ],
 "%s trumpets and charges!": [
-"scripts/game/match.gd:955"
+"scripts/game/match.gd:963"
 ],
 "%s's eye is put out: he goes berserk!": [
-"scripts/game/match.gd:989"
+"scripts/game/match.gd:1006"
 ],
 "%s came into the yard": [
-"scripts/game/match.gd:1045"
+"scripts/game/match.gd:1062"
 ],
 "Veteran %s": [
-"scripts/game/match.gd:1237"
+"scripts/game/match.gd:1257"
 ],
 "The other gate opens: %s!": [
-"scripts/game/match.gd:1303"
+"scripts/game/match.gd:1323"
 ],
 "Bout": [
-"scripts/game/match.gd:1328"
+"scripts/game/match.gd:1348"
 ],
 "Day %s · bout %d": [
-"scripts/game/match.gd:1357"
+"scripts/game/match.gd:1377"
 ],
 "Sparring partner": [
-"scripts/game/match.gd:1414"
+"scripts/game/match.gd:1434"
 ],
 "Lions' Den! Here comes the Emperor's pet.": [
-"scripts/game/match.gd:1678"
+"scripts/game/match.gd:1702"
 ],
 "%s patched up %s": [
-"scripts/game/match.gd:2209"
+"scripts/game/match.gd:2238"
 ],
 "%s is on fire!": [
-"scripts/game/match.gd:2248"
+"scripts/game/match.gd:2277"
 ],
 "The poison eats into %s!": [
-"scripts/game/match.gd:2248"
+"scripts/game/match.gd:2277"
 ],
 "%s picks up a %s": [
-"scripts/game/match.gd:3024"
-],
-"%s's %s is stuck fast in %s!": [
-"scripts/game/match.gd:3037"
-],
-"Round %d of 3": [
 "scripts/game/match.gd:3148"
 ],
+"%s's %s is stuck fast in %s!": [
+"scripts/game/match.gd:3161"
+],
+"Round %d of 3": [
+"scripts/game/match.gd:3302"
+],
 "None of you can stand. The crowd moves on. Your campaign ends here: the next begins at the first bout.": [
-"scripts/game/match.gd:3204"
+"scripts/game/match.gd:3358"
 ],
 "None of you can stand. The crowd moves on.": [
-"scripts/game/match.gd:3204"
+"scripts/game/match.gd:3358"
 ],
 "The crowd moves on. Your campaign ends here: the next begins at the first bout.": [
-"scripts/game/match.gd:3204"
+"scripts/game/match.gd:3358"
 ],
 "The crowd moves on.": [
-"scripts/game/match.gd:3204"
+"scripts/game/match.gd:3358"
 ],
 "You can fight no more": [
-"scripts/game/match.gd:3210"
+"scripts/game/match.gd:3364"
 ],
 "Round %d won": [
-"scripts/game/match.gd:3218"
+"scripts/game/match.gd:3372"
 ],
 "The crowd crowns %s its favourite": [
-"scripts/game/match.gd:3236"
+"scripts/game/match.gd:3390"
 ],
 "%s. Back to the yard: spend, mend, gear up.": [
-"scripts/game/match.gd:3237"
+"scripts/game/match.gd:3391"
 ],
 "Victory": [
-"scripts/game/match.gd:3239"
+"scripts/game/match.gd:3393"
 ],
 "%s lifts %s": [
-"scripts/game/match.gd:3406"
+"scripts/game/match.gd:3560"
 ],
 "DEFEAT": [
-"scripts/game/match.gd:3490",
-"scripts/game/match.gd:3495"
+"scripts/game/match.gd:3644",
+"scripts/game/match.gd:3649"
 ],
 "The Emperor turns his thumb down": [
-"scripts/game/match.gd:3490",
-"scripts/game/match.gd:3495"
+"scripts/game/match.gd:3644",
+"scripts/game/match.gd:3649"
 ],
 "VICTORY!": [
-"scripts/game/match.gd:3497"
+"scripts/game/match.gd:3651"
 ],
 "The crowd roars your name": [
-"scripts/game/match.gd:3497"
+"scripts/game/match.gd:3651"
 ],
 "a foe waits outside": [
-"scripts/game/match.gd:3580"
+"scripts/game/match.gd:3734"
 ],
 "%d foes wait outside": [
-"scripts/game/match.gd:3582"
+"scripts/game/match.gd:3736"
 ],
 "game at %d%% speed: %s on the sand": [
-"scripts/game/match.gd:3586"
+"scripts/game/match.gd:3740"
 ],
 "1 man": [
-"scripts/game/match.gd:3586"
+"scripts/game/match.gd:3740"
 ],
 "%d men": [
-"scripts/game/match.gd:3586"
+"scripts/game/match.gd:3740"
 ],
 "%s is carried off the sand": [
-"scripts/game/match.gd:3671"
+"scripts/game/match.gd:3825"
 ],
 "%s kills %s": [
-"scripts/game/match.gd:3857"
+"scripts/game/match.gd:4022"
 ],
 "%s SLAMS %s INTO THE SAND!": [
-"scripts/game/match.gd:3859"
+"scripts/game/match.gd:4024"
 ],
 "%s loses the %s!": [
-"scripts/game/match.gd:3861"
+"scripts/game/match.gd:4026"
 ],
 "%s's %s is BROKEN%s!": [
-"scripts/game/match.gd:3867"
+"scripts/game/match.gd:4032"
 ],
 ", the bone out through the skin": [
-"scripts/game/match.gd:3867"
+"scripts/game/match.gd:4032"
 ],
 "%s's skull is cracked!": [
-"scripts/game/match.gd:3869"
-],
-"%s's skull is broken!": [
-"scripts/game/match.gd:3869"
-],
-"%s is set alight!": [
-"scripts/game/match.gd:3940"
-],
-"%s is poisoned!": [
-"scripts/game/match.gd:3951"
-],
-"%s is chilled to the bone!": [
-"scripts/game/match.gd:3958"
-],
-"The ruby flares: %s's %s catches fire!": [
-"scripts/game/match.gd:3993"
-],
-"The sapphire bites cold: frostbite in %s's %s!": [
-"scripts/game/match.gd:4005"
-],
-"The emerald's poison eats into %s's %s!": [
-"scripts/game/match.gd:4015"
-],
-"a golden blow": [
 "scripts/game/match.gd:4034"
 ],
+"%s's skull is broken!": [
+"scripts/game/match.gd:4034"
+],
+"%s is set alight!": [
+"scripts/game/match.gd:4105"
+],
+"%s is poisoned!": [
+"scripts/game/match.gd:4116"
+],
+"%s is chilled to the bone!": [
+"scripts/game/match.gd:4123"
+],
+"The ruby flares: %s's %s catches fire!": [
+"scripts/game/match.gd:4158"
+],
+"The sapphire bites cold: frostbite in %s's %s!": [
+"scripts/game/match.gd:4170"
+],
+"The emerald's poison eats into %s's %s!": [
+"scripts/game/match.gd:4180"
+],
+"a golden blow": [
+"scripts/game/match.gd:4199"
+],
 "BOING! %s goes flying!": [
-"scripts/game/match.gd:4072"
+"scripts/game/match.gd:4237"
 ],
 "Stuck! The glue holds %s fast.": [
-"scripts/game/match.gd:4084"
+"scripts/game/match.gd:4249"
 ],
 "%s giggles helplessly!": [
-"scripts/game/match.gd:4097"
+"scripts/game/match.gd:4262"
 ],
 "The magnet tears the %s out of %s's hand!": [
-"scripts/game/match.gd:4190"
+"scripts/game/match.gd:4355"
 ],
 "%s is dead": [
-"scripts/game/match.gd:4228"
+"scripts/game/match.gd:4399"
 ],
 "%s is beheaded": [
-"scripts/game/match.gd:4228"
+"scripts/game/match.gd:4399"
 ],
 "%s is back on his feet": [
-"scripts/game/match.gd:4457",
-"scripts/game/match.gd:4611"
+"scripts/game/match.gd:4751",
+"scripts/game/match.gd:4905"
 ],
 "%s spits venom!": [
-"scripts/game/match.gd:4731"
+"scripts/game/match.gd:5025"
 ],
 "%s breathes FIRE!": [
-"scripts/game/match.gd:4731"
+"scripts/game/match.gd:5025"
 ],
 "%s is poisoned by the %s!": [
-"scripts/game/match.gd:4878"
+"scripts/game/match.gd:5172"
 ],
 "Broken weapon": [
-"scripts/game/match.gd:5372"
+"scripts/game/match.gd:5670"
 ],
 "Damage dealt": [
 "scripts/game/bout_report.gd:18"
@@ -7108,7 +7147,7 @@
 "scripts/game/run_scroll.gd:8"
 ],
 "Bout %d: %s": [
-"scripts/autoload/data.gd:149"
+"scripts/autoload/data.gd:161"
 ],
 "Master": [
 "scripts/autoload/sfx.gd:102",
@@ -7123,7 +7162,7 @@
 "scripts/autoload/save.gd:310"
 ],
 "Lo": [
-"scripts/beast/beast.gd:765"
+"scripts/beast/beast.gd:774"
 ],
 "Galea helmet": [
 "data/armor.json#name"
@@ -8349,6 +8388,9 @@
 "Dragon tail fin": [
 "data/beasts.json#label"
 ],
+"The Gorilla": [
+"data/beasts.json#name"
+],
 "Gorilla body": [
 "data/beasts.json#label"
 ],
@@ -8379,16 +8421,43 @@
 "Gorilla right foot": [
 "data/beasts.json#label"
 ],
+"Phoenix body": [
+"data/beasts_myth.json#label"
+],
+"Phoenix neck": [
+"data/beasts_myth.json#label"
+],
+"Phoenix head": [
+"data/beasts_myth.json#label"
+],
+"Phoenix left thigh": [
+"data/beasts_myth.json#label"
+],
+"Phoenix left shin": [
+"data/beasts_myth.json#label"
+],
+"Phoenix right thigh": [
+"data/beasts_myth.json#label"
+],
+"Phoenix right shin": [
+"data/beasts_myth.json#label"
+],
+"Phoenix left wing": [
+"data/beasts_myth.json#label"
+],
+"Phoenix right wing": [
+"data/beasts_myth.json#label"
+],
+"Phoenix tail": [
+"data/beasts_myth.json#label"
+],
+"Phoenix tail streamers": [
+"data/beasts_myth.json#label"
+],
 "Torso": [
 "data/body.json#label"
 ],
-"Right arm": [
-"data/body.json#label"
-],
 "Right forearm": [
-"data/body.json#label"
-],
-"Left arm": [
 "data/body.json#label"
 ],
 "Left forearm": [
@@ -8405,6 +8474,18 @@
 ],
 "Left shin": [
 "data/body.json#label"
+],
+"The Mammoth": [
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/campaign.json#title",
+"data/modes.json#name"
 ],
 "Drunk gladiator": [
 "data/campaign.json#label"
@@ -9113,6 +9194,9 @@
 "The rival school's best. He has heard about you.": [
 "data/modes.json#intro"
 ],
+"Her hair hisses. When she lifts her head, look away, or you will stand as stone, and stone breaks.": [
+"data/modes.json#intro"
+],
 "Day IV": [
 "data/modes.json#name"
 ],
@@ -9135,6 +9219,9 @@
 "data/modes.json#intro"
 ],
 "Half eagle, half lion, all claws. It pounces from above. Cut the wings and it is just a big cat.": [
+"data/modes.json#intro"
+],
+"It burns where it falls and rises from its own ashes. Tread on the ashes, or fight it twice.": [
 "data/modes.json#intro"
 ],
 "Day V": [
@@ -9162,6 +9249,9 @@
 "data/modes.json#name"
 ],
 "He brought two doctors. Kill the doctors first.": [
+"data/modes.json#intro"
+],
+"A hide no iron can bite. Strike its mouth, or bring a club.": [
 "data/modes.json#intro"
 ],
 "Four heads on four necks. Take them all, or it keeps biting.": [
@@ -9192,6 +9282,9 @@
 "data/modes.json#intro"
 ],
 "Twice your size, an axe to match, and it does not stop. Take a leg.": [
+"data/modes.json#intro"
+],
+"A giant of bronze with a nail in his heel. Knock the nail out and what it held pours out.": [
 "data/modes.json#intro"
 ],
 "Three times your size. Only the eye takes full damage. Chop the legs.": [

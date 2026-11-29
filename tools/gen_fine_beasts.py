@@ -608,6 +608,10 @@ def _shift3(a, o):
 
 def main(out_dir, only):
     beasts = json.load(open("data/beasts.json"))
+    # The kinds of myth that have a body of their own (data/beasts_myth.json: the Phoenix); the others wear another's.
+    for name, e in json.load(open("data/beasts_myth.json")).items():
+        if "parts" in e:
+            beasts[name] = e
     os.makedirs(out_dir, exist_ok=True)
     for name, sp in beasts.items():
         if (name not in BS.SCULPTS and name not in BS.KIT) or (only and name not in only):

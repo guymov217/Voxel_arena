@@ -55,9 +55,9 @@ func test_the_demo_draws_on_its_own_foes_alone() -> void:
 		for en in e.plan(n):
 			var open: bool = Edition.foe_open("foe:" + String(en.e)) if en.has("e") else Edition.foe_open(String(en.beast))
 			t.check(open, "wave %d: %s is in the demo" % [n, str(en)])
-	t.eq(Endless.held_back(), 7, "the full game's other great foes, counted, not named")
+	t.eq(Endless.held_back(), Data.campaign.bosses.size() - 2 + Endless.MYTH_BOSSES.size(), "the full game's other great foes, counted, not named (the campaign's, and the four of myth)")
 	Edition.forced = false
-	t.eq(Endless.pool().bosses.size(), Data.campaign.bosses.size(), "the full game: every great foe")
+	t.eq(Endless.pool().bosses.size(), Data.campaign.bosses.size() + Endless.MYTH_BOSSES.size(), "the full game: every great foe")
 	t.eq(Endless.held_back(), 0, "nothing held back")
 	Edition.forced = null
 

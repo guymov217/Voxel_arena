@@ -155,7 +155,7 @@ func test_the_ladder_climbs_and_never_repeats_itself() -> void:
 			band.append(sum / maxf(1.0, cnt))
 			sum = 0.0
 			cnt = 0
-	t.eq(bosses, ["cyclops", "lion", "elephant", "giant", "griffin", "cerberus", "troll", "minotaur", "gorilla", "titan", "chimera", "mammoth", "basilisk", "manticore", "hydra", "dragon"], "sixteen bosses, none of them twice, the gentlest first, the Dragon last")
+	t.eq(bosses, ["cyclops", "lion", "elephant", "giant", "griffin", "cerberus", "talos", "minotaur", "nemean", "titan", "phoenix", "medusa", "basilisk", "manticore", "hydra", "dragon"], "sixteen bosses, none of them twice, the gentlest first, the Dragon last (the foes of myth hold the troll's, the gorilla's, the chimera's and the mammoth's days)")
 	for i in range(1, band.size()):
 		t.check(band[i] > band[i - 1], "the plain bouts get harder band by band, to the end (%s)" % [band.map(func(x): return roundi(x))])
 	t.check(beasts >= 20, "beasts come through the gate in their turn (%d of 64)" % beasts)

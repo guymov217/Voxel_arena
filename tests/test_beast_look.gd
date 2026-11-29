@@ -81,7 +81,7 @@ func test_every_beast_is_the_same_beast_in_the_new_look() -> void:
 					if par[s] >= pb.fx.size():
 						orphans += 1
 		t.eq(orphans, 0, k + ": every fine cell over a voxel of its part")
-		if FileAccess.file_exists(FineBody.BEAST_DIR + k + ".json"):
+		if FileAccess.file_exists(FineBody.BEAST_DIR + String(Data.beasts[k].get("as", k)) + ".json"):   # (one that wears another's body is drawn of its art)
 			t.check(fine > 0, k + ": drawn in the new look (%d parts)" % fine)
 			drawn_kinds += 1
 		_gone(w, a)

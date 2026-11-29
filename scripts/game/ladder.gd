@@ -14,6 +14,12 @@ class_name Ladder
 ##
 ## Past the 36th bout a boss of men comes in steel with a coated weapon (Match.RETURN_*); the
 ## 64th is the campaign's end (Match.lap).
+##
+## The foes of myth (the myth pack: Talos, the Nemean Lion, the Phoenix and Medusa) hold the boss
+## days of the troll (28), the gorilla (36), the chimera (44) and the mammoth (48): each comes
+## alone, as a boss does, and brings what it is for (the nail in Talos' heel, the Nemean hide, the
+## Phoenix's ashes, Medusa's stare). The ones they replaced are still in the Training, the endless
+## arena, the hunt and the circus.
 
 const LATE_AFTER := 9.0   # the second gate opens this long into the bout, or when the first wave is down
 
@@ -49,7 +55,7 @@ const BOUTS := [
 	{"foes": [{"beast": "rhino"}], "title": "The Rhinoceros"},
 	{"foes": [{"e": "praetorian"}, {"e": "praetorian"}], "title": "The Guard"},
 	{"foes": [{"beast": "crocodile"}], "title": "The Crocodile Pit"},
-	{"foes": [{"e": "troll", "boss": true, "title": "The Troll"}]},
+	{"foes": [{"e": "talos", "boss": true, "title": "Talos"}]},
 	{"foes": [{"e": "champion"}], "late": [{"e": "medicus"}, {"e": "medicus"}], "title": "The Champion's Doctors"},
 	{"foes": [{"beast": "scorpion"}], "title": "The Sting"},
 	{"foes": [{"e": "hoplite"}], "late": [{"e": "hoplite"}], "title": "The Phalanx"},
@@ -58,7 +64,7 @@ const BOUTS := [
 	{"foes": [{"beast": "bear"}], "title": "The Bear"},
 	{"foes": [{"e": "brute"}], "late": [{"e": "brute"}], "title": "Brothers in Arms"},
 	{"foes": [{"beast": "spider"}], "title": "The Spider"},
-	{"foes": [{"beast": "gorilla", "boss": true, "title": "The Gorilla"}]},
+	{"foes": [{"beast": "nemean", "boss": true, "title": "The Nemean Lion"}]},
 	{"foes": [{"e": "shieldbearer"}, {"e": "shieldbearer"}], "late": [{"e": "sagittarius"}], "title": "Shields and Arrows"},
 	{"foes": [{"e": "champion"}, {"e": "executioner"}], "late": [{"e": "berserker"}], "title": "The Last of the Ludus"},
 	{"foes": [{"beast": "bear"}], "late": [{"beast": "wolf"}, {"beast": "wolf"}], "title": "The Bear and the Pack"},
@@ -67,11 +73,11 @@ const BOUTS := [
 	{"foes": [{"beast": "spider"}], "late": [{"beast": "scorpion"}], "title": "The Pit"},
 	{"foes": [{"e": "executioner"}, {"e": "executioner"}], "late": [{"e": "pyro"}], "title": "Two Headsmen"},
 	{"foes": [{"e": "murmillo"}, {"e": "murmillo"}], "late": [{"e": "sagittarius"}, {"e": "sagittarius"}], "title": "Under the Arrows"},
-	{"foes": [{"beast": "chimera", "boss": true, "title": "The Chimera"}]},
+	{"foes": [{"beast": "phoenix", "boss": true, "title": "The Phoenix"}]},
 	{"foes": [{"beast": "crocodile"}], "late": [{"beast": "python"}], "title": "The River"},
 	{"foes": [{"e": "champion"}], "late": [{"e": "berserker"}, {"e": "berserker"}], "title": "The Champion's Seconds"},
 	{"foes": [{"beast": "rhino"}], "late": [{"beast": "bull"}, {"beast": "bull"}], "title": "The Stampede"},
-	{"foes": [{"beast": "mammoth", "boss": true, "title": "The Mammoth"}]},
+	{"foes": [{"e": "medusa", "boss": true, "title": "Medusa"}]},
 	# ---- No quarter (49-56): bigger second waves, a monster every fourth bout.
 	{"foes": [{"e": "praetorian"}, {"e": "praetorian"}], "late": [{"e": "sagittarius"}, {"e": "sagittarius"}], "title": "The Praetorian Guard"},
 	{"foes": [{"beast": "spider"}], "late": [{"beast": "rat"}, {"beast": "rat"}, {"beast": "rat"}], "title": "The Nest"},

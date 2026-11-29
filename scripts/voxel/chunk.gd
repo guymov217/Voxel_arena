@@ -30,6 +30,9 @@ static func hanging_on(f: Node) -> Array:
 	return out
 
 var t := 0.0
+## A lump of stone (Stone.break_part): when it begins to sink away it crumbles in a puff of dust.
+var dusty := false
+var _dusted := false
 var held_for := 0.0
 var held_on: Node3D = null
 var half := Vector3.ONE * 0.02
@@ -292,6 +295,11 @@ func _physics_process(dt: float) -> void:
 		else:
 			_still_t = 0.0
 	if t > LIFE - 2.0:
+		if dusty and not _dusted:
+			_dusted = true
+			var fx_ = Fx.current
+			if fx_ != null and not fx_.headless:
+				fx_.burst("dust", global_position, 8, Vector3.UP, 0.5, Color(0.66, 0.64, 0.6, 0.35))
 		freeze = true
 		position.y -= dt * 0.15
 	if t > LIFE:

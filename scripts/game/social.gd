@@ -1156,17 +1156,17 @@ func _mind_let_go(mnd: Dictionary, why: String) -> void:
 ## bosses (MIND_MONSTERS: the dragon, the hydra, Cerberus...). Everything else hangs: men,
 ## bosses among them, and beasts up to a bull or a gorilla.
 const MIND_MASS := 500.0
-const MIND_MONSTERS := ["dragon", "hydra", "cerberus", "chimera", "manticore", "basilisk"]
+const MIND_MONSTERS := ["dragon", "hydra", "cerberus", "chimera", "manticore", "basilisk", "nemean", "phoenix"]
 static func _is_giant(t) -> bool:
 	if t is Beast:
 		return t.live_mass() >= MIND_MASS or MIND_MONSTERS.has(String(t.species))
-	return float(t.S) > MIND_S
+	return float(t.S) > MIND_S or t.petrified   # (a statue is too heavy for the grip: it is held still by the stone)
 
 func minds_tick(dt: float) -> void:
 	for mnd in minds.duplicate():
 		var t: Fighter = mnd.t
 		var c = mnd.e.f
-		if not is_instance_valid(t) or not is_instance_valid(c):
+		if not is_instance_valid(t) or not is_instance_valid(c) or t.petrified:
 			_mind_let_go(mnd, "gone")
 			minds.erase(mnd)
 			continue

@@ -37,6 +37,7 @@ const ANATOMY := {
 	"python": [1, 0, 0], "ostrich": [1, 2, 2], "mammoth": [1, 4, 0], "scorpion": [1, 8, 0], "spider": [1, 8, 0],
 	"cerberus": [3, 4, 0], "hydra": [5, 4, 0], "griffin": [1, 4, 2], "chimera": [3, 4, 0], "manticore": [1, 4, 2],
 	"basilisk": [1, 0, 0], "dragon": [1, 4, 2],
+	"nemean": [1, 4, 0], "phoenix": [1, 2, 2],   # (the myth's: the Nemean Lion has a lion's body, the Phoenix a bird's)
 }
 
 func test_anatomy_counts() -> void:

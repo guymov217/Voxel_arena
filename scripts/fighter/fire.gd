@@ -90,8 +90,8 @@ static func _nearest(p: VoxelPart, lp: Vector3, ring: float, n: int, vfs: float)
 
 ## Sets `part` alight ("fire") or lets acid eat into it ("acid") at `point` for `seconds`.
 static func add_spot(part: VoxelPart, kind: String, seconds: float, point = null) -> Dictionary:
-	if part == null or part.missing or part.alive_count == 0:
-		return {}
+	if part == null or part.missing or part.alive_count == 0 or part.stone:
+		return {}   # (stone does not burn, rot or freeze)
 	var lp = _spot_on(part, point)
 	if lp == null:
 		return {}

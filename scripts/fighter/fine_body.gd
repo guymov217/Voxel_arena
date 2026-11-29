@@ -83,6 +83,7 @@ static func part_data(bn: String, part: String) -> Dictionary:
 const BEAST_DIR := "res://data/fine_beasts/"
 static var _beasts := {}
 static func beast_data(species: String, part: String) -> Dictionary:
+	species = String(Data.beasts.get(species, {}).get("as", species))   # (a kind that wears another's body is drawn of its art)
 	var key := "beast:" + species + "|" + part
 	if _parsed.has(key):
 		return _parsed[key]
@@ -112,6 +113,15 @@ static func beast_data(species: String, part: String) -> Dictionary:
 			out["stiff"] = true
 	_parsed[key] = out
 	return out
+
+const UNTINTED_KINDS := [7, 12]   # (BeastStyle's kinds the tint leaves be: the mouth and nose, and the eyes that glow)
+
+## The colours a beast's body is tinted with (data/beasts_myth.json "tint"), white when it has none.
+static func _beast_tint(bn: String) -> Color:
+	var t = Data.beasts.get(bn.substr(6), {}).get("tint")
+	if t is Array and (t as Array).size() == 3:
+		return Color(float(t[0]), float(t[1]), float(t[2]))
+	return Color.WHITE
 
 ## A beast drawn in the new look (`on`), or as its own voxels again.
 ## `staged`: a part a frame (Beast.build_beast, a beast brought in while a fight goes on).
@@ -233,6 +243,16 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 			if staged and s % STAGE_CELLS == STAGE_CELLS - 1:
 				if not await Physique._frame(p):
 					return
+	# (A kind that wears another's body in colours of its own, the Nemean Lion's gold and the Phoenix's flame, data/beasts_myth.json "tint": the sculpt's painted cells
+	# carry the art's colours, and a tint laid only on the voxels under them showed on none of it; so it is laid over what is drawn, all of him but his eyes and his mouth.)
+	var tint := _beast_tint(bn) if beast else Color.WHITE
+	var tinted := tint != Color.WHITE
+	if tinted:
+		for s in n:
+			var j := par[s]
+			if j >= 0 and not UNTINTED_KINDS.has(int(p.kinds[j])):
+				var c := own[s]
+				own[s] = Color(minf(1.0, c.r * tint.r), minf(1.0, c.g * tint.g), minf(1.0, c.b * tint.b), c.a)
 	var base := {}
 	for j in of:
 		base[j] = p.colors[j]
@@ -251,6 +271,13 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 		var buf := PackedFloat32Array()
 		if made.size() == 2 and (made[1] as PackedFloat32Array).size() == n * 20:
 			buf = made[1]
+			if tinted:
+				for s in n:
+					var j := par[s]
+					if j >= 0 and not UNTINTED_KINDS.has(int(p.kinds[j])):
+						buf[s * 20 + 12] = own[s].r
+						buf[s * 20 + 13] = own[s].g
+						buf[s * 20 + 14] = own[s].b
 		else:
 			buf = (L.buf as PackedFloat32Array).duplicate()
 			for s in n:
@@ -836,7 +863,7 @@ static func _keep_gone(p: VoxelPart, voxels) -> void:
 ## is what is drawn (user: a giant knocked a man down with nothing on screen touching him). In any
 ## look: the same fight in every look (the classic giant drawn as his voxels, a little fuller).
 static func fit_giant(f) -> void:
-	var bn := Physique.giant_of(f)
+	var bn := Physique.body_of(Physique.giant_of(f))
 	if bn == "":
 		return
 	for p: VoxelPart in f.parts:

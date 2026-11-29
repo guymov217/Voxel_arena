@@ -11,6 +11,7 @@ const CALLS := {
 	"elephant": "trumpet", "mammoth": "trumpet",
 	"ostrich": "screech", "griffin": "screech",
 	"cerberus": "roar", "hydra": "roar", "chimera": "roar", "manticore": "roar", "dragon": "roar",
+	"nemean": "roar", "phoenix": "screech",
 }
 
 ## The giants of myth with a rendered voice of their own (mods.voice, set for a boss).
@@ -95,7 +96,9 @@ static func throat_of(f) -> String:
 ## The rendered voice for an event: "lion_call", "elephant_hurt", "man_mid_scream"...
 static func file_key(f, event: String) -> String:
 	if f.get("kind") == "beast":
-		return "%s_%s" % [String(f.species), event if ["call", "hurt", "death"].has(event) else "call"]
+		var def: Dictionary = Data.beasts.get(String(f.species), {})
+		var sp_ := String(def.get("voice", def.get("as", f.species)))   # (one that wears another's body has its voice; the Phoenix, of a body of its own, the griffin's)
+		return "%s_%s" % [sp_, event if ["call", "hurt", "death"].has(event) else "call"]
 	var g := giant_voice(f)
 	if g == "cyclops" and (event == "rage" or event == "rampage"):
 		return "cyclops_" + event   # (his one eye put out: his own scream, his own raging)

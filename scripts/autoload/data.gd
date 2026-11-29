@@ -50,6 +50,18 @@ func load_all() -> void:
 	armor.merge(Armory.extra(body_parts))
 	armor.merge(MonsterLook.PIECES)
 	beasts = _read("beasts")
+	# The kinds of myth (data/beasts_myth.json): those that wear another's body ("as": whose) have its voxels and its art, with what the entry says laid over them; the others have a body of their own ("parts").
+	var myth: Dictionary = _read("beasts_myth")
+	for key in myth:
+		var e: Dictionary = myth[key]
+		var base = beasts.get(String(e.get("as", "")))
+		if base is Dictionary:
+			var d: Dictionary = (base as Dictionary).duplicate(false)   # (the parts are the same ones: one set of voxels for the two)
+			for k in e:
+				d[k] = e[k]
+			beasts[key] = d
+		elif e.has("parts"):
+			beasts[key] = e   # (a kind with a body of its own, the Phoenix's)
 	Anatomy.dress_beasts(beasts)
 	campaign = _read("campaign")
 	shop = _read("shop")

@@ -63,6 +63,9 @@ var board_ver := 0
 var _board_sent := ""
 var mind_aim_until := -1.0   # while the local player may hold a man in the Hand of Jupiter
 var jupiter_fx: JupiterFx = null   # the grip drawn and heard (not in a headless run)
+var gaze: Gaze                     # the stares that turn men to stone (the host's; a guest is told and draws them: gaze_fx)
+var gaze_fx: GazeFx = null         # the stares drawn (not in a headless run)
+var ashes: Ashes                   # the Phoenix's ashes: the heaps it rises from (the host's; a guest is told, and draws them)
 var guest_minds := {}        # (a guest's) the grips the host told of: the held man's entity id -> {c: his captor's id, until_ms}
 var mind_ready_local := 0.0  # (a guest's) the clock at which his glove is ready again, as the host told him
 ## Denarii are scarce: a bout pays well under half of the web game's tables, so a new sword
@@ -90,7 +93,7 @@ var lap := 1
 ## his weapon.
 const RETURN_ARMOR := ["steelLorica", "murmilloHelm", "steelGreaves", "manica"]
 const RETURN_ARMOR_OFF := ["helmet", "lorica", "greaves", "manica"]
-const RETURN_COAT := {"cyclops": "fire", "minotaur": "venom", "giant": "frost", "titan": "fire"}
+const RETURN_COAT := {"cyclops": "fire", "minotaur": "venom", "giant": "frost", "titan": "fire", "talos": "fire", "medusa": "venom"}
 var kills := {}
 ## The party's own tallies of the bout, by name (PartyGlory: the kills, the friends lifted, the
 ## limbs left on the sand), the one the crowd crowned at its end, and the one who wears the laurel
@@ -348,6 +351,9 @@ func _setup(opts: Dictionary) -> void:
 	combat = Combat.new()
 	add_child(combat)
 	social = Social.new(self)
+	gaze = Gaze.new(self)
+	ashes = Ashes.new(self)
+	add_child(ashes)
 	items = Items.new()
 	items.headless = headless
 	add_child(items)
@@ -358,6 +364,8 @@ func _setup(opts: Dictionary) -> void:
 	if not headless:
 		jupiter_fx = JupiterFx.new(self)
 		add_child(jupiter_fx)
+		gaze_fx = GazeFx.new()
+		add_child(gaze_fx)
 	# The kill cam, if the player wants it (Settings): alone, the host and every guest each tape
 	# the fight as they see it and replay the best kill at its end.
 	if (opts.get("killcam", false) or (not headless and bool(Save.get_value("settings", {}).get("killcam", true)))) and not opts.get("autopilot", false) and not attract:
@@ -974,6 +982,15 @@ func _register(e: Dictionary) -> void:
 	entities.append(e)
 	combat.fighters.append(e.f)
 	e.f.died.connect(_on_death)
+	e.f.stoned.connect(_on_stoned)
+	e.f.stone_broke.connect(_on_stone_broke)
+	_monster_aura(e)
+	# One that stares (the Basilisk, Medusa): the host runs the stare (Gaze); a guest is told of it.
+	e["gaze"] = Gaze.kind_of(e.f)
+	if String(e.gaze) != "" and role != "guest":
+		gaze.add(e)
+	if role == "guest":
+		e.f.stone_freeze = false   # (a guest's men are drawn from the host's snapshots: a statue there is held still by them)
 	e.f.voxels_lost.connect(_on_voxels_lost)
 	e.f.bone_bits_lost.connect(_on_bone_bits_lost)
 	e.f.guts_spilled.connect(_on_guts_spilled)
@@ -1231,6 +1248,9 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 		armor.clear()   # the first bouts' men fight in their tunics
 	if returning:
 		armor = armor.filter(func(x): return not RETURN_ARMOR_OFF.has(x)) + RETURN_ARMOR
+	# (Medusa's snakes are her crown: no helm over them, whatever the stage's gear and a boss's steel say.)
+	if MonsterLook.look_of(String(en.get("e", ""))) == "medusa":
+		armor = armor.filter(func(x): return not MonsterLook.HELMS.has(String(x)))
 	var names: Array = t.get("names", ["Gladiator"])
 	var nm: String = Loc.t(String(en.get("name", names[rng.randi_range(0, names.size() - 1)])))
 	if g.get("rank") and not en.get("boss", false):
@@ -1386,7 +1406,7 @@ func _training_tick(dt: float) -> void:
 		p.bleed = 0.0
 		p.artery = 0.0
 
-const TRAINING_BOSSES := ["cyclops", "giant", "minotaur", "titan"]
+const TRAINING_BOSSES := ["cyclops", "giant", "minotaur", "titan", "medusa", "talos"]
 func _spawn_training() -> void:
 	var who: String = training.get("enemy", "gladiator")
 	for i in clampi(int(training.get("count", 1)), 1, 3):
@@ -1523,6 +1543,10 @@ func _physics_process(dt: float) -> void:
 		for e in entities:
 			if is_instance_valid(e.f) and _any_spots(e.f):
 				Fire.tick(e.f, dt, false)
+			if is_instance_valid(e.f) and e.f.stone_n > 0:
+				Stone.tick(e.f, dt)
+		if not ashes.heaps.is_empty():
+			ashes.update(dt)   # (a guest only draws: the heaps glow and smoulder here too)
 		_send_guest_input(dt)
 		_drive_puppets()
 		_predict_own(dt)
@@ -1690,6 +1714,11 @@ func _physics_process(dt: float) -> void:
 	for e in entities:
 		if is_instance_valid(e.f) and _any_spots(e.f):
 			Fire.tick(e.f, dt, true)
+		if is_instance_valid(e.f) and e.f.stone_n > 0:
+			Stone.tick(e.f, dt)
+	gaze.update(dt)
+	if not ashes.heaps.is_empty():
+		ashes.update(dt)
 	if role == "host" and tick % SNAP_EVERY == 2:
 		Net.send_all("isnap", items.snapshot(), false)
 		var ls := []
@@ -2420,7 +2449,7 @@ func guest_end(data: Dictionary) -> void:
 	finished.emit(gr)
 
 ## The host's messages that name a fighter by his id (kept for one not built yet: guest_spawn).
-const PENDING_TYPES := ["bone", "gutp", "guts", "held", "wloose", "wpick", "breath", "douse", "spot"]
+const PENDING_TYPES := ["bone", "gutp", "guts", "held", "wloose", "wpick", "breath", "douse", "spot", "stone", "shatter"]
 
 func guest_message(type: String, data) -> void:
 	if not guest_pending.is_empty() and data is Dictionary and PENDING_TYPES.has(type) and _guest_keep(int(data.get("id", -1)), type, data):
@@ -2608,6 +2637,60 @@ func guest_message(type: String, data) -> void:
 				if e and pi >= 0 and pi < e.f.parts.size() and data.get("lp") is Array:
 					var part: VoxelPart = e.f.parts[pi]
 					Fire.add_spot(part, "acid" if data.get("kind") == "acid" else "fire", clampf(float(data.get("t", 1.0)), 0.0, 12.0), part.global_transform * Vector3(data.lp[0], data.lp[1], data.lp[2]))
+		"stone":
+			# The groups of a man that are stone now (each with what turned it): made so on his copy here (Stone.apply_state), every field made safe.
+			if data is Dictionary and data.get("g") is Dictionary:
+				var es = entity_by_id(int(Net.num(data.get("id"), -1.0)))
+				if es and is_instance_valid(es.f):
+					var groups := {}
+					for g in (data.g as Dictionary):
+						if Stone.GROUPS.has(str(g)):
+							groups[str(g)] = clampi(int(Net.num(data.g[g], -1.0)), -1, 100000)
+					var sfrom = null
+					if data.get("p") is Array and (data.p as Array).size() == 3:
+						sfrom = Vector3(Net.num(data.p[0]), Net.num(data.p[1]), Net.num(data.p[2]))
+					Stone.apply_state(es.f, groups, sfrom)
+		"shatter":
+			# Parts of stone broke on the host: crumbled here too (the numbers made safe: a few parts, where they are, a place on the sand).
+			if data is Dictionary and data.get("parts") is Array and (data.parts as Array).size() <= 32 and data.get("p") is Array and (data.p as Array).size() == 3:
+				var esb = entity_by_id(int(Net.num(data.get("id"), -1.0)))
+				if esb and is_instance_valid(esb.f):
+					var bat := Vector3(Net.num(data.p[0]), Net.num(data.p[1]), Net.num(data.p[2]))
+					var bdir := Vector3(Net.num(data.d[0]), Net.num(data.d[1]), Net.num(data.d[2])).limit_length(1.0) if data.get("d") is Array and (data.d as Array).size() == 3 else Vector3.DOWN
+					var bparts := []
+					for bp in data.parts:
+						bparts.append(clampi(int(Net.num(bp, -1.0)), -1, 64))
+					if bat.length() < 500.0:
+						Stone.break_local(esb.f, bparts, bat, bdir)
+						sfx("crunch", bat, 1.0)
+		"ash":
+			# The Phoenix's ashes on the host: a heap drawn where it fell (the body that was there hidden), and gone when it rose or was trodden.
+			if data is Dictionary and data.get("p") is Array and (data.p as Array).size() == 3 and ["heap", "rise", "scatter", "gone"].has(str(data.get("k", ""))):
+				var ap := Vector3(Net.num(data.p[0]), Net.num(data.p[1]), Net.num(data.p[2]))
+				var aid := int(Net.num(data.get("id"), -1.0))
+				if ap.length() < 500.0:
+					if str(data.k) == "heap":
+						ashes.hide_body(aid)
+						ashes.show_heap(aid, ap)
+					else:
+						ashes.clear_heap(aid, str(data.k), ap)
+		"gaze":
+			# A stare the host runs begins, falls, turns or goes out: drawn here (GazeFx), the numbers made safe, a kind that is none ignored.
+			if data is Dictionary and gaze_fx != null and data.get("o") is Array and (data.o as Array).size() == 3 and data.get("d") is Array and (data.d as Array).size() == 3:
+				var gk := str(data.get("k", ""))
+				var gsrc = entity_by_id(int(Net.num(data.get("id"), -1.0)))
+				if ["wind", "fire", "aim", "off"].has(gk) and gsrc and Gaze.SPECS.has(String(gsrc.get("gaze", ""))):
+					var gs: Dictionary = Gaze.SPECS[String(gsrc.gaze)]
+					var go := Vector3(Net.num(data.o[0]), Net.num(data.o[1]), Net.num(data.o[2]))
+					var gd := Vector3(Net.num(data.d[0]), Net.num(data.d[1]), Net.num(data.d[2]))
+					if go.length() < 500.0 and gd.length() < 4.0:
+						if gk == "wind":
+							sfx("whoosh", go, 0.7)
+						elif gk == "fire" and String(gsrc.gaze) == "gust":
+							sfx("whoosh", go, 1.4)
+							sfx("thump", go + gd * 2.0, 0.6)
+						gaze_fx.event(int(gsrc.id), gk, go, gd, clampf(Net.num(data.get("t")), 0.0, 10.0), String(gsrc.gaze), float(gs.range), float(gs.w0), float(gs.k))
+						_gust_embers(gsrc, gk, go, gd)
 		"feed":
 			if data is String:
 				feed.emit(data.left(160))
@@ -2636,9 +2719,18 @@ func guest_message(type: String, data) -> void:
 						var fj := clampf(float(data.get("J", 5.0)), 0.0, 80.0)
 						if data.get("g") is Array and (data.g as Array).size() == 3:
 							glance_fx(fp, Vector3(data.g[0], data.g[1], data.g[2]).limit_length(1.0), fj)
+						elif fj > 6.0 and bool(data.get("st", false)):
+							stone_hit_fx(fp, fd, fj)
 						elif fj > 6.0:
 							var wv = entity_by_id(int(data.get("v", -1)))
-							hit_fx(fp, fd, fj, str(data.get("t", "blunt")), bool(data.get("s", false)), bool(data.get("a", false)), wv.f if wv else null, int(clampf(float(data.get("o", -1)), -1.0, 2000.0)))
+							var gopened := int(clampf(float(data.get("o", -1)), -1.0, 2000.0))
+							var gturned := bool(data.get("hd", false))
+							if gturned:
+								hide_fx(fp, fd, fj)
+							if not gturned or gopened > 0:
+								hit_fx(fp, fd, fj, str(data.get("t", "blunt")), bool(data.get("s", false)), bool(data.get("a", false)), wv.f if wv else null, gopened)
+							if bool(data.get("pl", false)):
+								plug_fx(fp, fd)
 						if me != null and data.get("b") != null and int(clampf(float(data.get("b", -1)), -1.0, 100000.0)) == int(me.id):
 							_guest_my_hit(fp, int(clampf(float(data.get("v", -1)), -1.0, 100000.0)))
 						if data.get("sn") is Array:
@@ -2755,7 +2847,8 @@ func nearest_enemy(e: Dictionary, blind := false):
 	elif st != null:
 		return st
 	for o in cands:
-		var d := p.distance_to(o.f.torso.global_position)
+		# (A statue is a target that does not fight: a living man within six metres more is looked to first. Nothing else left, it is smashed.)
+		var d := p.distance_to(o.f.torso.global_position) + (6.0 if o.f.petrified else 0.0)
 		if d < bd:
 			bd = d
 			best = o
@@ -2878,13 +2971,22 @@ func has_gadget(e: Dictionary, id: String) -> bool:
 func hit_fx(p: Vector3, dir: Vector3, J: float, type: String, severed := false, artery := false, victim = null, opened := -1) -> void:
 	if headless:
 		return
+	var bronze := is_bronze(victim)
+	var fiery := bleeds_fire(victim)
 	if artery and not dec.confetti:
 		# A cut artery sprays: a jet of blood back out of the wound, and a splash on the sand.
-		fx.burst("spurt", p, 90, (-dir + Vector3(0, 0.5, 0)).normalized(), 1.3)
-		fx.blood_at(Vector3(p.x - dir.x * 0.6, 0, p.z - dir.z * 0.6), 0.6)
+		fx.burst("ichorspurt" if bronze else ("emberstream" if fiery else "spurt"), p, 90, (-dir + Vector3(0, 0.5, 0)).normalized(), 1.3)
+		if not bronze and not fiery:
+			fx.blood_at(Vector3(p.x - dir.x * 0.6, 0, p.z - dir.z * 0.6), 0.6)
 	arena.set_excitement(maxf(arena.excitement, minf(1.0, J / 45.0 + (0.6 if severed else 0.0))))
 	# (A gladius's nick on a chest takes some fifty voxels, a deep cut a hundred and twenty.)
 	var w := clampf(opened / 120.0, 0.0, 2.5) if opened >= 0 else clampf(J / 28.0, 0.15, 2.0)
+	if bronze:
+		_bronze_hit_fx(p, dir, J, w, severed)
+		return
+	if fiery:
+		_firebird_hit_fx(p, dir, J, w, severed)
+		return
 	var flesh := 1.0 if type != "blunt" else 0.5
 	var n := int(clampf((4.0 + 46.0 * w) * flesh, 3.0, 140.0)) + (120 if severed else 0)
 	var up := (dir + Vector3(0, 0.6, 0)).normalized()
@@ -2905,6 +3007,42 @@ func hit_fx(p: Vector3, dir: Vector3, J: float, type: String, severed := false, 
 		_late_mark(p, 0.75, 0.45)
 	if w > 0.12:
 		_spatter(p, dir, clampf(w * flesh * 0.8, 0.0, 1.0), victim)
+
+## A blow on Talos (hit_fx): sparks off the bronze, and where it opened him molten gold thrown out of the wound, in place of blood; no mark on the sand. Drawing only.
+func _bronze_hit_fx(p: Vector3, dir: Vector3, J: float, w: float, severed: bool) -> void:
+	var away := (-dir + Vector3(0, 0.5, 0)).normalized()
+	fx.burst("sparks", p, int(clampf(J * 0.7, 3.0, 30.0)), away, 0.8 + J / 50.0)
+	if w > 0.12 or severed:
+		fx.burst("ichor", p, int(clampf(6.0 + 40.0 * w, 6.0, 90.0)) + (80 if severed else 0), (dir + Vector3(0, 0.6, 0)).normalized(), 0.8 + J / 40.0)
+	if severed:
+		fx.burst("ichorspurt", p, 120, (Vector3.UP * 0.9 - dir * 0.3).normalized(), 1.4)
+
+## A blow on the Phoenix (hit_fx): sparks off the flame, and where it opened it a spray of embers and a lick of fire thrown out of the wound, in place of blood; no mark on the sand. Drawing only.
+func _firebird_hit_fx(p: Vector3, dir: Vector3, J: float, w: float, severed: bool) -> void:
+	var out := (dir + Vector3(0, 0.6, 0)).normalized()
+	fx.burst("sparks", p, int(clampf(J * 0.5, 3.0, 24.0)), out, 0.8 + J / 50.0)
+	if w > 0.12 or severed:
+		fx.burst("ashspark", p, int(clampf(8.0 + 40.0 * w, 8.0, 90.0)) + (60 if severed else 0), out, 0.9 + J / 40.0)
+		fx.burst("fire", p, int(clampf(4.0 + 14.0 * w, 4.0, 30.0)), out, 0.6)
+	if severed:
+		fx.burst("emberstream", p, 80, (Vector3.UP * 0.9 - dir * 0.3).normalized(), 1.3)
+
+## The Nemean Lion's hide turned a blade (host and guests): sparks thrown off the way the blow came, and a few pale glints that hang a moment where it rang. Drawing only.
+func hide_fx(p: Vector3, dir: Vector3, J: float) -> void:
+	if headless or fx == null:
+		return
+	var away := (-dir + Vector3(0, 0.45, 0)).normalized()
+	fx.burst("sparks", p, int(clampf(J * 1.2, 6.0, 40.0)), away, 0.9 + J / 50.0)
+	fx.burst("hidegleam", p, int(clampf(4.0 + J / 6.0, 5.0, 14.0)), away, 0.8)
+
+## The nail goes from Talos' heel (host and guests): a bolt of gold sparks thrown out of the wound, the first of the ichor, and a flash of heat. Drawing only.
+func plug_fx(p: Vector3, dir: Vector3) -> void:
+	if headless or fx == null:
+		return
+	var away := (-dir + Vector3(0, 0.4, 0)).normalized()
+	fx.burst("goldspark", p, 46, away, 1.3)
+	fx.burst("ichor", p, 26, (away + Vector3(0, 0.5, 0)).normalized(), 1.0)
+	fx.flash(p, Color(1.0, 0.72, 0.25), 6.0, 5.0)
 
 ## What a blade carries out of the wound flies on the way the blow was going: a spray along it, and
 ## drops on the sand in a line, smaller the further they flew, landing a moment after; as much as
@@ -3059,6 +3197,12 @@ static func hit_sounds(h: Dictionary) -> Array:
 	var g := minf(1.0, J / 30.0)
 	if res.get("glance", 0.0):
 		return [["scrape", clampf(0.3 + J / 40.0, 0.3, 0.7)]]
+	if res.get("stone", false):
+		# Stone: it rings, and where it chips or breaks it cracks.
+		var so := [["clang", clampf(0.3 + J / 60.0, 0.3, 0.75)]]
+		if res.get("stone_broke", false) or not (res.get("removed", []) as Array).is_empty():
+			so.append(["crunch", clampf(0.4 + J / 60.0, 0.4, 0.9)])
+		return so
 	var out := []
 	match String(h.get("type", "blunt")):
 		"edge":
@@ -3090,7 +3234,35 @@ static func hit_sounds(h: Dictionary) -> Array:
 		# Bare flesh on a plate is heard as that: the plate rings louder than under a weapon's
 		# blow, the thud of the knuckles or the heel under it.
 		out.append(["clang", g * (0.6 if h.get("punch", false) or h.get("kick", false) else 0.3)])
+	# The myth pack: a hide that turns a blade rings (the Nemean Lion's), Talos is bronze and every blow on him rings, and the nail going from his heel rings loudest.
+	if res.get("hide", false):
+		out.append(["clang", clampf(0.4 + J / 45.0, 0.4, 0.85)])
+	elif is_bronze(h.get("char")) and J > 5.0:
+		out.append(["clang", clampf(0.35 + J / 50.0, 0.35, 0.8)])
+	if res.get("plug", false):
+		out.append(["clang", 1.0])
 	return out
+
+## What of a blow the guests must be told for their own drawing of it (the "fx" message's flags): stone struck ("st": sparks and grit, no blood), a blade
+## turned by the Nemean Lion's hide ("hd": sparks and glints), the nail taken from Talos' heel ("pl": a bolt of gold).
+static func hit_flags(res) -> Array:
+	var out := []
+	if res is Dictionary:
+		if res.get("stone", false):
+			out.append("st")
+		if res.get("hide", false):
+			out.append("hd")
+		if res.get("plug", false):
+			out.append("pl")
+	return out
+
+## A body of flame (the Phoenix, `bleeds: fire` in its data): what is struck out of it is embers and fire, and nothing of it stains the sand.
+static func bleeds_fire(f) -> bool:
+	return f is Beast and String(Data.beasts.get(String(f.species), {}).get("bleeds", "")) == "fire"
+
+## A man whose body is bronze (Talos): his blows ring and throw sparks, and what pours from him is molten gold, not blood.
+static func is_bronze(f) -> bool:
+	return f is Fighter and not (f is Beast) and String(f.mods.get("look", "")) == "talos"
 
 ## Sparks off a plate a weapon skidded across, thrown on along `dir` (host and guests).
 func glance_fx(p: Vector3, dir: Vector3, J: float) -> void:
@@ -3825,7 +3997,16 @@ func _on_hit(h: Dictionary) -> void:
 			skid = (dir - gn * dir.dot(gn) + gn * 0.35).normalized()
 			glance_fx(h.p, skid, jn)
 		elif jn > 6.0:
-			hit_fx(h.p, dir, jn, String(h.get("type", "blunt")), not h.res.get("severed", []).is_empty(), art, h.get("char"), opened)
+			if h.res.get("stone", false):
+				stone_hit_fx(h.p, dir, jn)   # (sparks and grit where stone is struck, no blood)
+			else:
+				var turned: bool = h.res.get("hide", false)
+				if turned:
+					hide_fx(h.p, dir, jn)   # (the Nemean Lion's hide turned the blade: it rang)
+				if not turned or opened > 0:
+					hit_fx(h.p, dir, jn, String(h.get("type", "blunt")), not h.res.get("severed", []).is_empty(), art, h.get("char"), opened)
+				if h.res.get("plug", false):
+					plug_fx(h.p, dir)   # (the nail from Talos' heel)
 		if role == "host":
 			var msg := {"k": "hit", "p": [snappedf(h.p.x, 0.01), snappedf(h.p.y, 0.01), snappedf(h.p.z, 0.01)], "d": [snappedf(dir.x, 0.01), snappedf(dir.y, 0.01), snappedf(dir.z, 0.01)], "J": snappedf(jn, 0.1), "t": h.get("type", "blunt"), "s": not h.res.get("severed", []).is_empty(), "a": art, "sn": snd, "o": opened}
 			# (Who was struck: the blood thrown lands on the others round him on every screen.)
@@ -3838,6 +4019,8 @@ func _on_hit(h: Dictionary) -> void:
 				msg.b = eb.id
 			if skid != null:
 				msg.g = [snappedf(skid.x, 0.01), snappedf(skid.y, 0.01), snappedf(skid.z, 0.01)]
+			for fk in hit_flags(h.res):
+				msg[fk] = true
 			Net.send_all("fx", msg, false)
 	if role != "guest" and h.get("weapon") and String(h.weapon.design.get("imbue", "")) != "":
 		_coating(h)
@@ -4204,6 +4387,12 @@ func _on_death(f: Fighter, cause: String) -> void:
 	var dead_e = _entity_of(f)
 	if dead_e == null or not dead_e.get("taped", false):   # (one beaten, out of the fight, is on the tape already)
 		_tape_kill(f, cause)
+	# Whoever it turned to stone is flesh again (Stone: Medusa's and the Basilisk's gaze lasts as long as they do): on the host,
+	# and by the message on every screen. (A man struck dead while stone is not let go: he is dead.)
+	if role != "guest" and dead_e != null:
+		release_stone_of(int(dead_e.id))
+		if f is Beast:
+			ashes.begin(dead_e)   # (the Phoenix: its ashes, and its rising from them)
 	if me and f != me.f and f.last_attacker == me.f:
 		mission_event("kill")
 		var lw = last_hit_of.get(f, {}).get("weapon")
@@ -4219,7 +4408,7 @@ func _on_death(f: Fighter, cause: String) -> void:
 				Achievements.count("headsman")
 	if me and (f.boss or f.S >= 1.8) and hit_by_me.has(f):
 		mission_event("bigKill")
-	if f.kind != "beast" or not Data.beasts.get(f.get("species") if f.get("species") else "", {}).get("bloodless", false):
+	if cause != "shattered" and (f.kind != "beast" or not Data.beasts.get(f.get("species") if f.get("species") else "", {}).get("bloodless", false)):
 		fx.pool(f.torso.global_position, 1.4 * f.S, 8.0)
 		arena.set_excitement(1.0)
 		if role == "host":
@@ -4229,6 +4418,129 @@ func _on_death(f: Fighter, cause: String) -> void:
 	if role != "guest" and cause != "decap" and time - float(f.get_meta("voice_t", -9.0)) > 0.2:
 		f.set_meta("voice_t", time)
 		say(f, Voices.death_call(f), 0.8 if f.kind != "beast" else 1.1, "death")
+
+## A stare begins, falls, is held and turned, or goes out (Gaze, on the host): drawn here, the sound of it made, and every guest told (GazeFx).
+func gaze_event(e: Dictionary, k: String, o: Vector3, d: Vector3, t: float) -> void:
+	var spec: Dictionary = Gaze.SPECS.get(String(e.get("gaze", "")), {})
+	if spec.is_empty():
+		return
+	if k == "wind":
+		sfx("whoosh", o, 0.7)
+		if is_instance_valid(e.f):
+			if String(e.gaze) == "gust":
+				if e.f.has_method("flare_wings"):
+					e.f.flare_wings(t)
+				say(e.f, "screech", 1.0, "gaze")
+			else:
+				say(e.f, "hiss", 1.0, "gaze")
+	elif k == "fire" and String(e.gaze) == "gust":
+		sfx("whoosh", o, 1.4)
+		sfx("thump", o + d * 2.0, 0.6)
+	if gaze_fx != null:
+		gaze_fx.event(int(e.id), k, o, d, t, String(e.gaze), float(spec.range), float(spec.w0), float(spec.k))
+	_gust_embers(e, k, o, d)
+	if role == "host":
+		Net.send_all("gaze", {"id": e.id, "k": k, "o": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "d": [snappedf(d.x, 0.001), snappedf(d.y, 0.001), snappedf(d.z, 0.001)], "t": snappedf(t, 0.01)}, k != "aim")
+
+## The Phoenix's wing-beat throws embers along the cone it blows over, and a gust of fire off the wings (host and guests, drawing only); the griffin's is the sand it lifts.
+func _gust_embers(e: Dictionary, k: String, o: Vector3, d: Vector3) -> void:
+	if headless or fx == null or k != "fire" or String(e.get("gaze", "")) != "gust" or not is_instance_valid(e.f):
+		return
+	if not (e.f is Beast) or not bool((e.f as Beast).sp.get("rebirth", false)):
+		return
+	var flat := Vector3(d.x, 0.0, d.z)
+	if flat.length() < 0.05:
+		return
+	flat = flat.normalized()
+	fx.burst("fire", o + Vector3(0, 0.3, 0) + flat * 0.8, 36, flat + Vector3(0, 0.2, 0), 2.2)   # (a gust of flame off the wings)
+	for i in 4:
+		fx.burst("emberstream", Vector3(o.x, 0.4, o.z) + flat * (1.8 + 2.2 * float(i)), 12, flat + Vector3(0, 0.25, 0), 1.6 + 0.3 * float(i))
+
+## The glow that some of the foes of myth carry (drawing only, built on every screen alike): a warm light that goes with the Phoenix and embers streaming off its
+## wings, a few more off the crest of Talos' helm. It goes out with the one who burns (what lies there after is no longer alight).
+func _monster_aura(e: Dictionary) -> void:
+	if headless or fx == null or not is_instance_valid(e.f):
+		return
+	var f: Fighter = e.f
+	var nodes := []
+	if f is Beast and bool((f as Beast).sp.get("rebirth", false)):
+		var light := OmniLight3D.new()
+		light.light_color = Color(1.0, 0.55, 0.2)
+		light.light_energy = 1.4
+		light.omni_range = 7.0
+		light.shadow_enabled = false
+		f.torso.add_child(light)
+		light.position = Vector3(0, f.torso.half_ext.y * 1.2, 0)
+		nodes.append(light)
+		for w in (f as Beast).wings:
+			var ps: GPUParticles3D = fx.emitter("emberstream", w, 14, maxf(w.half_ext.x, w.half_ext.z) * 0.6)
+			if ps != null:
+				nodes.append(ps)
+			var pf: GPUParticles3D = fx.emitter("fire", w, 16, maxf(w.half_ext.x, w.half_ext.z) * 0.5)   # (its wings burn: flame licking up off them)
+			if pf != null:
+				nodes.append(pf)
+		for tn in ["tail", "tail2"]:
+			var tp = (f as Beast).by_name.get(tn)
+			if tp != null:
+				var pt: GPUParticles3D = fx.emitter("emberstream" if tn == "tail2" else "fire", tp, 10, maxf(tp.half_ext.x, tp.half_ext.z) * 0.8)   # (and what it trails behind it)
+				if pt != null:
+					nodes.append(pt)
+	elif String(f.mods.get("look", "")) == "talos" and f.head != null:
+		var ps2: GPUParticles3D = fx.emitter("embers", f.head, 7, 0.14)
+		if ps2 != null:
+			nodes.append(ps2)
+	if nodes.is_empty():
+		return
+	f.died.connect(func(_f, _cause) -> void:
+		for n in nodes:
+			if is_instance_valid(n):
+				if n is GPUParticles3D:
+					(n as GPUParticles3D).emitting = false
+				else:
+					(n as Node3D).visible = false)
+
+## Stone struck: sparks and grit, no blood (drawing).
+func stone_hit_fx(p: Vector3, dir: Vector3, J: float) -> void:
+	if headless:
+		return
+	var away := (-dir + Vector3(0, 0.5, 0)).normalized()
+	fx.burst("sparks", p, int(clampf(J * 0.8, 4.0, 40.0)), away, 0.8 + J / 60.0)
+	fx.burst("dust", p, int(clampf(J / 6.0, 3.0, 12.0)), away, 0.7, Color(0.66, 0.64, 0.6, 0.35))
+
+## Parts of stone broke and crumbled (Stone.break_part): the sound of it, and (the host) every guest told, who crumbles his own copy.
+func _on_stone_broke(f: Fighter, part_indices: Array, at: Vector3, dir: Vector3) -> void:
+	var e = entity_of(f)
+	if e == null:
+		return
+	if not headless:
+		sfx("crunch", at, 1.0)
+		sfx("thud", at, 0.8)
+	if role == "host":
+		Net.send_all("shatter", {"id": e.id, "parts": part_indices, "p": [snappedf(at.x, 0.001), snappedf(at.y, 0.001), snappedf(at.z, 0.001)], "d": [snappedf(dir.x, 0.01), snappedf(dir.y, 0.01), snappedf(dir.z, 0.01)]})
+
+## Every man the entity `src` turned to stone lets go (it died, or left the fight).
+func release_stone_of(src: int) -> void:
+	for e in entities:
+		if is_instance_valid(e.f) and e.f.stone_n > 0 and e.f.alive:
+			Stone.release_source(e.f, src)
+
+## Stone began on a part, or a group of a man is flesh again: the dust and the grating where it is, and (the host) every screen told
+## how he is now (the groups that are stone on him, each with what turned it).
+func _on_stoned(f: Fighter, part: VoxelPart, on: bool) -> void:
+	var e = entity_of(f)
+	if e == null or not is_instance_valid(part):
+		return
+	var at: Vector3 = part.global_position
+	if not headless:
+		# (A little grit by the size of the part: a man all stone made a cloud of it, and the cloud hid him.)
+		Stone.dust_at(part, clampi(part.fx.size() / 600, 4, 14) * (1 if on else 2))
+		if not on and fx != null:
+			fx.burst("goldmote", at, 10, Vector3.UP, 0.8)   # (flesh again: warm motes rise off him)
+		if time - float(f.get_meta("stone_snd", -9.0)) > 0.4:
+			f.set_meta("stone_snd", time)
+			sfx("scrape" if on else "crunch", at, 0.9 if on else 0.7)
+	if role == "host":
+		Net.send_all("stone", {"id": e.id, "g": Stone.state_of(f), "p": [snappedf(at.x, 0.001), snappedf(at.y, 0.001), snappedf(at.z, 0.001)]})
 
 func _on_voxels_lost(f: Fighter, part_index: int, indices: Array, _voxels: Array) -> void:
 	if role != "host":
@@ -4418,7 +4730,7 @@ func peer_body(peer: int, body_, lo := {}) -> void:
 	for e in humans():
 		if e.kind == "remote" and int(e.peer) == peer and is_instance_valid(e.f):
 			var was := Body.sanitize(e.f.body)
-			var again: bool = nb.missing != was.missing or nb.prosthetics != was.prosthetics or nb.eyes != was.eyes or nb.fractures != was.fractures or nb.pro_up != was.pro_up or nb.scars != was.scars or nb.fresh != was.fresh
+			var again: bool = nb.missing != was.missing or nb.prosthetics != was.prosthetics or nb.eyes != was.eyes or nb.fractures != was.fractures or nb.stone != was.stone or nb.pro_up != was.pro_up or nb.scars != was.scars or nb.fresh != was.fresh
 			# His armour bought, taken off or mended at the smith (`lo`, his loadout as he sent it):
 			# on him as it is now, on every screen (user: mending the armour, in a room too).
 			var sl: Dictionary = e.spec.get("loadout", {}) if e.spec.get("loadout") is Dictionary else {}
@@ -5151,7 +5463,7 @@ func _puppet_xf(r: Array) -> Transform3D:
 const PRED_EASE := 0.15
 func _predict_own(dt: float) -> void:
 	var f = me.f if me != null and is_instance_valid(me.f) else null
-	if f == null or role != "guest":
+	if f == null or role != "guest" or f.petrified:   # (a statue is not walked by his keys)
 		pred_baked.clear()
 		pred_f = null
 		return
@@ -5354,6 +5666,10 @@ func guest_vox(m: Dictionary) -> void:
 			p.remove_voxels(m.idx, false)
 			p.remove_meta("stump_end")
 			return
+		if p.stone and m.idx is Array:
+			for ci in m.idx:
+				if ci is int or ci is float:
+					p.stone_chips.append(int(ci))   # (grit: it comes back with the flesh, here as on the host)
 		p.remove_voxels(m.idx, false)
 
 ## A broken-off piece the host describes, taken only as voxels of known stuff and a grip on one

@@ -235,6 +235,11 @@ func _groups() -> void:
 			"medicine":
 				key = "scar:" + n
 				part = n
+			"unstone":
+				# (A limb of stone: the pin goes on the arm or the thigh, where the man shows it; the part he is cured at is the limb's.)
+				key = "stone:" + n
+				part = String((Stone.GROUPS[n] as Array)[0]) if Stone.GROUPS.has(n) else "torso"
+				title = Loc.t("%s turned to stone") % Body.stone_label(n)
 		title = title.left(1).to_upper() + title.substr(1)
 		if not by_key.has(key):
 			var g := {"key": key, "part": part, "title": title, "offers": []}

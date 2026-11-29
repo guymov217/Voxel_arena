@@ -74,12 +74,29 @@ static func treat_all_price(body: Dictionary, stage: int) -> int:
 		sum += set_price(k, int(b.fractures[k]), stage)
 	if not b.fresh.is_empty():
 		sum += stitch_price(b)
+	sum += stone_price(stage) * b.stone.size()
 	return roundi(sum * ALL_DISCOUNT)
 
 ## How many things "Treat everything" takes care of.
 static func treat_all_count(body: Dictionary) -> int:
 	var b := sanitize(body)
-	return b.fractures.size() + (1 if not b.fresh.is_empty() else 0)
+	return b.fractures.size() + b.stone.size() + (1 if not b.fresh.is_empty() else 0)
+
+## A limb turned to stone (Stone: the Basilisk's gaze) stays so, a limb no use, until the physician wakes it: a bath of brine and rue and a
+## week of patient tapping, no elixir needed. A limb costs about what a bone broken through out of the skin does, a little more.
+const STONE_BOUTS := 0.8
+const STONE_MIN := 24
+static func stone_price(stage: int) -> int:
+	return maxi(STONE_MIN, roundi(STONE_BOUTS * price_unit(stage)))
+
+## What a limb of stone is called ("Left arm" a part's own label; a leg has no label of its own, a thigh and a shin).
+static func stone_label(group: String) -> String:
+	match group:
+		"armL": return Loc.lower(Loc.t("Left arm"))
+		"armR": return Loc.lower(Loc.t("Right arm"))
+		"legL": return Loc.lower(Loc.t("Left leg"))
+		"legR": return Loc.lower(Loc.t("Right leg"))
+	return group
 const RIB_BOUTS := 0.12
 const BONES := {"skull": "skull", "ribs": "ribs", "pelvis": "pelvis"}
 
@@ -117,7 +134,7 @@ const SCAR_CAP_LIMB := 0.3
 const BRAIN_KEEP := 0.2
 
 static func empty() -> Dictionary:
-	return {"missing": [], "prosthetics": {}, "scars": {}, "eyes": {}, "fights": 0, "fresh": {}, "fractures": {}, "pro_up": {}, "brain": 0.0}
+	return {"missing": [], "prosthetics": {}, "scars": {}, "eyes": {}, "fights": 0, "fresh": {}, "fractures": {}, "pro_up": {}, "brain": 0.0, "stone": {}}
 
 ## How much of his brain a body has lost to the fights (0: none, or too little to keep).
 static func brain_hurt(body: Dictionary) -> float:
@@ -240,6 +257,12 @@ static func sanitize(raw) -> Dictionary:
 	var br = raw.get("brain", 0.0)
 	if (br is int or br is float) and is_finite(float(br)) and float(br) >= BRAIN_KEEP:
 		b.brain = snappedf(minf(0.9, float(br)), 0.01)
+	# Limbs left stone (Stone.LIMBS: never the trunk or the head: a man all stone is a statue, and no statue is carried out of a bout).
+	var stn = raw.get("stone", {})
+	if stn is Dictionary:
+		for k in stn:
+			if Stone.LIMBS.has(str(k)):
+				b.stone[str(k)] = 1
 	# A part replaced is not missing; a part missing has no scar, and nor does what hangs off it.
 	for k in b.prosthetics.keys():
 		if k.begins_with("eye"):
@@ -256,6 +279,14 @@ static func sanitize(raw) -> Dictionary:
 		b.fractures.erase(n)
 		for c in children_of(n):
 			b.fractures.erase(c)
+	# A limb that is gone, or that a prosthetic took the place of, is no limb of stone.
+	for g in b.stone.keys():
+		var flesh := false
+		for n in Stone.GROUPS[g]:
+			if not b.missing.has(n) and not b.prosthetics.has(n):
+				flesh = true
+		if not flesh:
+			b.stone.erase(g)
 	# The wounds of the last fight, still open: a part of its scars the physician can still close.
 	var fr = raw.get("fresh", {})
 	if fr is Dictionary:
@@ -306,8 +337,8 @@ static func snapshot(f) -> Dictionary:
 		if p.severed and not p.missing:
 			snap.lost.append(n)
 	for p in f.parts:
-		if p.severed or p.missing or p.prosthetic != "":
-			continue
+		if p.severed or p.missing or p.prosthetic != "" or p.stone:
+			continue   # (what a limb of stone lost is grit, not a wound: it is whole when it is woken)
 		var dead := []
 		for i in p.fx.size():
 			if p.alive[i] == 0:
@@ -337,6 +368,12 @@ static func snapshot(f) -> Dictionary:
 	# The brain, torn and bruised: as much of it as is hurt (what he carried into the fight is in it).
 	if f.has_method("organ_health") and not f.head.severed:
 		snap["brain"] = snappedf(1.0 - float(f.organ_health(Anatomy.BRAIN)), 0.01)
+	# The limbs still stone on him (what the Basilisk's gaze left; no statue is carried out of a bout).
+	var stn := []
+	for g in Stone.state_of(f):
+		if Stone.LIMBS.has(g):
+			stn.append(g)
+	snap["stone"] = stn
 	return snap
 
 ## Fold a snapshot into the body. Returns {body, news: [...], doctor: bool}: `doctor` when he
@@ -400,6 +437,12 @@ static func merge(body: Dictionary, snap: Dictionary) -> Dictionary:
 			news.append(break_words(k, lv))
 			# Broken through (a limb, the skull driven in, ribs in the lung's way): to the physician.
 			doctor = doctor or (k != "ribs" and lv >= 2) or (k == "ribs" and lv >= 3)
+	# A limb turned to stone and left so (the Basilisk's gaze): carried into the next bout, a limb no use, till the physician wakes it.
+	for g in snap.get("stone", []):
+		if Stone.LIMBS.has(str(g)) and not b.stone.has(str(g)):
+			b.stone[str(g)] = 1
+			news.append(Loc.t("the %s turned to stone") % stone_label(str(g)))
+			doctor = true
 	# A brain hurt in the fight (torn or bruised): carried into the next as a ringing that does not clear, till the Elixir; no needle or splint mends it.
 	var hurt := float(snap.get("brain", 0.0))
 	if hurt >= BRAIN_KEEP:
@@ -433,6 +476,8 @@ static func summary(body: Dictionary) -> String:
 		bits.append(Loc.t(("glass right eye" if s == "R" else "glass left eye") if b.eyes[s] == "glass" else ("blind in the right eye" if s == "R" else "blind in the left eye")))
 	for k in b.fractures:
 		bits.append(break_words(k, int(b.fractures[k])))
+	for g in b.stone:
+		bits.append(Loc.t("a stone %s") % stone_label(g))
 	if brain_hurt(b) > 0.0:
 		bits.append(Loc.t("a damaged brain"))
 	if not b.scars.is_empty():
@@ -527,6 +572,9 @@ static func offers(body: Dictionary, stage: int) -> Array:
 		elif lv == 3:
 			desc = "The bone that came out through the skin cleaned, pushed back, set and the wound sewn over it: it knits by the next bout. Left alone it stays broken, and the limb no use."
 		out.append({"id": "set:%s" % k, "name": what, "desc": desc, "price": set_price(k, lv, stage)})
+	# A limb turned to stone: woken at the physician's (no elixir needed), or left stone, and no use.
+	for g in b.stone:
+		out.append({"id": "unstone:%s" % g, "name": Loc.t("Wake the %s") % stone_label(g), "desc": "The grey flesh bathed in brine and rue and tapped free of its stone with a small hammer, a stroke at a time: the limb is a limb again by the next bout. Left alone it stays stone, and the limb no use.", "price": stone_price(stage)})
 	var fresh_n := 0
 	for n in b.fresh:
 		fresh_n += b.fresh[n].size()
@@ -540,7 +588,7 @@ static func offers(body: Dictionary, stage: int) -> Array:
 	# The magic one: everything the campaign took, given back at once. For what the needle and the
 	# splints cannot give back (a limb, an eye, a part of him replaced, a brain hurt), not for old scars: they are a
 	# mark on his skin, and no reason to pay a fortune.
-	if not b.missing.is_empty() or not b.prosthetics.is_empty() or not b.eyes.is_empty() or brain_hurt(b) > 0.0:
+	if not b.missing.is_empty() or not b.prosthetics.is_empty() or not b.eyes.is_empty() or brain_hurt(b) > 0.0 or not b.stone.is_empty():
 		out.append({"id": "elixir:all", "name": "Elixir of Asclepius", "desc": "A small blue bottle, sealed with the god's serpent. One swallow and the body grows back as it was before the arena: lost hands and legs, a blind eye, every old wound. It costs a fortune, and it is worth it.", "price": elixir_price(stage)})
 	return out
 
@@ -567,8 +615,11 @@ static func apply(body: Dictionary, id: String) -> Dictionary:
 				b.fractures.erase(k)
 		"set":
 			b.fractures.erase(n)
+		"unstone":
+			b.stone.erase(n)
 		"heal":
 			b.fractures = {}
+			b.stone = {}
 			b = apply(b, "stitch:all")
 		"elixir":
 			var fights: int = int(b.get("fights", 0))
@@ -597,6 +648,8 @@ static func price_of(id: String, body := {}, stage := 1) -> int:
 		return medicine_price(stage)
 	if kind == "elixir":
 		return elixir_price(stage)
+	if kind == "unstone":
+		return stone_price(stage)
 	if kind == "set":
 		var key := id.split(":")[1] if id.split(":").size() > 1 else ""
 		return set_price(key, int(sanitize(body).fractures.get(key, 1)), stage)

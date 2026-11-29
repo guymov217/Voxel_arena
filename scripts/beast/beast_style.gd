@@ -10,7 +10,7 @@ extends RefCounted
 
 const SCALED := ["crocodile", "python", "basilisk", "dragon", "hydra"]
 const CHITIN := ["scorpion", "spider"]
-const GLOWING_EYES := ["dragon", "basilisk", "cerberus", "hydra", "manticore", "chimera", "griffin"]
+const GLOWING_EYES := ["dragon", "basilisk", "cerberus", "hydra", "manticore", "chimera", "griffin", "phoenix"]
 ## Beasts whose nose and lips are wet: the dark at the very front of the head shines.
 const WET_NOSES := ["lion", "tiger", "wolf", "hyena", "bear", "boar", "bull", "goat", "rat", "cerberus", "chimera", "manticore"]
 const FLESH_A := Color8(0x9e, 0x1b, 0x1b)
@@ -39,6 +39,18 @@ static func style_part(species: String, part: String, grid: Array, voxels: Array
 			c = Color(1.0, 0.55, 0.1) if species != "basilisk" else Color(0.75, 1.0, 0.2)
 		out.append([v[0], v[1], v[2], c, v[4], kind])
 	return out
+
+## The colours of a kind that wears another's body, tinted (data/beasts_myth.json "tint": the Nemean Lion's gold, the Phoenix's flame): only
+## the outside of it (fur, feather, skin), not its eyes or what is inside.
+static func tinted(voxels: Array, tint) -> Array:
+	if not (tint is Array) or (tint as Array).size() != 3:
+		return voxels
+	var k := Color(float(tint[0]), float(tint[1]), float(tint[2]))
+	for v in voxels:
+		if int(v[5]) in [8, 10, 11]:
+			var c: Color = v[3]
+			v[3] = Color(minf(1.0, c.r * k.r), minf(1.0, c.g * k.g), minf(1.0, c.b * k.b), c.a)
+	return voxels
 
 ## (A dark voxel high on a monster's head is an eye and glows; lower down it is the mouth.)
 static func _kind_of(species: String, part: String, c: Color, h: float, front := false) -> int:

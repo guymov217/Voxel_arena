@@ -33,6 +33,8 @@ func blood_lost(bleed: float, dt: float) -> float:
 ## to death fast, there is no long struggle).
 const ARTERY_CORE := 5.0
 const ARTERY_LIMB := 4.0
+## What pours from Talos' heel once the nail is out (before BLEED_RATE and his size): enough that he is done in half a minute or so.
+const PLUG_ARTERY := 14.0
 const JAB_TIME := 0.32
 const CRUSH_SLOW := 3.0   # a colossus's crush (bot `crush`) is a punch this many times slower: the fist has the length of him to come down
 const LEG_MASS := 0.5
@@ -78,6 +80,10 @@ const SKINS := [0xe0b48c, 0xc68e5e, 0x9a6440, 0x6e4529, 0xf1c9a5, 0xb98a5e, 0x4f
 signal died(fighter: Fighter, cause: String)
 signal hit_taken(fighter: Fighter, info: Dictionary)
 signal raged(fighter: Fighter)
+## Stone has begun on one of his parts (on), or a group of him is flesh again (not on): Match makes the dust and the sound and tells the guests.
+signal stoned(fighter: Fighter, part: VoxelPart, on: bool)
+## Parts of stone broke and crumbled (Stone.break_part): which (by their place in `parts`), where the blow was and the way it went; Match tells the guests.
+signal stone_broke(fighter: Fighter, part_indices: Array, at: Vector3, dir: Vector3)
 signal note(fighter: Fighter, text: String)   # a word for the player about his own fighter
 signal took_up(fighter: Fighter, w: Weapon)    # a hand closed on a weapon's grip (G) and has it
 signal lodged(fighter: Fighter, w: Weapon, what: String, at: Vector3)   # "in" a blow left it in him, "free" wrenched out of him
@@ -309,6 +315,13 @@ var crawling := false
 var eye_hurt := 0.0
 var enraged := false   # a giant with an eye put out fights on in a blind rage to the end of the bout
 const RAGE_SIZE := 1.5   # from this size up an eye put out enrages instead of stunning
+## Stone (stone.gd): how many of his parts are turned to stone (0 for most men); `petrified`: all of him is, a statue, frozen
+## where he stood and out of the bout till it lets go; `stone_freeze`: whether his parts are held still then (a guest's copy
+## of a man is drawn from the host's snapshots and is not).
+var stone_n := 0
+var petrified := false
+var plug_out := false   # Talos' nail is out of his heel (mods.plug; MonsterLook.plug_cells)
+var stone_freeze := true
 var eye_cells: Array = []   # the head's voxels around the eyes, on the face (big ones only)
 var strip_clock := 0.0
 var crawl_phase := 0.0
@@ -627,6 +640,9 @@ func build(spawn: Vector3, yaw_: float, loadout: Dictionary, opts := {}) -> void
 		apply_body(opts.body)
 	if String(mods.get("look", "")) != "":
 		MonsterLook.paint_face(self, String(mods.look))
+		MonsterLook.paint_body(self, String(mods.look))
+	if mods.get("plug") != null and by_name.has(String(mods.plug)):
+		(by_name[String(mods.plug)] as VoxelPart).spurt_kind = "ichorspurt"   # (what pours from Talos' heel is molten gold, not blood)
 	# How he is drawn (Options: the gladiators' look). Drawing only.
 	if staged:
 		await Physique.dress(self, "", true)
@@ -883,6 +899,9 @@ func apply_body(b: Dictionary) -> void:
 	if brain_was > 0.0 and get("kind") != "beast":
 		organ_bruise[Anatomy.BRAIN] = minf(0.9, float(organ_bruise.get(Anatomy.BRAIN, 0.0)) + brain_was)
 		_brain_changed()
+	# Limbs left stone by an earlier fight and not woken since (the physician does it): as stone as they were, at once and with no dust.
+	for g in body.get("stone", {}):
+		Stone.petrify(self, String(g), -1, null, true)
 	for p in parts:
 		if p.alive_count < p.fx.size() or p.prosthetic != "":
 			p.resync_later()
@@ -3226,7 +3245,63 @@ func enrage() -> void:
 	if enraged or not alive or S < RAGE_SIZE:
 		return
 	enraged = true
+	# He reels with a hand to his face before he goes berserk: a moment in which he does nothing, and the blow that put it out is paid for.
+	stagger = 1.0
+	daze(EYE_REEL)
+	pain = 1.0
 	raged.emit(self)
+
+## How long a giant reels when his eye is put out, and how much of his head a point driven into the eye takes with it (the weak point of the
+## Cyclops: past the eye is the brain, which the blow's own soak, the size of him, does not count against).
+const EYE_REEL := 1.2
+const EYE_STAB := 45.0
+func _eye_stab(remove: Array, type: String, res: Dictionary) -> void:
+	if type != "point" or S < RAGE_SIZE or enraged or head.severed:
+		return
+	var eyes := _eye_cells()
+	var n := 0
+	for i in remove:
+		if eyes.has(i):
+			n += 1
+	if n < 2:
+		return
+	head.hp = maxf(0.0, head.hp - EYE_STAB)
+	concussion = minf(1.0, concussion + 0.35)
+	res["eye_stab"] = true
+
+# ---------- Stone (stone.gd) ----------
+
+## All of him is stone (Stone.statue): every part held still where it is, nothing in him moves till it lets go. (A guest's copy
+## of a man is drawn from the host's snapshots, and is not held: stone_freeze.)
+func stone_hold() -> void:
+	crawling = false
+	if not stone_freeze:
+		return
+	for p in parts:
+		if is_instance_valid(p) and not p.severed:
+			p.linear_velocity = Vector3.ZERO
+			p.angular_velocity = Vector3.ZERO
+			p.freeze = true
+
+## The statue is flesh again (Stone.release): he comes to himself on his knees, and gets up if his legs will let him.
+func stone_free() -> void:
+	if stone_freeze:
+		for p in parts:
+			if is_instance_valid(p) and not p.severed:
+				p.freeze = false
+				p.sleeping = false
+	if alive and state == "stand":
+		fall(1.2, true)
+
+## Stone has begun on a part of him (drawn: the grating of it, and the dust where it began).
+func note_stone(p: VoxelPart) -> void:
+	stoned.emit(self, p, true)
+
+## A group of him is flesh again.
+func note_stone_off(group: String) -> void:
+	var ps := Stone.parts_of(self, group)
+	if not ps.is_empty():
+		stoned.emit(self, ps[0], false)
 
 ## The voxels of the eyes: on the front of the head, the band across it where the eyes are (a
 ## man's two, the Cyclops' one great eye in the middle; monster_look paints them there).
@@ -3343,7 +3418,7 @@ func wound() -> float:
 	return clampf(0.6 * (1.0 - blood / 100.0) + 0.4 * (1.0 - minf(torso.function(), minf(leg_func("L"), leg_func("R")))), 0.0, 1.0)
 
 func is_beaten() -> bool:
-	return not alive or is_out()
+	return not alive or petrified or is_out()
 
 # ---------- PD drives ----------
 
@@ -4130,6 +4205,8 @@ func _leg_end(side: String, thigh: VoxelPart, shin: VoxelPart, thigh_q: Quaterni
 
 func control(dt: float, inp_in: Dictionary) -> void:
 	time += dt
+	if petrified:
+		return   # a statue: nothing in him moves (Stone)
 	space = Match.dss(self)
 	_no_fling()
 	_unground("R")
@@ -8894,7 +8971,7 @@ func die(cause := "") -> void:
 
 ## The deaths no friend's hands undo: the head cut off, the brain torn through, the heart torn (a man falls to these, he is not
 ## beaten by them).
-const UNSAVED_CAUSES := ["decap", "brain", "heart", "neck"]
+const UNSAVED_CAUSES := ["decap", "brain", "heart", "neck", "shattered"]
 ## The trunk so far gone (this share of it left, as apply_hit counts a torso dead) that no one lifts what is left of him.
 const TRUNK_RUIN := 0.4
 
@@ -8975,6 +9052,12 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	if untouchable:
 		res.blocked = true
 		return res
+	if stone_n > 0 and part.stone and not part.severed:
+		# Stone takes no wound: it rings and chips, and it breaks (Stone.hit): a limb snaps off with no blood and crumbles on the sand, a statue
+		# breaks to pieces like one of marble, and the man in it is dead.
+		if float(hit.get("impulse", 0.0)) > 2.0:
+			jolt_t = time
+		return Stone.hit(self, part, hit, res)
 	if float(hit.get("impulse", 0.0)) > 2.0:
 		jolt_t = time   # (a blow, a bite, a blast, a fall: a cause to go over by)
 	if _shield_takes(hit):
@@ -9488,6 +9571,18 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 				for i in brain.slice(cap):
 					spare[i] = true
 				remove = remove.filter(func(i): return not spare.has(i))
+		# Talos' heel (mods.plug, the part the nail is in): a blow that takes any of the nail takes all of it, and what it held pours out.
+		var nail := []
+		if not plug_out and mods.get("plug") != null and part.part_name == String(mods.plug) and not detached:
+			nail = MonsterLook.plug_cells(part)
+			if not nail.is_empty() and remove.any(func(i): return nail.has(i)):
+				for i in nail:
+					if not remove.has(i):
+						remove.append(i)
+				plug_out = true
+				res["plug"] = true
+			else:
+				nail = []
 		# Where the blade went in, the wound bleeds from then on: a cut artery (the throat, the
 		# groin, the armpit) or a torn heart pours, spurting with every beat.
 		if type != "blunt" and not detached:
@@ -9504,6 +9599,12 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 				res.artery = true
 			part.open_wound(lp.clamp(-part.half_ext, part.half_ext), -ld, cut_artery, ARTERY_CORE if part == head or part == torso or part.part_name == "neck" else ARTERY_LIMB)
 		var voxels := part.remove_voxels(remove)
+		if not nail.is_empty():
+			# What the nail held pours from the heel: a great vessel's flow, that does not close in the time he has left.
+			var hole := Vector3.ZERO
+			for i in nail:
+				hole += part.local_of(i)
+			part.open_wound(hole / float(nail.size()), Vector3(0, -0.3, -1), true, PLUG_ARTERY)
 		# Nothing cut away just vanishes: the slice a blade takes, the plug a point punches
 		# out, the flesh a blow crushes, all fall to the sand as pieces.
 		var piece = Chunk.spawn(part, voxels, hit.dir) if not part.freeze and voxels.size() >= 1 else null
@@ -9519,6 +9620,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			eye_floor = maxf(eye_floor, minf(0.85, lost * 1.6))
 			eye_hurt = maxf(eye_hurt, eye_floor)
 			concussion = minf(1.0, concussion + float(remove.size()) / maxf(1.0, float(part.fx.size())) * 1.5)
+			_eye_stab(remove, type, res)   # (before the eye is counted put out: he is not enraged yet)
 			_check_eye()
 			_pop_eyes(lp, J, res)
 		break_loose(part, res, hit.dir, detached)
@@ -10240,7 +10342,7 @@ func _off_hand_off_haft() -> void:
 
 ## Cut through: the stump side stays on (removed from the falling piece, drawn on the part it
 ## hangs from: VoxelPart.leave_on_stump), the piece with whatever hangs from it is no longer his.
-func sever(part: VoxelPart, res: Dictionary, keep: PackedInt32Array) -> void:
+func sever(part: VoxelPart, res: Dictionary, keep: PackedInt32Array, bloodless := false) -> void:
 	if part.severed:
 		return
 	var kept := PackedByteArray()
@@ -10273,9 +10375,10 @@ func sever(part: VoxelPart, res: Dictionary, keep: PackedInt32Array) -> void:
 		part.set_meta("stump_end", true)      # (the guests draw it there too: Match._on_voxels_lost)
 		res.removed.append({"part": part, "indices": stump_side, "voxels": part.remove_voxels(stump_side)})
 		part.remove_meta("stump_end")
-	detach_limb(part, res)
+	detach_limb(part, res, bloodless)
 
-func detach_limb(part: VoxelPart, res: Dictionary) -> void:
+## `bloodless`: a limb of stone snapped off (Stone.hit): no stump to bleed.
+func detach_limb(part: VoxelPart, res: Dictionary, bloodless := false) -> void:
 	var pieces := []
 	var walk := func(p: VoxelPart, f: Callable) -> void:
 		pieces.append(p)
@@ -10307,7 +10410,7 @@ func detach_limb(part: VoxelPart, res: Dictionary) -> void:
 		part.joint = null
 	# (The skin the part it hung from drew on it, and the skin it drew on that part: gone with it.)
 	FineBody.parted(part)
-	if part.parent_part:
+	if part.parent_part and not bloodless:
 		# (It bleeds from the cut across what of the limb stays on him, if any: sever.)
 		var at: Vector3 = part.get_meta("cut_face") if part.has_meta("cut_face") else part.parent_part.anchor_point(part)
 		part.parent_part.stump = true

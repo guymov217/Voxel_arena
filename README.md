@@ -315,8 +315,8 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   stage tables' gear, weapons and skill (`data/campaign.json`), a boss on every fourth bout,
   and no kind of foe twice running. Every bout brings a foe of a new kind or a company of foes
   never seen together before: no line-up comes twice, and no boss either (sixteen of them: the
-  Cyclops, the Big Lion, the Elephant, Polyphemus, the Griffin, the Hound of Hades, the Troll,
-  the Minotaur, the Gorilla, the Titan, the Chimera, the Mammoth, the Basilisk, the Manticore,
+  Cyclops, the Big Lion, the Elephant, Polyphemus, the Griffin, the Hound of Hades, Talos,
+  the Minotaur, the Nemean Lion, the Titan, the Phoenix, Medusa, the Basilisk, the Manticore,
   the Hydra, the Dragon). The order came from a bot-versus-bot survey of every foe against a
   plain swordsman (what beat him, how fast, at what cost): each band of eight bouts is harder
   than the one before, the crocodile, the hoplite's phalanx and the brutes wait for the
@@ -676,6 +676,51 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   crowd murmur that follows the excitement and ducks under the blows. A blow is the body's knock
   and a few hundredths of a second of shaped noise (the thwack, the slap, the wet bite); a pot of
   powder has its own boom, and the blast's blows on every part in reach are heard as that boom.
+- **The myth pack** (stone, stares, four foes of myth; `tests/test_stone.gd`, `test_gaze.gd`, `test_myth_foes.gd`,
+  `tests/mythshots.gd` for the pictures):
+  - *Stone* (`scripts/fighter/stone.gd`): a limb turned to stone goes grey from where it was touched, a few thousand voxels a
+    step, is no use (`VoxelPart.function` 0.01), bleeds nothing and takes no fire, and only chips under a blow; a heavy blunt blow
+    (or enough chips) breaks the part off, bloodless, as rubble that crumbles in a few seconds. A man whose trunk is stone is a
+    statue, held where he stood and out of the bout (`Fighter.petrified`, `is_beaten`: a party of statues has lost the bout);
+    a statue can be broken like marble (a limb comes off and he is a limb short; the trunk or the head goes and he is dead,
+    "shattered"). Stone is *bound* to what turned it (`stone_src`): when Medusa dies every man she made stone is flesh again;
+    what has no keeper (the Basilisk's) is left on him as a carried wound (`Body.stone`): the physician wakes the limb
+    ("Wake the left arm", `Body.offers`), and the Elixir and "Treat everything" do too. A guest follows the host's `stone` and
+    `shatter` messages.
+  - *Stares* (`scripts/game/gaze.gd`, drawn by `gaze_fx.gd`): the host decides, from the creature's own eyes and facing (never a
+    player's camera): the line is laid and shown on the sand and in the air (`wind` seconds), and where it was laid it stays;
+    whoever is out of it, behind the arena's wall or behind a shield is not touched. The Basilisk turns one limb (in the campaign for good, to the physician; anywhere else until it dies);
+    Medusa's held stare turns a limb every 0.8 s to whoever stays in it, and in the end the trunk. The griffin's and the
+    Phoenix's wings beat a *gust* the same way (a cone of dust, wings up first): whoever is in it is driven back, floored if
+    close and in the middle, a shield takes half, a giant hardly stirs; it harms nothing.
+  - *Foes*: Medusa (a duelist: a woman's head of her own with eleven snakes sculpted into it, each with its head, eyes, forked
+    tongue and diamond-marked back, and her stare), Talos (a giant of bronze on the Titan's body with a helm and crest of his
+    own, and a gold nail in his right heel: a blow that takes any of it takes it all and a great vessel pours: `mods.plug`,
+    `Fighter.PLUG_ARTERY`; both are drawn in the new look: `Physique.GIANTS`, `GIANT_BODY`, `MAN_HEADS`; their heads are
+    `data/fine_head_talos.json` and `fine_head_medusa.json`, made by `tools/gen_fine_giant_heads.py data talos medusa`), the Nemean Lion (a lion's
+    body with a hide that turns blades), the Phoenix (a firebird with a body of its own: two taloned legs, a long neck to a crested eagle's head, two great wings and a tail of five streamers,
+    crimson on the back through orange to gold, its feather tips alight; `tools/gen_phoenix.py` makes its parts, `tools/beast_sculpts.py` (`phoenix`) its look; dead,
+    it burns to a heap of ash, `scripts/game/ashes.gd`, and rises from it once, smaller, unless someone stands in the ash; the bout waits for it: `Match.coming`), and the
+    Cyclops' eye as a weak point (a point into it goes on into his head and he reels before he goes blind with rage).
+    They are in every mode: in Training; in the waves of the endless arena as great foes (`Endless.MYTH_BOSSES`); in the Hunt (the
+    Phoenix's wave and the Nemean Lion's are in the table, and the waves after it draw them); in the circus (Medusa closes day III,
+    the Phoenix day IV, the Nemean Lion has day V and Talos day VI, each a boss's bout with a line of its own); and in the
+    campaign's ladder (`Ladder`), where they hold four of the sixteen boss days, each coming alone: Talos the troll's (bout 28), the
+    Nemean Lion the gorilla's (36), the Phoenix the chimera's (44) and Medusa the mammoth's (48; she comes past the 36th bout in
+    steel without a helm over her snakes, her blade coated with venom: `Match.RETURN_COAT`). The kinds they replaced are still in
+    Training, the endless arena, the hunt's later waves and the circus. A kind that wears another's body (`as` in
+    `data/beasts_myth.json`) does what that body's kind does: it swipes, and its fury comes with its wounds (`Beast.kin`).
+  - *Effects* (drawing only, on every screen; a headless run skips them all): Talos is bronze, so every blow on him rings and throws
+    sparks, what pours from him is molten gold (`ichor`, not blood, and no mark on the sand), and the nail going from his heel is a
+    bolt of gold sparks and a flash (`Match._bronze_hit_fx`, `plug_fx`). The Nemean Lion's hide turning a blade throws sparks and a few
+    pale glints that hang a moment, and rings (`Match.hide_fx`). A guest is told of both in the blow's `fx` message (`hd`, `pl`, as stone's
+    `st`). The Nemean Lion is gold: a kind's `tint` (`data/beasts_myth.json`) is laid over what the body it wears is *drawn* with (the sculpt
+    paints cells of its own: `FineBody._beast_tint`). The Phoenix is flame in its own colours, its wings and tail burn (flame and embers off them) and a light
+    goes with it (`Match._monster_aura`), its wings' gust throws embers, and the ash it leaves glows and smoulders more as its time nears and flares in the last moments, the sign to tread it out
+    (`Ashes`; a guest keeps the heap and its glow from the host's `ash` messages). It is flame, not flesh: a blow on it throws sparks and a spray of embers
+    and fire and not blood, a cut artery's jet, a stump's stream and a wound's drip are embers too (`bleeds: fire` in its data, `VoxelPart.POURS`, `Match._firebird_hit_fx`), the sand takes no
+    mark of blood and its dying leaves no pool (`bloodless`). A stare is a lamp at the creature's eyes in its own
+    colour, with glints now and then, a flash when it falls; and a limb freed from stone (Medusa dead, the physician) gives off golden motes.
 - **Multiplayer**: host-authoritative. Guests send input; the host sends snapshots, spawns, voxel
   losses and effects.
 

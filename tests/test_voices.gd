@@ -32,8 +32,10 @@ func test_who_cries_what() -> void:
 func test_every_voice_is_rendered() -> void:
 	var keys := []
 	for sp in Data.beasts.keys():
+		var body := String(Data.beasts[sp].get("voice", Data.beasts[sp].get("as", sp)))   # (one that wears another's body has its voice, and one with a voice of its own named is called by that: the Phoenix's is the griffin's)
 		for ev in ["call", "hurt", "death"]:
-			keys.append("%s_%s" % [sp, ev])
+			if not keys.has("%s_%s" % [body, ev]):
+				keys.append("%s_%s" % [body, ev])
 	for g in Voices.GIANTS:
 		for ev in ["call", "hurt", "death"]:
 			keys.append("%s_%s" % [g, ev])

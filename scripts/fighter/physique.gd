@@ -68,7 +68,9 @@ static func current() -> String:
 const HEAVY := ["warhammer", "zweihander", "executionerAxe", "plank", "ram", "meteorHammer", "hammer", "twoPersonSword", "imperialFlail"]
 static func build_of(f) -> String:
 	if giant_of(f) != "":
-		return giant_of(f)
+		return body_of(giant_of(f))
+	if String(f.mods.get("look", "")) == "medusa":
+		return "champion"   # (lean: a duelist)
 	var want := str(f.get("build_pref")) if f.get("build_pref") != null else ""
 	if FineBody.BUILDS.has(want):
 		return want
@@ -83,17 +85,32 @@ static func build_of(f) -> String:
 	return "hero" if rng.randf() < 0.25 else "champion"
 
 ## Men only, in their own skins: beasts, and giants with their own heads, keep theirs; in the new
-## look the giants too, each a body and a head of his own (FineBody, FineHead).
+## look the giants too, each a body and a head of his own (FineBody, FineHead). A man of myth who is
+## a man's size (Medusa) is drawn as any man is, with what MonsterLook puts on him (his hair, his eyes).
+const MEN_LOOKS := ["medusa"]
 static func applies(f, style := "") -> bool:
 	if not (f is Fighter) or f is Beast:
 		return false
-	if String(f.mods.get("look", "")) == "":
+	var look := String(f.mods.get("look", ""))
+	if look == "" or MEN_LOOKS.has(look):
 		return true
 	return (style if style != "" else current()) == "human" and giant_of(f) != ""
 
 ## A giant's build and head in the new look ("" a man): the Cyclops, Polyphemus (the giant with
-## the Cyclops' one eye), the Minotaur, a troll, the Titan.
-const GIANTS := ["cyclops", "polyphemus", "minotaur", "troll", "titan"]
+## the Cyclops' one eye), the Minotaur, a troll, the Titan, Talos (the Titan's body, bronze, his own head).
+const GIANTS := ["cyclops", "polyphemus", "minotaur", "troll", "titan", "talos"]
+## A giant drawn on another's body (FineBody's data): Talos on the Titan's, his head his own (data/fine_head_talos.json).
+const GIANT_BODY := {"talos": "titan"}
+static func body_of(giant: String) -> String:
+	return String(GIANT_BODY.get(giant, giant))
+## A head of its own on a man's body (data/fine_head_<name>.json): Medusa's, her hair of snakes sculpted into it. A giant's is his own too.
+const MAN_HEADS := ["medusa"]
+static func head_of(f) -> String:
+	var g := giant_of(f)
+	if g != "":
+		return g
+	var look := String(f.mods.get("look", "")) if f is Fighter else ""
+	return look if MAN_HEADS.has(look) else ""
 static func giant_of(f) -> String:
 	var look := String(f.mods.get("look", "")) if f is Fighter else ""
 	if look == "cyclops" and String(f.mods.get("voice", "")) == "giant":
@@ -113,11 +130,15 @@ static func dress(f, style := "", staged := false) -> void:
 				FineBody.clear(p)
 				if p.shape_xf.size() > 0:
 					p.set_shape([])
+			MonsterLook.paint_body(f, String(f.mods.get("look", "")), true)   # (what his look paints on his own voxels)
 			f.set_meta("physique", style)
 			if f.has_method("place_armor"):
 				f.place_armor()
 		return
 	var bn := build_of(f) if style == "human" else ""
+	var look := String(f.mods.get("look", "")) if f is Fighter else ""
+	if style == "human":
+		MonsterLook.unpaint_body(f, look)   # (a look's paint on the body is put on the finished fine body, below: a colour built in is skin)
 	for p in f.parts:
 		FineHead.clear(p)
 		FineBody.clear(p)
@@ -147,7 +168,7 @@ static func dress(f, style := "", staged := false) -> void:
 			p.set_look(PackedByteArray(), false)
 			_material(p, "classic")
 			if p == f.get("head"):
-				if giant_of(f) != "":
+				if head_of(f) != "":
 					continue   # (his own head: FineHead below)
 				_paint(p, "strong")
 				if f.get("is_bot"):
@@ -178,14 +199,15 @@ static func dress(f, style := "", staged := false) -> void:
 		if staged:
 			if not await _frame(f):
 				return
-			await FineHead.build(f, f.head, true, FineBody.head_scale(bn), giant_of(f), true)
+			await FineHead.build(f, f.head, true, FineBody.head_scale(bn), head_of(f), true)
 			if not is_instance_valid(f) or not (f as Node).is_inside_tree():
 				return
 		else:
-			FineHead.build(f, f.head, true, FineBody.head_scale(bn), giant_of(f))
+			FineHead.build(f, f.head, true, FineBody.head_scale(bn), head_of(f))
 		# (A giant's own head runs on down over his trunk: not drawn where the trunk under it is gone.)
 		if not (f.head as VoxelPart).fine.is_empty():
 			FineBody.guests_anew(f.head)
+	MonsterLook.paint_body(f, look, true)
 	f.set_meta("physique", style)
 	f.set_meta("build", bn)
 	if f.has_method("place_armor"):

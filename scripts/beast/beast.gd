@@ -35,6 +35,7 @@ const HEADS_GAP := 0.7       # (s) after any head's bite before the next head's
 const HYDRA_BITE := 0.65     # of the bite its data gives
 
 var species := "lion"
+var kin := "lion"   # what its body is (data/beasts_myth.json "as"): the lists of what a kind does (FURIES, SWIPERS) are of that body's kind
 var skill := 0.7   # how keen it is (training's difficulty slider): how soon it strikes again
 var sp: Dictionary = {}
 var legs: Array = []
@@ -118,6 +119,7 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 	kind = "beast"
 	species = species_
 	sp = Data.beasts.get(species, Data.beasts.lion)
+	kin = String(sp.get("as", species))
 	display_name = opts.get("name", sp.name)
 	name = display_name.replace(" ", "_")
 	slot = int(opts.get("slot", 9))
@@ -169,7 +171,9 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 			voxels.append([v[0], v[1], v[2], Color.hex(int(v[3]) << 8 | 0xff), v[4]])
 		if have == null:
 			# Only how it looks: fur, scales or shell, markings, bone, eyes (BeastStyle).
-			voxels = BeastStyle.style_part(species, str(d.name), d.get("grid", [1, 1, 1]), voxels)
+			voxels = BeastStyle.style_part(String(sp.get("as", species)), str(d.name), d.get("grid", [1, 1, 1]), voxels)
+			if sp.has("tint"):
+				BeastStyle.tinted(voxels, sp.tint)
 			# The organs inside (Anatomy.dress_beasts): wet flesh, their id carried with each voxel.
 			for i in voxels.size():
 				var organ: int = int(d.voxels[i][5]) if d.voxels[i].size() > 5 else 0
@@ -196,6 +200,8 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 			have = {"d": d, "voxels": voxels}
 			listed[str(d.name)] = have
 		p.setup(self, dd, voxels, float(d.scale) * k, m_part * MS, have)
+		if String(sp.get("bleeds", "")) == "fire":
+			p.spurt_kind = "firespurt"   # (a body of flame: what comes out of a wound is embers, VoxelPart.POURS)
 		p.linear_damp = 0.3
 		p.angular_damp = 2.0
 		p.collision_layer = VoxelPart.LAYER_BODY
@@ -347,7 +353,7 @@ var nerve := 1.0
 ## would have pounced. The FURIES come on harder the worse they are hurt: sooner between charges
 ## and bites, closer, no feinting; but wilder, their charges, lunges and strikes thrown wide of
 ## the man by up to AIM_WILD at the last of their blood.
-const FURIES := ["boar", "bull", "rhino", "bear", "mammoth", "elephant", "dragon", "cerberus", "manticore", "griffin", "chimera", "basilisk"]   # (not the crocodile: its roll is its fury, and a wild bite spoiled the hold)
+const FURIES := ["boar", "bull", "rhino", "bear", "mammoth", "elephant", "dragon", "cerberus", "manticore", "griffin", "phoenix", "chimera", "basilisk"]   # (not the crocodile: its roll is its fury, and a wild bite spoiled the hold)
 const AIM_WILD := 0.45
 var fury := 0.0   # 0..1: the injury, for a FURIES species; 0 for the rest
 ## A boss presses: the hydra and the hound, whose heads strike on their own, keep the body at
@@ -537,10 +543,15 @@ static func hard_part(part: VoxelPart) -> bool:
 	return false
 
 func apply_hit_inner(part: VoxelPart, hit: Dictionary) -> Dictionary:
-	var k: float = 1.0 if hard_part(part) else float(HIDE.get(species, 1.0))
+	var k: float = 1.0 if hard_part(part) else float(sp.get("hide", HIDE.get(species, 1.0)))
+	var mouth: bool = species == "nemean" and (part == head or part.def.get("head", false))   # (the Nemean Lion's hide turns every blade but where it is flesh: the mouth and the throat)
+	if mouth:
+		k = 1.0
 	var typ: String = hit.get("type", "blunt")
 	hit = hit.duplicate()
 	hit.chunk = CHUNK
+	if species == "nemean" and typ == "blunt" and not mouth:
+		hit.impulse = float(hit.get("impulse", 0.0)) * 0.6   # (a club it takes better, and not much)
 	if part == head and hit.get("unarmed", false) and HARD_SKULL.has(species):
 		hit.impulse = float(hit.get("impulse", 0.0)) * float(HARD_SKULL[species])
 	if k < 1.0 and not part.severed and (typ == "edge" or typ == "point"):
@@ -955,7 +966,7 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 	var lp := leg_power()
 	var legs_left := legs.filter(func(l): return not leg_gone(l)).size()
 	injury = clampf(0.6 * (1.0 - blood / 100.0) + 0.4 * (1.0 - minf(torso.function(), lp)), 0.0, 1.0)
-	fury = injury if FURIES.has(species) else 0.0
+	fury = injury if FURIES.has(kin) else 0.0
 	var heavy := 1.0 - (0.3 if fury > 0.0 else 0.5) * injury
 	var collapsed: bool = (legs.size() > 0 and legs_left <= legs.size() / 2.0) or (legs.size() > 0 and blood < 22.0)
 	collapsed_now = collapsed
@@ -2865,6 +2876,12 @@ func _dragon_life(role: String, i: int, p: VoxelPart) -> Vector3:
 			o.z = side * heave * 0.05 * calm - side * rk * (0.75 + 0.2 * sin(time * 9.0 + ph))
 	return o
 
+## A gust (Gaze "gust"): the wings go up over `wind` seconds, and then beat hard for GUST_BEAT more. Drawing only; the guests see it in the host's parts.
+const GUST_BEAT := 0.7
+func flare_wings(wind: float) -> void:
+	ai["gust"] = wind + GUST_BEAT
+	ai["gust_wind"] = wind
+
 ## Drives every animated joint: breathing, looking at the prey, tails swaying and lashing,
 ## snakes' bodies travelling in waves, wings beating or flaring, trunks swinging, and the
 ## strikes on top. Each part moves on its own surviving voxels; a part that hangs or is off
@@ -2880,6 +2897,8 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 		track = clampf(atan2(sin(dy), cos(dy)), -0.9, 0.9)
 	var wf := wing_fns()
 	var life := species == "dragon"
+	if float(ai.get("gust", 0.0)) > 0.0:
+		ai.gust = maxf(0.0, float(ai.gust) - dt)
 	if life:
 		_dragon_tick(dt, dist)
 	_breath_track(dt)
@@ -2924,7 +2943,14 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 			"wing":
 				var side := signf(float(p.def.get("wing", 0))) if float(p.def.get("wing", 0)) != 0.0 else signf(p.pa.x)
 				var wfn: float = wf.x if side < 0.0 else wf.y
-				if flying:
+				var gl: float = float(ai.get("gust", 0.0))
+				if gl > 0.0:
+					if gl > GUST_BEAT:
+						# Up and quivering, the beat coming.
+						off.z = -side * (0.95 * clampf(1.0 - (gl - GUST_BEAT) / maxf(0.2, float(ai.get("gust_wind", 0.9))), 0.0, 1.0) + 0.04 * sin(time * 30.0)) * wfn
+					else:
+						off.z = (side * sin(time * 17.0) * 0.95 - side * 0.15) * wfn
+				elif flying:
 					off.z = side * sin(time * 6.5) * 0.8 * wfn
 				elif species == "ostrich":
 					off.z = side * (sin(gait * 2.0) * 0.3 if moving else 0.05 * breath)
@@ -3140,7 +3166,7 @@ func _strike_go(p: VoxelPart) -> void:
 		if lo:
 			lo.def["bite"] = true
 			lo.strike_ok = -1   # (Combat._may_strike reads it)
-			lo.def["claw"] = SWIPERS.has(species) and species != "gorilla"
+			lo.def["claw"] = SWIPERS.has(kin) and species != "gorilla"
 			lo.def["fist"] = species == "gorilla"   # a punch, not a rake
 		# The ostrich kicks with a hop: both feet off the sand for the blow.
 		if species == "ostrich" and ground_ok:
@@ -3429,7 +3455,7 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 			if paw and not leg_gone(paw) and dist < reach * 1.4 and not strikes.has(paw):
 				var lo_r := lower_of(paw)
 				_strike(paw, 0.25, 0.2, [lo_r, (tp - lo_r.global_position).normalized() * maxf(20.0 * S, 4.0 * lo_r.mass)] if lo_r else [], 0.08)
-	if SWIPERS.has(species) and species != "gorilla" and dist < reach * 1.1 and facing > 0.5:
+	if SWIPERS.has(kin) and species != "gorilla" and dist < reach * 1.1 and facing > 0.5:
 		var best: VoxelPart = null
 		var best_f := 0.35
 		for n in ["legFL", "legFR"]:

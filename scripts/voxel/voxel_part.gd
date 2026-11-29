@@ -1045,6 +1045,25 @@ var fracture := 0:
 ## Where the bone broke, drawn bent there: [axis, at (local, along the bone), the transform the
 ## far end is drawn with]; empty for a straight bone. Drawing only (the collider stays straight).
 var kink: Array = []
+## Turned to stone (stone.gd): it hardly works, bleeds nothing and takes no wound but chips. `stone_src`: the entity that turned it
+## (-1: nothing that dies); `stone_orig`: its colours before; `stone_order`/`stone_starts`/`stone_k`: its voxels in the order the stone
+## reaches them (shell after shell, `stone_starts` where each begins) and how many shells it has reached so far.
+var stone := false:
+	set(v):
+		if v != stone:
+			_fn_ver += 1
+			if _man != null:
+				_man.fn_ver += 1
+		stone = v
+var stone_src := -1
+var stone_orig := PackedColorArray()
+var stone_order := PackedInt32Array()
+var stone_starts := PackedInt32Array()
+var stone_k := 0
+## What the stone can bear before it breaks (Stone.hit takes the blows' weight off it), and the voxels chipped from it meanwhile
+## (they come back with the flesh when the stone lets go).
+var stone_hp := 0.0
+var stone_chips := PackedInt32Array()
 var stump := false
 var drips: Array = []   # {node: GPUParticles3D, lp: Vector3}: where blood runs from its wounds
 var stump_t := 0.0
@@ -2270,7 +2289,7 @@ func add_drip(lp: Vector3) -> void:
 		var old = drips.pop_front()
 		if is_instance_valid(old.node):
 			old.node.queue_free()
-	var ps: GPUParticles3D = Fx.current.emitter("drip", self, 26, vf * part_scale * 0.8)
+	var ps: GPUParticles3D = Fx.current.emitter(POURS[spurt_kind][2], self, 26, vf * part_scale * 0.8)
 	if ps == null:
 		return
 	ps.position = lp
@@ -2284,7 +2303,7 @@ func add_stream(lp: Vector3) -> void:
 	var fx_ := Fx.current
 	if fx_ == null or fx_.headless or freeze or severed:
 		return
-	var ps: GPUParticles3D = fx_.emitter("stream", self, 70, vf * part_scale * 0.9)
+	var ps: GPUParticles3D = fx_.emitter(POURS[spurt_kind][1], self, 70, vf * part_scale * 0.9)
 	if ps == null:
 		return
 	ps.position = lp
@@ -2308,7 +2327,7 @@ func add_stream(lp: Vector3) -> void:
 	for k in 10:
 		get_tree().create_timer(0.35 + 0.3 * k, false).timeout.connect(func() -> void:
 			var pt = me.get_ref()
-			if pt != null and is_instance_valid(fx_) and not pt.severed:
+			if pt != null and is_instance_valid(fx_) and not pt.severed and pt.spurt_kind == "spurt":   # (Talos' gold leaves no stain of blood on the sand)
 				var at: Vector3 = pt.to_global(lp)
 				var out: Vector3 = pt.global_transform.basis.orthonormalized() * o
 				fx_.blood_at(Vector3(at.x + out.x * 0.3, 0.0, at.z + out.z * 0.3), 0.28 * (1.0 - 0.05 * k)))
@@ -2360,7 +2379,7 @@ func update_drips() -> void:
 		if absf(ar - float(d.get("ar", -1.0))) >= 0.015625:
 			d["ar"] = ar
 			ps.amount_ratio = ar
-		if pool_now and em:
+		if pool_now and em and spurt_kind == "spurt":
 			var at := ps.global_position
 			Fx.current.blood_at(Vector3(at.x, 0.0, at.z), 0.06 + 0.14 * flow)
 
@@ -2374,6 +2393,9 @@ var artery := 0.0              # how hard a cut artery bleeds (adds to the bleed
 const ARTERY_CLOSE := 0.03      # how fast a cut artery closes of itself (a second)
 var runs: Array = []           # {lp, len, t}: blood running down from a wound
 var spurts: Array = []         # {node, lp, out}: arterial jets
+var spurt_kind := "spurt"      # what the wounds of this part pour (POURS): blood, Talos' ichor ("ichorspurt"), or the firebird's embers ("firespurt")
+## What a wound pours, by `spurt_kind`: [the jet of a cut artery, the stream of a stump, the drip of a wound] (Fx.KINDS).
+const POURS := {"spurt": ["spurt", "stream", "drip"], "ichorspurt": ["ichorspurt", "ichor", "ichor"], "firespurt": ["emberstream", "fire", "ashspark"]}
 var _blood_t := 0.0
 var _run_k := 0
 
@@ -2394,7 +2416,7 @@ func open_wound(lp: Vector3, out: Vector3, cut_artery: bool, rate := 6.0) -> voi
 	if cut_artery:
 		artery = maxf(artery, rate)
 		if Fx.current and not Fx.current.headless and spurts.size() < 2:
-			var ps: GPUParticles3D = Fx.current.emitter("spurt", self, 60, vf * part_scale * 0.6)
+			var ps: GPUParticles3D = Fx.current.emitter(POURS[spurt_kind][0], self, 60, vf * part_scale * 0.6)
 			if ps:
 				ps.position = lp
 				var o := out.normalized() if out.length_squared() > 1e-6 else Vector3.UP
@@ -2525,6 +2547,8 @@ func _function_now() -> float:
 		return 0.0
 	if hanging:
 		return 0.03
+	if stone:
+		return Stone.FN   # (what moves a limb of stone is the rest of him)
 	if fractured:
 		return 0.04   # broken through: the muscle cannot move what the bone no longer holds
 	# (A prosthetic is whole as the physician made it, not as the limb it took the place of: a

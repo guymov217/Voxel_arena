@@ -3739,13 +3739,15 @@ def _feather(u, v, w, b, t, rb, rt, th):
     return np.maximum(np.sqrt(du * du + dv * dv) - r, np.abs(w) - th)
 
 
-def _feather_wing(S, g, J, s, c, Ls, Hc, thick):
+def _feather_wing(S, g, J, s, c, Ls, Hc, thick, ns=9, npf=7, taper=0.0, reach=0.0):
     """A bird's wing (a griffin's) from its root J out along s (its span Ls), its chord along c
     (front +, half Hc): the arm along the front edge to the wrist and the hand beyond it; the
     coverts laid over the front of it; behind them the flight feathers one by one, the
     secondaries along the arm with their round tips in a scallop and the primaries fanned long
-    from the hand, their tips apart (the fingers). Marked: wingarm, covert, second, primary (and
-    each feather's own number in `quill`, for its bars)."""
+    from the hand, their tips apart (the fingers). `taper`: how much shorter the secondaries get
+    toward the wrist (0 all alike), `reach`: how much longer the outer primaries are drawn (0 as
+    they were): a swept, pointed wing. Marked: wingarm, covert, second, primary (and each
+    feather's own number in `quill`, for its bars)."""
     n = np.cross(s, c)
     n = n / max(np.linalg.norm(n), 1e-9)
     if n[1] < 0.0:
@@ -3770,11 +3772,10 @@ def _feather_wing(S, g, J, s, c, Ls, Hc, thick):
     sec = np.full(sub.shape, INF)
     quill = np.full(sub.shape, -1, np.int16)
     best = np.full(sub.shape, INF)
-    ns = 9
     for i in range(ns):
         a = 0.03 * Ls + (0.47 * Ls) * i / (ns - 1)
         b0 = (a, 0.1 * Hc)
-        t0 = (a + 0.06 * Ls, -0.98 * Hc + 0.05 * Hc * math.sin(i * 1.7))
+        t0 = (a + 0.06 * Ls, -0.98 * Hc * (1.0 - taper * i / max(1, ns - 1)) + 0.05 * Hc * math.sin(i * 1.7))
         f = _feather(u, v, w + thick * 0.15 * (i % 2), b0, t0, 0.034 * Ls, 0.025 * Ls, thick * 0.5)
         sec = np.minimum(sec, f)
         nb = f < best
@@ -3782,12 +3783,11 @@ def _feather_wing(S, g, J, s, c, Ls, Hc, thick):
         quill[nb] = i
     # The primaries fanned from the hand, the outer ones longest, their tips apart.
     pri = np.full(sub.shape, INF)
-    npf = 7
     for i in range(npf):
         q = i / (npf - 1)   # 0 the innermost, 1 the outermost
         b0 = (0.5 * Ls + 0.2 * Ls * q, 0.42 * Hc - 0.12 * Hc * q)
         ang = math.radians(-78.0 + 84.0 * q)   # from back (-v) round to out along the span
-        Lf = (0.95 * Hc + (0.3 * Ls - 0.95 * Hc) * q) * (1.0 + 0.08 * math.sin(i * 2.3))
+        Lf = (0.95 * Hc + (0.3 * Ls - 0.95 * Hc) * q) * (1.0 + 0.08 * math.sin(i * 2.3)) * (1.0 + reach * q)
         t0 = (b0[0] + math.cos(ang) * Lf, b0[1] + math.sin(ang) * Lf)
         f = _feather(u, v, w - thick * 0.1 * (i % 2), b0, t0, 0.034 * Ls, 0.021 * Ls, thick * 0.5)
         pri = np.minimum(pri, f)
@@ -4002,6 +4002,241 @@ def griffin(sp, g):
 
 
 SCULPTS["griffin"] = griffin
+
+
+# ---------- the Phoenix ----------
+
+# The flame, root to tip: crimson, scarlet, orange, amber, gold, and the pale gold of a tip.
+FLAME = [(0.0, (0.55, 0.05, 0.04)), (0.25, (0.86, 0.14, 0.05)), (0.5, (1.0, 0.42, 0.07)), (0.74, (1.0, 0.64, 0.14)),
+         (0.9, (1.0, 0.82, 0.3)), (1.0, (1.0, 0.94, 0.62))]
+
+
+def _flame(t):
+    """The flame's colour for each of an array of t, 0 (the root: crimson) to 1 (the tip: pale gold)."""
+    t = np.clip(np.asarray(t, float), 0.0, 1.0)
+    out = np.zeros(t.shape + (3,))
+    for (t0, c0), (t1, c1) in zip(FLAME[:-1], FLAME[1:]):
+        m = (t >= t0) & (t <= t1)
+        w = ((t - t0) / (t1 - t0))[m]
+        out[m] = np.array(c0)[None, :] * (1 - w[:, None]) + np.array(c1)[None, :] * w[:, None]
+    return out
+
+
+def _plumage(g, cs, seed):
+    """Feathers laid over one another like tiles, their tips pointing back: for every cell where it
+    lies along its feather (0 at the root, 1 at the tip), a shade of its own feather's, and how near
+    the feather's side edge it is (0 the middle .. 1 the edge)."""
+    ax = np.abs(g.X)
+    row = g.Z / cs
+    r0 = np.floor(row)
+    along = row - r0
+    cx = ax / cs + 0.5 * (r0 % 2)
+    ci = np.floor(cx)
+    lat = cx - ci - 0.5
+    rnd = hash3(ci, np.floor(g.Y / cs), r0, seed)
+    rim = np.clip((np.abs(lat) - 0.36) / 0.14, 0.0, 1.0)
+    return 1.0 - along, rnd, rim
+
+
+def _streamer(S, g, pts, wmax, th, key, vertical=False, roll=0.0):
+    """A long feather along the points (a streamer, a crest's plume): a ribbon th thick lying flat
+    (its width across, or up and down if `vertical`), narrow at its root, widest about half way, drawn
+    out to a point, turned `roll` degrees about its length. Marks `key`; S.feat[key + "_t"] says where along
+    its feather each cell is (0 root .. 1 tip)."""
+    path = _catmull(pts, g.cell * 1.4)
+    n = len(path)
+    seg = g.cell * 1.4
+    rib = np.full(g.shape, INF, np.float32)
+    tt = np.zeros(g.shape, np.float32)
+    for i, p_ in enumerate(path):
+        t = i / max(1, n - 1)
+        w = wmax * (0.3 + 0.7 * math.sin(math.pi * min(1.0, t * 1.05) ** 0.85)) * (1.0 - 0.75 * max(0.0, t - 0.88) / 0.12)
+        w = max(w, th * 1.1)
+        sub = _around(g, [p_], w + seg * 1.6 + th)
+        r = (th, w, seg * 1.7) if vertical else (w, th, seg * 1.7)
+        if roll:
+            gm = math.radians(roll)
+            Rr = np.array([[math.cos(gm), -math.sin(gm), 0.0], [math.sin(gm), math.cos(gm), 0.0], [0.0, 0.0, 1.0]])
+            dd = ell_o(sub, p_, Rr, r)
+        else:
+            dd = ell(sub, p_, r)
+        cur = rib[sub.sl]
+        better = dd < cur
+        rib[sub.sl] = np.where(better, dd, cur)
+        tt[sub.sl] = np.where(better, t, tt[sub.sl])
+    old = S.feat.get(key)
+    mask = rib < (old if old is not None else INF)
+    tkey = key + "_t"
+    if tkey not in S.feat:
+        S.feat[tkey] = np.zeros(g.shape, np.float32)
+    S.feat[tkey][mask] = tt[mask]
+    S.add(rib)
+    S.mark(key, rib)
+
+
+def phoenix(sp, g):
+    """The Phoenix: a great bird of fire on two legs. A deep egg of a body, its breast high and
+    its feathers laid like tiles, crimson on the back burning through scarlet and orange to gold on
+    the breast; a long neck in a curve to a small eagle's head, a hooked golden beak, a crest of
+    plumes swept back from the crown; the thighs feathered, the shanks bare and scaled gold, four
+    toes and a dark talon to a foot; two great wings of feathers, crimson coverts over flight
+    feathers that run from orange to pale gold at their tips, which glow; and a tail that trails
+    behind it in long streamers, five of them, crimson at the root and gold at the tip."""
+    info = _part_info(sp)
+    K = parts_of(sp)
+    _, body, bh = K["beastBody"]
+    W, H, Lz = (float(v) for v in bh)
+    cy, zc = float(body[1]), float(body[2])
+    S = _Shape(g)
+    fl = vnoise(np.abs(g.X), g.Y, g.Z, 0.03, 91)
+    fl2 = vnoise(np.abs(g.X), g.Y * 0.6, g.Z, 0.05, 93)
+    tilt = math.radians(13.0)
+    Rt = np.array([[1.0, 0.0, 0.0], [0.0, math.cos(tilt), math.sin(tilt)], [0.0, -math.sin(tilt), math.cos(tilt)]])
+    # The body: an egg tipped up in front, the breast deep, the rump tapering to the tail.
+    bd = ell_o(g, (0.0, cy + 0.02, zc + 0.04), Rt, (0.34, 0.40, 0.74))
+    bd = smin(bd, ell_o(g, (0.0, cy + 0.10, zc + 0.40), Rt, (0.31, 0.38, 0.42)), 0.12)
+    bd = smin(bd, ell(g, (0.0, cy - 0.10, zc - 0.45), (0.27, 0.28, 0.42)), 0.12)
+    bd = bd - 0.012 * (fl - 0.5)
+    S.add(bd)
+    S.mark("body", bd)
+    # The neck: up from the breast and arched back a little, the head carried forward on it.
+    Rh, hp, hh = K["beastHead"]
+    jn0, _ = _limb_ends(info, "neck")
+    jh = info["beastHead"][3]
+    mid = jn0 * 0.5 + jh * 0.5
+    npts = _catmull([np.array([0.0, cy + 0.22, zc + 0.30]), jn0 + np.array([0.0, 0.06, 0.0]), mid + np.array([0.0, 0.02, -0.07]), jh + np.array([0.0, 0.0, 0.02])], 0.04)
+    nr = [0.17 - 0.085 * i / (len(npts) - 1) for i in range(len(npts))]
+    _tube(S, g, npts, nr, 1.0, 0.05, key="neck")
+    # The hackles: long pointed feathers thrown back from the base of the neck over the shoulders.
+    for sx in (-1.0, 0.0, 1.0):
+        a = jn0 + np.array([sx * 0.09, 0.16, 0.06])
+        b = jn0 + np.array([sx * 0.22, -0.02, -0.26])
+        S.add(cap(g, a, b, 0.045, 0.01), 0.04)
+        S.mark("body", cap(g, a, b, 0.045, 0.01))
+    # The head: an eagle's, small, the beak hooked.
+    eyes, er, Lh = _eagle_head(S, g, Rh, hp, hh)
+    # The crest: three long plumes from the crown swept back, a flat ribbon each.
+    ax_, up_, f_ = Rh[:, 0], Rh[:, 1], Rh[:, 2]
+
+    def hpt(a, b, c):
+        return hp + ax_ * a + up_ * b + f_ * c
+    for sx, ln, up in ((0.0, 1.0, 1.0), (-1.0, 0.85, 0.8), (1.0, 0.85, 0.8), (-2.0, 0.6, 0.6), (2.0, 0.6, 0.6)):
+        pl = [hpt(sx * 0.035, 0.17, -0.12), hpt(sx * 0.06, 0.30 + 0.06 * up, -0.28), hpt(sx * 0.09, 0.42 * up + 0.1, -0.58 * ln), hpt(sx * 0.12, 0.44 * up + 0.08, -0.95 * ln), hpt(sx * 0.15, 0.32 * up, -1.28 * ln)]
+        _streamer(S, g, pl, 0.07, 0.016, "crest", vertical=True)
+    # The legs: an eagle's, the thigh in long feathers to the knee, the shank bare and scaled, the foot four toes (three before, one behind) and a talon on each.
+    for side in ("L", "R"):
+        up_n, lo_n = "legF%s" % side, "legF%sLo" % side
+        j0, j1 = _limb_ends(info, up_n)
+        _, j2 = _limb_ends(info, lo_n)
+        r = float(K[up_n][2][0])
+        thigh = smin(ell(g, (j0[0], (j0[1] + j1[1]) * 0.5 + 0.1, j0[2] - 0.02), (r * 0.9, (j0[1] - j1[1]) * 0.62, r * 1.0)),
+                     cap(g, j0 + np.array([0, 0.1, 0]), j1 + np.array([0, 0.04, 0.02]), r * 0.85, r * 0.62), 0.06)
+        thigh = thigh - 0.03 * (fl2 - 0.5)
+        S.add(thigh, 0.08)
+        S.mark("trouser", thigh)
+        F = np.array([j2[0], j2[1], j2[2] - 0.02])
+        shank = cap(g, j1 + np.array([0, 0.02, 0.02]), F + np.array([0, 0.06, 0.0]), r * 0.4, r * 0.34)
+        S.add(shank, 0.04)
+        S.mark("shank", shank)
+        sub = _around(g, [F], r * 5.5)
+        before = S.d[sub.sl].copy()
+        _clawed_foot(S, g, F, np.array([0.0, 0.0, 1.0]), r * 0.52, (-0.55, 0.0, 0.55, math.pi), claw_k=1.6)
+        S.mark("shank", np.where(S.d[sub.sl] < before - 1e-6, S.d[sub.sl], INF), sub)
+    # The wings, a bird's, broad, the flight feathers many.
+    for n in ("wingL", "wingR"):
+        R, pos, half, j, s_, par, kids = info[n]
+        th = int(np.argmin(half))
+        spn = int(np.argmax(half))
+        chd = 3 - spn - th
+        sv = pos - j
+        sv = sv - R[:, chd] * float(sv @ R[:, chd])
+        sv = sv / max(np.linalg.norm(sv), 1e-9)
+        cv = R[:, chd] if float(R[:, chd][2]) >= 0 else -R[:, chd]
+        Ls = float(np.linalg.norm(pos - j)) + float(half[spn])
+        _feather_wing(S, g, j, sv, cv, Ls * 1.02, float(half[chd]), max(g.cell * 0.7, float(half[th]) * 0.36), ns=11, npf=9, taper=0.38, reach=0.55)
+    # The tail: five streamers from the rump, the middle one the longest, the others fanned out and drooping, the outer pair flicked up at their ends.
+    root = np.array([0.0, cy - 0.10, zc - 0.74])
+    plan = [(0.0, [(0.0, 0.0, 0.0), (0.0, -0.10, -0.75), (0.0, -0.32, -1.55), (0.0, -0.50, -2.30), (0.0, -0.50, -2.80)], 0.15, 38.0),
+            (1.0, [(0.05, 0.0, 0.0), (0.15, -0.10, -0.70), (0.32, -0.30, -1.35), (0.46, -0.42, -1.95), (0.54, -0.40, -2.40)], 0.13, 58.0),
+            (-1.0, [(-0.05, 0.0, 0.0), (-0.15, -0.10, -0.70), (-0.32, -0.30, -1.35), (-0.46, -0.42, -1.95), (-0.54, -0.40, -2.40)], 0.13, -58.0),
+            (1.0, [(0.08, 0.0, 0.0), (0.24, -0.06, -0.58), (0.42, -0.12, -1.08), (0.55, -0.10, -1.50), (0.62, 0.0, -1.80)], 0.11, 78.0),
+            (-1.0, [(-0.08, 0.0, 0.0), (-0.24, -0.06, -0.58), (-0.42, -0.12, -1.08), (-0.55, -0.10, -1.50), (-0.62, 0.0, -1.80)], 0.11, -78.0)]
+    for _, pts, wmax, roll in plan:
+        _streamer(S, g, [root + np.array(p) for p in pts], wmax, 0.02, "tail", roll=roll)
+    d = S.d
+    occ = d < 0
+    thr = 0.4 * g.cell
+    # Colours. Feathers like tiles over the body, each its own shade and lighter at its tip; the back crimson, the flanks orange, the breast gold.
+    along, rnd, rim = _plumage(g, 0.085, 95)
+    col = np.zeros(g.shape + (3,))
+    kind = np.full(g.shape, FUR, np.uint8)
+    tb = 0.26 + 0.62 * np.clip((cy + 0.38 - g.Y) / 0.85, 0.0, 1.0) ** 0.9          # (the back's crimson down to the breast's gold)
+    tb = tb + 0.14 * (g.Z - zc) / Lz * np.clip((g.Z - zc) / Lz, 0.0, 1.0)             # (and the forward breast a little brighter)
+    tcell = np.clip(tb + 0.30 * (along - 0.5) + 0.16 * (rnd - 0.5), 0.0, 1.0)
+    fall = _flame(tcell) * (1.0 - 0.38 * rim)[..., None]
+    col[:] = fall
+    # The neck and the head: orange to gold, the crown gold.
+    nk = occ & S.on("neck", 0.03)
+    col[nk] = _flame(np.clip(0.50 + 0.30 * (g.Y[nk] - (cy + 0.3)) / 0.7 + 0.2 * (along[nk] - 0.5) + 0.12 * (rnd[nk] - 0.5), 0, 1)) * (1.0 - 0.3 * rim[nk])[:, None]
+    hd = occ & (S.on("head", 0.03) | S.on("brow", 0.02))
+    col[hd] = _flame(np.clip(0.72 + 0.15 * (g.Y[hd] - hp[1]) / 0.3 + 0.1 * (rnd[hd] - 0.5), 0, 1))
+    br_ = occ & S.on("brow", 0.01)
+    col[br_] = col[br_] * 0.9
+    bk = occ & (S.on("beak", thr) | S.on("cere", 0.0))
+    col[bk] = np.array([1.0, 0.86, 0.34])
+    tipz = (g.Y < Lh(0, -0.18, 0)[1]) & (g.Z > Lh(0, 0, 0.85)[2])
+    col[bk & tipz] = np.array([0.62, 0.32, 0.1])
+    kind[bk] = BONE
+    gape = bk & (np.abs(g.Y - Lh(0, -0.14, 0)[1]) < 0.012) & (g.Z < Lh(0, 0, 0.72)[2])
+    col[gape] = np.array([0.35, 0.1, 0.05])
+    nost = occ & S.on("cere", thr) & (np.abs(np.abs(g.X) - 0.05) < 0.016) & (np.abs(g.Y - Lh(0, 0.2, 0)[1]) < 0.016)
+    col[nost] = np.array([0.25, 0.06, 0.03])
+    ey = occ & S.on("eye", thr)
+    col[ey] = np.array([1.0, 0.8, 0.25])
+    kind[ey] = GLOW_KIND
+    for ec in eyes:
+        pu = ey & (np.sqrt((g.Y - ec[1]) ** 2 + (g.Z - ec[2] - er * 0.3) ** 2) < er * 0.45)
+        col[pu] = np.array([0.1, 0.02, 0.01])
+        kind[pu] = NOSE
+    # The crest: from crimson at its root to pale gold at its tip, the very tips alight.
+    cr = occ & S.on("crest", thr)
+    ct = S.feat["crest_t"]
+    col[cr] = _flame(0.35 + 0.65 * ct[cr])
+    kind[cr & (ct > 0.86)] = GLOW_KIND
+    # The thighs in feathers that burn to gold at their ends; the shanks bare, scaled gold; the talons dark.
+    th_ = occ & S.on("trouser", 0.04)
+    col[th_] = _flame(np.clip(0.42 + 0.3 * (along[th_] - 0.5) + 0.14 * (rnd[th_] - 0.5) + 0.35 * np.clip((1.1 - g.Y[th_]) / 0.5, 0, 1), 0, 1)) * (1.0 - 0.3 * rim[th_])[:, None]
+    sh_ = occ & S.on("shank", thr) & ~th_
+    scl = (np.abs(((g.Y) / 0.04) % 1.0 - 0.5) > 0.36)
+    col[sh_] = np.array([1.0, 0.78, 0.22]) * np.where(scl[sh_], 0.78, 1.0)[:, None]
+    kind[sh_] = SCALE_KIND
+    cl = occ & S.on("claw", thr)
+    col[cl] = np.array([0.16, 0.05, 0.03])
+    kind[cl] = BONE
+    # The wings: the arm and the coverts crimson to scarlet (the rows scalloped), the flight feathers orange at their roots and pale gold at their tips, barred, the tips alight.
+    q = S.feat.get("quill")
+    al = S.feat.get("along")
+    cov = occ & S.on("covert", thr)
+    wr = occ & S.on("wingarm", 0.03)
+    col[wr] = _flame(0.22 + 0.1 * fl2[wr])
+    col[cov] = _flame(0.28 + 0.26 * np.clip((g.Y[cov] - 2.0) / 1.0, 0, 1) + 0.1 * (rnd[cov] - 0.5)) * np.where(S.feat["covrow"][cov] > 0.5, 0.82, 1.0)[:, None]
+    flight = occ & (S.on("second", thr) | S.on("primary", thr)) & ~S.on("covert", 0.0)
+    if q is not None:
+        a = al[flight]
+        sh = 0.92 + 0.16 * hash3(q[flight].astype(float), 0.0, 0.0, 97)
+        bar = (np.sin(a * math.pi * 8.0) > 0.6) & (a > 0.12) & (a < 0.85)
+        col[flight] = _flame(0.40 + 0.58 * a) * sh[:, None] * np.where(bar, 0.8, 1.0)[:, None]
+        kind[flight] = FUR
+        kind[flight & (al > 0.96)] = GLOW_KIND
+    # The tail's streamers: crimson at the root, orange and amber along them, pale gold at the tips, which are alight.
+    tl = occ & S.on("tail", thr)
+    tt = S.feat["tail_t"]
+    col[tl] = _flame(0.1 + 0.9 * tt[tl]) * (0.92 + 0.12 * fl[tl])[:, None]
+    kind[tl & (tt > 0.9)] = GLOW_KIND
+    return d, np.clip(col, 0, 1), kind
+
+
+SCULPTS["phoenix"] = phoenix
 
 
 def spider(sp, g):

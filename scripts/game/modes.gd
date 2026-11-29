@@ -248,7 +248,7 @@ func hunt_wave(n: int) -> Array:
 	var table: Array = Data.modes.get("huntWaves", [])
 	if n <= table.size():
 		return (table[n - 1] as Array).duplicate(true)
-	var bosses := ["cerberus", "griffin", "hydra", "manticore", "chimera", "basilisk", "dragon", "mammoth", "rhino"]
+	var bosses := ["cerberus", "griffin", "hydra", "manticore", "chimera", "basilisk", "dragon", "mammoth", "rhino", "nemean", "phoenix"]
 	var escorts := ["rat", "hyena", "wolf", "spider", "crocodile", "tiger"]
 	var grow := 1.0 + 0.08 * (n - table.size())
 	return [{"beast": bosses[m.rng.randi_range(0, bosses.size() - 1)], "n": 1, "boss": true, "scaleMul": grow}, {"beast": escorts[m.rng.randi_range(0, escorts.size() - 1)], "n": 2 + int((n - table.size()) / 3)}]

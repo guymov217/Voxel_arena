@@ -32,12 +32,15 @@ const PRIZE_ARMS := ["gladius", "axe", "mace", "hammer", "spear", "trident", "lo
 ## What a man of the waves may wear from which wave on.
 const ARMOUR_BY_WAVE := [[4, "helmet"], [7, "manica"], [10, "greaves"], [13, "lorica"]]
 ## The campaign's great men: a boss wave's, never an ordinary one's.
-const GREAT := ["cyclops", "giant", "minotaur", "troll", "titan", "emperor"]
+const GREAT := ["cyclops", "giant", "minotaur", "troll", "titan", "emperor", "medusa", "talos"]
 ## Men who keep their own arms: the archer his bow, the net-man his trident, the medicus his
 ## satchel, the fire-thrower his pole, the flail-man his flail, the skirmisher his javelins.
 const OWN_ARMS := ["sagittarius", "retiarius", "medicus", "pyro", "flailman", "veles"]
 ## The great beasts come only as a boss wave's (and the decoy goat never).
-const BIG_BEASTS := ["goat", "elephant", "mammoth", "dragon", "hydra", "cerberus", "griffin", "chimera", "manticore", "basilisk", "rhino"]
+const BIG_BEASTS := ["goat", "elephant", "mammoth", "dragon", "hydra", "cerberus", "griffin", "chimera", "manticore", "basilisk", "rhino", "nemean", "phoenix"]
+## The great foes of myth the campaign's ladder does not bring (it is authored bout by bout, Ladder): they come after its own in the
+## waves, in Training, and in the Hunt.
+const MYTH_BOSSES := [{"e": "medusa", "title": "Medusa"}, {"e": "talos", "title": "Talos"}, {"beast": "nemean", "title": "The Nemean Lion"}, {"beast": "phoenix", "title": "The Phoenix"}]
 ## The first waves' beasts.
 const WEAK_BEASTS := ["rat", "hyena", "wolf", "boar", "ostrich"]
 ## The pots the stands may throw down between waves, and the armour a reward may be.
@@ -93,7 +96,7 @@ static func great_foes() -> Array:
 		return i if i >= 0 else 999
 	var out: Array = (Data.campaign.get("bosses", []) as Array).duplicate()
 	out.sort_custom(func(a, b): return at.call(a) < at.call(b))
-	return out
+	return out + MYTH_BOSSES.duplicate(true)
 
 static func _open(b: Dictionary) -> bool:
 	return Edition.foe_open("foe:" + String(b.e)) if b.has("e") else Edition.foe_open(String(b.get("beast", "")))

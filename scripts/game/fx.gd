@@ -152,6 +152,13 @@ const KINDS := {
 	# The Hand of Jupiter (JupiterFx): little gold voxels that drift up off a held man, and a spray of them where he comes down.
 	"goldmote": {"color": Color(1.0, 0.85, 0.36), "life": 1.2, "speed": [0.15, 0.7], "spread": 180.0, "gravity": 1.1, "size": [0.03, 0.06], "tex": "", "emit": 6.0, "drag": 0.5, "shrink": true},
 	"goldspark": {"color": Color(1.0, 0.9, 0.45), "life": 0.8, "speed": [3.0, 9.5], "spread": 75.0, "gravity": -7.0, "size": [0.03, 0.06], "tex": "", "emit": 7.0, "drag": 0.7, "shrink": true},
+	# The myth pack. Talos' ichor, molten gold lit in its own colour (a wound of his, and the jet from his heel once the nail is out); the pale glints
+	# that hang a moment where the Nemean Lion's hide turned a blade; the sparks of a hot ash heap about to give up the Phoenix.
+	"ichor": {"color": Color(1.0, 0.62, 0.16), "life": 0.9, "speed": [1.8, 4.6], "spread": 42.0, "gravity": -9.8, "size": [0.03, 0.07], "tex": "", "emit": 5.0, "drag": 0.3},
+	"ichorspurt": {"color": Color(1.0, 0.72, 0.22), "life": 0.75, "speed": [2.4, 4.4], "spread": 7.0, "gravity": -9.8, "size": [0.025, 0.05], "tex": "", "emit": 6.0},
+	"hidegleam": {"color": Color(1.0, 0.9, 0.55), "life": 0.55, "speed": [0.1, 0.7], "spread": 180.0, "gravity": 0.3, "size": [0.02, 0.045], "tex": "", "emit": 6.5, "shrink": true},
+	"emberstream": {"color": Color(1.0, 0.55, 0.18), "life": 1.5, "speed": [0.2, 0.9], "spread": 60.0, "gravity": 0.9, "size": [0.03, 0.06], "tex": "", "emit": 6.0, "drag": 0.6, "shrink": true},
+	"ashspark": {"color": Color(1.0, 0.5, 0.15), "life": 1.4, "speed": [0.8, 2.4], "spread": 35.0, "gravity": 0.9, "size": [0.012, 0.028], "tex": "", "emit": 6.0, "drag": 0.5, "shrink": true},
 }
 
 static func _process_mat(kind: String) -> ParticleProcessMaterial:
