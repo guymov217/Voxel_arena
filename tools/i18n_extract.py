@@ -26,10 +26,13 @@ skip_dirs = {"tests", ".godot", "addons"}
 DEV_FILES = ("scripts/diag/", "scripts/ui/fps_meter.gd", "scripts/net/friend_pilot.gd", "scripts/net/friends.gd", "scripts/main.gd", "scripts/game/jupiter_fx.gd")
 # Lines whose words are a log, a node's name, a call into Steam or a comparison, never a line a player reads.
 DEV_LINE = re.compile(r'FpsMeter\.note\(|_release\(|push_warning|OS\.alert\(|OS\.get_environment\(|\.quit\(|steam\.call\(|find_children\(|shader_type|"name": "(?:Bench|Menu)"|^\s*(?:[\w.]+\.)?name\s*=\s*"')
+LOC_T = re.compile(r'Loc\.t\("((?:[^"\\]|\\.)*)"')
 COMPARE = re.compile(r'\.(?:begins_with|ends_with|contains)\("(?:[^"\\]|\\.)*"\)')
 # Words that are names of things, units or legal notices: kept as they are, in every language.
 IGNORE = {"Warm", "Godot Engine", "Cinzel", "Alegreya Sans", "WRECKSMITH", "%d fps", "  (Space)", "returned %s, not an Error",
-          "Live test of a room (this PC alone):", "  FAILED: no multiplayer extension to test", "WRECKSMITH %s"}
+          "Live test of a room (this PC alone):", "  FAILED: no multiplayer extension to test", "WRECKSMITH %s",
+          "stage  rated  easy  right  hard   won  mean time", "total  %5d  %4d  %5d  %4d  %4d",
+          "[color=%s]%s[/color]"}   # (the last two: the table of verdicts the player copies and sends, in English whatever his language)
 IGNORE_PREFIX = ("Steamworks SDK \u00a9 Valve Corporation.",)
 
 def strip_comment(line):
@@ -59,14 +62,20 @@ for dp, dn, fn in os.walk(os.path.join(ROOT, "scripts")):
             code = strip_comment(line)
             if code.strip() == "": continue
             if "font_names" in code or "SystemFont" in code: continue   # (font families, never shown)
+            where = "%s:%d" % (rel, i + 1)
+            # What is handed to Loc.t is meant to be read, however the line looks (a Steam call that sets the status friends see, a word that stands alone).
+            for m in LOC_T.finditer(code):
+                s = m.group(1)
+                if len(s) >= 2 and s not in IGNORE and not s.startswith(IGNORE_PREFIX) and where not in cat.setdefault(s, []):
+                    cat[s].append(where)
             if DEV_LINE.search(code) or (rel == "scripts/net/net.gd" and "out.append(" in code): continue
             code = COMPARE.sub("", code)
             for m in lit.finditer(code):
                 s = m.group(1)
                 if s in IGNORE or s.startswith(IGNORE_PREFIX) or re.fullmatch(r'[A-Za-z]+(?:%d|_)', s): continue
                 if "push_error" in code or "print(" in code or "printerr" in code or "get_node" in code or "has_meta" in code or "get_meta" in code or "set_meta" in code: continue
-                if word_like(s):
-                    cat.setdefault(s, []).append("%s:%d" % (rel, i + 1))
+                if word_like(s) and where not in cat.setdefault(s, []):
+                    cat[s].append(where)
 def walk_json(o, where):
     if isinstance(o, dict):
         for k, v in o.items():
