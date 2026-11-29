@@ -21,18 +21,49 @@ def word_like(s):
     if s.endswith((".gd", ".png", ".ogg", ".wav", ".json", ".tscn", ".tres", ".gdshader", ".ttf")): return False
     return s[0].isupper() or " " in s or s[0] in "▲▼✋⟷⇅·•—"
 skip_dirs = {"tests", ".godot", "addons"}
+# What is not for a player: the developer's tools (the diagnostic test, the F3 record of the frames, the friend pilots of a playtest,
+# the start-up flags and the Steam check), whose words are English by design, and the report lines of the Steam check in net.gd.
+DEV_FILES = ("scripts/diag/", "scripts/ui/fps_meter.gd", "scripts/net/friend_pilot.gd", "scripts/net/friends.gd", "scripts/main.gd", "scripts/game/jupiter_fx.gd")
+# Lines whose words are a log, a node's name, a call into Steam or a comparison, never a line a player reads.
+DEV_LINE = re.compile(r'FpsMeter\.note\(|_release\(|push_warning|OS\.alert\(|OS\.get_environment\(|\.quit\(|steam\.call\(|find_children\(|shader_type|"name": "(?:Bench|Menu)"|^\s*(?:[\w.]+\.)?name\s*=\s*"')
+COMPARE = re.compile(r'\.(?:begins_with|ends_with|contains)\("(?:[^"\\]|\\.)*"\)')
+# Words that are names of things, units or legal notices: kept as they are, in every language.
+IGNORE = {"Warm", "Godot Engine", "Cinzel", "Alegreya Sans", "WRECKSMITH", "%d fps", "  (Space)", "returned %s, not an Error",
+          "Live test of a room (this PC alone):", "  FAILED: no multiplayer extension to test", "WRECKSMITH %s"}
+IGNORE_PREFIX = ("Steamworks SDK \u00a9 Valve Corporation.",)
+
+def strip_comment(line):
+    """The line up to its comment: the first # that is not inside a string."""
+    inside = False
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if inside:
+            if c == "\\":
+                i += 1
+            elif c == '"':
+                inside = False
+        elif c == '"':
+            inside = True
+        elif c == "#":
+            return line[:i]
+        i += 1
+    return line
 for dp, dn, fn in os.walk(os.path.join(ROOT, "scripts")):
     for f in fn:
         if not f.endswith(".gd") or f == "loc.gd": continue
         path = os.path.join(dp, f)
-        rel = os.path.relpath(path, ROOT)
+        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+        if rel.startswith(DEV_FILES): continue
         for i, line in enumerate(open(path, encoding="utf-8")):
-            code = line.split("##")[0]
-            if code.strip().startswith("#"): continue
+            code = strip_comment(line)
+            if code.strip() == "": continue
             if "font_names" in code or "SystemFont" in code: continue   # (font families, never shown)
-            # drop trailing comments outside strings (rough)
+            if DEV_LINE.search(code) or (rel == "scripts/net/net.gd" and "out.append(" in code): continue
+            code = COMPARE.sub("", code)
             for m in lit.finditer(code):
                 s = m.group(1)
+                if s in IGNORE or s.startswith(IGNORE_PREFIX) or re.fullmatch(r'[A-Za-z]+(?:%d|_)', s): continue
                 if "push_error" in code or "print(" in code or "printerr" in code or "get_node" in code or "has_meta" in code or "get_meta" in code or "set_meta" in code: continue
                 if word_like(s):
                     cat.setdefault(s, []).append("%s:%d" % (rel, i + 1))

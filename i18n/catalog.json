@@ -1,8 +1,4 @@
 {
-"FORCE_LOOK": [
-"scripts/main.gd:15",
-"scripts/main.gd:16"
-],
 "Mic": [
 "scripts/net/voice_chat.gd:42",
 "scripts/net/voice_chat.gd:45",
@@ -11,344 +7,407 @@
 ],
 "SFX": [
 "scripts/net/voice_chat.gd:143",
-"scripts/autoload/sfx.gd:31",
-"scripts/autoload/sfx.gd:36",
-"scripts/autoload/sfx.gd:89",
-"scripts/autoload/sfx.gd:93",
-"scripts/autoload/sfx.gd:111"
+"scripts/autoload/sfx.gd:35",
+"scripts/autoload/sfx.gd:40",
+"scripts/autoload/sfx.gd:97",
+"scripts/autoload/sfx.gd:101",
+"scripts/autoload/sfx.gd:119"
 ],
 "Gladiator": [
-"scripts/net/net.gd:33",
-"scripts/ui/menu.gd:173",
-"scripts/ui/menu.gd:567",
-"scripts/ui/menu.gd:854",
-"scripts/ui/menu.gd:1003",
-"scripts/ui/menu.gd:2374",
-"scripts/ui/menu.gd:2384",
-"scripts/ui/menu.gd:3340",
-"scripts/ui/menu.gd:3539",
-"scripts/ui/menu.gd:3829",
-"scripts/ui/menu.gd:4258",
+"scripts/net/net.gd:45",
+"scripts/ui/menu.gd:201",
+"scripts/ui/menu.gd:610",
+"scripts/ui/menu.gd:1016",
+"scripts/ui/menu.gd:1165",
+"scripts/ui/menu.gd:2754",
+"scripts/ui/menu.gd:2764",
+"scripts/ui/menu.gd:3901",
+"scripts/ui/menu.gd:4138",
+"scripts/ui/menu.gd:4413",
+"scripts/ui/menu.gd:4525",
+"scripts/ui/menu.gd:4749",
+"scripts/ui/menu.gd:5129",
+"scripts/ui/menu.gd:5297",
 "scripts/fighter/fighter.gd:85",
 "scripts/game/yard.gd:44",
-"scripts/game/modes.gd:73",
-"scripts/game/match.gd:358",
-"scripts/game/match.gd:896",
+"scripts/game/modes.gd:105",
+"scripts/game/match.gd:416",
+"scripts/game/match.gd:1234",
 "scripts/autoload/save.gd:5"
 ],
 "Could not reach the host": [
-"scripts/net/net.gd:58"
-],
-"NET_LAG": [
-"scripts/net/net.gd:63",
-"scripts/net/net.gd:64"
-],
-"NET_LOSS": [
-"scripts/net/net.gd:64",
-"scripts/net/net.gd:64"
+"scripts/net/net.gd:74"
 ],
 "Steam": [
-"scripts/net/net.gd:112",
-"scripts/net/net.gd:114"
-],
-"Steam is not running; multiplayer falls back to direct connections.": [
-"scripts/net/net.gd:119"
+"scripts/net/net.gd:144",
+"scripts/net/net.gd:146",
+"scripts/game/credits.gd:20"
 ],
 "Steam is not running": [
-"scripts/net/net.gd:143",
-"scripts/net/net.gd:180"
+"scripts/net/net.gd:160",
+"scripts/net/net.gd:312",
+"scripts/net/net.gd:368",
+"scripts/ui/menu.gd:3294"
 ],
-"Steam could not make the lobby (%d)": [
-"scripts/net/net.gd:149"
+"Steam is running but this game has no Steam multiplayer library": [
+"scripts/net/net.gd:167"
 ],
-"%s's arena": [
-"scripts/net/net.gd:153"
-],
-"Steam networking failed (%d)": [
-"scripts/net/net.gd:158",
-"scripts/net/net.gd:195"
-],
-"Could not join that lobby (%d)": [
-"scripts/net/net.gd:186"
-],
-"CN=": [
-"scripts/net/net.gd:217"
+"The host": [
+"scripts/net/net.gd:246"
 ],
 "Guest": [
-"scripts/net/net.gd:528",
-"scripts/net/net.gd:674"
+"scripts/net/net.gd:266",
+"scripts/net/net.gd:1009",
+"scripts/net/net.gd:1179"
+],
+"Steam could not make the lobby (%d)": [
+"scripts/net/net.gd:322"
+],
+"Steam networking failed (%d)": [
+"scripts/net/net.gd:335",
+"scripts/net/net.gd:398"
+],
+"Joining a friend's room...": [
+"scripts/net/net.gd:374"
+],
+"Could not join that lobby (%d)": [
+"scripts/net/net.gd:380"
+],
+"That room runs another version of the game (%s; yours is %s): update the game and join again.": [
+"scripts/net/net.gd:391"
+],
+"CN=": [
+"scripts/net/net.gd:540"
 ],
 "Weapon": [
-"scripts/net/net.gd:604",
+"scripts/net/net.gd:1085",
 "scripts/ui/weapon_view.gd:49",
-"scripts/ui/menu.gd:2780",
-"scripts/game/match.gd:2122"
+"scripts/ui/menu.gd:3154",
+"scripts/game/match.gd:3024"
+],
+"The host's game is another version (%s; yours is %s): update the game and join again.": [
+"scripts/net/net.gd:1148"
+],
+"The room is full": [
+"scripts/net/net.gd:1150"
 ],
 "The host removed you from the room": [
-"scripts/net/net.gd:654"
+"scripts/net/net.gd:1152"
 ],
 "For the crowd": [
-"scripts/ui/gate_screen.gd:90",
+"scripts/ui/gate_screen.gd:89",
 "scripts/game/market.gd:14"
 ],
 "PRO POPVLO": [
-"scripts/ui/gate_screen.gd:90"
+"scripts/ui/gate_screen.gd:89"
 ],
 "One more of them, and the crowd pays double for it.": [
-"scripts/ui/gate_screen.gd:90"
+"scripts/ui/gate_screen.gd:89"
 ],
 "A boss's day": [
-"scripts/ui/gate_screen.gd:92"
+"scripts/ui/gate_screen.gd:91"
 ],
 "No choosing today: the boss waits for you.": [
-"scripts/ui/gate_screen.gd:92"
+"scripts/ui/gate_screen.gd:91"
 ],
 "A beast hunt": [
-"scripts/ui/gate_screen.gd:95"
+"scripts/ui/gate_screen.gd:94"
 ],
 "VENATIO": [
-"scripts/ui/gate_screen.gd:95"
+"scripts/ui/gate_screen.gd:94"
 ],
 "Another bout of this stretch of the ladder, against beasts.": [
-"scripts/ui/gate_screen.gd:95"
+"scripts/ui/gate_screen.gd:94"
 ],
 "Men with blades": [
-"scripts/ui/gate_screen.gd:96"
+"scripts/ui/gate_screen.gd:95"
 ],
 "MVNVS": [
-"scripts/ui/gate_screen.gd:96"
+"scripts/ui/gate_screen.gd:95"
 ],
 "Another bout of this stretch of the ladder, against men.": [
-"scripts/ui/gate_screen.gd:96"
+"scripts/ui/gate_screen.gd:95"
 ],
 "The ladder's bout": [
-"scripts/ui/gate_screen.gd:97"
+"scripts/ui/gate_screen.gd:96"
 ],
 "The fight the ladder has set you.": [
-"scripts/ui/gate_screen.gd:97"
+"scripts/ui/gate_screen.gd:96"
 ],
 "One more foe": [
-"scripts/ui/gate_screen.gd:125"
+"scripts/ui/gate_screen.gd:124"
 ],
 "Double prize": [
-"scripts/ui/gate_screen.gd:126"
+"scripts/ui/gate_screen.gd:125"
 ],
 "A second wave": [
-"scripts/ui/gate_screen.gd:128"
+"scripts/ui/gate_screen.gd:127"
 ],
 "A boss": [
-"scripts/ui/gate_screen.gd:130"
+"scripts/ui/gate_screen.gd:129"
 ],
 "The arena gate": [
-"scripts/ui/gate_screen.gd:191",
-"scripts/ui/menu.gd:692",
-"scripts/ui/menu.gd:777",
+"scripts/ui/gate_screen.gd:190",
+"scripts/ui/menu.gd:658",
+"scripts/ui/menu.gd:854",
+"scripts/ui/menu.gd:936",
 "scripts/game/yard.gd:8"
 ],
 "Bout %s of the ladder · choose your fight": [
-"scripts/ui/gate_screen.gd:206"
+"scripts/ui/gate_screen.gd:205"
 ],
 "Bout %s of the ladder · a boss's day: no choosing": [
-"scripts/ui/gate_screen.gd:208"
+"scripts/ui/gate_screen.gd:207"
 ],
 "Bout %s of the ladder · each of you picks a fight, and the host leads you to the one most of you picked": [
-"scripts/ui/gate_screen.gd:210"
+"scripts/ui/gate_screen.gd:209"
 ],
 "◀  Back to the yard  (Esc)": [
-"scripts/ui/gate_screen.gd:253"
+"scripts/ui/gate_screen.gd:244",
+"scripts/ui/menu.gd:447",
+"scripts/ui/menu.gd:447",
+"scripts/ui/menu.gd:447",
+"scripts/ui/menu.gd:447"
 ],
 "through the gate": [
-"scripts/ui/gate_screen.gd:288"
+"scripts/ui/gate_screen.gd:279"
 ],
 "this fight is my pick": [
-"scripts/ui/gate_screen.gd:290"
+"scripts/ui/gate_screen.gd:281"
 ],
 "Enter": [
-"scripts/ui/gate_screen.gd:291",
+"scripts/ui/gate_screen.gd:282",
 "scripts/game/player_input.gd:97",
 "scripts/game/player_input.gd:115",
 "scripts/game/player_input.gd:131",
 "scripts/game/player_input.gd:131"
 ],
 "Esc": [
-"scripts/ui/gate_screen.gd:291"
+"scripts/ui/gate_screen.gd:282"
 ],
 "back to the yard": [
-"scripts/ui/gate_screen.gd:291"
+"scripts/ui/gate_screen.gd:282"
 ],
 "drag a card to turn its foes": [
-"scripts/ui/gate_screen.gd:291"
+"scripts/ui/gate_screen.gd:282"
 ],
 "choose a fight": [
-"scripts/ui/gate_screen.gd:293"
+"scripts/ui/gate_screen.gd:284"
 ],
 "Armed with: %s": [
-"scripts/ui/gate_screen.gd:480"
+"scripts/ui/gate_screen.gd:471"
 ],
 "Prize": [
-"scripts/ui/gate_screen.gd:487"
+"scripts/ui/gate_screen.gd:478"
 ],
 "%d denarii": [
-"scripts/ui/gate_screen.gd:503",
-"scripts/ui/physician_screen.gd:374",
+"scripts/ui/gate_screen.gd:494",
+"scripts/ui/report_screen.gd:71",
+"scripts/ui/physician_screen.gd:382",
 "scripts/ui/smith_screen.gd:654",
 "scripts/ui/smith_screen.gd:662",
 "scripts/ui/smith_screen.gd:712",
-"scripts/game/match.gd:2325"
+"scripts/game/match.gd:3231"
 ],
 "Your pick": [
-"scripts/ui/gate_screen.gd:1014"
+"scripts/ui/gate_screen.gd:1005"
 ],
 "Pick this fight": [
-"scripts/ui/gate_screen.gd:1014"
+"scripts/ui/gate_screen.gd:1005"
 ],
 "Fight": [
-"scripts/ui/gate_screen.gd:1016"
+"scripts/ui/gate_screen.gd:1007"
 ],
 "The party's pick": [
-"scripts/ui/gate_screen.gd:1086"
+"scripts/ui/gate_screen.gd:1082"
+],
+"Bout time %s": [
+"scripts/ui/report_screen.gd:56"
+],
+"%d denarii to each of you": [
+"scripts/ui/report_screen.gd:71",
+"scripts/game/match.gd:3231"
+],
+", %d of them the crowd's": [
+"scripts/ui/report_screen.gd:73",
+"scripts/game/match.gd:3233"
+],
+", %d for its favourite, %s": [
+"scripts/ui/report_screen.gd:75",
+"scripts/game/match.gd:3235"
+],
+"Standing": [
+"scripts/ui/report_screen.gd:163"
+],
+"Fallen": [
+"scripts/ui/report_screen.gd:163"
+],
+"MVP": [
+"scripts/ui/report_screen.gd:177"
+],
+"The ": [
+"scripts/ui/bracket_view.gd:117",
+"scripts/ui/menu.gd:1159"
 ],
 "BLOOD": [
-"scripts/ui/hud.gd:380",
-"scripts/ui/hud.gd:835"
+"scripts/ui/hud.gd:479",
+"scripts/ui/hud.gd:1125"
 ],
 "BREATH": [
-"scripts/ui/hud.gd:381",
-"scripts/ui/hud.gd:835"
+"scripts/ui/hud.gd:480",
+"scripts/ui/hud.gd:1125"
 ],
 "THE CROWD": [
-"scripts/ui/hud.gd:382",
-"scripts/ui/hud.gd:835"
+"scripts/ui/hud.gd:481",
+"scripts/ui/hud.gd:1125"
 ],
-"Status": [
-"scripts/ui/hud.gd:384"
+"YOU ARE WATCHING": [
+"scripts/ui/hud.gd:798"
+],
+"Kills": [
+"scripts/ui/hud.gd:835",
+"scripts/ui/menu.gd:5214",
+"scripts/game/bout_report.gd:17",
+"scripts/game/run_scroll.gd:8"
+],
+"Deaths": [
+"scripts/ui/hud.gd:836"
 ],
 "Thrust": [
-"scripts/ui/hud.gd:737",
+"scripts/ui/hud.gd:948",
 "scripts/game/tutorial.gd:20"
 ],
-"FIRST": [
-"scripts/ui/hud.gd:770"
-],
-"BOOM": [
-"scripts/ui/hud.gd:770"
-],
 "BLOOD · CRITICAL": [
-"scripts/ui/hud.gd:834"
+"scripts/ui/hud.gd:1124"
 ],
 "WINDED": [
-"scripts/ui/hud.gd:834"
+"scripts/ui/hud.gd:1124"
 ],
 "At death's door: a friend can lift you · %d s": [
-"scripts/ui/hud.gd:867"
+"scripts/ui/hud.gd:1159"
 ],
 "Hold to lift %s": [
-"scripts/ui/hud.gd:871"
+"scripts/ui/hud.gd:1163"
 ],
-"%s hangs in your grip · hurl him where you look · %d s": [
-"scripts/ui/hud.gd:874"
+"%s hangs in your grip · tap F hurls him, hold F slams him · %d s": [
+"scripts/ui/hud.gd:1166"
 ],
 "Pull away to prise its jaws open · strike its head": [
-"scripts/ui/hud.gd:877"
+"scripts/ui/hud.gd:1169"
 ],
 "Throw the %s": [
-"scripts/ui/hud.gd:880"
+"scripts/ui/hud.gd:1172"
 ],
 "Throw · slam · let go": [
-"scripts/ui/hud.gd:881"
+"scripts/ui/hud.gd:1173"
 ],
 "Stuck fast in him · pull back or step away to wrench it out · let go": [
-"scripts/ui/hud.gd:883"
+"scripts/ui/hud.gd:1175"
 ],
 "Hold to aim, let go to throw the %s · its number again puts it away": [
-"scripts/ui/hud.gd:885"
+"scripts/ui/hud.gd:1177"
 ],
 "Talk to %s": [
-"scripts/ui/hud.gd:892"
+"scripts/ui/hud.gd:1184"
 ],
 "Into the arena: the next fight": [
-"scripts/ui/hud.gd:894"
+"scripts/ui/hud.gd:1186"
 ],
 "Pick up the %s": [
-"scripts/ui/hud.gd:910"
+"scripts/ui/hud.gd:1202"
 ],
 "Grab the %s": [
-"scripts/ui/hud.gd:916"
+"scripts/ui/hud.gd:1208"
 ],
 "One hand · other side": [
-"scripts/ui/hud.gd:928"
+"scripts/ui/hud.gd:1220"
 ],
 "Both hands · swap hands": [
-"scripts/ui/hud.gd:929"
+"scripts/ui/hud.gd:1221"
+],
+"In the smoke: you see to arm's length, and no one sees you from further off": [
+"scripts/ui/hud.gd:1223"
 ],
 "THE ARENA": [
-"scripts/ui/hud.gd:952",
-"scripts/ui/hud.gd:967",
-"scripts/ui/hud.gd:970"
+"scripts/ui/hud.gd:1246",
+"scripts/ui/hud.gd:1265",
+"scripts/ui/hud.gd:1268"
 ],
 "CO-OP · BOUT %d · %s": [
-"scripts/ui/hud.gd:955"
+"scripts/ui/hud.gd:1249"
 ],
 "BOUT %d · %s": [
-"scripts/ui/hud.gd:955"
+"scripts/ui/hud.gd:1249"
 ],
 "STAGE %d · ROUND %d OF 3": [
-"scripts/ui/hud.gd:957"
+"scripts/ui/hud.gd:1251"
+],
+"THE FRIENDS' YARD": [
+"scripts/ui/hud.gd:1255"
 ],
 "THE LUDUS YARD": [
-"scripts/ui/hud.gd:960",
+"scripts/ui/hud.gd:1255",
 "scripts/ui/market_screen.gd:70",
 "scripts/ui/trainer_screen.gd:166",
 "scripts/ui/physician_screen.gd:110",
 "scripts/ui/smith_screen.gd:113"
 ],
+"THE GATE OPENS THE ARENA'S FIGHTS": [
+"scripts/ui/hud.gd:1257"
+],
 "THE GATE LEADS TO THE ARENA": [
-"scripts/ui/hud.gd:962"
+"scripts/ui/hud.gd:1257"
+],
+"CHOOSE YOUR TEAM": [
+"scripts/ui/hud.gd:1259"
 ],
 "THE TRAINING GROUND": [
-"scripts/ui/hud.gd:964"
+"scripts/ui/hud.gd:1262"
 ],
 "Hold a mouse button and push the mouse to stab · %s to switch off": [
-"scripts/ui/hud.gd:1007"
+"scripts/ui/hud.gd:1305"
+],
+"Keep holding to slam him · let go to hurl him": [
+"scripts/ui/hud.gd:1325"
 ],
 "right hand: %s": [
-"scripts/ui/hud.gd:1019"
+"scripts/ui/hud.gd:1331"
 ],
 "left hand: %s": [
-"scripts/ui/hud.gd:1019"
+"scripts/ui/hud.gd:1331"
 ],
 "nothing in hand": [
-"scripts/ui/hud.gd:1019"
+"scripts/ui/hud.gd:1331"
 ],
 "%s · left click: the other hand · right click: call it off": [
-"scripts/ui/hud.gd:1020"
+"scripts/ui/hud.gd:1333"
 ],
 "IN HAND: %s": [
-"scripts/ui/hud.gd:1085"
+"scripts/ui/hud.gd:1429"
 ],
 "BOW: %s": [
-"scripts/ui/hud.gd:1085"
+"scripts/ui/hud.gd:1429"
 ],
 "DECREES: %s": [
-"scripts/ui/hud.gd:1097"
+"scripts/ui/hud.gd:1449"
 ],
 "TUTORIAL · STEP %d OF %d": [
-"scripts/ui/hud.gd:1103"
+"scripts/ui/hud.gd:1455"
 ],
 "%s is out of the fight": [
-"scripts/ui/hud.gd:1120",
+"scripts/ui/hud.gd:1472",
 "scripts/game/killcam.gd:57"
 ],
 "Drag to turn him": [
-"scripts/ui/armour_stage.gd:27"
+"scripts/ui/armour_stage.gd:29"
 ],
 "Dressing him…": [
-"scripts/ui/armour_stage.gd:28"
+"scripts/ui/armour_stage.gd:30"
 ],
 "The market": [
 "scripts/ui/market_screen.gd:71",
-"scripts/ui/menu.gd:2268",
-"scripts/ui/menu.gd:2311",
+"scripts/ui/menu.gd:2648",
+"scripts/ui/menu.gd:2691",
 "scripts/game/yard.gd:10"
 ],
 "Drag to turn it": [
@@ -360,9 +419,9 @@
 ],
 "Main menu": [
 "scripts/ui/market_screen.gd:126",
-"scripts/ui/menu.gd:2274",
-"scripts/ui/menu.gd:2304",
-"scripts/ui/menu.gd:4337"
+"scripts/ui/menu.gd:2654",
+"scripts/ui/menu.gd:2684",
+"scripts/ui/menu.gd:5376"
 ],
 "LOCKED": [
 "scripts/ui/market_screen.gd:227"
@@ -386,17 +445,17 @@
 "Buy · %d denarii": [
 "scripts/ui/market_screen.gd:337",
 "scripts/ui/armour_shop.gd:280",
-"scripts/ui/physician_screen.gd:459"
+"scripts/ui/physician_screen.gd:467"
 ],
 "Not enough denarii": [
 "scripts/ui/market_screen.gd:381",
 "scripts/ui/armour_shop.gd:260",
 "scripts/ui/armour_shop.gd:285",
-"scripts/ui/menu.gd:1763",
-"scripts/ui/menu.gd:2091",
-"scripts/ui/menu.gd:2511",
-"scripts/ui/menu.gd:2523",
-"scripts/ui/physician_screen.gd:472",
+"scripts/ui/menu.gd:1990",
+"scripts/ui/menu.gd:2318",
+"scripts/ui/menu.gd:2891",
+"scripts/ui/menu.gd:2903",
+"scripts/ui/physician_screen.gd:480",
 "scripts/game/circus.gd:141"
 ],
 "The trader's road · a new ware after every boss": [
@@ -414,31 +473,44 @@
 "scripts/ui/style.gd:153",
 "scripts/ui/style.gd:154",
 "scripts/ui/style.gd:155",
+"scripts/ui/forge.gd:344",
+"scripts/ui/forge.gd:354",
+"scripts/ui/forge.gd:357",
+"scripts/ui/lobby_screen.gd:416",
 "scripts/ui/station_kit.gd:121"
 ],
 "Label": [
 "scripts/ui/style.gd:194"
 ],
-"Frame": [
-"scripts/ui/style.gd:449"
+"The gladiators gather": [
+"scripts/ui/start_veil.gd:38"
+],
+"%d to build": [
+"scripts/ui/start_veil.gd:62"
+],
+"Waiting for the others": [
+"scripts/ui/start_veil.gd:62"
+],
+"%d of %d in": [
+"scripts/ui/start_veil.gd:63"
 ],
 "Red": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/game/modes.gd:302",
-"scripts/game/modes.gd:468",
-"scripts/game/modes.gd:542"
+"scripts/game/modes.gd:699",
+"scripts/game/modes.gd:713",
+"scripts/game/series.gd:220"
 ],
 "Blue": [
 "scripts/ui/armour_forge.gd:25",
 "scripts/fighter/physique.gd:1084",
-"scripts/game/modes.gd:302",
-"scripts/game/modes.gd:468",
-"scripts/game/modes.gd:542"
+"scripts/game/modes.gd:699",
+"scripts/game/modes.gd:713",
+"scripts/game/series.gd:220"
 ],
 "Gold": [
 "scripts/ui/armour_forge.gd:25",
 "scripts/fighter/physique.gd:1085",
-"scripts/game/forge_lib.gd:861",
+"scripts/game/forge_lib.gd:1023",
 "data/materials.json#name"
 ],
 "White": [
@@ -451,7 +523,8 @@
 ],
 "Green": [
 "scripts/ui/armour_forge.gd:25",
-"scripts/fighter/physique.gd:1084"
+"scripts/fighter/physique.gd:1084",
+"scripts/game/series.gd:220"
 ],
 "Purple": [
 "scripts/ui/armour_forge.gd:25"
@@ -462,27 +535,26 @@
 ],
 "Undo": [
 "scripts/ui/armour_forge.gd:212",
-"scripts/ui/forge.gd:1081",
 "scripts/ui/forge_lesson.gd:24"
 ],
 "Clear": [
 "scripts/ui/armour_forge.gd:216",
-"scripts/ui/forge.gd:1087"
+"scripts/ui/forge.gd:1200"
 ],
 "Cover all round": [
 "scripts/ui/armour_forge.gd:220"
 ],
 "Mirror ⟷": [
 "scripts/ui/armour_forge.gd:227",
-"scripts/ui/forge.gd:1066"
+"scripts/ui/forge.gd:1181"
 ],
 "Mirror ⇅": [
 "scripts/ui/armour_forge.gd:232",
-"scripts/ui/forge.gd:1071"
+"scripts/ui/forge.gd:1181"
 ],
 "Plain": [
 "scripts/ui/armour_forge.gd:245",
-"scripts/ui/menu.gd:3560"
+"scripts/ui/menu.gd:4159"
 ],
 "◀ Turn": [
 "scripts/ui/armour_forge.gd:271"
@@ -507,7 +579,7 @@
 ],
 "Name it": [
 "scripts/ui/armour_forge.gd:359",
-"scripts/ui/forge.gd:218"
+"scripts/ui/forge.gd:230"
 ],
 "Leave the bench": [
 "scripts/ui/armour_forge.gd:369"
@@ -517,7 +589,7 @@
 ],
 "Keep it": [
 "scripts/ui/armour_forge.gd:370",
-"scripts/ui/menu.gd:1751"
+"scripts/ui/menu.gd:1978"
 ],
 "%d plates": [
 "scripts/ui/armour_forge.gd:386"
@@ -544,51 +616,47 @@
 "BACK": [
 "scripts/ui/armour_forge.gd:414"
 ],
-"Bench": [
-"scripts/ui/armour_forge.gd:584"
-],
-"Body": [
-"scripts/ui/armour_forge.gd:663",
-"scripts/ui/armour_shop.gd:9",
-"scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:1796",
-"scripts/ui/menu.gd:1804",
-"scripts/game/armory.gd:81"
-],
 "All": [
 "scripts/ui/armour_shop.gd:9"
 ],
 "Head": [
 "scripts/ui/armour_shop.gd:9",
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:1796",
+"scripts/ui/menu.gd:2023",
 "scripts/game/armory.gd:80",
 "data/body.json#label"
+],
+"Body": [
+"scripts/ui/armour_shop.gd:9",
+"scripts/ui/armour_shop.gd:9",
+"scripts/ui/menu.gd:2023",
+"scripts/ui/menu.gd:2031",
+"scripts/game/armory.gd:81"
 ],
 "Arms": [
 "scripts/ui/armour_shop.gd:9",
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:1796"
+"scripts/ui/menu.gd:2023"
 ],
 "Legs": [
 "scripts/ui/armour_shop.gd:9",
 "scripts/ui/armour_shop.gd:9",
-"scripts/ui/menu.gd:1796"
+"scripts/ui/menu.gd:2023"
 ],
 "My designs": [
 "scripts/ui/armour_shop.gd:9",
 "scripts/ui/armour_shop.gd:9",
 "scripts/ui/armour_shop.gd:79",
 "scripts/ui/armour_shop.gd:92",
-"scripts/ui/forge.gd:197",
-"scripts/ui/menu.gd:1292",
-"scripts/ui/menu.gd:1884",
-"scripts/ui/menu.gd:1891"
+"scripts/ui/forge.gd:209",
+"scripts/ui/menu.gd:1473",
+"scripts/ui/menu.gd:2111",
+"scripts/ui/menu.gd:2118"
 ],
 "WORN": [
 "scripts/ui/armour_shop.gd:161",
 "scripts/ui/armour_shop.gd:223",
-"scripts/ui/menu.gd:1863"
+"scripts/ui/menu.gd:2090"
 ],
 "Swap · %d denarii back": [
 "scripts/ui/armour_shop.gd:166",
@@ -596,14 +664,14 @@
 ],
 "Protection %s · %.1f kg": [
 "scripts/ui/armour_shop.gd:232",
-"scripts/ui/menu.gd:1872"
+"scripts/ui/menu.gd:2099"
 ],
 "Your own design, from the bench.": [
 "scripts/ui/armour_shop.gd:235"
 ],
 "Replaces your %s": [
 "scripts/ui/armour_shop.gd:241",
-"scripts/ui/menu.gd:1876"
+"scripts/ui/menu.gd:2103"
 ],
 "%d of %d plates knocked off · condition %d%%": [
 "scripts/ui/armour_shop.gd:254"
@@ -642,576 +710,820 @@
 ],
 "%d piece · %.1f kg": [
 "scripts/ui/armour_shop.gd:313",
-"scripts/ui/menu.gd:1940"
+"scripts/ui/menu.gd:2167"
 ],
 "%d pieces · %.1f kg": [
 "scripts/ui/armour_shop.gd:313",
-"scripts/ui/menu.gd:1940"
+"scripts/ui/menu.gd:2167"
 ],
 "Breath ×%.2f · pace %d%%": [
 "scripts/ui/armour_shop.gd:316",
-"scripts/ui/menu.gd:1941"
-],
-"Try it in the arena": [
-"scripts/ui/forge.gd:35",
-"scripts/ui/forge.gd:41",
-"scripts/ui/forge.gd:680"
-],
-"Balanced": [
-"scripts/ui/forge.gd:102",
-"scripts/game/forge_lib.gd:652",
-"scripts/game/forge_lib.gd:857"
-],
-"Head-heavy": [
-"scripts/ui/forge.gd:102",
-"scripts/game/forge_lib.gd:653"
+"scripts/ui/menu.gd:2168"
 ],
 "Speed": [
-"scripts/ui/forge.gd:105",
-"scripts/ui/smith_screen.gd:467"
+"scripts/ui/forge.gd:115",
+"scripts/game/forge_lib.gd:752"
 ],
 "Damage": [
-"scripts/ui/forge.gd:105",
-"scripts/ui/smith_screen.gd:467"
+"scripts/ui/forge.gd:115",
+"scripts/game/forge_lib.gd:752"
 ],
 "Reach": [
-"scripts/ui/forge.gd:105",
-"scripts/ui/smith_screen.gd:467"
+"scripts/ui/forge.gd:115",
+"scripts/game/forge_lib.gd:752"
 ],
 "Vs armour": [
-"scripts/ui/forge.gd:105",
-"scripts/ui/smith_screen.gd:467"
+"scripts/ui/forge.gd:115",
+"scripts/game/forge_lib.gd:752"
 ],
 "Durability": [
-"scripts/ui/forge.gd:105",
-"scripts/ui/smith_screen.gd:467"
+"scripts/ui/forge.gd:115",
+"scripts/game/forge_lib.gd:751",
+"scripts/game/forge_lib.gd:752"
 ],
 "Build": [
-"scripts/ui/forge.gd:120",
+"scripts/ui/forge.gd:131",
 "scripts/ui/forge_lesson.gd:18"
 ],
 "Click a face: a voxel goes on it (hold and drag for more)  [B]": [
-"scripts/ui/forge.gd:120"
+"scripts/ui/forge.gd:131"
 ],
 "Erase": [
-"scripts/ui/forge.gd:120"
+"scripts/ui/forge.gd:131"
 ],
 "Click voxels: take them off (right click erases too)  [X]": [
-"scripts/ui/forge.gd:120"
+"scripts/ui/forge.gd:131"
 ],
 "Line": [
-"scripts/ui/forge.gd:120"
+"scripts/ui/forge.gd:131"
 ],
 "Click where it starts, then where it ends, any way you like: the path shows as you aim  [L]": [
-"scripts/ui/forge.gd:120"
+"scripts/ui/forge.gd:131"
 ],
 "Move hand": [
-"scripts/ui/forge.gd:139"
+"scripts/ui/forge.gd:131"
 ],
 "Drag the gold ring (and the bronze one of a two-handed weapon) onto any block: the fighter holds it there  [H]": [
-"scripts/ui/forge.gd:120"
+"scripts/ui/forge.gd:131"
+],
+"Select": [
+"scripts/ui/forge.gd:131"
+],
+"Click a block to pick it; drag a box round blocks to pick every block inside it, the ones behind too (Shift adds, Ctrl takes away); double-click picks the whole part, the blocks of one stuff joined together. Then move, copy, turn, flip or remake what is picked  [V]": [
+"scripts/ui/forge.gd:131"
 ],
 "Build: click a face of the weapon, or hold and drag (an Edge or Point faces away from it; R turns one; Q takes up the block under the mouse)": [
-"scripts/ui/forge.gd:127"
+"scripts/ui/forge.gd:138"
 ],
 "Erase: click blocks, or hold the right button anywhere": [
-"scripts/ui/forge.gd:128"
+"scripts/ui/forge.gd:139"
 ],
 "Line: click where it starts": [
-"scripts/ui/forge.gd:129"
+"scripts/ui/forge.gd:140"
 ],
 "Move hand: click a block (or drag the gold ring): the main hand goes there; the bronze ring is the other hand": [
-"scripts/ui/forge.gd:130"
+"scripts/ui/forge.gd:141"
+],
+"Select: click a block, or drag a box round blocks (Shift adds, Ctrl takes away, double-click picks the whole part, right click lets go)": [
+"scripts/ui/forge.gd:142"
 ],
 "THE FORGE": [
-"scripts/ui/forge.gd:189"
+"scripts/ui/forge.gd:201"
 ],
 "1 · Quick start": [
-"scripts/ui/forge.gd:197"
+"scripts/ui/forge.gd:209"
 ],
 "Pick a base weapon and up to two twists: done in two clicks.": [
-"scripts/ui/forge.gd:197"
+"scripts/ui/forge.gd:209"
 ],
 "2 · Shape by hand": [
-"scripts/ui/forge.gd:197"
+"scripts/ui/forge.gd:209"
 ],
 "Add, paint and take off single blocks on the anvil.": [
-"scripts/ui/forge.gd:197"
+"scripts/ui/forge.gd:209"
 ],
 "Weapons you saved as templates: load one onto the anvil.": [
-"scripts/ui/forge.gd:197"
+"scripts/ui/forge.gd:209"
 ],
 "Armour": [
-"scripts/ui/forge.gd:207",
-"scripts/ui/menu.gd:1483",
-"scripts/ui/menu.gd:1560",
-"scripts/ui/menu.gd:2677",
+"scripts/ui/forge.gd:219",
+"scripts/ui/menu.gd:1693",
+"scripts/ui/menu.gd:1724",
+"scripts/ui/menu.gd:3055",
 "scripts/ui/smith_screen.gd:124"
 ],
 "Make a piece of armour, plate by plate: where it goes, what it is made of": [
-"scripts/ui/forge.gd:208"
+"scripts/ui/forge.gd:220"
 ],
 "Name": [
-"scripts/ui/forge.gd:214",
-"scripts/ui/menu.gd:3545"
+"scripts/ui/forge.gd:226",
+"scripts/ui/menu.gd:4144"
+],
+"Pin it": [
+"scripts/ui/forge.gd:235",
+"scripts/ui/forge.gd:1523"
 ],
 "Speed: how fast it swings and comes back. Damage: how hard a blow lands on bare skin. Reach: how far it hits from the hand. Vs armour: how hard it still lands through an iron plate (an edge skids off unless the blade is heavy; a point finds the joins; a heavy head carries through). The dot on the weapon is its balance point.": [
-"scripts/ui/forge.gd:240"
+"scripts/ui/forge.gd:254"
 ],
 "Take it": [
-"scripts/ui/forge.gd:278"
+"scripts/ui/forge.gd:292"
 ],
 "Pay and take it": [
-"scripts/ui/forge.gd:278"
+"scripts/ui/forge.gd:292"
 ],
 "Swing it": [
-"scripts/ui/forge.gd:279",
+"scripts/ui/forge.gd:293",
 "scripts/ui/forge_lesson.gd:27"
 ],
 "Save design": [
-"scripts/ui/forge.gd:287"
+"scripts/ui/forge.gd:301"
 ],
 "Back": [
-"scripts/ui/forge.gd:288",
+"scripts/ui/forge.gd:302",
 "scripts/ui/trainer_screen.gd:257",
-"scripts/ui/menu.gd:1050",
-"scripts/ui/menu.gd:1298",
-"scripts/ui/menu.gd:1548",
-"scripts/ui/menu.gd:1563",
-"scripts/ui/menu.gd:1960",
-"scripts/ui/menu.gd:2159",
-"scripts/ui/menu.gd:2434",
-"scripts/ui/menu.gd:2621",
-"scripts/ui/menu.gd:2795",
-"scripts/ui/menu.gd:2878",
-"scripts/ui/menu.gd:2998"
+"scripts/ui/menu.gd:1212",
+"scripts/ui/menu.gd:1479",
+"scripts/ui/menu.gd:1712",
+"scripts/ui/menu.gd:1727",
+"scripts/ui/menu.gd:2187",
+"scripts/ui/menu.gd:2380",
+"scripts/ui/menu.gd:2486",
+"scripts/ui/menu.gd:2814",
+"scripts/ui/menu.gd:3001",
+"scripts/ui/menu.gd:3169",
+"scripts/ui/menu.gd:3314",
+"scripts/ui/menu.gd:3454",
+"scripts/ui/menu.gd:3493"
 ],
 "Leave it as it was": [
-"scripts/ui/forge.gd:288"
+"scripts/ui/forge.gd:302"
 ],
 "Next": [
-"scripts/ui/forge.gd:617",
-"scripts/ui/forge.gd:648"
+"scripts/ui/forge.gd:661",
+"scripts/ui/forge.gd:692"
 ],
 "Skip the lesson": [
-"scripts/ui/forge.gd:622"
+"scripts/ui/forge.gd:666"
 ],
 "FORGE LESSON · STEP %d OF %d": [
-"scripts/ui/forge.gd:644"
+"scripts/ui/forge.gd:688"
 ],
 "Close": [
-"scripts/ui/forge.gd:648",
+"scripts/ui/forge.gd:692",
 "scripts/ui/weapon_view.gd:52"
 ],
 "A gladiator": [
-"scripts/ui/forge.gd:660"
+"scripts/ui/forge.gd:704"
 ],
 "What stands in front of the weapon": [
-"scripts/ui/forge.gd:673"
+"scripts/ui/forge.gd:717"
 ],
 "Fights back": [
-"scripts/ui/forge.gd:676",
-"scripts/ui/menu.gd:1005"
+"scripts/ui/forge.gd:720",
+"scripts/ui/menu.gd:1167"
+],
+"Try it in the arena": [
+"scripts/ui/forge.gd:724"
 ],
 "It needs somewhere to be held: build a Grip block, or Move hand": [
-"scripts/ui/forge.gd:737",
-"scripts/ui/forge.gd:2904",
-"scripts/game/weapon_rating.gd:56"
+"scripts/ui/forge.gd:727",
+"scripts/ui/forge.gd:2738"
 ],
 "Last try against %s: no blow landed": [
-"scripts/ui/forge.gd:693"
+"scripts/ui/forge.gd:737"
 ],
 "Last try against %s: %d hits · best blow %d · %d limbs off · %d kills": [
-"scripts/ui/forge.gd:695"
+"scripts/ui/forge.gd:739"
 ],
 "1 · PICK A BASE": [
-"scripts/ui/forge.gd:701"
-],
-"2 · ADD UP TO %d TWISTS": [
-"scripts/ui/forge.gd:715"
-],
-"Deal again": [
-"scripts/ui/forge.gd:740"
-],
-"Customize the voxels": [
 "scripts/ui/forge.gd:745"
 ],
+"The smith's own, as he makes it: put a twist on it, or shape it by hand.": [
+"scripts/ui/forge.gd:753"
+],
+"or a simple one, with every twist": [
+"scripts/ui/forge.gd:758"
+],
+"2 · ADD UP TO %d TWISTS": [
+"scripts/ui/forge.gd:772"
+],
+"Deal again": [
+"scripts/ui/forge.gd:797"
+],
+"Customize the voxels": [
+"scripts/ui/forge.gd:802"
+],
 "New weapon": [
-"scripts/ui/forge.gd:758",
-"scripts/ui/menu.gd:2545",
+"scripts/ui/forge.gd:815",
+"scripts/ui/menu.gd:2925",
 "scripts/game/forge_lib.gd:17"
 ],
 "Cut": [
-"scripts/ui/forge.gd:803"
+"scripts/ui/forge.gd:868"
 ],
 "sharp edge": [
-"scripts/ui/forge.gd:803"
+"scripts/ui/forge.gd:868"
 ],
 "Stab": [
-"scripts/ui/forge.gd:803"
+"scripts/ui/forge.gd:868"
 ],
 "Crush": [
-"scripts/ui/forge.gd:803"
+"scripts/ui/forge.gd:868"
 ],
 "head, body": [
-"scripts/ui/forge.gd:803"
+"scripts/ui/forge.gd:868"
 ],
 "Hold": [
-"scripts/ui/forge.gd:803"
+"scripts/ui/forge.gd:868"
 ],
 "Metals": [
-"scripts/ui/forge.gd:805"
+"scripts/ui/forge.gd:870"
 ],
 "Wood, bone, stone": [
-"scripts/ui/forge.gd:805"
+"scripts/ui/forge.gd:870"
 ],
 "Gems": [
-"scripts/ui/forge.gd:805",
+"scripts/ui/forge.gd:870",
 "scripts/ui/forge_lesson.gd:26"
 ],
 "Blank anvil · build from nothing": [
-"scripts/ui/forge.gd:855"
+"scripts/ui/forge.gd:967"
 ],
 "Forge a new weapon from nothing": [
-"scripts/ui/forge.gd:857",
+"scripts/ui/forge.gd:969",
 "scripts/ui/smith_screen.gd:167"
 ],
 "%d%% · honing %d (%d Cut/Stab block)": [
-"scripts/ui/forge.gd:874"
+"scripts/ui/forge.gd:986"
 ],
 "%d%% · honing %d (%d Cut/Stab blocks)": [
-"scripts/ui/forge.gd:874"
+"scripts/ui/forge.gd:986"
 ],
 "1 · WHAT THE BLOCK DOES": [
-"scripts/ui/forge.gd:881"
+"scripts/ui/forge.gd:993"
 ],
 "2 · MATERIAL": [
-"scripts/ui/forge.gd:906"
+"scripts/ui/forge.gd:1018"
 ],
 "  (soft: a poor edge)": [
-"scripts/ui/forge.gd:934"
+"scripts/ui/forge.gd:1050"
 ],
 "Held in": [
-"scripts/ui/forge.gd:949"
+"scripts/ui/forge.gd:1065"
 ],
 "One hand": [
-"scripts/ui/forge.gd:953"
+"scripts/ui/forge.gd:1069"
 ],
 "Two hands": [
-"scripts/ui/forge.gd:953"
+"scripts/ui/forge.gd:1069"
 ],
 "The grip is too short for two hands: two fists need a grip of 5 blocks or more": [
-"scripts/ui/forge.gd:962"
+"scripts/ui/forge.gd:1078"
 ],
 "Swung in both hands: slower to start, much more behind each blow": [
-"scripts/ui/forge.gd:971"
+"scripts/ui/forge.gd:1087"
 ],
 "In one hand: quick, the other hand free for a shield": [
-"scripts/ui/forge.gd:971"
+"scripts/ui/forge.gd:1087"
+],
+"Throwable": [
+"scripts/ui/forge.gd:1092",
+"scripts/game/forge_lib.gd:1022"
+],
+"Sharpness": [
+"scripts/ui/forge.gd:1107"
+],
+"Sharpness: how easily the Cut and Stab blocks get into flesh and how deep they wound. Crush and Hold blocks have no edge: it does nothing for them and they cost no honing.\\nHoning each Cut or Stab block costs, by the sharpness set:\\n%s": [
+"scripts/ui/forge.gd:1117"
+],
+"  %d%%: %.1f denarii a block": [
+"scripts/ui/forge.gd:1117"
+],
+"Sharpness: only for Cut and Stab blocks (none on it yet)": [
+"scripts/ui/forge.gd:1128"
+],
+"Take back the last change  [Ctrl+Z]": [
+"scripts/ui/forge.gd:1168"
+],
+"Put back what was taken back  [Ctrl+Y]": [
+"scripts/ui/forge.gd:1170"
+],
+"Mirror: off": [
+"scripts/ui/forge.gd:1181"
+],
+"Mirror ⟷ ⇅": [
+"scripts/ui/forge.gd:1181"
+],
+"A block built on one side goes on the other side too: left and right (⟷), front and back (⇅), or both  [M, Shift+M]": [
+"scripts/ui/forge.gd:1191"
+],
+"Mirror ⟷ %s, mirror ⇅ %s": [
+"scripts/ui/forge.gd:1195",
+"scripts/ui/forge.gd:2715"
+],
+"On": [
+"scripts/ui/forge.gd:1195",
+"scripts/ui/forge.gd:1195",
+"scripts/ui/forge.gd:2715",
+"scripts/ui/forge.gd:2715"
+],
+"Off": [
+"scripts/ui/forge.gd:1195",
+"scripts/ui/forge.gd:1195",
+"scripts/ui/forge.gd:2715",
+"scripts/ui/forge.gd:2715",
+"scripts/ui/menu.gd:3672",
+"scripts/ui/menu.gd:3772"
+],
+"Surprise me": [
+"scripts/ui/forge.gd:1202"
+],
+"Take every block off but the grip": [
+"scripts/ui/forge.gd:1205"
+],
+"More": [
+"scripts/ui/forge.gd:1207",
+"scripts/ui/menu.gd:2445"
+],
+"Take every block off but the grip, or let the forge surprise you": [
+"scripts/ui/forge.gd:1207"
 ],
 "Main hand": [
-"scripts/ui/menu.gd:1018",
-"scripts/ui/menu.gd:1346",
-"scripts/ui/menu.gd:1475",
+"scripts/ui/forge.gd:1257",
+"scripts/ui/menu.gd:1180",
+"scripts/ui/menu.gd:1527",
+"scripts/ui/menu.gd:1685",
 "scripts/ui/smith_screen.gd:328",
 "scripts/ui/smith_screen.gd:629"
 ],
 "Other hand": [
-"scripts/ui/forge.gd:1241"
+"scripts/ui/forge.gd:1257"
 ],
 "Click the block where the main hand holds it (its ring: gold)": [
-"scripts/ui/forge.gd:986"
+"scripts/ui/forge.gd:1264"
 ],
 "Click the block where the other hand holds it (its ring: bronze)": [
-"scripts/ui/forge.gd:986"
+"scripts/ui/forge.gd:1264"
 ],
 "Put the main hand on a block: click it on the weapon": [
-"scripts/ui/forge.gd:991"
+"scripts/ui/forge.gd:1270"
 ],
 "Put the other hand on a block: click it on the weapon": [
-"scripts/ui/forge.gd:991"
-],
-"Throwable": [
-"scripts/ui/forge.gd:996",
-"scripts/game/forge_lib.gd:860"
-],
-"Sharpness": [
-"scripts/ui/forge.gd:1011"
-],
-"Sharpness: how easily the Cut and Stab blocks get into flesh and how deep they wound. Crush and Hold blocks have no edge: it does nothing for them and they cost no honing.\\nHoning each Cut or Stab block costs, by the sharpness set:\\n%s": [
-"scripts/ui/forge.gd:1021"
-],
-"  %d%%: %.1f denarii a block": [
-"scripts/ui/forge.gd:1021"
-],
-"Sharpness: only for Cut and Stab blocks (none on it yet)": [
-"scripts/ui/forge.gd:1032"
-],
-"Left and right alike": [
-"scripts/ui/forge.gd:1067"
-],
-"Front and back alike": [
-"scripts/ui/forge.gd:1072"
-],
-"Redo": [
-"scripts/ui/forge.gd:1082"
-],
-"Turn sharp block (R)": [
-"scripts/ui/forge.gd:1083"
-],
-"Point at an Edge or a Point block and press R: it turns to face each way in turn": [
-"scripts/ui/forge.gd:1084"
-],
-"An Edge or Point block faces away from the face you put it on; R turns the one under the mouse": [
-"scripts/ui/forge.gd:1085"
-],
-"Surprise me": [
-"scripts/ui/forge.gd:1099"
+"scripts/ui/forge.gd:1270"
 ],
 "Say where it is held before you save it: build a Grip block, or Move hand": [
-"scripts/ui/forge.gd:1275"
+"scripts/ui/forge.gd:1291"
 ],
 "Saved to My designs: \\\"%s\\\"": [
-"scripts/ui/forge.gd:1136"
+"scripts/ui/forge.gd:1299"
 ],
 "MY DESIGNS": [
-"scripts/ui/forge.gd:1141"
+"scripts/ui/forge.gd:1304"
 ],
 "Nothing saved yet": [
-"scripts/ui/forge.gd:1144"
+"scripts/ui/forge.gd:1307"
 ],
 "Load": [
-"scripts/ui/forge.gd:1166"
+"scripts/ui/forge.gd:1329"
+],
+"Pin": [
+"scripts/ui/forge.gd:1330"
+],
+"Pin this design: the bars show how the weapon on the anvil compares with it": [
+"scripts/ui/forge.gd:1331"
 ],
 "Buy · %d": [
-"scripts/ui/forge.gd:1170"
+"scripts/ui/forge.gd:1336"
 ],
 "Delete": [
-"scripts/ui/forge.gd:1175"
+"scripts/ui/forge.gd:1341"
 ],
 "Edge: cuts. Put it along the side of a blade or an axe head.": [
-"scripts/ui/forge.gd:1201"
+"scripts/ui/forge.gd:1367"
 ],
 "Point: stabs and pierces armour. Put it at the tip.": [
-"scripts/ui/forge.gd:1202"
-],
-"Blunt: the body of the weapon. It crushes and bruises, and holds the rest together.": [
-"scripts/ui/forge.gd:1203"
-],
-"Grip: where the hands hold it. Every weapon needs a few in a row at the bottom.": [
-"scripts/ui/forge.gd:1204"
-],
-"The blade metal: the keenest edge and point, holds them longest, rarely chips. Costs twice iron.": [
-"scripts/ui/forge.gd:1207"
-],
-"The cheap strong metal: a fair edge that dulls sooner than steel's, a little heavier; good for guards and heads.": [
-"scripts/ui/forge.gd:1208"
-],
-"Softer and heavier: a fair edge that dulls sooner; good weight for a head.": [
-"scripts/ui/forge.gd:1209"
-],
-"Heavy, soft and dazzling: the crowd roars at every blow it lands, the more gold the louder. A poor edge.": [
-"scripts/ui/forge.gd:1210"
-],
-"Heavy and brittle: a crushing hammer or mace head; an edge of it chips away.": [
-"scripts/ui/forge.gd:1211"
-],
-"Light and fairly hard: quick little blades and points, but they chip and snap.": [
-"scripts/ui/forge.gd:1212"
-],
-"Light and cheap: fast handles and long shafts that keep the weight out of the hand; no edge.": [
-"scripts/ui/forge.gd:1213"
-],
-"Next to weightless and soft: wraps a grip; hurts no one by itself.": [
-"scripts/ui/forge.gd:1214"
-],
-"The densest: a few blocks in a head give it a crushing weight and pull the balance out to it; in a pommel they balance a long blade.": [
-"scripts/ui/forge.gd:1215"
-],
-"Light, soft and squeaky: bounces off and barely hurts. For laughs.": [
-"scripts/ui/forge.gd:1216"
-],
-"Soft and slappy: knocks a man about with a loud slap, cuts nothing.": [
-"scripts/ui/forge.gd:1217"
-],
-"Hard and sharp, and chills whoever it cuts (he slows down); but it shatters fast.": [
-"scripts/ui/forge.gd:1218"
-],
-"Goes off when it strikes hard: a blast that hurts everyone close, you as well.": [
-"scripts/ui/forge.gd:1219"
-],
-"Bouncy: a blow springs back hard and knocks the man away. Boing.": [
-"scripts/ui/forge.gd:1220"
-],
-"Sticks to what it hits: the weapon stays in him, or he stays on it.": [
-"scripts/ui/forge.gd:1221"
-],
-"Weighs nothing, hurts no one: it tickles, and a laughing man drops his guard.": [
-"scripts/ui/forge.gd:1222"
-],
-"Pulls iron and steel to it: blades and armour are dragged in.": [
-"scripts/ui/forge.gd:1223"
-],
-"A gem socket of fire: a blow may set the part it strikes alight. More rubies, surer and fiercer flames. Costly.": [
-"scripts/ui/forge.gd:1224"
-],
-"A gem socket of frost: a blow may freeze the limb it strikes stiff and give it frostbite: the flesh there whitens, blackens and dies away, bloodless. More sapphires, a deeper frost. Costly.": [
-"scripts/ui/forge.gd:1225"
-],
-"A gem socket of venom: a blow may poison the wound, which festers and eats into the flesh. More emeralds, a stronger venom. Costly.": [
-"scripts/ui/forge.gd:1226"
-],
-"%s   Hardness %s   Weight %s": [
-"scripts/ui/forge.gd:1233"
-],
-"%s: %s  Hardness %s  Weight %s": [
-"scripts/ui/forge.gd:1239"
-],
-"Weight": [
-"scripts/ui/forge.gd:1245",
-"scripts/ui/forge.gd:1265"
-],
-"%.2f kg": [
-"scripts/ui/forge.gd:1266"
-],
-"%+.2f kg": [
-"scripts/ui/forge.gd:1277"
-],
-"BALANCE": [
-"scripts/ui/forge.gd:1303"
-],
-"The smith: \\\"%s\\\"": [
-"scripts/ui/forge.gd:1344"
-],
-"The dummy: %s  ·  %d voxels": [
-"scripts/ui/forge.gd:1345"
-],
-"Free in training": [
-"scripts/ui/forge.gd:1366"
-],
-"Kept in My designs, free. Made at the smith in the campaign it would cost %d denarii.": [
 "scripts/ui/forge.gd:1368"
 ],
-"You have %d · you get %d back": [
-"scripts/ui/forge.gd:1372"
+"Blunt: the body of the weapon. It crushes and bruises, and holds the rest together.": [
+"scripts/ui/forge.gd:1369"
 ],
-"You have %d · this costs %d (%d more needed)": [
+"Grip: where the hands hold it. Every weapon needs a few in a row at the bottom.": [
+"scripts/ui/forge.gd:1370"
+],
+"The blade metal: the keenest edge and point, holds them longest, rarely chips. Costs twice iron.": [
+"scripts/ui/forge.gd:1373"
+],
+"The cheap strong metal: a fair edge that dulls sooner than steel's, a little heavier; good for guards and heads.": [
 "scripts/ui/forge.gd:1374"
 ],
-"You have %d · this costs %d": [
+"Softer and heavier: a fair edge that dulls sooner; good weight for a head.": [
 "scripts/ui/forge.gd:1375"
 ],
+"Heavy, soft and dazzling: the crowd roars at every blow it lands, the more gold the louder. A poor edge.": [
+"scripts/ui/forge.gd:1376"
+],
+"Heavy and brittle: a crushing hammer or mace head; an edge of it chips away.": [
+"scripts/ui/forge.gd:1377"
+],
+"Light and fairly hard: quick little blades and points, but they chip and snap.": [
+"scripts/ui/forge.gd:1378"
+],
+"Light and cheap: fast handles and long shafts that keep the weight out of the hand; no edge.": [
+"scripts/ui/forge.gd:1379"
+],
+"Next to weightless and soft: wraps a grip; hurts no one by itself.": [
+"scripts/ui/forge.gd:1380"
+],
+"The densest: a few blocks in a head give it a crushing weight and pull the balance out to it; in a pommel they balance a long blade.": [
+"scripts/ui/forge.gd:1381"
+],
+"Light, soft and squeaky: bounces off and barely hurts. For laughs.": [
+"scripts/ui/forge.gd:1382"
+],
+"Soft and slappy: knocks a man about with a loud slap, cuts nothing.": [
+"scripts/ui/forge.gd:1383"
+],
+"Hard and sharp, and chills whoever it cuts (he slows down); but it shatters fast.": [
+"scripts/ui/forge.gd:1384"
+],
+"Goes off when it strikes hard: a blast that hurts everyone close, you as well.": [
+"scripts/ui/forge.gd:1385"
+],
+"Bouncy: a blow springs back hard and knocks the man away. Boing.": [
+"scripts/ui/forge.gd:1386"
+],
+"Sticks to what it hits: the weapon stays in him, or he stays on it.": [
+"scripts/ui/forge.gd:1387"
+],
+"Weighs nothing, hurts no one: it tickles, and a laughing man drops his guard.": [
+"scripts/ui/forge.gd:1388"
+],
+"Pulls iron and steel to it: blades and armour are dragged in.": [
+"scripts/ui/forge.gd:1389"
+],
+"A gem socket of fire: a blow may set the part it strikes alight. More rubies, surer and fiercer flames. Costly.": [
+"scripts/ui/forge.gd:1390"
+],
+"A gem socket of frost: a blow may freeze the limb it strikes stiff and give it frostbite: the flesh there whitens, blackens and dies away, bloodless. More sapphires, a deeper frost. Costly.": [
+"scripts/ui/forge.gd:1391"
+],
+"A gem socket of venom: a blow may poison the wound, which festers and eats into the flesh. More emeralds, a stronger venom. Costly.": [
+"scripts/ui/forge.gd:1392"
+],
+"%s   Hardness %s   Weight %s": [
+"scripts/ui/forge.gd:1399"
+],
+"%s: %s  Hardness %s  Weight %s": [
+"scripts/ui/forge.gd:1405"
+],
+"Weight": [
+"scripts/ui/forge.gd:1411",
+"scripts/ui/forge.gd:1447"
+],
+"Pinned: %s": [
+"scripts/ui/forge.gd:1421",
+"scripts/ui/forge.gd:1498"
+],
+"%.2f kg": [
+"scripts/ui/forge.gd:1448"
+],
+"%+.2f kg": [
+"scripts/ui/forge.gd:1457",
+"scripts/ui/forge.gd:1462"
+],
+"Pin the weapon as it is now: the bars then show what you change against it (a white mark on each bar, ▲ better and ▼ worse at the right) until you unpin it": [
+"scripts/ui/forge.gd:1517"
+],
+"Take the comparison away": [
+"scripts/ui/forge.gd:1518"
+],
+"Unpin": [
+"scripts/ui/forge.gd:1523"
+],
+"BALANCE": [
+"scripts/ui/forge.gd:1549"
+],
+"The smith: \\\"%s\\\"": [
+"scripts/ui/forge.gd:1592"
+],
+"The dummy: %s  ·  %d voxels": [
+"scripts/ui/forge.gd:1593"
+],
+"Free in training": [
+"scripts/ui/forge.gd:1614"
+],
+"Kept in My designs, free. Made at the smith in the campaign it would cost %d denarii.": [
+"scripts/ui/forge.gd:1616"
+],
+"You have %d · you get %d back": [
+"scripts/ui/forge.gd:1620"
+],
+"You have %d · this costs %d (%d more needed)": [
+"scripts/ui/forge.gd:1622"
+],
+"You have %d · this costs %d": [
+"scripts/ui/forge.gd:1623"
+],
 "At the smith: %d denarii": [
-"scripts/ui/forge.gd:1400"
+"scripts/ui/forge.gd:1648"
 ],
 "You have %d   ·   You get %d back": [
-"scripts/ui/forge.gd:1406"
+"scripts/ui/forge.gd:1654"
 ],
 "You have %d   ·   This costs %d   (%d more needed)": [
-"scripts/ui/forge.gd:1409"
+"scripts/ui/forge.gd:1657"
 ],
 "You have %d   ·   This costs %d": [
-"scripts/ui/forge.gd:1412"
+"scripts/ui/forge.gd:1660"
 ],
 "MAIN": [
-"scripts/ui/forge.gd:1534"
+"scripts/ui/forge.gd:1782"
 ],
 "OTHER": [
-"scripts/ui/forge.gd:1534"
+"scripts/ui/forge.gd:1782"
 ],
 "Line: now click where it ends (right click: start again)": [
-"scripts/ui/forge.gd:1879"
+"scripts/ui/forge.gd:2147"
 ],
 "Too close to the other hand: two fists need 3 blocks between them": [
-"scripts/ui/forge.gd:1903"
+"scripts/ui/forge.gd:2171"
 ],
 "The main hand holds it here": [
-"scripts/ui/forge.gd:1908"
+"scripts/ui/forge.gd:2176"
 ],
 "The other hand holds it here": [
-"scripts/ui/forge.gd:1908"
+"scripts/ui/forge.gd:2176"
 ],
 "The hand holds it here": [
-"scripts/ui/forge.gd:1908"
+"scripts/ui/forge.gd:2176"
 ],
 "This edge faces right (R: turn it again)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This edge faces left (R: turn it again)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This edge faces up (R: turn it again)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This edge faces down (R: turn it again)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This edge faces front (R: turn it again)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This edge faces back (R: turn it again)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This edge faces as the weapon's shape has it (R: turn it)": [
-"scripts/ui/forge.gd:1934"
+"scripts/ui/forge.gd:2202"
 ],
 "This point faces right (R: turn it again)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "This point faces left (R: turn it again)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "This point faces up (R: turn it again)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "This point faces down (R: turn it again)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "This point faces front (R: turn it again)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "This point faces back (R: turn it again)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "This point faces as the weapon's shape has it (R: turn it)": [
-"scripts/ui/forge.gd:1935"
+"scripts/ui/forge.gd:2203"
 ],
 "Only a Cut or a Stab block turns: point at one and press R": [
-"scripts/ui/forge.gd:1942"
+"scripts/ui/forge.gd:2210"
 ],
 "A new block must touch the weapon": [
-"scripts/ui/forge.gd:2006"
+"scripts/ui/forge.gd:2274",
+"scripts/ui/forge.gd:2518"
 ],
 "That is the most the anvil holds (%d voxels)": [
-"scripts/ui/forge.gd:2009"
+"scripts/ui/forge.gd:2277",
+"scripts/ui/forge.gd:2524"
 ],
 "Not enough denarii for that": [
-"scripts/ui/forge.gd:2016"
+"scripts/ui/forge.gd:2284",
+"scripts/ui/forge.gd:2530"
 ],
 "Cut through: %d blocks fall away": [
-"scripts/ui/forge.gd:2047"
+"scripts/ui/forge.gd:2315"
+],
+"Move the picked blocks left  [←]": [
+"scripts/ui/forge.gd:2323"
+],
+"Move the picked blocks right  [→]": [
+"scripts/ui/forge.gd:2324"
+],
+"Move the picked blocks up  [↑]": [
+"scripts/ui/forge.gd:2325"
+],
+"Move the picked blocks down  [↓]": [
+"scripts/ui/forge.gd:2326"
+],
+"Move the picked blocks to the front  [Page Down]": [
+"scripts/ui/forge.gd:2327"
+],
+"Move the picked blocks to the back  [Page Up]": [
+"scripts/ui/forge.gd:2328"
+],
+"Turn ↻": [
+"scripts/ui/forge.gd:2331"
+],
+"Turn the picked blocks a quarter, like a clock hand (Shift: the other way)": [
+"scripts/ui/forge.gd:2331"
+],
+"Roll": [
+"scripts/ui/forge.gd:2332"
+],
+"Roll the picked blocks a quarter round the weapon's length (Shift: the other way)": [
+"scripts/ui/forge.gd:2332"
+],
+"Tilt": [
+"scripts/ui/forge.gd:2333"
+],
+"Tilt the picked blocks a quarter toward you or away (Shift: the other way)": [
+"scripts/ui/forge.gd:2333"
+],
+"Flip ⟷": [
+"scripts/ui/forge.gd:2336"
+],
+"Flip the picked blocks left for right": [
+"scripts/ui/forge.gd:2336"
+],
+"Flip ⇕": [
+"scripts/ui/forge.gd:2337"
+],
+"Flip the picked blocks upside down": [
+"scripts/ui/forge.gd:2337"
+],
+"Flip ⇅": [
+"scripts/ui/forge.gd:2338"
+],
+"Flip the picked blocks front for back": [
+"scripts/ui/forge.gd:2338"
+],
+"Select all": [
+"scripts/ui/forge.gd:2347"
+],
+"Select none": [
+"scripts/ui/forge.gd:2349"
+],
+"Copy": [
+"scripts/ui/forge.gd:2352"
+],
+"Leave the picked blocks where they are: the next move carries a copy of them": [
+"scripts/ui/forge.gd:2353"
+],
+"Shift: five blocks at a time": [
+"scripts/ui/forge.gd:2362"
+],
+"Turn": [
+"scripts/ui/forge.gd:2367"
+],
+"Turn the picked blocks a quarter (Shift: the other way)": [
+"scripts/ui/forge.gd:2367"
+],
+"Flip": [
+"scripts/ui/forge.gd:2368"
+],
+"Flip the picked blocks over: left for right, upside down or front for back": [
+"scripts/ui/forge.gd:2368"
+],
+"Change": [
+"scripts/ui/forge.gd:2369"
+],
+"Remake the picked blocks: of the material picked on the left, or with the job picked there": [
+"scripts/ui/forge.gd:2369"
+],
+"Make them %s": [
+"scripts/ui/forge.gd:2370",
+"scripts/ui/forge.gd:2370"
+],
+"Every picked block becomes %s, the material picked on the left": [
+"scripts/ui/forge.gd:2375"
+],
+"Every picked block gets the job %s, the one picked on the left": [
+"scripts/ui/forge.gd:2376"
+],
+"%d block picked": [
+"scripts/ui/forge.gd:2412"
+],
+"%d blocks picked": [
+"scripts/ui/forge.gd:2412"
+],
+"That would tear the weapon in two": [
+"scripts/ui/forge.gd:2518"
+],
+"That will not fit on the anvil": [
+"scripts/ui/forge.gd:2521"
 ],
 "Next blocks: %s, %s": [
-"scripts/ui/forge.gd:2122"
-],
-"Mirror ⟷ %s, mirror ⇅ %s": [
-"scripts/ui/forge.gd:2130"
-],
-"On": [
-"scripts/ui/forge.gd:2130",
-"scripts/ui/forge.gd:2130"
-],
-"Off": [
-"scripts/ui/forge.gd:2130",
-"scripts/ui/forge.gd:2130",
-"scripts/ui/menu.gd:3179",
-"scripts/ui/menu.gd:3255"
+"scripts/ui/forge.gd:2707"
 ],
 "Taken up: %s, %s (the next blocks are made of it)": [
-"scripts/ui/forge.gd:2139"
+"scripts/ui/forge.gd:2724"
 ],
 "Not enough denarii for that (a keener edge costs more)": [
-"scripts/ui/forge.gd:2158"
+"scripts/ui/forge.gd:2743"
+],
+"%d ms": [
+"scripts/ui/lobby_screen.gd:68",
+"scripts/ui/net_meter.gd:72",
+"scripts/ui/net_meter.gd:75"
+],
+"%s's arena": [
+"scripts/ui/lobby_screen.gd:231"
+],
+"%s's party": [
+"scripts/ui/lobby_screen.gd:231"
+],
+"Arena": [
+"scripts/ui/lobby_screen.gd:247",
+"scripts/ui/menu.gd:593",
+"scripts/ui/menu.gd:3273",
+"scripts/ui/menu.gd:3395",
+"scripts/ui/menu.gd:3963"
+],
+"Campaign": [
+"scripts/ui/lobby_screen.gd:247",
+"scripts/ui/menu.gd:3273",
+"scripts/ui/menu.gd:3395"
+],
+"Go to the gate": [
+"scripts/ui/lobby_screen.gd:275"
+],
+"Back to the fight": [
+"scripts/ui/lobby_screen.gd:277",
+"scripts/ui/menu.gd:5493"
+],
+"Enter the yard": [
+"scripts/ui/lobby_screen.gd:282"
+],
+"Waiting for the host...": [
+"scripts/ui/lobby_screen.gd:288"
+],
+"Close the room": [
+"scripts/ui/lobby_screen.gd:299"
+],
+"Leave the room": [
+"scripts/ui/lobby_screen.gd:299"
+],
+"Begin the campaign": [
+"scripts/ui/lobby_screen.gd:316",
+"scripts/ui/menu.gd:581"
+],
+"Continue the campaign": [
+"scripts/ui/lobby_screen.gd:316",
+"scripts/ui/menu.gd:581"
+],
+"%d at most": [
+"scripts/ui/lobby_screen.gd:320"
+],
+"Invite": [
+"scripts/ui/lobby_screen.gd:513"
+],
+"Copied": [
+"scripts/ui/lobby_screen.gd:556"
+],
+"HOST": [
+"scripts/ui/lobby_screen.gd:591"
+],
+"YOU": [
+"scripts/ui/lobby_screen.gd:593",
+"scripts/ui/menu.gd:1177"
+],
+"The round trip to the host: under 60 ms is smooth, over 180 ms will feel late.": [
+"scripts/ui/lobby_screen.gd:605"
+],
+"Unmute": [
+"scripts/ui/lobby_screen.gd:619",
+"scripts/ui/lobby_screen.gd:627"
+],
+"Mute": [
+"scripts/ui/lobby_screen.gd:619",
+"scripts/ui/lobby_screen.gd:627"
+],
+"Stop hearing this player's voice (only for you)": [
+"scripts/ui/lobby_screen.gd:621"
+],
+"Remove": [
+"scripts/ui/lobby_screen.gd:630"
+],
+"Send this player out of the room: they cannot come back until you open a new one": [
+"scripts/ui/lobby_screen.gd:632"
+],
+"Sure?": [
+"scripts/ui/lobby_screen.gd:636"
 ],
 "Quick start": [
 "scripts/ui/forge_lesson.gd:12"
@@ -1332,7 +1644,7 @@
 ],
 "THE RUDIS": [
 "scripts/ui/ending_scene.gd:245",
-"scripts/ui/menu.gd:4288"
+"scripts/ui/menu.gd:5327"
 ],
 "The wooden sword: you are free.": [
 "scripts/ui/ending_scene.gd:245"
@@ -1370,1415 +1682,1473 @@
 "scripts/ui/trainer_screen.gd:303"
 ],
 "[b]NET[/b] host · %s · %d players   [color=#9a8f80](F3)[/color]": [
-"scripts/ui/net_meter.gd:59"
+"scripts/ui/net_meter.gd:71"
 ],
 "[b]NET[/b] guest · %s · %d players   [color=#9a8f80](F3)[/color]": [
-"scripts/ui/net_meter.gd:59"
+"scripts/ui/net_meter.gd:71"
 ],
 "worst ping %s": [
-"scripts/ui/net_meter.gd:60"
+"scripts/ui/net_meter.gd:72"
 ],
 "ping %s": [
-"scripts/ui/net_meter.gd:60"
-],
-"%d ms": [
-"scripts/ui/net_meter.gd:60",
-"scripts/ui/net_meter.gd:63"
+"scripts/ui/net_meter.gd:72"
 ],
 "host keeps up %s": [
-"scripts/ui/net_meter.gd:61"
+"scripts/ui/net_meter.gd:73"
 ],
 "%d/120 steps": [
-"scripts/ui/net_meter.gd:61",
-"scripts/ui/net_meter.gd:64"
+"scripts/ui/net_meter.gd:73",
+"scripts/ui/net_meter.gd:76"
 ],
 "snapshots %s, longest wait %s": [
-"scripts/ui/net_meter.gd:63"
+"scripts/ui/net_meter.gd:75"
 ],
 "my game %s": [
-"scripts/ui/net_meter.gd:64"
+"scripts/ui/net_meter.gd:76"
 ],
 "in %.0f KB/s   out %.0f KB/s": [
-"scripts/ui/net_meter.gd:65"
+"scripts/ui/net_meter.gd:77"
+],
+"two windows on one computer: the picture is lowered": [
+"scripts/ui/net_meter.gd:79"
+],
+"FRIENDS": [
+"scripts/ui/friends_strip.gd:35"
 ],
 "Drag to turn it · wheel to bring it nearer": [
 "scripts/ui/weapon_view.gd:97"
 ],
 "Hat": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Hair": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Hair colour": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Beard": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Cape": [
-"scripts/ui/menu.gd:36",
+"scripts/ui/menu.gd:41",
 "data/armor.json#name"
 ],
 "Eyes": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Eye colour": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Mouth": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Face": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Nose": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
 "Scar": [
-"scripts/ui/menu.gd:36"
+"scripts/ui/menu.gd:41"
 ],
-"Backdrop": [
-"scripts/ui/menu.gd:80"
+"In the lobby": [
+"scripts/ui/menu.gd:181"
 ],
 "The host left": [
-"scripts/ui/menu.gd:169"
+"scripts/ui/menu.gd:197"
+],
+"Joining your friend's room...": [
+"scripts/ui/menu.gd:206"
 ],
 "%s  (Ironman)": [
-"scripts/ui/menu.gd:308"
+"scripts/ui/menu.gd:336"
 ],
 "Won by taking the rudis on Ironman, never once fallen": [
-"scripts/ui/menu.gd:308"
+"scripts/ui/menu.gd:336"
 ],
 "%s  (the rudis)": [
-"scripts/ui/menu.gd:309"
+"scripts/ui/menu.gd:337"
 ],
 "Won with the rudis: the whole campaign won": [
-"scripts/ui/menu.gd:309"
+"scripts/ui/menu.gd:337"
 ],
 "◀  Leave the market  (Esc)": [
-"scripts/ui/menu.gd:416"
+"scripts/ui/menu.gd:447"
 ],
 "◀  Leave the smith  (Esc)": [
-"scripts/ui/menu.gd:416"
+"scripts/ui/menu.gd:447"
 ],
 "◀  Leave the physician  (Esc)": [
-"scripts/ui/menu.gd:416"
+"scripts/ui/menu.gd:447"
 ],
 "◀  Leave the board  (Esc)": [
-"scripts/ui/menu.gd:416"
+"scripts/ui/menu.gd:447"
 ],
 "◀  Leave the gate  (Esc)": [
-"scripts/ui/menu.gd:416"
+"scripts/ui/menu.gd:447"
 ],
 "◀  Leave the stall  (Esc)": [
-"scripts/ui/menu.gd:416"
-],
-"WRECKSMITH": [
-"scripts/ui/menu.gd:486",
-"scripts/ui/menu.gd:4344"
+"scripts/ui/menu.gd:447"
 ],
 "DEMO": [
-"scripts/ui/menu.gd:500"
+"scripts/ui/menu.gd:543"
 ],
 "FORGE  ·  FIGHT  ·  FALL": [
-"scripts/ui/menu.gd:513"
-],
-"Continue the campaign": [
-"scripts/ui/menu.gd:538"
-],
-"Begin the campaign": [
-"scripts/ui/menu.gd:538"
+"scripts/ui/menu.gd:556"
 ],
 "Bout %s of %d · %s": [
-"scripts/ui/menu.gd:539"
+"scripts/ui/menu.gd:582"
 ],
 "Sixty-four bouts to freedom": [
-"scripts/ui/menu.gd:539"
+"scripts/ui/menu.gd:582"
 ],
 "Bread & Circuses": [
-"scripts/ui/menu.gd:545",
-"scripts/ui/menu.gd:807"
+"scripts/ui/menu.gd:588",
+"scripts/ui/menu.gd:966"
 ],
 "Your gladiator": [
-"scripts/ui/menu.gd:546",
-"scripts/ui/menu.gd:3525"
+"scripts/ui/menu.gd:589",
+"scripts/ui/menu.gd:4124"
 ],
 "The Ludus yard (admin)": [
-"scripts/ui/menu.gd:548"
-],
-"Arena": [
-"scripts/ui/menu.gd:550"
-],
-"The endless arena": [
-"scripts/ui/menu.gd:551",
-"scripts/ui/menu.gd:1425"
+"scripts/ui/menu.gd:591"
 ],
 "Training": [
-"scripts/ui/menu.gd:552",
-"scripts/ui/menu.gd:949"
+"scripts/ui/menu.gd:594",
+"scripts/ui/menu.gd:1111"
 ],
 "The forge": [
-"scripts/ui/menu.gd:553"
+"scripts/ui/menu.gd:595"
 ],
 "Multiplayer": [
-"scripts/ui/menu.gd:554",
-"scripts/ui/menu.gd:2859"
+"scripts/ui/menu.gd:596",
+"scripts/ui/menu.gd:3284"
 ],
 "Settings": [
-"scripts/ui/menu.gd:563",
-"scripts/ui/menu.gd:4454"
+"scripts/ui/menu.gd:605",
+"scripts/ui/menu.gd:5515"
 ],
-"Quit": [
-"scripts/ui/menu.gd:564"
+"Credits": [
+"scripts/ui/menu.gd:606"
 ],
 "%s  ·  %d denarii%s": [
-"scripts/ui/menu.gd:567"
+"scripts/ui/menu.gd:610"
 ],
 "  ·  Unbroken": [
-"scripts/ui/menu.gd:567"
+"scripts/ui/menu.gd:610"
 ],
 "Back in the yard": [
-"scripts/ui/menu.gd:597"
+"scripts/ui/menu.gd:641"
+],
+"The host picks the fight for the room": [
+"scripts/ui/menu.gd:658"
 ],
 "The host leads the party through": [
-"scripts/ui/menu.gd:692"
-],
-"An arena mode for the room": [
-"scripts/ui/menu.gd:707",
-"scripts/ui/menu.gd:810"
+"scripts/ui/menu.gd:854"
 ],
 "Close the room (main menu)": [
-"scripts/ui/menu.gd:710",
-"scripts/ui/menu.gd:814",
-"scripts/ui/menu.gd:4466"
+"scripts/ui/menu.gd:869",
+"scripts/ui/menu.gd:976",
+"scripts/ui/menu.gd:5529"
 ],
 "Pick the fight. You come back to the yard afterwards.": [
-"scripts/ui/menu.gd:778"
+"scripts/ui/menu.gd:937"
 ],
 "You have finished the demo": [
-"scripts/ui/menu.gd:784",
-"scripts/ui/menu.gd:800"
+"scripts/ui/menu.gd:943",
+"scripts/ui/menu.gd:959"
 ],
 "Next co-op bout: %s · %s": [
-"scripts/ui/menu.gd:789"
+"scripts/ui/menu.gd:948"
 ],
 "Bout %d": [
-"scripts/ui/menu.gd:789",
-"scripts/ui/menu.gd:804",
-"scripts/game/yard_play.gd:152",
-"scripts/game/match.gd:374",
-"scripts/autoload/data.gd:130"
+"scripts/ui/menu.gd:948",
+"scripts/ui/menu.gd:963",
+"scripts/game/yard_play.gd:203",
+"scripts/game/match.gd:454",
+"scripts/autoload/data.gd:149"
 ],
 "The co-op campaign · bout %d (all of you)": [
-"scripts/ui/menu.gd:790"
+"scripts/ui/menu.gd:949"
 ],
 "The host leads the party through the gate.": [
-"scripts/ui/menu.gd:794"
+"scripts/ui/menu.gd:953"
 ],
 "Next bout: %s · %s": [
-"scripts/ui/menu.gd:804"
+"scripts/ui/menu.gd:963"
 ],
 "The Campaign · bout %d": [
-"scripts/ui/menu.gd:805"
+"scripts/ui/menu.gd:964"
 ],
 "Fights and party modes": [
-"scripts/ui/menu.gd:810"
+"scripts/ui/menu.gd:970"
+],
+"Invite friends (Steam)": [
+"scripts/ui/menu.gd:975",
+"scripts/ui/menu.gd:5528"
 ],
 "Leave the room (main menu)": [
-"scripts/ui/menu.gd:814",
-"scripts/ui/menu.gd:4466"
+"scripts/ui/menu.gd:976",
+"scripts/ui/menu.gd:5529"
 ],
 "Leave the yard (main menu)": [
-"scripts/ui/menu.gd:816"
+"scripts/ui/menu.gd:978"
 ],
 "The mission board": [
-"scripts/ui/menu.gd:828",
+"scripts/ui/menu.gd:990",
 "scripts/game/yard.gd:11"
 ],
 "Rank: %s · reputation %d%s": [
-"scripts/ui/menu.gd:830"
+"scripts/ui/menu.gd:992"
 ],
 " · %s at %d": [
-"scripts/ui/menu.gd:830"
+"scripts/ui/menu.gd:992"
 ],
 " · the highest rank": [
-"scripts/ui/menu.gd:830"
+"scripts/ui/menu.gd:992"
 ],
 "For the next fight:": [
-"scripts/ui/menu.gd:840"
+"scripts/ui/menu.gd:1002"
 ],
 "%s  %s  (%d/%d) · %d denarii, %d reputation": [
-"scripts/ui/menu.gd:845"
+"scripts/ui/menu.gd:1007"
 ],
 "+%d reputation": [
-"scripts/ui/menu.gd:868"
+"scripts/ui/menu.gd:1030"
 ],
 " · missions done: %s (+%d denarii)": [
-"scripts/ui/menu.gd:870"
+"scripts/ui/menu.gd:1032"
 ],
 " · NEW RANK: %s!": [
-"scripts/ui/menu.gd:872"
+"scripts/ui/menu.gd:1034"
 ],
 "Controls": [
-"scripts/ui/menu.gd:881",
-"scripts/ui/menu.gd:2971"
+"scripts/ui/menu.gd:1043",
+"scripts/ui/menu.gd:3427"
 ],
 "Click a key, then press the new one (Esc cancels). Gamepad: left stick walks, right stick looks; hold the right trigger and the right stick moves the sword hand, the left trigger the shield hand. A jump, B kick, X grab, Y throw, LB shove, RB thrust, D-pad uses the kit.": [
-"scripts/ui/menu.gd:882"
+"scripts/ui/menu.gd:1044"
 ],
 "Press a key…": [
-"scripts/ui/menu.gd:899"
+"scripts/ui/menu.gd:1061"
 ],
 "Reset to defaults": [
-"scripts/ui/menu.gd:904"
+"scripts/ui/menu.gd:1066"
 ],
 "Back to the defaults": [
-"scripts/ui/menu.gd:906"
+"scripts/ui/menu.gd:1068"
 ],
 "Done": [
-"scripts/ui/menu.gd:906"
+"scripts/ui/menu.gd:1068",
+"scripts/ui/menu.gd:1712"
 ],
 "That key cannot be bound": [
-"scripts/ui/menu.gd:919"
+"scripts/ui/menu.gd:1081"
 ],
 "Tutorial": [
-"scripts/ui/menu.gd:952"
+"scripts/ui/menu.gd:1114"
 ],
 "THE ENEMY": [
-"scripts/ui/menu.gd:993"
-],
-"The ": [
-"scripts/ui/menu.gd:997"
+"scripts/ui/menu.gd:1155"
 ],
 "Who": [
-"scripts/ui/menu.gd:1003"
+"scripts/ui/menu.gd:1165"
 ],
 "Nobody": [
-"scripts/ui/menu.gd:1003"
+"scripts/ui/menu.gd:1165"
 ],
 "How many": [
-"scripts/ui/menu.gd:1004"
+"scripts/ui/menu.gd:1166"
 ],
 "One": [
-"scripts/ui/menu.gd:1004"
+"scripts/ui/menu.gd:1166"
 ],
 "Two": [
-"scripts/ui/menu.gd:1004"
+"scripts/ui/menu.gd:1166"
 ],
 "Three": [
-"scripts/ui/menu.gd:1004"
+"scripts/ui/menu.gd:1166"
 ],
 "Behaviour": [
-"scripts/ui/menu.gd:1005"
+"scripts/ui/menu.gd:1167"
 ],
 "Defends only": [
-"scripts/ui/menu.gd:1005"
+"scripts/ui/menu.gd:1167"
 ],
 "Stands still (a dummy)": [
-"scripts/ui/menu.gd:1005"
+"scripts/ui/menu.gd:1167"
 ],
 "Walks about, never attacks": [
-"scripts/ui/menu.gd:1005"
+"scripts/ui/menu.gd:1167"
 ],
 "Difficulty": [
-"scripts/ui/menu.gd:1014"
+"scripts/ui/menu.gd:1176"
 ],
 "Easy": [
-"scripts/ui/menu.gd:1014"
+"scripts/ui/menu.gd:1176"
 ],
 "Medium": [
-"scripts/ui/menu.gd:1014"
+"scripts/ui/menu.gd:1176"
 ],
 "Hard": [
-"scripts/ui/menu.gd:1014"
+"scripts/ui/menu.gd:1176"
 ],
 "Extreme": [
-"scripts/ui/menu.gd:1014"
-],
-"YOU": [
-"scripts/ui/menu.gd:1015"
+"scripts/ui/menu.gd:1176"
 ],
 "Forged: %s": [
-"scripts/ui/menu.gd:1018",
-"scripts/ui/menu.gd:1474"
+"scripts/ui/menu.gd:1180",
+"scripts/ui/menu.gd:1682"
 ],
 "none yet": [
-"scripts/ui/menu.gd:1018",
-"scripts/ui/menu.gd:1020",
-"scripts/ui/menu.gd:1474",
-"scripts/ui/menu.gd:2266"
+"scripts/ui/menu.gd:1180",
+"scripts/ui/menu.gd:1182",
+"scripts/ui/menu.gd:1682",
+"scripts/ui/menu.gd:2646"
 ],
 "Your campaign arms": [
-"scripts/ui/menu.gd:1018",
-"scripts/ui/menu.gd:1020"
+"scripts/ui/menu.gd:1180",
+"scripts/ui/menu.gd:1182"
 ],
 "Bare hands": [
-"scripts/ui/menu.gd:1018"
+"scripts/ui/menu.gd:1180",
+"scripts/ui/menu.gd:1685",
+"scripts/ui/menu.gd:1796"
 ],
 "Off hand": [
-"scripts/ui/menu.gd:1020",
-"scripts/ui/menu.gd:1350",
-"scripts/ui/menu.gd:1476",
+"scripts/ui/menu.gd:1182",
+"scripts/ui/menu.gd:1531",
+"scripts/ui/menu.gd:1686",
 "scripts/ui/smith_screen.gd:328",
 "scripts/ui/smith_screen.gd:629"
 ],
 "Nothing": [
-"scripts/ui/menu.gd:1020",
-"scripts/ui/menu.gd:1476"
+"scripts/ui/menu.gd:1182",
+"scripts/ui/menu.gd:1686",
+"scripts/ui/menu.gd:1796"
 ],
 "Round shield": [
-"scripts/ui/menu.gd:1020",
-"scripts/ui/menu.gd:2810"
+"scripts/ui/menu.gd:1182",
+"scripts/ui/menu.gd:3184"
 ],
 "Scutum": [
-"scripts/ui/menu.gd:1020",
+"scripts/ui/menu.gd:1182",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Dagger": [
-"scripts/ui/menu.gd:1020",
-"scripts/game/forge_lib.gd:696",
-"scripts/game/forge_lib.gd:839",
+"scripts/ui/menu.gd:1182",
+"scripts/game/forge_lib.gd:858",
+"scripts/game/forge_lib.gd:1001",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Gladius": [
-"scripts/ui/menu.gd:1020",
-"scripts/game/forge_lib.gd:834",
+"scripts/ui/menu.gd:1182",
+"scripts/game/forge_lib.gd:996",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Axe": [
-"scripts/ui/menu.gd:1020",
-"scripts/game/forge_lib.gd:692",
-"scripts/game/forge_lib.gd:836",
+"scripts/ui/menu.gd:1182",
+"scripts/game/forge_lib.gd:854",
+"scripts/game/forge_lib.gd:998",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Mace": [
-"scripts/ui/menu.gd:1020",
-"scripts/game/forge_lib.gd:693",
-"scripts/game/forge_lib.gd:840",
+"scripts/ui/menu.gd:1182",
+"scripts/game/forge_lib.gd:855",
+"scripts/game/forge_lib.gd:1002",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Spear": [
-"scripts/ui/menu.gd:1020",
-"scripts/game/forge_lib.gd:695",
-"scripts/game/forge_lib.gd:838",
+"scripts/ui/menu.gd:1182",
+"scripts/game/forge_lib.gd:857",
+"scripts/game/forge_lib.gd:1000",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Longsword": [
-"scripts/ui/menu.gd:1020",
+"scripts/ui/menu.gd:1182",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Design: %s": [
-"scripts/ui/menu.gd:1020"
+"scripts/ui/menu.gd:1182"
 ],
 "Weapons from My designs": [
-"scripts/ui/menu.gd:1025"
+"scripts/ui/menu.gd:1187"
 ],
 "Forge main hand": [
-"scripts/ui/menu.gd:1026",
-"scripts/ui/menu.gd:1480"
+"scripts/ui/menu.gd:1188",
+"scripts/ui/menu.gd:1690"
 ],
 "Build a weapon for the main hand: free in training": [
-"scripts/ui/menu.gd:1027"
+"scripts/ui/menu.gd:1189"
 ],
 "Forge off hand": [
-"scripts/ui/menu.gd:1029",
-"scripts/ui/menu.gd:1481"
+"scripts/ui/menu.gd:1191",
+"scripts/ui/menu.gd:1691"
 ],
 "Build a weapon for the off hand: free in training": [
-"scripts/ui/menu.gd:1030"
+"scripts/ui/menu.gd:1192"
 ],
 "Armour: %d pieces · %.1f kg": [
-"scripts/ui/menu.gd:1037",
-"scripts/ui/menu.gd:1488"
+"scripts/ui/menu.gd:1199",
+"scripts/ui/menu.gd:1698"
 ],
 "Armour: none": [
-"scripts/ui/menu.gd:1037",
-"scripts/ui/menu.gd:1488"
+"scripts/ui/menu.gd:1199",
+"scripts/ui/menu.gd:1698"
 ],
 "Armour (free in training)": [
-"scripts/ui/menu.gd:1039"
+"scripts/ui/menu.gd:1201"
 ],
 "I cannot die": [
-"scripts/ui/menu.gd:1041"
+"scripts/ui/menu.gd:1203"
 ],
 "The enemy comes back": [
-"scripts/ui/menu.gd:1045"
+"scripts/ui/menu.gd:1207"
 ],
 "Start training": [
-"scripts/ui/menu.gd:1050"
+"scripts/ui/menu.gd:1212"
 ],
 "YOUR BAG · free in training · keys 1 to 9 · %d of %d kinds": [
-"scripts/ui/menu.gd:1088"
+"scripts/ui/menu.gd:1248"
 ],
 "Trying it out": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1374"
 ],
 "Esc: back to the forge": [
-"scripts/ui/menu.gd:1196"
+"scripts/ui/menu.gd:1374"
 ],
 "Trying %s against %s": [
-"scripts/ui/menu.gd:1220"
+"scripts/ui/menu.gd:1398"
 ],
 "the weapon": [
-"scripts/ui/menu.gd:1220"
+"scripts/ui/menu.gd:1398"
 ],
 "Esc: back to the forge · R: start again": [
-"scripts/ui/menu.gd:1228"
+"scripts/ui/menu.gd:1408"
 ],
 "%d hits · last blow %d · best %d · %d limbs off · %d kills": [
-"scripts/ui/menu.gd:1252"
+"scripts/ui/menu.gd:1433"
 ],
 "Forge a new one": [
-"scripts/ui/menu.gd:1296"
+"scripts/ui/menu.gd:1477"
 ],
 "Forge one for the off hand": [
-"scripts/ui/menu.gd:1297"
+"scripts/ui/menu.gd:1478"
 ],
 "Pick a weapon you saved in the forge for either hand": [
-"scripts/ui/menu.gd:1300"
+"scripts/ui/menu.gd:1481"
 ],
 "Nothing saved yet: save a design in the forge first": [
-"scripts/ui/menu.gd:1303"
+"scripts/ui/menu.gd:1484"
 ],
 "%.1f kg · reach %.1f m%s": [
-"scripts/ui/menu.gd:1336"
+"scripts/ui/menu.gd:1517"
 ],
 " · two hands": [
-"scripts/ui/menu.gd:1336"
+"scripts/ui/menu.gd:1517"
 ],
 "In your %s": [
-"scripts/ui/menu.gd:1341"
+"scripts/ui/menu.gd:1522"
 ],
 "main hand": [
-"scripts/ui/menu.gd:1341",
+"scripts/ui/menu.gd:1522",
 "scripts/ui/smith_screen.gd:673"
 ],
 "off hand": [
-"scripts/ui/menu.gd:1341",
+"scripts/ui/menu.gd:1522",
 "scripts/ui/smith_screen.gd:673"
 ],
 "In both hands": [
-"scripts/ui/menu.gd:1341"
+"scripts/ui/menu.gd:1522"
 ],
-"Wave after wave of men and beasts, drawn at random, until you fall.": [
-"scripts/ui/menu.gd:1429",
-"scripts/ui/menu.gd:2119"
+"The endless arena": [
+"scripts/ui/menu.gd:1626"
 ],
-"A great foe every fifth wave; between the waves a breath, and a reward to pick.": [
-"scripts/ui/menu.gd:1429"
+"Your gear": [
+"scripts/ui/menu.gd:1626",
+"scripts/ui/menu.gd:2451"
 ],
-"Best: wave %d": [
-"scripts/ui/menu.gd:1434",
-"scripts/game/endless.gd:393"
+"Arms, armour and pots.": [
+"scripts/ui/menu.gd:1631"
 ],
-"Today's challenge: wave %d": [
-"scripts/ui/menu.gd:1436"
+"Wave after wave.": [
+"scripts/ui/menu.gd:1633",
+"scripts/ui/menu.gd:2345"
 ],
-"YOUR ARMS": [
-"scripts/ui/menu.gd:1450"
-],
-"Pick your armour": [
-"scripts/ui/menu.gd:1490"
-],
-"Today's challenge: the same waves for everyone": [
-"scripts/ui/menu.gd:1492",
-"scripts/game/endless.gd:162"
-],
-"YOUR BAG · %d kinds at most, %d of each": [
-"scripts/ui/menu.gd:1501"
-],
-"Into the arena": [
-"scripts/ui/menu.gd:1548"
-],
-"Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.": [
-"scripts/ui/menu.gd:1565",
-"scripts/ui/menu.gd:1962"
-],
-"No armour: put on what you like from the right.": [
-"scripts/ui/menu.gd:1574"
-],
-"Take it all off": [
-"scripts/ui/menu.gd:1576",
-"scripts/ui/menu.gd:1973"
-],
-"Take off": [
-"scripts/ui/menu.gd:1585",
-"scripts/ui/menu.gd:1935",
-"scripts/ui/menu.gd:1986",
-"scripts/ui/menu.gd:2828"
-],
-"Wear": [
-"scripts/ui/menu.gd:1585",
-"scripts/ui/menu.gd:1986"
-],
-"Wave %d beaten!": [
-"scripts/ui/menu.gd:1636",
-"scripts/game/endless.gd:187"
-],
-"Pick a reward: 1, 2 or 3": [
+"Friends fight beside you with this kit.": [
 "scripts/ui/menu.gd:1637"
 ],
+"Friends who come in later join the next run.": [
+"scripts/ui/menu.gd:1637"
+],
+"Best: wave %d": [
+"scripts/ui/menu.gd:1642",
+"scripts/game/endless.gd:566"
+],
+"Today's challenge: wave %d": [
+"scripts/ui/menu.gd:1644"
+],
+"YOUR ARMS": [
+"scripts/ui/menu.gd:1658"
+],
+"Pick your armour": [
+"scripts/ui/menu.gd:1700"
+],
+"Today's challenge: the same waves for everyone": [
+"scripts/ui/menu.gd:1703",
+"scripts/game/endless.gd:178"
+],
+"YOUR BAG · keys 1 to 9 · %d of %d kinds": [
+"scripts/ui/menu.gd:1711"
+],
+"Into the arena": [
+"scripts/ui/menu.gd:1712"
+],
+"Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.": [
+"scripts/ui/menu.gd:1729",
+"scripts/ui/menu.gd:2189"
+],
+"No armour: put on what you like from the right.": [
+"scripts/ui/menu.gd:1738"
+],
+"Take it all off": [
+"scripts/ui/menu.gd:1740",
+"scripts/ui/menu.gd:2200"
+],
+"Take off": [
+"scripts/ui/menu.gd:1749",
+"scripts/ui/menu.gd:2162",
+"scripts/ui/menu.gd:2213",
+"scripts/ui/menu.gd:3202"
+],
+"Wear": [
+"scripts/ui/menu.gd:1749",
+"scripts/ui/menu.gd:2213"
+],
+"Forged": [
+"scripts/ui/menu.gd:1794"
+],
+"%d pieces of armour": [
+"scripts/ui/menu.gd:1801"
+],
+"1 piece of armour": [
+"scripts/ui/menu.gd:1801"
+],
+"%d kinds of pot": [
+"scripts/ui/menu.gd:1802"
+],
+"1 kind of pot": [
+"scripts/ui/menu.gd:1802"
+],
+"Wave %d beaten!": [
+"scripts/ui/menu.gd:1839",
+"scripts/game/endless.gd:234"
+],
+"Pick a reward: 1, 2 or 3": [
+"scripts/ui/menu.gd:1840"
+],
+"%d s to pick, else the first is taken": [
+"scripts/ui/menu.gd:1847"
+],
 "Both your hands are full. Which one does Vulcanus take for the %s?": [
-"scripts/ui/menu.gd:1708"
+"scripts/ui/menu.gd:1935"
 ],
 "Sell the %s (main hand) · pay %d": [
-"scripts/ui/menu.gd:1715"
+"scripts/ui/menu.gd:1942"
 ],
 "Sell the %s (off hand) · pay %d": [
-"scripts/ui/menu.gd:1715"
+"scripts/ui/menu.gd:1942"
 ],
 "Keep both": [
-"scripts/ui/menu.gd:1723"
+"scripts/ui/menu.gd:1950"
 ],
 "Sell the %s to Vulcanus? It is gone for good.": [
-"scripts/ui/menu.gd:1744"
-],
-"You get %d denarii · you will have %d": [
-"scripts/ui/menu.gd:1747"
-],
-"Sell it": [
-"scripts/ui/menu.gd:1748"
-],
-"· %d worn": [
-"scripts/ui/menu.gd:1899"
-],
-"YOU WEAR": [
-"scripts/ui/menu.gd:1915"
-],
-"%s · %.1f kg": [
-"scripts/ui/menu.gd:1930",
-"scripts/ui/menu.gd:2825"
-],
-"Take off the %s": [
-"scripts/ui/menu.gd:1936"
-],
-"Armour for training": [
-"scripts/ui/menu.gd:1953"
-],
-"Make a piece at the bench (free)": [
-"scripts/ui/menu.gd:1957"
-],
-"You wear no armour in training. Put on what you like from the right.": [
 "scripts/ui/menu.gd:1971"
 ],
-"Delete the design": [
-"scripts/ui/menu.gd:1990"
+"You get %d denarii · you will have %d": [
+"scripts/ui/menu.gd:1974"
 ],
-"%s kept in My designs and worn": [
-"scripts/ui/menu.gd:2063"
+"Sell it": [
+"scripts/ui/menu.gd:1975"
 ],
-"%s kept in My designs": [
-"scripts/ui/menu.gd:2063"
-],
-"The piece": [
-"scripts/ui/menu.gd:2063"
-],
-"Single combat": [
-"scripts/ui/menu.gd:2112"
-],
-"The melee": [
-"scripts/ui/menu.gd:2113"
-],
-"Beasts and waves": [
-"scripts/ui/menu.gd:2114"
-],
-"Games for the Emperor": [
-"scripts/ui/menu.gd:2115"
-],
-"One against one, a quick bout. The Emperor may throw in a decree.": [
-"scripts/ui/menu.gd:2118"
-],
-"Three bouts with one rival. Floored: yield, or fight on wounded for double the stake.": [
-"scripts/ui/menu.gd:2120"
-],
-"The winner stays and the next challenger walks in. Reign for seven.": [
-"scripts/ui/menu.gd:2121"
-],
-"One foe after another, wave after wave. How long do you last?": [
-"scripts/ui/menu.gd:2122"
-],
-"Four gladiators on one sand. The last one standing wins.": [
-"scripts/ui/menu.gd:2123"
-],
-"Everyone against everyone, under three of the Emperor's decrees at once.": [
-"scripts/ui/menu.gd:2124"
-],
-"Red against Blue: players and bots split into two sides.": [
-"scripts/ui/menu.gd:2125"
-],
-"Players only, no bots: settle it among yourselves.": [
+"· %d worn": [
 "scripts/ui/menu.gd:2126"
 ],
-"Beasts pour through the gates in waves. Each wave beaten heals you.": [
-"scripts/ui/menu.gd:2127"
+"YOU WEAR": [
+"scripts/ui/menu.gd:2142"
 ],
-"Waves of gladiators against you and your friends, side by side.": [
-"scripts/ui/menu.gd:2128"
+"%s · %.1f kg": [
+"scripts/ui/menu.gd:2157",
+"scripts/ui/menu.gd:3199"
 ],
-"You are the Emperor: send decrees, beasts, weapons and tomatoes, then judge.": [
-"scripts/ui/menu.gd:2129"
+"Take off the %s": [
+"scripts/ui/menu.gd:2163"
 ],
-"Hold the circle alone for 20 seconds.": [
-"scripts/ui/menu.gd:2130"
+"Armour for training": [
+"scripts/ui/menu.gd:2180"
 ],
-"Every 15 seconds the Emperor takes a limb from everyone.": [
-"scripts/ui/menu.gd:2131"
+"Make a piece at the bench (free)": [
+"scripts/ui/menu.gd:2184"
 ],
-"Kick a severed head into the other goal. First to three.": [
-"scripts/ui/menu.gd:2132"
+"You wear no armour in training. Put on what you like from the right.": [
+"scripts/ui/menu.gd:2198"
 ],
-"Everyone forges weapons and armour against the clock, then all fight to the death with what they made.": [
-"scripts/ui/menu.gd:2133"
+"Delete the design": [
+"scripts/ui/menu.gd:2217"
+],
+"%s kept in My designs and worn": [
+"scripts/ui/menu.gd:2290"
+],
+"%s kept in My designs": [
+"scripts/ui/menu.gd:2290"
+],
+"The piece": [
+"scripts/ui/menu.gd:2290"
+],
+"Single combat": [
+"scripts/ui/menu.gd:2339"
+],
+"The melee": [
+"scripts/ui/menu.gd:2340"
+],
+"Beasts and waves": [
+"scripts/ui/menu.gd:2341"
+],
+"Games for the Emperor": [
+"scripts/ui/menu.gd:2342"
+],
+"One on one.": [
+"scripts/ui/menu.gd:2346"
+],
+"The winner stays on.": [
+"scripts/ui/menu.gd:2347"
+],
+"Knockout.": [
+"scripts/ui/menu.gd:2348"
+],
+"Most kills wins.": [
+"scripts/ui/menu.gd:2349"
+],
+"Red against Blue.": [
+"scripts/ui/menu.gd:2350"
+],
+"Beasts in waves.": [
+"scripts/ui/menu.gd:2351"
+],
+"Hold the circle.": [
+"scripts/ui/menu.gd:2352"
+],
+"A limb lost every 15 s.": [
+"scripts/ui/menu.gd:2353"
+],
+"Forge, then fight.": [
+"scripts/ui/menu.gd:2354"
 ],
 "The Arena": [
-"scripts/ui/menu.gd:2137"
+"scripts/ui/menu.gd:2358"
 ],
-"Your arms from the yard stay home: these fights hand out their own weapons.": [
-"scripts/ui/menu.gd:2138"
+"Your yard arms stay home.": [
+"scripts/ui/menu.gd:2361"
 ],
 "Back to the yard, all of you": [
-"scripts/ui/menu.gd:2157"
+"scripts/ui/menu.gd:2378"
+],
+"Fewer": [
+"scripts/ui/menu.gd:2444"
+],
+"Choose your gear": [
+"scripts/ui/menu.gd:2453"
+],
+"Duellists": [
+"scripts/ui/menu.gd:2475"
+],
+"A fight needs at least two: add a bot.": [
+"scripts/ui/menu.gd:2483"
+],
+"Begin": [
+"scripts/ui/menu.gd:2484"
+],
+"Choose your team": [
+"scripts/ui/menu.gd:2504"
 ],
 "The co-op campaign takes %d players at most, and %d of you are in the room. The arena modes take up to %d.": [
-"scripts/ui/menu.gd:2208"
+"scripts/ui/menu.gd:2588"
 ],
 "III": [
-"scripts/ui/menu.gd:2226",
-"scripts/game/match.gd:1012",
+"scripts/ui/menu.gd:2606",
+"scripts/game/match.gd:1357",
 "scripts/game/masterworks.gd:113"
 ],
 "VII": [
-"scripts/ui/menu.gd:2226",
-"scripts/game/match.gd:1012"
+"scripts/ui/menu.gd:2606",
+"scripts/game/match.gd:1357"
 ],
 "SEVEN DAYS · THE EMPEROR'S GAMES": [
-"scripts/ui/menu.gd:2230"
+"scripts/ui/menu.gd:2610"
 ],
 "BREAD & CIRCUSES": [
-"scripts/ui/menu.gd:2231"
+"scripts/ui/menu.gd:2611"
 ],
 "The gods are watching": [
-"scripts/ui/menu.gd:2240"
+"scripts/ui/menu.gd:2620"
 ],
 "Day %s is over. Pick one blessing for the rest of the run.": [
-"scripts/ui/menu.gd:2241"
+"scripts/ui/menu.gd:2621"
 ],
 "%s blesses you": [
-"scripts/ui/menu.gd:2248"
+"scripts/ui/menu.gd:2628"
 ],
 "Day %s · %s": [
-"scripts/ui/menu.gd:2253"
+"scripts/ui/menu.gd:2633"
 ],
 "  · boss": [
-"scripts/ui/menu.gd:2258"
+"scripts/ui/menu.gd:2638"
 ],
 "Gold: %d · blessings: %s · kit: %s%s": [
-"scripts/ui/menu.gd:2266"
+"scripts/ui/menu.gd:2646"
 ],
 "nothing yet": [
-"scripts/ui/menu.gd:2267"
+"scripts/ui/menu.gd:2647"
 ],
 " · DAILY GAMES": [
-"scripts/ui/menu.gd:2267"
+"scripts/ui/menu.gd:2647"
 ],
 "Fight: %s": [
-"scripts/ui/menu.gd:2268"
+"scripts/ui/menu.gd:2648"
 ],
 "Give up the run": [
-"scripts/ui/menu.gd:2269"
+"scripts/ui/menu.gd:2649"
 ],
 "gave up": [
-"scripts/ui/menu.gd:2272"
+"scripts/ui/menu.gd:2652"
 ],
 "You walk out of the arena. The ludus keeps what you earned.": [
-"scripts/ui/menu.gd:2273"
+"scripts/ui/menu.gd:2653"
 ],
 "Seven days of bouts, beasts and bosses for the Emperor. Gold buys pots between bouts; after each day a god offers a blessing. Fall once and the run is over.": [
-"scripts/ui/menu.gd:2278"
+"scripts/ui/menu.gd:2658"
 ],
 "Begin a new run": [
-"scripts/ui/menu.gd:2279"
+"scripts/ui/menu.gd:2659"
 ],
 "Day I begins": [
-"scripts/ui/menu.gd:2281"
+"scripts/ui/menu.gd:2661"
 ],
 "The Daily Games · %s": [
-"scripts/ui/menu.gd:2282"
+"scripts/ui/menu.gd:2662"
 ],
 "Today's games: the same bouts, decrees and blessings for everyone": [
-"scripts/ui/menu.gd:2284"
+"scripts/ui/menu.gd:2664"
 ],
 "The ludus · %d denarii": [
-"scripts/ui/menu.gd:2285"
+"scripts/ui/menu.gd:2665"
 ],
 "%s (%d/%d) · maxed": [
-"scripts/ui/menu.gd:2290"
+"scripts/ui/menu.gd:2670"
 ],
 "%s bought": [
-"scripts/ui/menu.gd:2294"
+"scripts/ui/menu.gd:2674"
 ],
 "Hall of Fame": [
-"scripts/ui/menu.gd:2300"
+"scripts/ui/menu.gd:2680"
 ],
 "%d. %s · %s · %d bouts, %d kills%s": [
-"scripts/ui/menu.gd:2303"
+"scripts/ui/menu.gd:2683"
 ],
 "won the rudis": [
-"scripts/ui/menu.gd:2303"
+"scripts/ui/menu.gd:2683"
 ],
 "crowned by the Emperor": [
-"scripts/ui/menu.gd:2303"
+"scripts/ui/menu.gd:2683"
 ],
 "fell on day %s to %s": [
-"scripts/ui/menu.gd:2303"
+"scripts/ui/menu.gd:2683"
 ],
 "the arena": [
-"scripts/ui/menu.gd:2303",
-"scripts/ui/menu.gd:2399"
+"scripts/ui/menu.gd:2683",
+"scripts/ui/menu.gd:2779"
 ],
 " · daily": [
-"scripts/ui/menu.gd:2303"
+"scripts/ui/menu.gd:2683"
 ],
 " · the campaign": [
-"scripts/ui/menu.gd:2303"
+"scripts/ui/menu.gd:2683"
 ],
 "Gold: %d · what you buy is used in the next bouts (keys 1 to 8)": [
-"scripts/ui/menu.gd:2312"
+"scripts/ui/menu.gd:2692"
 ],
 "Buy · %d gold": [
-"scripts/ui/menu.gd:2332"
+"scripts/ui/menu.gd:2712"
 ],
 "Not enough gold": [
-"scripts/ui/menu.gd:2335"
+"scripts/ui/menu.gd:2715"
 ],
 "Back to the games": [
-"scripts/ui/menu.gd:2350"
+"scripts/ui/menu.gd:2730"
 ],
 "The ludus earns %d denarii from this run.": [
-"scripts/ui/menu.gd:2376"
+"scripts/ui/menu.gd:2756"
 ],
 "Victory! +%d gold": [
-"scripts/ui/menu.gd:2390"
+"scripts/ui/menu.gd:2770"
 ],
 "Victory! +%d gold. The day is done.": [
-"scripts/ui/menu.gd:2392"
+"scripts/ui/menu.gd:2772"
 ],
 "PLUTO SAYS NO: you are sent back from the underworld. Fight the bout again.": [
-"scripts/ui/menu.gd:2394"
+"scripts/ui/menu.gd:2774"
 ],
 "THE EMPEROR CROWNS YOU! Seven days, and you still stand. %s": [
-"scripts/ui/menu.gd:2397"
+"scripts/ui/menu.gd:2777"
 ],
 "You fell on day %s. %s": [
-"scripts/ui/menu.gd:2400"
+"scripts/ui/menu.gd:2780"
 ],
 "Press its number: used on you at once": [
-"scripts/ui/menu.gd:2405"
+"scripts/ui/menu.gd:2785"
 ],
 "Press its number: laid or bowled in front of you": [
-"scripts/ui/menu.gd:2405"
+"scripts/ui/menu.gd:2785"
 ],
 "Its number takes it in hand; hold F to aim, let go to throw": [
-"scripts/ui/menu.gd:2405"
+"scripts/ui/menu.gd:2785"
 ],
 "Its number picks it for your bow: every arrow you loose is this one till they run out; its number again puts it back": [
-"scripts/ui/menu.gd:2406"
+"scripts/ui/menu.gd:2786"
 ],
 "Back to the arena": [
-"scripts/ui/menu.gd:2496"
+"scripts/ui/menu.gd:2876"
 ],
 "Off-hand weapon": [
-"scripts/ui/menu.gd:2545",
-"scripts/ui/menu.gd:2761"
+"scripts/ui/menu.gd:2925",
+"scripts/ui/menu.gd:3135"
 ],
 "Mend it first: the smith reshapes only a sound weapon": [
-"scripts/ui/menu.gd:2564"
+"scripts/ui/menu.gd:2944"
 ],
 "Only the host of a room starts Forge and Fight": [
-"scripts/ui/menu.gd:2595"
+"scripts/ui/menu.gd:2975"
 ],
 "Forge and Fight": [
-"scripts/ui/menu.gd:2600",
-"scripts/ui/menu.gd:2641",
-"scripts/ui/menu.gd:2797"
+"scripts/ui/menu.gd:2980",
+"scripts/ui/menu.gd:3019",
+"scripts/ui/menu.gd:3171"
 ],
 "Time to forge the weapons": [
-"scripts/ui/menu.gd:2605"
+"scripts/ui/menu.gd:2985"
 ],
 "Time to make the armour": [
-"scripts/ui/menu.gd:2605"
+"scripts/ui/menu.gd:2985"
 ],
 "Time limit on the fight": [
-"scripts/ui/menu.gd:2605"
+"scripts/ui/menu.gd:2985"
 ],
 "%d min": [
-"scripts/ui/menu.gd:2612"
+"scripts/ui/menu.gd:2992"
 ],
 "No armour": [
-"scripts/ui/menu.gd:2612"
+"scripts/ui/menu.gd:2992"
 ],
 "To the death": [
-"scripts/ui/menu.gd:2612"
+"scripts/ui/menu.gd:2992",
+"scripts/game/modes.gd:14"
 ],
 "Wait for at least one friend in the room: it is a fight between players.": [
-"scripts/ui/menu.gd:2618"
+"scripts/ui/menu.gd:2998"
 ],
 "To the forges!": [
-"scripts/ui/menu.gd:2619"
-],
-"Everyone forges weapons against the clock, then all fight to the death with what they made.": [
-"scripts/ui/menu.gd:2627"
+"scripts/ui/menu.gd:2999"
 ],
 "Weapons": [
-"scripts/ui/menu.gd:2677",
+"scripts/ui/menu.gd:3055",
 "scripts/ui/smith_screen.gd:124"
 ],
 "My weapon": [
-"scripts/ui/menu.gd:2761"
+"scripts/ui/menu.gd:3135"
 ],
 "%s · %.1f kg · reach %.2f m": [
-"scripts/ui/menu.gd:2780"
+"scripts/ui/menu.gd:3154"
 ],
 "A round shield": [
-"scripts/ui/menu.gd:2782"
+"scripts/ui/menu.gd:3156"
 ],
 "Nothing yet: bare fists": [
-"scripts/ui/menu.gd:2783"
+"scripts/ui/menu.gd:3157"
 ],
 "Forge and Fight is over.": [
-"scripts/ui/menu.gd:2794"
+"scripts/ui/menu.gd:3168"
 ],
 "Forge your weapons: %d min. When the time is up, everyone fights with what is on his anvil.": [
-"scripts/ui/menu.gd:2800"
+"scripts/ui/menu.gd:3174"
 ],
 "MAIN HAND": [
-"scripts/ui/menu.gd:2802"
+"scripts/ui/menu.gd:3176"
 ],
 "OFF HAND": [
-"scripts/ui/menu.gd:2802"
+"scripts/ui/menu.gd:3176"
 ],
 "Keep forging": [
-"scripts/ui/menu.gd:2808"
+"scripts/ui/menu.gd:3182"
 ],
 "Forge it": [
-"scripts/ui/menu.gd:2808"
+"scripts/ui/menu.gd:3182"
 ],
 "Empty hand": [
-"scripts/ui/menu.gd:2813"
+"scripts/ui/menu.gd:3187"
 ],
 "Make your armour at the bench: %d min. A piece counts once it is made.": [
-"scripts/ui/menu.gd:2818"
+"scripts/ui/menu.gd:3192"
 ],
 "No armour made yet.": [
-"scripts/ui/menu.gd:2821"
+"scripts/ui/menu.gd:3195"
 ],
 "Make a piece at the bench": [
-"scripts/ui/menu.gd:2833"
+"scripts/ui/menu.gd:3207"
 ],
 "The forges go cold. To the sand!": [
-"scripts/ui/menu.gd:2837"
+"scripts/ui/menu.gd:3211"
 ],
 "Not ready yet": [
-"scripts/ui/menu.gd:2842"
+"scripts/ui/menu.gd:3216"
 ],
 "I'm ready": [
-"scripts/ui/menu.gd:2842"
+"scripts/ui/menu.gd:3216"
 ],
 "%d still forging": [
-"scripts/ui/menu.gd:2843"
+"scripts/ui/menu.gd:3217"
 ],
-"Fight the campaign together. The host's game runs the fight; friends join the room.": [
-"scripts/ui/menu.gd:2860"
+"Fights, tournaments, teams and the endless arena. Everyone has a gladiator of his own here and money is no object; your campaign is never touched.": [
+"scripts/ui/menu.gd:3277"
+],
+"The co-op campaign, bout after bout. The party's purse is the host's, so money is limited as in the campaign.": [
+"scripts/ui/menu.gd:3277"
+],
+"Fights · teams · endless · money is no object": [
+"scripts/ui/menu.gd:3278"
+],
+"Co-op · bout after bout": [
+"scripts/ui/menu.gd:3278"
+],
+"OPEN A ROOM": [
+"scripts/ui/menu.gd:3290"
 ],
 "Host a Steam lobby": [
-"scripts/ui/menu.gd:2862"
+"scripts/ui/menu.gd:3292"
 ],
 "Friends only": [
-"scripts/ui/menu.gd:2862"
+"scripts/ui/menu.gd:3292"
 ],
-"Refresh rooms": [
-"scripts/ui/menu.gd:2862"
-],
-"Steam is not running: host or join by address (LAN, or a forwarded port %d).": [
-"scripts/ui/menu.gd:2867"
-],
-"Host address, e.g. 192.168.1.20": [
-"scripts/ui/menu.gd:2869"
+"Steam multiplayer is not in this build": [
+"scripts/ui/menu.gd:3296"
 ],
 "Host by address": [
-"scripts/ui/menu.gd:2871"
+"scripts/ui/menu.gd:3298"
 ],
 "Could not open port %d": [
-"scripts/ui/menu.gd:2874",
-"scripts/ui/menu.gd:2897"
+"scripts/ui/menu.gd:3302",
+"scripts/ui/menu.gd:3349"
+],
+"JOIN A ROOM": [
+"scripts/ui/menu.gd:3303"
+],
+"Refresh rooms": [
+"scripts/ui/menu.gd:3305"
+],
+"Host address, e.g. 192.168.1.20": [
+"scripts/ui/menu.gd:3310"
 ],
 "Join": [
-"scripts/ui/menu.gd:2874",
-"scripts/ui/menu.gd:2913"
+"scripts/ui/menu.gd:3313",
+"scripts/ui/menu.gd:3396"
 ],
 "Could not connect": [
-"scripts/ui/menu.gd:2877"
+"scripts/ui/menu.gd:3319"
 ],
 "Could not connect to %s": [
-"scripts/ui/menu.gd:2903"
+"scripts/ui/menu.gd:3361"
 ],
 "No open rooms. Host one and invite your friends.": [
-"scripts/ui/menu.gd:2911"
-],
-"Unmute": [
-"scripts/ui/menu.gd:2922"
-],
-"Mute": [
-"scripts/ui/menu.gd:2922"
-],
-"Stop hearing this player's voice (only for you)": [
-"scripts/ui/menu.gd:2928"
-],
-"Remove": [
-"scripts/ui/menu.gd:2931"
-],
-"Send this player out of the room: they cannot come back until you open a new one": [
-"scripts/ui/menu.gd:2932"
-],
-"Click again to remove": [
-"scripts/ui/menu.gd:2936"
-],
-"The room": [
-"scripts/ui/menu.gd:2944"
-],
-"You are the host.": [
-"scripts/ui/menu.gd:2945"
-],
-"Joining the host's yard...": [
-"scripts/ui/menu.gd:2945"
-],
-"· %s (you)": [
-"scripts/ui/menu.gd:2946"
-],
-"Co-op campaign: bout %d · %s · %s": [
-"scripts/ui/menu.gd:2951"
-],
-"Death": [
-"scripts/ui/menu.gd:2960"
-],
-"Start the co-op campaign · bout %d": [
-"scripts/ui/menu.gd:2961"
-],
-"Into the yard together (shop, heal, play)": [
-"scripts/ui/menu.gd:2964"
-],
-"Leave": [
-"scripts/ui/menu.gd:2965"
+"scripts/ui/menu.gd:3392"
 ],
 "Game": [
-"scripts/ui/menu.gd:2971"
+"scripts/ui/menu.gd:3427"
 ],
 "Graphics": [
-"scripts/ui/menu.gd:2971",
-"scripts/ui/menu.gd:3089"
+"scripts/ui/menu.gd:3427",
+"scripts/ui/menu.gd:3582"
 ],
 "Sound": [
-"scripts/ui/menu.gd:2971",
-"scripts/ui/menu.gd:3170",
+"scripts/ui/menu.gd:3427",
+"scripts/ui/menu.gd:3663",
 "scripts/ui/smith_screen.gd:654"
 ],
 "Options": [
-"scripts/ui/menu.gd:2975"
+"scripts/ui/menu.gd:3431"
 ],
 "Back to the game": [
-"scripts/ui/menu.gd:2998"
+"scripts/ui/menu.gd:3454"
+],
+"Credits & licences": [
+"scripts/ui/menu.gd:3464"
 ],
 "Automatic": [
-"scripts/ui/menu.gd:3039"
+"scripts/ui/menu.gd:3530"
 ],
 "Language": [
-"scripts/ui/menu.gd:3053"
+"scripts/ui/menu.gd:3544"
 ],
 "Full": [
-"scripts/ui/menu.gd:3055"
+"scripts/ui/menu.gd:3546"
 ],
 "Reduced": [
-"scripts/ui/menu.gd:3056"
+"scripts/ui/menu.gd:3547"
 ],
 "Gore": [
-"scripts/ui/menu.gd:3059"
+"scripts/ui/menu.gd:3550"
 ],
 "Reduced: the insides drawn as plain flesh, no guts spill. The wounds hurt the same. From the next fight.": [
-"scripts/ui/menu.gd:3059"
+"scripts/ui/menu.gd:3550"
 ],
 "No decrees": [
-"scripts/ui/menu.gd:3062"
+"scripts/ui/menu.gd:3553",
+"scripts/game/fight_opts.gd:94"
 ],
 "Decrees sometimes": [
-"scripts/ui/menu.gd:3062"
+"scripts/ui/menu.gd:3553"
 ],
 "Decrees always": [
-"scripts/ui/menu.gd:3062"
+"scripts/ui/menu.gd:3553"
 ],
 "The Emperor's decrees": [
-"scripts/ui/menu.gd:3066"
+"scripts/ui/menu.gd:3557"
 ],
 "Odd rules the Emperor lays on an arena duel.": [
-"scripts/ui/menu.gd:3066"
+"scripts/ui/menu.gd:3557"
 ],
 "Kill cam: the best kill replayed at the end of a fight (alone and online)": [
-"scripts/ui/menu.gd:3067"
+"scripts/ui/menu.gd:3558"
+],
+"Blurred, doubled view after a blow to the head (from the next fight)": [
+"scripts/ui/menu.gd:3559"
+],
+"Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach, and a ring marks a blow you cannot see (from the next fight)": [
+"scripts/ui/menu.gd:3560"
 ],
 "Mouse sensitivity": [
-"scripts/ui/menu.gd:3070"
+"scripts/ui/menu.gd:3563"
 ],
 "Left-handed (the right button swings the main weapon)": [
-"scripts/ui/menu.gd:3071"
+"scripts/ui/menu.gd:3564"
 ],
 "Invert vertical look": [
-"scripts/ui/menu.gd:3072"
+"scripts/ui/menu.gd:3565"
 ],
 "Rebind keys · gamepad": [
-"scripts/ui/menu.gd:3073"
+"scripts/ui/menu.gd:3566"
 ],
 "Mouse looks; hold the left button and move the mouse to swing the main hand, the right button for the shield. WASD move, Shift run, Space jump, Ctrl crouch, E kick, C thrust, the wheel turns the blade, H takes it in both hands, J swaps hands, Esc frees the mouse.": [
-"scripts/ui/menu.gd:3074"
+"scripts/ui/menu.gd:3567"
 ],
 "Low: no shadows or effects lighting. Ultra: global illumination and fog.": [
-"scripts/ui/menu.gd:3089"
+"scripts/ui/menu.gd:3582"
 ],
 "Anti-aliasing": [
-"scripts/ui/menu.gd:3097"
+"scripts/ui/menu.gd:3590"
 ],
 "MSAA smooths the edges of the blocks and keeps everything else sharp (4x is the best balance; 8x for strong cards). FXAA is the lightest but blurs the picture.": [
-"scripts/ui/menu.gd:3097"
+"scripts/ui/menu.gd:3590"
 ],
 "Detailed (new)": [
-"scripts/ui/menu.gd:3099"
+"scripts/ui/menu.gd:3592"
 ],
 "Classic": [
-"scripts/ui/menu.gd:3100"
+"scripts/ui/menu.gd:3593"
 ],
 "Characters": [
-"scripts/ui/menu.gd:3106"
+"scripts/ui/menu.gd:3599"
 ],
 "Detailed: gladiators, giants and beasts in voxels half the size, with muscles, hands and feet; wounds open on skin, fat, flesh and bone. Classic: the blocks as they were. Only the look: every blow lands the same.": [
-"scripts/ui/menu.gd:3106"
+"scripts/ui/menu.gd:3599"
 ],
 "Voxel shading: corners and creases between blocks in soft shadow": [
-"scripts/ui/menu.gd:3107"
+"scripts/ui/menu.gd:3600"
 ],
 "Smooth": [
-"scripts/ui/menu.gd:3113"
+"scripts/ui/menu.gd:3606"
 ],
 "Blocky voxels": [
-"scripts/ui/menu.gd:3114"
+"scripts/ui/menu.gd:3607"
 ],
 "Bodies": [
-"scripts/ui/menu.gd:3117"
+"scripts/ui/menu.gd:3610"
 ],
 "Smooth: a skin drawn over the voxels (they still take every cut). Applies from the next fight.": [
-"scripts/ui/menu.gd:3117"
+"scripts/ui/menu.gd:3610"
 ],
 "Display": [
-"scripts/ui/menu.gd:3125"
+"scripts/ui/menu.gd:3618"
 ],
 "F11 toggles full screen. F3 shows the frame rate.": [
-"scripts/ui/menu.gd:3125"
+"scripts/ui/menu.gd:3618"
 ],
 "%d × %d (this screen)": [
-"scripts/ui/menu.gd:3130"
+"scripts/ui/menu.gd:3623"
 ],
 "Window": [
-"scripts/ui/menu.gd:3136",
-"scripts/ui/menu.gd:3178"
+"scripts/ui/menu.gd:3629",
+"scripts/ui/menu.gd:3671"
 ],
 "3D resolution": [
-"scripts/ui/menu.gd:3144"
+"scripts/ui/menu.gd:3637"
 ],
 "Auto: full up to 1440p, sharpened down on 4K and wider screens. Menus are always sharp.": [
-"scripts/ui/menu.gd:3144"
+"scripts/ui/menu.gd:3637"
 ],
 "Draws in step with the screen: no tearing, no wasted frames.": [
-"scripts/ui/menu.gd:3151"
+"scripts/ui/menu.gd:3644"
 ],
 "Frame rate cap": [
-"scripts/ui/menu.gd:3159"
+"scripts/ui/menu.gd:3652"
 ],
 "A ceiling on the frames drawn a second: cooler and quieter on a strong PC, steadier on a laptop.": [
-"scripts/ui/menu.gd:3159"
+"scripts/ui/menu.gd:3652"
 ],
 "Text and menus": [
-"scripts/ui/menu.gd:3167"
+"scripts/ui/menu.gd:3660"
 ],
 "The size of the menus and the HUD: larger for a TV, a 4K screen or the Deck. Changes at once.": [
-"scripts/ui/menu.gd:3167"
+"scripts/ui/menu.gd:3660"
 ],
 "Music": [
-"scripts/ui/menu.gd:3173",
+"scripts/ui/menu.gd:3666",
 "scripts/autoload/music.gd:91",
 "scripts/autoload/music.gd:94",
 "scripts/autoload/music.gd:102"
 ],
 "Full screen": [
-"scripts/ui/menu.gd:3178"
+"scripts/ui/menu.gd:3671"
 ],
 "Full screen (exclusive)": [
-"scripts/ui/menu.gd:3178"
+"scripts/ui/menu.gd:3671"
 ],
 "Window, maximized": [
-"scripts/ui/menu.gd:3178"
+"scripts/ui/menu.gd:3671"
 ],
 "FXAA (soft)": [
-"scripts/ui/menu.gd:3179"
+"scripts/ui/menu.gd:3672"
 ],
 "SMAA": [
-"scripts/ui/menu.gd:3179"
+"scripts/ui/menu.gd:3672"
 ],
 "MSAA 2x": [
-"scripts/ui/menu.gd:3179"
+"scripts/ui/menu.gd:3672"
 ],
 "MSAA 4x": [
-"scripts/ui/menu.gd:3179"
+"scripts/ui/menu.gd:3672"
 ],
 "MSAA 8x": [
-"scripts/ui/menu.gd:3179"
+"scripts/ui/menu.gd:3672"
 ],
 "Auto": [
-"scripts/ui/menu.gd:3197"
+"scripts/ui/menu.gd:3690"
 ],
 "Smaller": [
-"scripts/ui/menu.gd:3256"
+"scripts/ui/menu.gd:3773"
 ],
 "Small": [
-"scripts/ui/menu.gd:3256"
+"scripts/ui/menu.gd:3773"
 ],
 "Normal": [
-"scripts/ui/menu.gd:3256"
+"scripts/ui/menu.gd:3773"
 ],
 "Large": [
-"scripts/ui/menu.gd:3256"
+"scripts/ui/menu.gd:3773"
 ],
 "Larger": [
-"scripts/ui/menu.gd:3256"
+"scripts/ui/menu.gd:3773"
 ],
 "Largest": [
-"scripts/ui/menu.gd:3256"
+"scripts/ui/menu.gd:3773"
 ],
 "Campaign · stage %d": [
-"scripts/ui/menu.gd:3394"
+"scripts/ui/menu.gd:3965"
 ],
 "How the crowd will know you. The champion on the right wears it as you choose.": [
-"scripts/ui/menu.gd:3526"
+"scripts/ui/menu.gd:4125"
 ],
 "Skin": [
-"scripts/ui/menu.gd:3547"
+"scripts/ui/menu.gd:4146"
 ],
 "Loincloth and cape": [
-"scripts/ui/menu.gd:3549"
+"scripts/ui/menu.gd:4148"
 ],
 "Natural": [
-"scripts/ui/menu.gd:3560"
+"scripts/ui/menu.gd:4159"
 ],
 "Broad nose": [
-"scripts/ui/menu.gd:3560"
+"scripts/ui/menu.gd:4159"
 ],
 "None": [
-"scripts/ui/menu.gd:3560"
+"scripts/ui/menu.gd:4159"
 ],
 "◀  Turn": [
-"scripts/ui/menu.gd:3578"
+"scripts/ui/menu.gd:4177"
 ],
 "Turn  ▶": [
-"scripts/ui/menu.gd:3578"
+"scripts/ui/menu.gd:4177"
 ],
 "or drag him round": [
-"scripts/ui/menu.gd:3578"
+"scripts/ui/menu.gd:4177"
 ],
 "Random": [
-"scripts/ui/menu.gd:3579"
+"scripts/ui/menu.gd:4178"
 ],
 "Done  (Esc)": [
-"scripts/ui/menu.gd:3590"
+"scripts/ui/menu.gd:4189"
 ],
 "You were carried off the sand: the physician will see to your wounds.": [
-"scripts/ui/menu.gd:3695"
+"scripts/ui/menu.gd:4297"
+],
+"Round %d of %d next": [
+"scripts/ui/menu.gd:4374"
+],
+"A deciding round next": [
+"scripts/ui/menu.gd:4374"
+],
+"%s is King of the Arena!": [
+"scripts/ui/menu.gd:4498"
+],
+"%s holds the arena (%d)": [
+"scripts/ui/menu.gd:4498",
+"scripts/game/modes.gd:673"
+],
+"Next: %s": [
+"scripts/ui/menu.gd:4499"
+],
+"Crixus": [
+"scripts/ui/menu.gd:4530",
+"scripts/game/modes.gd:115",
+"scripts/game/modes.gd:223"
+],
+"%s goes on": [
+"scripts/ui/menu.gd:4597"
+],
+"%s is out": [
+"scripts/ui/menu.gd:4598"
+],
+"%s is the champion!": [
+"scripts/ui/menu.gd:4600"
+],
+"The tournament is won": [
+"scripts/ui/menu.gd:4601"
+],
+"The tournament is over": [
+"scripts/ui/menu.gd:4603"
+],
+"No player is left in it": [
+"scripts/ui/menu.gd:4604"
 ],
 "You fell. Back to the last checkpoint: bout %d, as you left it.": [
-"scripts/ui/menu.gd:3770",
-"scripts/ui/menu.gd:3869",
-"scripts/game/match.gd:2304"
+"scripts/ui/menu.gd:4680",
+"scripts/ui/menu.gd:4789",
+"scripts/game/match.gd:3209"
 ],
 "Stage %d cleared: %d denarii.": [
-"scripts/ui/menu.gd:3813"
+"scripts/ui/menu.gd:4691",
+"scripts/ui/menu.gd:4733"
 ],
 "The trader brings a new ware: %s.": [
-"scripts/ui/menu.gd:3821"
+"scripts/ui/menu.gd:4741"
 ],
 "You fell. The campaign is over; a new one begins at bout 1.": [
-"scripts/ui/menu.gd:3869"
+"scripts/ui/menu.gd:4789"
+],
+"Up again in %d s": [
+"scripts/ui/menu.gd:5052"
+],
+"You fall": [
+"scripts/ui/menu.gd:5106",
+"scripts/game/match.gd:3210"
+],
+"Bout %d won": [
+"scripts/ui/menu.gd:5108",
+"scripts/game/match.gd:3237"
+],
+"Stage %d cleared": [
+"scripts/ui/menu.gd:5108",
+"scripts/game/match.gd:3237"
+],
+"Continue": [
+"scripts/ui/menu.gd:5131"
 ],
 "Most kills: %s (%d)": [
-"scripts/ui/menu.gd:4100"
+"scripts/ui/menu.gd:5139"
 ],
 "Lifted the most friends: %s (%d)": [
-"scripts/ui/menu.gd:4100"
+"scripts/ui/menu.gd:5139"
 ],
 "Left the most limbs on the sand: %s (%d)": [
-"scripts/ui/menu.gd:4101"
+"scripts/ui/menu.gd:5140"
 ],
 "The crowd's favourite most often: %s (%d bouts)": [
-"scripts/ui/menu.gd:4101"
+"scripts/ui/menu.gd:5140"
 ],
 "The weapon that killed the most: %s (%d)": [
-"scripts/ui/menu.gd:4132"
+"scripts/ui/menu.gd:5171"
 ],
 "THE SCROLL OF THE GAMES": [
-"scripts/ui/menu.gd:4152",
-"scripts/ui/menu.gd:4301"
+"scripts/ui/menu.gd:5191",
+"scripts/ui/menu.gd:5340"
 ],
 "The run is over. The scribe reads out what you did in it.": [
-"scripts/ui/menu.gd:4154"
+"scripts/ui/menu.gd:5193"
 ],
 "Back to the yard": [
-"scripts/ui/menu.gd:4156",
-"scripts/ui/menu.gd:4163"
+"scripts/ui/menu.gd:5195",
+"scripts/ui/menu.gd:5202",
+"scripts/ui/menu.gd:5493"
 ],
 "The run is over. The scribe reads out what each of you did in it.": [
-"scripts/ui/menu.gd:4158"
+"scripts/ui/menu.gd:5197"
 ],
 "Back to the room": [
-"scripts/ui/menu.gd:4161",
-"scripts/ui/menu.gd:4337"
+"scripts/ui/menu.gd:5200",
+"scripts/ui/menu.gd:5376"
 ],
 "Bouts": [
-"scripts/ui/menu.gd:4175"
-],
-"Kills": [
-"scripts/ui/menu.gd:4175",
-"scripts/game/run_scroll.gd:8"
+"scripts/ui/menu.gd:5214"
 ],
 "Friends lifted": [
-"scripts/ui/menu.gd:4175"
+"scripts/ui/menu.gd:5214",
+"scripts/game/bout_report.gd:23"
 ],
 "Limbs lost": [
-"scripts/ui/menu.gd:4175",
+"scripts/ui/menu.gd:5214",
+"scripts/game/bout_report.gd:22",
 "scripts/game/run_scroll.gd:8"
 ],
 "Crowned": [
-"scripts/ui/menu.gd:4175"
+"scripts/ui/menu.gd:5214"
 ],
 "ONE RUDIS": [
-"scripts/ui/menu.gd:4207"
+"scripts/ui/menu.gd:5246"
 ],
 "The Emperor rises. The crowd is on its feet. He holds out one wooden sword, not one for each of you: one of you goes free. Share the glory, all of you named on the scroll, or fight one another for it on the sand?": [
-"scripts/ui/menu.gd:4208"
+"scripts/ui/menu.gd:5247"
 ],
 "Share the glory": [
-"scripts/ui/menu.gd:4215"
+"scripts/ui/menu.gd:5254"
 ],
 "Fight for it": [
-"scripts/ui/menu.gd:4216"
+"scripts/ui/menu.gd:5255"
 ],
 "You would share the glory. %d of %d have spoken.": [
-"scripts/ui/menu.gd:4219"
+"scripts/ui/menu.gd:5258"
 ],
 "You would fight for it. %d of %d have spoken.": [
-"scripts/ui/menu.gd:4219"
+"scripts/ui/menu.gd:5258"
 ],
 "Settle it with those who have spoken": [
-"scripts/ui/menu.gd:4222"
+"scripts/ui/menu.gd:5261"
 ],
 "%s took the one rudis, won on the sand from the friends who walked the ladder with him.": [
-"scripts/ui/menu.gd:4290"
+"scripts/ui/menu.gd:5329"
 ],
 "The glory shared: %s, named together in the Hall of Fame.": [
-"scripts/ui/menu.gd:4292"
+"scripts/ui/menu.gd:5331"
 ],
 "The Emperor rises. The crowd is on its feet. The wooden sword is put in your hand: %d bouts, every beast and monster of the ladder, and you are free.": [
-"scripts/ui/menu.gd:4293"
+"scripts/ui/menu.gd:5332"
 ],
 "Your name is in the Hall of Fame.": [
-"scripts/ui/menu.gd:4295"
+"scripts/ui/menu.gd:5334"
 ],
 "The Emperor's gilded rudis hangs on the smith's rack, yours to fight with, and the freedman's cap is yours to wear (Your gladiator: Hat).": [
-"scripts/ui/menu.gd:4297"
+"scripts/ui/menu.gd:5336"
 ],
 "UNBROKEN. One life, and you never fell. The Emperor sets a laurel of gold on your head (Your gladiator: Hat), and Doctore will teach you Virtus, which no death can take.": [
-"scripts/ui/menu.gd:4305"
+"scripts/ui/menu.gd:5344"
 ],
 "But the arena calls. Campaign %s waits in the yard: your gladiator, his arms and his purse as they are; the foes a third tougher, the beasts bigger.": [
-"scripts/ui/menu.gd:4308"
+"scripts/ui/menu.gd:5347"
 ],
 "Back to the ludus": [
-"scripts/ui/menu.gd:4309"
+"scripts/ui/menu.gd:5348"
 ],
 "Rudis": [
-"scripts/ui/menu.gd:4318",
+"scripts/ui/menu.gd:5357",
 "data/presets.json#name"
 ],
 "The end of the demo": [
-"scripts/ui/menu.gd:4329"
+"scripts/ui/menu.gd:5368"
 ],
 "You have fought through all %d bouts of the demo.": [
-"scripts/ui/menu.gd:4330"
+"scripts/ui/menu.gd:5369"
 ],
 "Play the demo again from bout 1": [
-"scripts/ui/menu.gd:4332"
+"scripts/ui/menu.gd:5371"
 ],
 "Screenshot saved: %s": [
-"scripts/ui/menu.gd:4350"
+"scripts/ui/menu.gd:5389"
 ],
 "A NEW CAMPAIGN": [
-"scripts/ui/menu.gd:4380"
+"scripts/ui/menu.gd:5437"
 ],
 " · CO-OP": [
-"scripts/ui/menu.gd:4380"
+"scripts/ui/menu.gd:5437"
 ],
 "How will you die?": [
-"scripts/ui/menu.gd:4381"
+"scripts/ui/menu.gd:5438"
 ],
 "Earned: the Unbroken laurel, and Virtus from the trainer.": [
-"scripts/ui/menu.gd:4407"
+"scripts/ui/menu.gd:5464"
 ],
 "The reward: the Unbroken laurel, and Virtus from the trainer.": [
-"scripts/ui/menu.gd:4407"
+"scripts/ui/menu.gd:5464"
 ],
 "Begin as a legionary": [
-"scripts/ui/menu.gd:4410"
+"scripts/ui/menu.gd:5467"
 ],
 "Begin as an ironman": [
-"scripts/ui/menu.gd:4410"
+"scripts/ui/menu.gd:5467"
 ],
 "A new campaign begins · %s": [
-"scripts/ui/menu.gd:4412"
+"scripts/ui/menu.gd:5469"
 ],
 "Paused": [
-"scripts/ui/menu.gd:4435"
+"scripts/ui/menu.gd:5492"
 ],
-"Back to the fight": [
-"scripts/ui/menu.gd:4436"
+"The Arena: pick a fight for the room": [
+"scripts/ui/menu.gd:5495"
 ],
 "Back to the forge": [
-"scripts/ui/menu.gd:4438"
+"scripts/ui/menu.gd:5499"
 ],
 "Restart the campaign": [
-"scripts/ui/menu.gd:4443"
+"scripts/ui/menu.gd:5504"
 ],
 "Click again: start over from bout 1 (all progress lost)": [
-"scripts/ui/menu.gd:4447"
+"scripts/ui/menu.gd:5508"
 ],
 "Back to the yard (everyone)": [
-"scripts/ui/menu.gd:4458"
+"scripts/ui/menu.gd:5519"
 ],
 "The host called the party back": [
-"scripts/ui/menu.gd:4460"
+"scripts/ui/menu.gd:5521"
+],
+"The room · %d of %d": [
+"scripts/ui/menu.gd:5524"
 ],
 "Leave the fight": [
-"scripts/ui/menu.gd:4470"
+"scripts/ui/menu.gd:5533"
 ],
 "The physician": [
 "scripts/ui/physician_screen.gd:111",
@@ -2792,26 +3162,31 @@
 ],
 "  (%d more needed)": [
 "scripts/ui/physician_screen.gd:159",
-"scripts/ui/physician_screen.gd:321"
+"scripts/ui/physician_screen.gd:329"
 ],
 "%s lost": [
 "scripts/ui/physician_screen.gd:225"
 ],
+"A torn or bruised brain leaves a ringing that does not clear: slower on your feet, weaker in the arm, slow to see a blow coming. No needle or splint mends it. Only the god's own cure gives it back.": [
+"scripts/ui/physician_screen.gd:249"
+],
+"a damaged brain": [
+"scripts/ui/physician_screen.gd:250",
+"scripts/game/body.gd:407",
+"scripts/game/body.gd:437"
+],
 "Nothing he needs to see to.": [
-"scripts/ui/physician_screen.gd:259"
+"scripts/ui/physician_screen.gd:267"
 ],
 "Supplies for the fight": [
-"scripts/ui/physician_screen.gd:265",
-"scripts/ui/physician_screen.gd:399"
+"scripts/ui/physician_screen.gd:273",
+"scripts/ui/physician_screen.gd:407"
 ],
 "%s · %d denarii": [
-"scripts/ui/physician_screen.gd:318"
+"scripts/ui/physician_screen.gd:326"
 ],
 "The god's own cure": [
-"scripts/ui/physician_screen.gd:368"
-],
-"Menu": [
-"scripts/ui/menu_man.gd:27"
+"scripts/ui/physician_screen.gd:376"
 ],
 "Your arms": [
 "scripts/ui/smith_screen.gd:9"
@@ -2942,7 +3317,7 @@
 "Nothing finer can be made": [
 "scripts/ui/smith_screen.gd:715",
 "scripts/ui/smith_screen.gd:715",
-"scripts/game/body.gd:151"
+"scripts/game/body.gd:161"
 ],
 "Costs %d · you have %d": [
 "scripts/ui/smith_screen.gd:721"
@@ -3009,39 +3384,26 @@
 "Have it made": [
 "scripts/ui/smith_screen.gd:815"
 ],
-"%s FPS · %s ms a frame · worst in 5 s %s ms · %s frames over 33 ms": [
-"scripts/ui/fps_meter.gd:104"
-],
-"   [color=#9a8f80](F3)[/color]": [
-"scripts/ui/fps_meter.gd:108"
-],
-"physics %.1f ms a step · frame without physics %.1f ms (drawing %.1f ms) · graphics card %.1f ms": [
-"scripts/ui/fps_meter.gd:109"
-],
 "Carrying %d of %d · the most you can hold": [
-"scripts/ui/station_kit.gd:428"
+"scripts/ui/station_kit.gd:433"
 ],
 "All %d slots are taken · nothing new fits": [
-"scripts/ui/station_kit.gd:430"
+"scripts/ui/station_kit.gd:435"
 ],
 "Carrying %d of %d · room for %d more": [
-"scripts/ui/station_kit.gd:431"
+"scripts/ui/station_kit.gd:436"
 ],
 "Most you can hold (%d)": [
-"scripts/ui/station_kit.gd:437"
+"scripts/ui/station_kit.gd:442"
 ],
 "All %d slots are taken": [
-"scripts/ui/station_kit.gd:439"
+"scripts/ui/station_kit.gd:444"
 ],
 "Your bag": [
-"scripts/ui/station_kit.gd:448"
+"scripts/ui/station_kit.gd:453"
 ],
 "Keys 1 to 9 take a ware in hand in the fight.": [
-"scripts/ui/station_kit.gd:475"
-],
-"Control": [
-"scripts/ui/station_kit.gd:603",
-"scripts/ui/station_kit.gd:660"
+"scripts/ui/station_kit.gd:480"
 ],
 "Where": [
 "scripts/ui/armour_bench.gd:96"
@@ -3109,52 +3471,36 @@
 "Moss hair": [
 "scripts/fighter/monster_look.gd:24"
 ],
-"shader_type spatial;": [
-"scripts/fighter/fine_armor.gd:759"
-],
-"shader_type spatial;\\n#define ARMOUR_LIGHT": [
-"scripts/fighter/fine_armor.gd:759"
-],
-"Weapon_": [
-"scripts/fighter/weapon.gd:95"
-],
 "Broken %s": [
-"scripts/fighter/weapon.gd:958"
+"scripts/fighter/weapon.gd:1034"
 ],
 "Blade arm": [
-"scripts/fighter/fighter.gd:692",
+"scripts/fighter/fighter.gd:760",
 "scripts/game/body.gd:16"
 ],
-"Armor_": [
-"scripts/fighter/fighter.gd:1179"
-],
-"Eyeball": [
-"scripts/fighter/fighter.gd:3150"
-],
 "The grip is too short for two hands": [
-"scripts/fighter/fighter.gd:3437"
+"scripts/fighter/fighter.gd:4140"
 ],
 "Your left hand holds the %s: swap hands (J) or throw it (F) first": [
-"scripts/fighter/fighter.gd:3439"
+"scripts/fighter/fighter.gd:4142"
 ],
 "Your right hand holds the %s: swap hands (J) or throw it (F) first": [
-"scripts/fighter/fighter.gd:3439"
+"scripts/fighter/fighter.gd:4142"
 ],
 "Your right arm is broken: the weapon stays in your left hand": [
-"scripts/fighter/fighter.gd:3445"
+"scripts/fighter/fighter.gd:4148"
 ],
 "Your left arm is broken: the weapon stays in your right hand": [
-"scripts/fighter/fighter.gd:3445"
+"scripts/fighter/fighter.gd:4148"
 ],
 "%s is at death's door": [
-"scripts/fighter/fighter.gd:7718"
+"scripts/fighter/fighter.gd:8884"
 ],
 "%s is lifted": [
-"scripts/fighter/fighter.gd:7734"
+"scripts/fighter/fighter.gd:8900"
 ],
 "ribs into the lung": [
-"scripts/fighter/fighter.gd:9882",
-"scripts/game/spectacle.gd:158"
+"scripts/fighter/fighter.gd:11083"
 ],
 "Detailed gladiators": [
 "scripts/fighter/physique.gd:28"
@@ -3207,7 +3553,7 @@
 ],
 "Champion %s": [
 "scripts/fighter/physique.gd:79",
-"scripts/game/match.gd:899"
+"scripts/game/match.gd:1237"
 ],
 "Wide eyes": [
 "scripts/fighter/physique.gd:1070"
@@ -3386,20 +3732,9 @@
 "Ghost white": [
 "scripts/fighter/physique.gd:1085"
 ],
-"attacker id:victim id": [
-"scripts/fighter/combat.gd:34"
-],
 "Jmax": [
-"scripts/fighter/combat.gd:79",
-"scripts/fighter/combat.gd:82"
-],
-"Tooth": [
-"scripts/voxel/voxel_part.gd:2941",
-"scripts/voxel/voxel_part.gd:3319",
-"scripts/voxel/voxel_part.gd:3333"
-],
-"Jaw": [
-"scripts/voxel/voxel_part.gd:3240"
+"scripts/fighter/combat.gd:187",
+"scripts/fighter/combat.gd:190"
 ],
 "Boiled leather over the crown. Light; takes the sting out of a glancing blow.": [
 "scripts/game/armory.gd:21"
@@ -3514,60 +3849,72 @@
 "scripts/game/armory.gd:406"
 ],
 "To the last breath!": [
-"scripts/game/endless.gd:162"
+"scripts/game/endless.gd:178"
 ],
 "Wave after wave, until you fall": [
-"scripts/game/endless.gd:162"
+"scripts/game/endless.gd:178"
 ],
-"Wave %d in %d": [
-"scripts/game/endless.gd:189"
-],
-"Wave %d · %d slain": [
-"scripts/game/endless.gd:190"
-],
-"Wave %d": [
-"scripts/game/endless.gd:231",
-"scripts/game/modes.gd:562"
-],
-"A great foe walks in: %s!": [
+"Wave %d beaten! · %d still choosing": [
 "scripts/game/endless.gd:233"
 ],
+"Wave %d in %d": [
+"scripts/game/endless.gd:236"
+],
+"Wave %d · %d slain": [
+"scripts/game/endless.gd:237"
+],
+"Wave %d": [
+"scripts/game/endless.gd:279",
+"scripts/game/modes.gd:727"
+],
+"A great foe walks in: %s!": [
+"scripts/game/endless.gd:281"
+],
 "Bind your wounds": [
-"scripts/game/endless.gd:310"
+"scripts/game/endless.gd:449"
 ],
 "Your bones set, your wounds bound, all your blood back": [
-"scripts/game/endless.gd:310"
+"scripts/game/endless.gd:449"
 ],
 "Mend your weapons": [
-"scripts/game/endless.gd:312"
+"scripts/game/endless.gd:451"
 ],
 "Every chip and crack made good": [
-"scripts/game/endless.gd:312"
+"scripts/game/endless.gd:451"
 ],
 "A gift from the stands": [
-"scripts/game/endless.gd:315"
+"scripts/game/endless.gd:453"
 ],
 "Two × %s": [
-"scripts/game/endless.gd:315"
+"scripts/game/endless.gd:453"
 ],
 "A new weapon": [
-"scripts/game/endless.gd:318"
+"scripts/game/endless.gd:455"
 ],
 "%s in your right hand (yours is left on the sand)": [
-"scripts/game/endless.gd:318"
+"scripts/game/endless.gd:455"
 ],
 "A piece of armour": [
-"scripts/game/endless.gd:321"
+"scripts/game/endless.gd:457"
 ],
 "Taken: %s": [
-"scripts/game/endless.gd:347"
+"scripts/game/endless.gd:514"
+],
+"%s took: %s": [
+"scripts/game/endless.gd:514"
+],
+"Waves beaten: %d": [
+"scripts/game/endless.gd:568"
 ],
 "%d more great foes wait in the full game": [
-"scripts/game/endless.gd:395"
+"scripts/game/endless.gd:570"
 ],
 "You fell in wave %d": [
-"scripts/game/endless.gd:396",
-"scripts/game/modes.gd:493"
+"scripts/game/endless.gd:571",
+"scripts/game/modes.gd:630"
+],
+"The party fell in wave %d": [
+"scripts/game/endless.gd:571"
 ],
 "Walk": [
 "scripts/game/tutorial.gd:14"
@@ -3615,6 +3962,9 @@
 "scripts/game/tutorial.gd:21"
 ],
 "Kick and shove": [
+"scripts/game/tutorial.gd:22"
+],
+"%s kicks (and stamps on a man who is down), %s shoves. Hold %s for a hard kick to the belly: it wounds and throws a man back. Kick or shove the dummy.": [
 "scripts/game/tutorial.gd:22"
 ],
 "Swap hands": [
@@ -3697,15 +4047,15 @@
 ],
 "You are ready": [
 "scripts/game/tutorial.gd:81",
-"scripts/game/match.gd:1223"
+"scripts/game/match.gd:1672"
 ],
 "Next, the forge: how to make a weapon of your own.": [
 "scripts/game/tutorial.gd:81",
-"scripts/game/match.gd:1223"
+"scripts/game/match.gd:1672"
 ],
 "Training dummy": [
 "scripts/game/tutorial.gd:86",
-"scripts/game/yard_play.gd:27"
+"scripts/game/yard_play.gd:74"
 ],
 "First Blood": [
 "scripts/game/ladder.gd:22",
@@ -4056,7 +4406,7 @@
 "Venom": [
 "scripts/game/ladder.gd:92",
 "scripts/game/arms.gd:430",
-"scripts/game/forge_lib.gd:870"
+"scripts/game/forge_lib.gd:1032"
 ],
 "The Emperor's Champion": [
 "scripts/game/ladder.gd:93",
@@ -4077,10 +4427,64 @@
 ],
 "a gladiator": [
 "scripts/game/ladder.gd:110",
-"scripts/game/yard_play.gd:165"
+"scripts/game/yard_play.gd:216"
 ],
 "%s and %d more": [
 "scripts/game/ladder.gd:115"
+],
+"The game": [
+"scripts/game/credits.gd:17"
+],
+"What Godot is made with": [
+"scripts/game/credits.gd:19"
+],
+"Fonts": [
+"scripts/game/credits.gd:21"
+],
+"Sounds, music and art": [
+"scripts/game/credits.gd:22"
+],
+"Version %s": [
+"scripts/game/credits.gd:77"
+],
+"A game of voxel gladiators: every blow takes the voxels it hits, every limb can be lost.": [
+"scripts/game/credits.gd:82"
+],
+"Made with Godot Engine, with the fonts and the sounds named in the next pages. Their licences are printed in full, as they ask.": [
+"scripts/game/credits.gd:84"
+],
+"This game is made with Godot Engine %s (https://godotengine.org).": [
+"scripts/game/credits.gd:89"
+],
+"Godot Engine contains the following components. The game uses the parts the engine itself uses.": [
+"scripts/game/credits.gd:94"
+],
+"Files: %s": [
+"scripts/game/credits.gd:101"
+],
+"Licence: %s": [
+"scripts/game/credits.gd:104"
+],
+"THE LICENCES": [
+"scripts/game/credits.gd:107"
+],
+"Playing together through Steam uses two extensions for Godot, both open source under the MIT licence:": [
+"scripts/game/credits.gd:120"
+],
+"• GodotSteam (https://godotsteam.com): Godot's link to Valve's Steamworks library, for the overlay, the lobbies, the invites and the achievements.": [
+"scripts/game/credits.gd:122"
+],
+"• The Steam multiplayer peer (SteamMultiplayerPeer): carries the game's online traffic over Steam's network.": [
+"scripts/game/credits.gd:123"
+],
+"Their licence texts are in THIRD_PARTY_LICENSES.txt, beside the game, in the Steam version.": [
+"scripts/game/credits.gd:125"
+],
+"(the licence text of %s is not in this build)": [
+"scripts/game/credits.gd:136"
+],
+"(art/CREDITS.md is not in this build)": [
+"scripts/game/credits.gd:143"
 ],
 "Your first kill in the arena.": [
 "scripts/game/achievements.gd:7"
@@ -4165,7 +4569,7 @@
 ],
 "Javelin": [
 "scripts/game/achievements.gd:21",
-"scripts/game/forge_lib.gd:843",
+"scripts/game/forge_lib.gd:1005",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
@@ -4177,6 +4581,21 @@
 ],
 "Win the whole crowd over in one bout.": [
 "scripts/game/achievements.gd:22"
+],
+"Nobody is here": [
+"scripts/game/team_setup.gd:86"
+],
+"Waiting for %s to pick a team": [
+"scripts/game/team_setup.gd:88"
+],
+"Everyone is in a circle · E: begin": [
+"scripts/game/team_setup.gd:94"
+],
+"Everyone is in a circle": [
+"scripts/game/team_setup.gd:94"
+],
+"Waiting for %s": [
+"scripts/game/team_setup.gd:96"
 ],
 "Vis": [
 "scripts/game/training.gd:12"
@@ -4300,15 +4719,15 @@
 ],
 "Veteran": [
 "scripts/game/yard.gd:45",
-"scripts/game/match.gd:899"
+"scripts/game/match.gd:1237"
 ],
 "Heavy armour is for sale to you.": [
 "scripts/game/yard.gd:45"
 ],
 "Champion": [
 "scripts/game/yard.gd:46",
-"scripts/game/match.gd:152",
-"scripts/game/match.gd:899"
+"scripts/game/match.gd:192",
+"scripts/game/match.gd:1237"
 ],
 "Missions pay half again.": [
 "scripts/game/yard.gd:46"
@@ -4346,16 +4765,37 @@
 "Win having lost less than a third of your blood": [
 "scripts/game/yard.gd:74"
 ],
+"The final": [
+"scripts/game/tourney.gd:70",
+"scripts/game/tourney.gd:168"
+],
+"The semi-final": [
+"scripts/game/tourney.gd:71",
+"scripts/game/tourney.gd:169"
+],
+"The quarter-final": [
+"scripts/game/tourney.gd:72",
+"scripts/game/tourney.gd:170"
+],
+"Round %d": [
+"scripts/game/tourney.gd:73",
+"scripts/game/tourney.gd:148",
+"scripts/game/tourney.gd:171",
+"scripts/game/modes.gd:519"
+],
+"%s goes through": [
+"scripts/game/tourney.gd:139"
+],
+"%s against %s": [
+"scripts/game/tourney.gd:140"
+],
 "Test fight!": [
 "scripts/game/modes.gd:10"
 ],
-"Duel: best of three!": [
+"Duel!": [
 "scripts/game/modes.gd:10"
 ],
 "Free for all!": [
-"scripts/game/modes.gd:10"
-],
-"Chaos!": [
 "scripts/game/modes.gd:10"
 ],
 "Players brawl!": [
@@ -4363,9 +4803,6 @@
 ],
 "Co-op campaign!": [
 "scripts/game/modes.gd:10"
-],
-"Survive the waves!": [
-"scripts/game/modes.gd:11"
 ],
 "Monster Hunt!": [
 "scripts/game/modes.gd:11"
@@ -4376,7 +4813,7 @@
 "King of the Arena!": [
 "scripts/game/modes.gd:11"
 ],
-"The Emperor watches!": [
+"The Tournament!": [
 "scripts/game/modes.gd:11"
 ],
 "King of the Hill!": [
@@ -4385,182 +4822,144 @@
 "Last Limb Standing!": [
 "scripts/game/modes.gd:12"
 ],
-"Head Football!": [
-"scripts/game/modes.gd:12"
-],
 "Forge and Fight!": [
 "scripts/game/modes.gd:12"
 ],
 "The endless arena!": [
 "scripts/game/modes.gd:12"
 ],
-"Teams: players and bots split up": [
+"Red against Blue": [
 "scripts/game/modes.gd:13"
 ],
-"Hold the circle alone for 20 s": [
+"Hold the circle for 20 s": [
 "scripts/game/modes.gd:13"
 ],
-"The Emperor removes a limb from everyone every 15 s": [
+"A limb lost every 15 s": [
 "scripts/game/modes.gd:13"
 ],
-"Kick the head into the other goal (first to 3)": [
+"The winner stays on": [
+"scripts/game/modes.gd:13"
+],
+"Floored? Y yields · F fights on": [
 "scripts/game/modes.gd:14"
 ],
-"The winner stays, the next challenger walks in": [
+"Knockout": [
 "scripts/game/modes.gd:14"
-],
-"1 decree · 2 beast · 3 weapon · 4 tomato · 5 gift · 6/7 the verdict": [
-"scripts/game/modes.gd:14"
-],
-"Floored? Y yields, F fights on wounded for double the stake": [
-"scripts/game/modes.gd:15"
-],
-"What you forged against the clock: to the death": [
-"scripts/game/modes.gd:15"
 ],
 "Fight!": [
-"scripts/game/modes.gd:117"
+"scripts/game/modes.gd:191"
+],
+"Most kills in %d minutes": [
+"scripts/game/modes.gd:191"
 ],
 "Wave 1": [
-"scripts/game/modes.gd:117"
-],
-"Crixus": [
-"scripts/game/modes.gd:143"
+"scripts/game/modes.gd:191"
 ],
 "%s (boss)": [
-"scripts/game/modes.gd:197"
+"scripts/game/modes.gd:280"
 ],
 "Wave %d: %s": [
-"scripts/game/modes.gd:200"
+"scripts/game/modes.gd:283"
+],
+"You fell": [
+"scripts/game/modes.gd:353",
+"scripts/game/modes.gd:355"
+],
+"Back on your feet in %d seconds": [
+"scripts/game/modes.gd:353",
+"scripts/game/modes.gd:355"
 ],
 "%s holds the hill": [
-"scripts/game/modes.gd:246"
+"scripts/game/modes.gd:456"
 ],
 "THUMBS DOWN": [
-"scripts/game/modes.gd:266"
+"scripts/game/modes.gd:476"
 ],
 "The Emperor takes a limb from everyone (%d)": [
-"scripts/game/modes.gd:266"
-],
-"GOAL! %s": [
-"scripts/game/modes.gd:302"
-],
-" · %s scores!": [
-"scripts/game/modes.gd:302"
-],
-"GOAL!": [
-"scripts/game/modes.gd:304"
-],
-"The Emperor releases a %s!": [
-"scripts/game/modes.gd:335"
-],
-"The Emperor throws a weapon down to %s": [
-"scripts/game/modes.gd:339"
-],
-"imperial favour": [
-"scripts/game/modes.gd:344"
-],
-"A gift from the Emperor for %s": [
-"scripts/game/modes.gd:345"
-],
-"The Emperor: thumbs up!": [
-"scripts/game/modes.gd:349"
-],
-"%s lives, and is paid double": [
-"scripts/game/modes.gd:349"
-],
-"The Emperor: thumbs down!": [
-"scripts/game/modes.gd:353"
-],
-"%s wins nothing today": [
-"scripts/game/modes.gd:353"
-],
-"Round %d": [
-"scripts/game/modes.gd:397"
+"scripts/game/modes.gd:476"
 ],
 "%s fights on, wounded. The stake is %d denarii": [
-"scripts/game/modes.gd:397"
+"scripts/game/modes.gd:519"
 ],
 "Round %d to %s": [
-"scripts/game/modes.gd:421"
-],
-"You are down. Y: yield · F: fight on, wounded, for double the stake": [
-"scripts/game/modes.gd:421"
-],
-"%s is down and must choose: yield, or fight on for double the stake": [
-"scripts/game/modes.gd:421"
-],
-"%s wins the duel %s": [
-"scripts/game/modes.gd:436"
-],
-"For %d denarii": [
-"scripts/game/modes.gd:436"
-],
-"%s team wins!": [
-"scripts/game/modes.gd:468",
-"scripts/game/modes.gd:542"
-],
-"The monsters won in wave %d": [
-"scripts/game/modes.gd:483"
-],
-"Wave %d!": [
-"scripts/game/modes.gd:488",
-"scripts/game/modes.gd:498"
-],
-"The gates open again": [
-"scripts/game/modes.gd:488"
-],
-"The crowd wants more blood": [
-"scripts/game/modes.gd:498"
-],
-"Wave %d: the lions join in!": [
-"scripts/game/modes.gd:503"
-],
-"%s reigns: the players are all down after %d bouts": [
-"scripts/game/modes.gd:520"
-],
-"%s is King of the Arena: %d bouts unbeaten!": [
-"scripts/game/modes.gd:520"
-],
-"%s holds the arena (%d)": [
-"scripts/game/modes.gd:533"
-],
-"The next challenger walks in": [
-"scripts/game/modes.gd:533"
-],
-"%s wins!": [
-"scripts/game/modes.gd:542"
-],
-"Draw!": [
-"scripts/game/modes.gd:542"
-],
-"The Emperor decides: 6 thumbs up · 7 thumbs down": [
 "scripts/game/modes.gd:543"
 ],
-"%s %ds to go": [
+"You are down. Y: yield · F: fight on, wounded, for double the stake": [
+"scripts/game/modes.gd:543"
+],
+"%s is down and must choose: yield, or fight on for double the stake": [
+"scripts/game/modes.gd:543"
+],
+"%s wins the duel %s": [
 "scripts/game/modes.gd:558"
 ],
-"nobody on the hill": [
+"For %d denarii": [
 "scripts/game/modes.gd:558"
 ],
-"next chop in %ds": [
-"scripts/game/modes.gd:559"
+"The monsters won in wave %d": [
+"scripts/game/modes.gd:616"
+],
+"You cleared %d waves!": [
+"scripts/game/modes.gd:620",
+"scripts/game/modes.gd:634"
+],
+"Wave %d!": [
+"scripts/game/modes.gd:625",
+"scripts/game/modes.gd:638"
+],
+"The gates open again": [
+"scripts/game/modes.gd:625"
+],
+"The crowd wants more blood": [
+"scripts/game/modes.gd:638"
+],
+"Wave %d: the lions join in!": [
+"scripts/game/modes.gd:643"
+],
+"%s reigns: the players are all down after %d bouts": [
+"scripts/game/modes.gd:660"
+],
+"%s is King of the Arena: %d bouts unbeaten!": [
+"scripts/game/modes.gd:660"
+],
+"The next challenger walks in": [
+"scripts/game/modes.gd:673"
+],
+"%s team wins!": [
+"scripts/game/modes.gd:699"
+],
+"%s wins!": [
+"scripts/game/modes.gd:699"
+],
+"Draw!": [
+"scripts/game/modes.gd:699"
 ],
 "%s left": [
-"scripts/game/modes.gd:560",
-"scripts/game/match.gd:731"
+"scripts/game/modes.gd:713",
+"scripts/game/modes.gd:715",
+"scripts/game/modes.gd:726",
+"scripts/game/match.gd:1066"
+],
+"%s %ds to go": [
+"scripts/game/modes.gd:724"
+],
+"nobody on the hill": [
+"scripts/game/modes.gd:724"
+],
+"next chop in %ds": [
+"scripts/game/modes.gd:725"
 ],
 "to the death": [
-"scripts/game/modes.gd:560"
+"scripts/game/modes.gd:726"
 ],
-"Red %d : %d Blue · kick the head!": [
-"scripts/game/modes.gd:561"
+"Wave %d of %d": [
+"scripts/game/modes.gd:727"
 ],
 "Reign: %d of %d": [
-"scripts/game/modes.gd:563"
+"scripts/game/modes.gd:728"
 ],
 "Round %d · stake %d": [
-"scripts/game/modes.gd:564"
+"scripts/game/modes.gd:729"
 ],
 "Fire & blast": [
 "scripts/game/market.gd:9"
@@ -4577,35 +4976,32 @@
 "For archers": [
 "scripts/game/market.gd:13"
 ],
-"voxel art missing: ": [
-"scripts/game/voxel_art.gd:82"
-],
 "B|FINIS\\nF|": [
-"scripts/game/yard_play.gd:116"
+"scripts/game/yard_play.gd:167"
 ],
 "The demo ends here": [
-"scripts/game/yard_play.gd:116"
+"scripts/game/yard_play.gd:167"
 ],
 "B|PVGNA %s": [
-"scripts/game/yard_play.gd:128"
+"scripts/game/yard_play.gd:179"
 ],
 "K|PRO POPVLO": [
-"scripts/game/yard_play.gd:130"
+"scripts/game/yard_play.gd:181"
 ],
 "and %d more": [
-"scripts/game/yard_play.gd:150"
+"scripts/game/yard_play.gd:201"
 ],
 "P|PRAEMIVM · %d DENARII": [
-"scripts/game/yard_play.gd:155"
+"scripts/game/yard_play.gd:206"
 ],
 "The Ludus yard · E to talk to the smith, the trader, the physician or the trainer · the gate leads to the arena": [
-"scripts/game/yard_play.gd:414"
+"scripts/game/yard_play.gd:584"
 ],
 "BULLSEYE! +%d": [
-"scripts/game/yard_play.gd:431"
+"scripts/game/yard_play.gd:601"
 ],
 "Off the board": [
-"scripts/game/yard_play.gd:431"
+"scripts/game/yard_play.gd:601"
 ],
 "Is that all Rome has?": [
 "scripts/game/social.gd:7"
@@ -4644,306 +5040,336 @@
 "scripts/game/social.gd:11"
 ],
 "Only your right hand is free": [
-"scripts/game/social.gd:76"
+"scripts/game/social.gd:99"
 ],
 "Only your left hand is free": [
-"scripts/game/social.gd:76"
+"scripts/game/social.gd:99"
 ],
 "Both hands are full": [
-"scripts/game/social.gd:76"
+"scripts/game/social.gd:99"
 ],
 "Your right hand is full": [
-"scripts/game/social.gd:81",
-"scripts/game/social.gd:268",
-"scripts/game/social.gd:960"
+"scripts/game/social.gd:104",
+"scripts/game/social.gd:291",
+"scripts/game/social.gd:995"
 ],
 "Your left hand is full": [
-"scripts/game/social.gd:81",
-"scripts/game/social.gd:268",
-"scripts/game/social.gd:960"
+"scripts/game/social.gd:104",
+"scripts/game/social.gd:291",
+"scripts/game/social.gd:995"
 ],
 "%s grabbed %s by the %s with both hands": [
-"scripts/game/social.gd:244"
+"scripts/game/social.gd:267"
 ],
 "%s grabbed %s by the %s": [
-"scripts/game/social.gd:244"
+"scripts/game/social.gd:267"
 ],
 "%s grabbed %s's %s with both hands!": [
-"scripts/game/social.gd:246"
+"scripts/game/social.gd:269"
 ],
 "%s grabbed %s's %s!": [
-"scripts/game/social.gd:246"
+"scripts/game/social.gd:269"
 ],
 "%s pins %s's sword arm!": [
-"scripts/game/social.gd:256"
+"scripts/game/social.gd:279"
 ],
 "%s pins %s's shield arm!": [
-"scripts/game/social.gd:256"
+"scripts/game/social.gd:279"
 ],
 "Your right hand cannot reach him": [
-"scripts/game/social.gd:273",
-"scripts/game/social.gd:962"
+"scripts/game/social.gd:296",
+"scripts/game/social.gd:997"
 ],
 "Your left hand cannot reach him": [
-"scripts/game/social.gd:273",
-"scripts/game/social.gd:962"
+"scripts/game/social.gd:296",
+"scripts/game/social.gd:997"
 ],
 "%s gets both hands on %s": [
-"scripts/game/social.gd:278"
+"scripts/game/social.gd:301"
 ],
 "%s picked up their own %s and is going to hit people with it": [
-"scripts/game/social.gd:409"
+"scripts/game/social.gd:432"
 ],
 "%s picked up %s's %s and is going to hit people with it": [
-"scripts/game/social.gd:409"
+"scripts/game/social.gd:432"
 ],
 "armed with your own arm": [
-"scripts/game/social.gd:410"
+"scripts/game/social.gd:433"
 ],
 "improvised weapon": [
-"scripts/game/social.gd:410"
+"scripts/game/social.gd:433"
 ],
 "%s threw a %s!": [
-"scripts/game/social.gd:428"
+"scripts/game/social.gd:451"
 ],
 "%s SLAMS %s into the sand!": [
-"scripts/game/social.gd:481"
+"scripts/game/social.gd:504",
+"scripts/game/social.gd:1280"
 ],
 "%s strains against %s's weight": [
-"scripts/game/social.gd:524"
+"scripts/game/social.gd:547"
 ],
 "%s CATAPULTED %s!": [
-"scripts/game/social.gd:534"
+"scripts/game/social.gd:557"
 ],
 "%s tossed %s": [
-"scripts/game/social.gd:534"
+"scripts/game/social.gd:557"
 ],
 "human catapult": [
-"scripts/game/social.gd:538"
+"scripts/game/social.gd:561"
 ],
 "%s landed on %s!": [
-"scripts/game/social.gd:583"
+"scripts/game/social.gd:606"
 ],
 "human cannonball": [
-"scripts/game/social.gd:584"
+"scripts/game/social.gd:607"
 ],
 "%s lands hard!": [
-"scripts/game/social.gd:612",
-"scripts/game/social.gd:1185"
+"scripts/game/social.gd:635",
+"scripts/game/social.gd:1303"
 ],
 "%s shoved %s to the sand": [
-"scripts/game/social.gd:660"
+"scripts/game/social.gd:683"
 ],
 "%s plays dead. Very convincing.": [
-"scripts/game/social.gd:740"
+"scripts/game/social.gd:775"
 ],
 "%s tore free of %s's grip!": [
-"scripts/game/social.gd:916"
+"scripts/game/social.gd:951"
 ],
 "Grabbed! Mash SPACE or hit his arm": [
-"scripts/game/social.gd:920"
+"scripts/game/social.gd:955"
 ],
 "%s let go": [
-"scripts/game/social.gd:978"
+"scripts/game/social.gd:1013"
 ],
 "%s wriggled free": [
-"scripts/game/social.gd:986"
+"scripts/game/social.gd:1021"
 ],
-"The Hand of Jupiter is spent for this bout": [
-"scripts/game/social.gd:1031"
+"The Hand of Jupiter is recharging (%d s)": [
+"scripts/game/social.gd:1105"
 ],
-"The grip needs a moment (%d s)": [
-"scripts/game/social.gd:1034"
+"The grip closes on nothing: look at a foe": [
+"scripts/game/social.gd:1111"
 ],
-"The grip closes on nothing: look at a foe (no giants)": [
-"scripts/game/social.gd:1060"
+"Too big for the grip: no giants, no monsters": [
+"scripts/game/social.gd:1111"
 ],
-"%s seizes %s in an unseen grip! He hangs where you look: F hurls him.": [
-"scripts/game/social.gd:1071"
+"%s seizes %s in an unseen grip! He hangs where you look: tap F hurls him, F held slams him.": [
+"scripts/game/social.gd:1123"
 ],
 "%s seizes %s in an unseen grip!": [
-"scripts/game/social.gd:1071"
+"scripts/game/social.gd:1123"
 ],
 "the hand of Jupiter": [
-"scripts/game/social.gd:1075"
+"scripts/game/social.gd:1127"
+],
+"The grip on %s is broken!": [
+"scripts/game/social.gd:1193"
 ],
 "The grip on %s lets go": [
-"scripts/game/social.gd:1122"
+"scripts/game/social.gd:1200"
 ],
 "%s HURLS %s!": [
-"scripts/game/social.gd:1163"
+"scripts/game/social.gd:1267"
+],
+"1 round": [
+"scripts/game/series.gd:69"
+],
+"%d rounds": [
+"scripts/game/series.gd:69"
+],
+"Best of %d": [
+"scripts/game/series.gd:70"
+],
+"Reign of %d": [
+"scripts/game/series.gd:70"
+],
+"Until you fall": [
+"scripts/game/series.gd:71"
+],
+"%d waves": [
+"scripts/game/series.gd:71"
+],
+"no rounds won yet": [
+"scripts/game/series.gd:146"
+],
+"Deciding round": [
+"scripts/game/series.gd:154"
+],
+"Round %d of %d": [
+"scripts/game/series.gd:155"
+],
+"%s wins the match": [
+"scripts/game/series.gd:164"
+],
+"The match is a draw": [
+"scripts/game/series.gd:164"
+],
+"Yellow": [
+"scripts/game/series.gd:220"
 ],
 "BOOM!": [
-"scripts/game/throwables.gd:756",
-"scripts/game/match.gd:3015"
+"scripts/game/throwables.gd:765",
+"scripts/game/match.gd:4127"
 ],
 "Caltrops all over the sand. Watch your step.": [
-"scripts/game/throwables.gd:787"
+"scripts/game/throwables.gd:794"
 ],
 "%s is covered in bees!": [
-"scripts/game/throwables.gd:797",
-"scripts/game/throwables.gd:2095"
+"scripts/game/throwables.gd:803",
+"scripts/game/throwables.gd:2157"
 ],
 "The hive breaks open: the swarm goes for %s!": [
-"scripts/game/throwables.gd:825"
+"scripts/game/throwables.gd:831"
 ],
 "The crowd laughs. Every beast wants the goat.": [
-"scripts/game/throwables.gd:830"
+"scripts/game/throwables.gd:836"
 ],
 "%s's legs are tied up": [
-"scripts/game/throwables.gd:840"
+"scripts/game/throwables.gd:846"
 ],
 "Rotten fish sauce! %s": [
-"scripts/game/throwables.gd:859"
+"scripts/game/throwables.gd:865"
 ],
 "%d weapons dropped in disgust.": [
-"scripts/game/throwables.gd:859"
+"scripts/game/throwables.gd:865"
 ],
 "%d weapon dropped in disgust.": [
-"scripts/game/throwables.gd:859"
+"scripts/game/throwables.gd:865"
 ],
 "The crowd holds its nose.": [
-"scripts/game/throwables.gd:859"
+"scripts/game/throwables.gd:865"
 ],
 "%s is dripping honey, and the bees have found him!": [
-"scripts/game/throwables.gd:873"
+"scripts/game/throwables.gd:879"
 ],
 "The mystery amphora was... thunder!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... nails!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... a goat!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... bees!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... chickens!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... confetti!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... a grape!": [
-"scripts/game/throwables.gd:897"
-],
-"The mystery amphora was... oil!": [
-"scripts/game/throwables.gd:897"
-],
-"A single grape rolls out. The crowd is silent.": [
 "scripts/game/throwables.gd:906"
 ],
+"The mystery amphora was... nails!": [
+"scripts/game/throwables.gd:906"
+],
+"The mystery amphora was... a goat!": [
+"scripts/game/throwables.gd:906"
+],
+"The mystery amphora was... bees!": [
+"scripts/game/throwables.gd:906"
+],
+"The mystery amphora was... chickens!": [
+"scripts/game/throwables.gd:906"
+],
+"The mystery amphora was... confetti!": [
+"scripts/game/throwables.gd:906"
+],
+"The mystery amphora was... a grape!": [
+"scripts/game/throwables.gd:906"
+],
+"The mystery amphora was... oil!": [
+"scripts/game/throwables.gd:906"
+],
+"A single grape rolls out. The crowd is silent.": [
+"scripts/game/throwables.gd:915"
+],
 "a grape": [
-"scripts/game/throwables.gd:908"
+"scripts/game/throwables.gd:917"
 ],
 "CHICKENS EVERYWHERE!": [
-"scripts/game/throwables.gd:918"
+"scripts/game/throwables.gd:927"
 ],
 "%s reeled in %s!": [
-"scripts/game/throwables.gd:939"
+"scripts/game/throwables.gd:948"
 ],
 "catch of the day": [
-"scripts/game/throwables.gd:940"
-],
-"%s got hit by their own discus": [
-"scripts/game/throwables.gd:954"
-],
-"%d caught in the big net": [
-"scripts/game/throwables.gd:964"
+"scripts/game/throwables.gd:949"
 ],
 "HEADSHOT! %s puts one in %s's head. Down and out.": [
-"scripts/game/throwables.gd:1210"
+"scripts/game/throwables.gd:1194"
 ],
 "HEADSHOT! %s puts one in %s's head": [
-"scripts/game/throwables.gd:1210"
+"scripts/game/throwables.gd:1194"
 ],
 "HEADSHOT! Right in %s's head. Down and out.": [
-"scripts/game/throwables.gd:1212"
+"scripts/game/throwables.gd:1196"
 ],
 "HEADSHOT! Right in %s's head": [
-"scripts/game/throwables.gd:1212"
+"scripts/game/throwables.gd:1196"
 ],
 "An anvil hits %s. Classic.": [
+"scripts/game/throwables.gd:1243"
+],
+"%s got hit by their own discus": [
 "scripts/game/throwables.gd:1255"
 ],
+"%s is caught in a net": [
+"scripts/game/throwables.gd:1265"
+],
 "SPLAT! A tomato hits %s": [
-"scripts/game/throwables.gd:1266"
+"scripts/game/throwables.gd:1276"
 ],
 "%s eats the bread": [
-"scripts/game/throwables.gd:1277"
+"scripts/game/throwables.gd:1287"
 ],
 "%s downs the wine": [
-"scripts/game/throwables.gd:1280"
+"scripts/game/throwables.gd:1290"
 ],
 "%s pockets a gold coin": [
-"scripts/game/throwables.gd:1282"
+"scripts/game/throwables.gd:1292"
 ],
 "%s steps on a caltrop!": [
-"scripts/game/throwables.gd:1298"
+"scripts/game/throwables.gd:1308"
 ],
 "%s slipped on a banana peel!": [
-"scripts/game/throwables.gd:1307"
+"scripts/game/throwables.gd:1317"
 ],
 "%s is bowled over by a cheese wheel": [
-"scripts/game/throwables.gd:1327"
-],
-"%s caught the boomerang": [
-"scripts/game/throwables.gd:1331"
+"scripts/game/throwables.gd:1337"
 ],
 "Torch": [
-"scripts/game/throwables.gd:1718",
+"scripts/game/throwables.gd:1770",
 "data/shop.json#name"
 ],
 "The torch burns out": [
-"scripts/game/throwables.gd:1818"
+"scripts/game/throwables.gd:1870"
 ],
 "The oil goes up in flames!": [
-"scripts/game/throwables.gd:1939"
+"scripts/game/throwables.gd:1991"
 ],
 "%s slipped in the olive oil": [
-"scripts/game/throwables.gd:2044"
+"scripts/game/throwables.gd:2096"
 ],
 "%s bandages %s and helps them up": [
-"scripts/game/throwables.gd:2211"
+"scripts/game/throwables.gd:2271"
 ],
 "%s bandaged up": [
-"scripts/game/throwables.gd:2213"
+"scripts/game/throwables.gd:2273"
 ],
 "%s empties a water skin over the burns": [
-"scripts/game/throwables.gd:2220"
+"scripts/game/throwables.gd:2280"
 ],
 "%s bowled a cheese wheel": [
-"scripts/game/throwables.gd:2225"
-],
-"%s laid a banana trap": [
-"scripts/game/throwables.gd:2231"
-],
-"%s ready: the bow looses it till it is used up (its number again puts it back)": [
-"scripts/game/throwables.gd:2248"
-],
-"%s put back: plain arrows again": [
-"scripts/game/throwables.gd:2248"
-],
-"%s lit: swing it like a weapon, or hold F to aim and let go to throw": [
-"scripts/game/throwables.gd:2274"
-],
-"%s ready: hold F to aim, let go to throw": [
 "scripts/game/throwables.gd:2285"
 ],
+"%s laid a banana trap": [
+"scripts/game/throwables.gd:2291"
+],
+"%s ready: the bow looses it till it is used up (its number again puts it back)": [
+"scripts/game/throwables.gd:2308"
+],
+"%s put back: plain arrows again": [
+"scripts/game/throwables.gd:2308"
+],
+"%s lit: swing it like a weapon, or hold F to aim and let go to throw": [
+"scripts/game/throwables.gd:2334"
+],
+"%s ready: hold F to aim, let go to throw": [
+"scripts/game/throwables.gd:2345"
+],
 "%s put away": [
-"scripts/game/throwables.gd:2296"
+"scripts/game/throwables.gd:2356"
 ],
 "Out of %s: plain arrows again": [
-"scripts/game/throwables.gd:2516"
-],
-"Fx": [
-"scripts/game/fx.gd:29"
-],
-"FORCE_QUALITY": [
-"scripts/game/fx.gd:33",
-"scripts/game/fx.gd:34"
+"scripts/game/throwables.gd:2575"
 ],
 "The smith has no such thing": [
 "scripts/game/arms.gd:163"
@@ -5008,7 +5434,7 @@
 ],
 "Frost": [
 "scripts/game/arms.gd:430",
-"scripts/game/forge_lib.gd:871"
+"scripts/game/forge_lib.gd:1033"
 ],
 "no edge to hone": [
 "scripts/game/arms.gd:454"
@@ -5024,9 +5450,6 @@
 ],
 "That will not go on this one": [
 "scripts/game/arms.gd:479"
-],
-"WRECKSMITH_DEMO": [
-"scripts/game/edition.gd:23"
 ],
 "Peg leg": [
 "scripts/game/body.gd:12"
@@ -5080,133 +5503,109 @@
 "scripts/game/body.gd:104"
 ],
 "There is no prosthetic there": [
-"scripts/game/body.gd:148"
+"scripts/game/body.gd:158"
 ],
 "lost the %s": [
-"scripts/game/body.gd:343"
+"scripts/game/body.gd:359"
 ],
 "the %s was knocked off": [
-"scripts/game/body.gd:343"
+"scripts/game/body.gd:359"
 ],
 "a new scar on the %s": [
-"scripts/game/body.gd:367"
+"scripts/game/body.gd:383"
 ],
 "lost the right eye": [
-"scripts/game/body.gd:376"
+"scripts/game/body.gd:392"
 ],
 "lost the left eye": [
-"scripts/game/body.gd:376"
+"scripts/game/body.gd:392"
 ],
 "no %s": [
-"scripts/game/body.gd:406"
+"scripts/game/body.gd:429"
 ],
 "glass right eye": [
-"scripts/game/body.gd:410"
+"scripts/game/body.gd:433"
 ],
 "glass left eye": [
-"scripts/game/body.gd:410"
+"scripts/game/body.gd:433"
 ],
 "blind in the right eye": [
-"scripts/game/body.gd:410"
+"scripts/game/body.gd:433"
 ],
 "blind in the left eye": [
-"scripts/game/body.gd:410"
+"scripts/game/body.gd:433"
 ],
 "%d scarred parts": [
-"scripts/game/body.gd:414"
+"scripts/game/body.gd:439"
 ],
 "%d scarred part": [
-"scripts/game/body.gd:414"
+"scripts/game/body.gd:439"
 ],
 "Treat everything": [
-"scripts/game/body.gd:472"
-],
-"Every broken bone set and splinted, every fresh wound cleaned and stitched, all at once: whole by the next bout, and cheaper than one at a time.": [
-"scripts/game/body.gd:472"
-],
-"Glass eye (right)": [
-"scripts/game/body.gd:483"
-],
-"Glass eye (left)": [
-"scripts/game/body.gd:483"
-],
-"Set the %s": [
-"scripts/game/body.gd:488"
-],
-"The bone pulled straight, set and splinted: it knits by the next bout. Left alone it stays broken, and the limb no use.": [
-"scripts/game/body.gd:489"
-],
-"Bind the ribs": [
-"scripts/game/body.gd:491"
-],
-"The broken ribs bound tight: you breathe freely again by the next bout. Left alone, every breath is short.": [
-"scripts/game/body.gd:492"
-],
-"Mend the skull": [
-"scripts/game/body.gd:494"
-],
-"The cracked bone lifted and bound, the head kept still: the ringing and the blurring stop. Left alone, every knock to the head goes straight to the brain.": [
-"scripts/game/body.gd:495"
-],
-"Bind the pelvis": [
 "scripts/game/body.gd:497"
 ],
+"Every broken bone set and splinted, every fresh wound cleaned and stitched, all at once: whole by the next bout, and cheaper than one at a time.": [
+"scripts/game/body.gd:497"
+],
+"Glass eye (right)": [
+"scripts/game/body.gd:508"
+],
+"Glass eye (left)": [
+"scripts/game/body.gd:508"
+],
+"Set the %s": [
+"scripts/game/body.gd:513"
+],
+"The bone pulled straight, set and splinted: it knits by the next bout. Left alone it stays broken, and the limb no use.": [
+"scripts/game/body.gd:514"
+],
+"Bind the ribs": [
+"scripts/game/body.gd:516"
+],
+"The broken ribs bound tight: you breathe freely again by the next bout. Left alone, every breath is short.": [
+"scripts/game/body.gd:517"
+],
+"Mend the skull": [
+"scripts/game/body.gd:519"
+],
+"The cracked bone lifted and bound, the head kept still: the ringing and the blurring stop. Left alone, every knock to the head goes straight to the brain.": [
+"scripts/game/body.gd:520"
+],
+"Bind the pelvis": [
+"scripts/game/body.gd:522"
+],
 "The hips bound tight in linen: the legs bear you again. Left alone, they buckle.": [
-"scripts/game/body.gd:498"
+"scripts/game/body.gd:523"
 ],
 "Splint the cracked %s": [
-"scripts/game/body.gd:500"
+"scripts/game/body.gd:525"
 ],
 "The crack splinted until it holds: whole again by the next bout. Left alone it stays weak, and a lesser blow breaks it through.": [
-"scripts/game/body.gd:501"
+"scripts/game/body.gd:526"
 ],
 "The bone that came out through the skin cleaned, pushed back, set and the wound sewn over it: it knits by the next bout. Left alone it stays broken, and the limb no use.": [
-"scripts/game/body.gd:503"
+"scripts/game/body.gd:528"
 ],
 "Stitch and dress your wounds": [
-"scripts/game/body.gd:509"
+"scripts/game/body.gd:534"
 ],
 "The cuts and the crushed flesh of your last fight, cleaned, stitched and bound: they heal without a mark. Left alone, they scar over for good.": [
-"scripts/game/body.gd:509"
+"scripts/game/body.gd:534"
 ],
 "Rare medicine": [
-"scripts/game/body.gd:514"
+"scripts/game/body.gd:539"
 ],
 "A jar of something black from the East. The physician has one today. It makes the worst hurt part of you (the %s) whole again, flesh and bone, as if it had never been hurt.": [
-"scripts/game/body.gd:514"
+"scripts/game/body.gd:539"
 ],
 "Elixir of Asclepius": [
-"scripts/game/body.gd:519"
+"scripts/game/body.gd:544"
 ],
 "A small blue bottle, sealed with the god's serpent. One swallow and the body grows back as it was before the arena: lost hands and legs, a blind eye, every old wound. It costs a fortune, and it is worth it.": [
-"scripts/game/body.gd:519"
-],
-"Ground": [
-"scripts/game/arena.gd:22"
-],
-"Film": [
-"scripts/game/arena.gd:161"
-],
-"Sand": [
-"scripts/game/arena.gd:186"
-],
-"Skyline": [
-"scripts/game/arena.gd:471"
-],
-"Reflections": [
-"scripts/game/arena.gd:493"
-],
-"Litter": [
-"scripts/game/arena.gd:736"
+"scripts/game/body.gd:544"
 ],
 "Embers": [
-"scripts/game/arena.gd:922"
-],
-"Bowl": [
-"scripts/game/arena.gd:939"
-],
-"Velarium": [
-"scripts/game/arena.gd:1618"
+"scripts/game/arena.gd:933"
 ],
 "Senator Pompous": [
 "scripts/game/bout_rules.gd:52"
@@ -5349,18 +5748,6 @@
 "Everyone gets a random weapon from the armory": [
 "scripts/game/decrees.gd:21"
 ],
-"Key": [
-"scripts/game/player_input.gd:87",
-"scripts/game/player_input.gd:122",
-"scripts/game/player_input.gd:135",
-"scripts/game/player_input.gd:136"
-],
-"Digit": [
-"scripts/game/player_input.gd:89",
-"scripts/game/player_input.gd:124",
-"scripts/game/player_input.gd:135",
-"scripts/game/player_input.gd:136"
-],
 "Space": [
 "scripts/game/player_input.gd:92",
 "scripts/game/player_input.gd:110",
@@ -5377,6 +5764,14 @@
 "scripts/game/player_input.gd:98",
 "scripts/game/player_input.gd:116",
 "scripts/game/player_input.gd:131"
+],
+"Key": [
+"scripts/game/player_input.gd:122",
+"scripts/game/player_input.gd:136"
+],
+"Digit": [
+"scripts/game/player_input.gd:124",
+"scripts/game/player_input.gd:136"
 ],
 "Shift": [
 "scripts/game/player_input.gd:131",
@@ -5451,307 +5846,124 @@
 "scripts/game/killcam.gd:65"
 ],
 "Kill": [
-"scripts/game/killcam.gd:209"
+"scripts/game/killcam.gd:211"
 ],
 "KILL CAM": [
-"scripts/game/killcam.gd:453"
+"scripts/game/killcam.gd:481"
 ],
 "%s  skip": [
-"scripts/game/killcam.gd:477"
+"scripts/game/killcam.gd:505"
 ],
 "Someone in row 9 threw a FISH!": [
-"scripts/game/spectacle.gd:9"
+"scripts/game/spectacle.gd:10"
 ],
 "A rubber chicken lands on the sand. The crowd giggles.": [
-"scripts/game/spectacle.gd:9"
+"scripts/game/spectacle.gd:10"
 ],
 "A folding chair! Classic.": [
-"scripts/game/spectacle.gd:10"
+"scripts/game/spectacle.gd:11"
 ],
 "A plank falls from the scaffolding.": [
-"scripts/game/spectacle.gd:10"
+"scripts/game/spectacle.gd:11"
 ],
 "The Emperor drops his golden spork.": [
-"scripts/game/spectacle.gd:11"
+"scripts/game/spectacle.gd:12"
 ],
 "A swordfish! Still wet.": [
-"scripts/game/spectacle.gd:11"
+"scripts/game/spectacle.gd:12"
 ],
 "A goose on a stick. It is furious.": [
-"scripts/game/spectacle.gd:12"
-],
-"An angry fish on a stick slaps the ground.": [
-"scripts/game/spectacle.gd:12"
-],
-"A hammer clatters down from the stands.": [
 "scripts/game/spectacle.gd:13"
 ],
-"A spring sword! BOING!": [
+"An angry fish on a stick slaps the ground.": [
+"scripts/game/spectacle.gd:13"
+],
+"A hammer clatters down from the stands.": [
 "scripts/game/spectacle.gd:14"
+],
+"A spring sword! BOING!": [
+"scripts/game/spectacle.gd:15"
 ],
 "A glue mace. Everything sticks to it.": [
-"scripts/game/spectacle.gd:14"
+"scripts/game/spectacle.gd:15"
 ],
 "A feather duster. Deadly to the dignified.": [
-"scripts/game/spectacle.gd:15"
+"scripts/game/spectacle.gd:16"
 ],
 "A magnet club: pulls iron out of hands.": [
-"scripts/game/spectacle.gd:15"
+"scripts/game/spectacle.gd:16"
 ],
 "An icicle blade. Chills and shatters.": [
-"scripts/game/spectacle.gd:16"
-],
-"A barrel of Bad Ideas. It is explosive.": [
-"scripts/game/spectacle.gd:16"
-],
-"A bow. Hold the left button to draw, release to loose.": [
 "scripts/game/spectacle.gd:17"
 ],
-"A javelin. F throws it point first.": [
+"A barrel of Bad Ideas. It is explosive.": [
+"scripts/game/spectacle.gd:17"
+],
+"A bow. Hold the left button to draw, release to loose.": [
 "scripts/game/spectacle.gd:18"
+],
+"A javelin. F throws it point first.": [
+"scripts/game/spectacle.gd:19"
 ],
 "A telescopic spear. C extends it.": [
-"scripts/game/spectacle.gd:18"
+"scripts/game/spectacle.gd:19"
 ],
 "A greatsword falls from the Emperor's box.": [
-"scripts/game/spectacle.gd:19"
+"scripts/game/spectacle.gd:20"
 ],
 "A trident. Very Neptune.": [
-"scripts/game/spectacle.gd:19"
+"scripts/game/spectacle.gd:20"
 ],
 "A flame pole! C breathes fire.": [
-"scripts/game/spectacle.gd:20"
+"scripts/game/spectacle.gd:21"
 ],
 "A two-person sword. Grab a friend.": [
-"scripts/game/spectacle.gd:20"
-],
-"FIRST BLOOD! {a} opens the account.": [
-"scripts/game/spectacle.gd:24"
-],
-"And {a} draws first blood! The crowd approves.": [
-"scripts/game/spectacle.gd:24"
-],
-"{a} strikes first. Someone wake up the Emperor.": [
-"scripts/game/spectacle.gd:24"
-],
-"OFF WITH THE HEAD! {v} will not be needing a helmet.": [
-"scripts/game/spectacle.gd:25"
-],
-"A clean cut! {v}'s head goes one way, the rest goes the other.": [
-"scripts/game/spectacle.gd:25"
-],
-"DECAPITATION! {a} sends {v}'s head to the stands.": [
-"scripts/game/spectacle.gd:25"
-],
-"{v} loses a {part}! That's going to leave a mark.": [
-"scripts/game/spectacle.gd:26"
-],
-"There goes {v}'s {part}. The surgeons sigh.": [
-"scripts/game/spectacle.gd:26"
-],
-"{a} relieves {v} of a {part}. The crowd wants more.": [
-"scripts/game/spectacle.gd:26"
-],
-"THROUGH THE HEART! {v} has seconds left, and knows it.": [
-"scripts/game/spectacle.gd:27"
-],
-"{a} finds {v}'s heart. The crowd holds its breath.": [
-"scripts/game/spectacle.gd:27"
-],
-"Right in the heart! {v} is already a statue.": [
-"scripts/game/spectacle.gd:27"
-],
-"{a} opens {v}'s lung! Listen to that wheeze.": [
-"scripts/game/spectacle.gd:28"
-],
-"{v} is breathing through the wrong hole now.": [
-"scripts/game/spectacle.gd:28"
-],
-"A lung for {a}! {v} will not be running far.": [
-"scripts/game/spectacle.gd:28"
-],
-"{a} carves into {v}'s liver. That one bleeds and bleeds.": [
-"scripts/game/spectacle.gd:29"
-],
-"The liver! {v}'s wine days are over.": [
-"scripts/game/spectacle.gd:29"
-],
-"{a} opens {v}'s belly! Mind your step down there.": [
-"scripts/game/spectacle.gd:30"
-],
-"{v}'s guts see the sun. The front rows regret their seats.": [
-"scripts/game/spectacle.gd:30"
-],
-"{a} skewers {v}'s stomach. Lunch is cancelled.": [
-"scripts/game/spectacle.gd:31"
-],
-"{a} cuts {v}'s spine! Those legs belong to nobody now.": [
-"scripts/game/spectacle.gd:32"
-],
-"THE SPINE! {v} folds like a wet sail.": [
-"scripts/game/spectacle.gd:32"
-],
-"{a} into the brain! {v} forgets what day it is. Forever.": [
-"scripts/game/spectacle.gd:33"
-],
-"That blow reached {v}'s brain. Goodnight.": [
-"scripts/game/spectacle.gd:33"
-],
-"CRACK! That was {v}'s {part}.": [
-"scripts/game/spectacle.gd:34"
-],
-"{a} breaks {v}'s {part}. The front row heard that one.": [
-"scripts/game/spectacle.gd:34"
-],
-"Bones go! {v}'s {part}, in pieces.": [
-"scripts/game/spectacle.gd:34"
-],
-"WHAT A HIT! {a} nearly folds {v} in half.": [
-"scripts/game/spectacle.gd:35"
-],
-"OOOH! {v} felt that one in the afterlife.": [
-"scripts/game/spectacle.gd:35"
-],
-"{a} with the mighty blow! The Emperor spills his wine.": [
-"scripts/game/spectacle.gd:35"
-],
-"{v} is down for good. {a} takes the kill.": [
-"scripts/game/spectacle.gd:36"
-],
-"{a} finishes {v}! The sand drinks again.": [
-"scripts/game/spectacle.gd:36"
-],
-"Farewell, {v}. {a} sends their regards.": [
-"scripts/game/spectacle.gd:36"
-],
-"DOUBLE KILL! {a} is on a rampage!": [
-"scripts/game/spectacle.gd:37"
-],
-"Two down for {a}! Someone check if that is legal.": [
-"scripts/game/spectacle.gd:37"
-],
-"TRIPLE KILL! {a} IS UNSTOPPABLE!": [
-"scripts/game/spectacle.gd:38"
-],
-"{a} with THREE! The crowd is on its feet!": [
-"scripts/game/spectacle.gd:38"
-],
-"{a} was nearly dead and still took {v} with them! COMEBACK!": [
-"scripts/game/spectacle.gd:39"
-],
-"Bleeding, limping, and still winning: {a} takes {v}!": [
-"scripts/game/spectacle.gd:39"
-],
-"{a} hits their own teammate {v}. The crowd laughs. {v} does not.": [
-"scripts/game/spectacle.gd:40"
-],
-"FRIENDLY FIRE! {a}, that was {v}, your friend!": [
-"scripts/game/spectacle.gd:40"
-],
-"{a} forgets which colour they are wearing. {v} pays for it.": [
-"scripts/game/spectacle.gd:40"
-],
-"The crowd is yawning. Hit someone!": [
-"scripts/game/spectacle.gd:41"
-],
-"The Emperor checks his sundial. Do something!": [
-"scripts/game/spectacle.gd:41"
-],
-"Thirty seconds without blood. Shameful.": [
-"scripts/game/spectacle.gd:41"
-],
-"REVENGE! {a} pays {v} back!": [
-"scripts/game/spectacle.gd:43"
-],
-"{a} remembers who hit them. {v} regrets it.": [
-"scripts/game/spectacle.gd:43"
-],
-"{v} is still standing with almost no blood left. Made of iron!": [
-"scripts/game/spectacle.gd:44"
-],
-"{a} throws the weapon... and HITS {v}! Incredible!": [
-"scripts/game/spectacle.gd:45"
-],
-"A flying weapon from {a} finds {v}!": [
-"scripts/game/spectacle.gd:45"
-],
-"{a} slays the beast! The Emperor's pet is no more.": [
-"scripts/game/spectacle.gd:46"
-],
-"BEAST SLAYER! {a} brings down the {v}!": [
-"scripts/game/spectacle.gd:46"
-],
-"Gladiators, to your marks! Let the sand be red!": [
-"scripts/game/spectacle.gd:47"
-],
-"The Emperor raises his hand... FIGHT!": [
-"scripts/game/spectacle.gd:47"
-],
-"Welcome to the games! Try not to die in the first ten seconds.": [
-"scripts/game/spectacle.gd:47"
-],
-"Two minutes and still going! The crowd is placing side bets.": [
-"scripts/game/spectacle.gd:48"
+"scripts/game/spectacle.gd:21"
 ],
 "The Emperor is pleased!": [
-"scripts/game/spectacle.gd:129"
+"scripts/game/spectacle.gd:90"
 ],
 "The Emperor nods, unimpressed": [
-"scripts/game/spectacle.gd:131"
+"scripts/game/spectacle.gd:92"
 ],
 "The Emperor yawns. Next time: lions.": [
-"scripts/game/spectacle.gd:132"
-],
-"ROME": [
-"scripts/game/spectacle.gd:147"
-],
-"Ribs": [
-"scripts/game/spectacle.gd:158"
-],
-"Skull": [
-"scripts/game/spectacle.gd:158"
-],
-"Pelvis": [
-"scripts/game/spectacle.gd:158"
-],
-"Ribs into the lung": [
-"scripts/game/spectacle.gd:158"
+"scripts/game/spectacle.gd:93"
 ],
 "Mighty blow": [
-"scripts/game/spectacle.gd:174"
+"scripts/game/spectacle.gd:108"
 ],
 "Deadly throw!": [
-"scripts/game/spectacle.gd:176"
+"scripts/game/spectacle.gd:110"
 ],
 "Thrown hit!": [
-"scripts/game/spectacle.gd:176"
+"scripts/game/spectacle.gd:110"
 ],
 "Decapitation!": [
-"scripts/game/spectacle.gd:179"
+"scripts/game/spectacle.gd:113"
 ],
 "Disarmed!": [
-"scripts/game/spectacle.gd:181"
+"scripts/game/spectacle.gd:115"
 ],
 "Dismembered!": [
-"scripts/game/spectacle.gd:183"
+"scripts/game/spectacle.gd:117"
 ],
 "Beast slayer!": [
-"scripts/game/spectacle.gd:185"
+"scripts/game/spectacle.gd:119"
 ],
 "Kill!": [
-"scripts/game/spectacle.gd:185"
+"scripts/game/spectacle.gd:119"
 ],
 "Heart strike!": [
-"scripts/game/spectacle.gd:189"
+"scripts/game/spectacle.gd:123"
 ],
 "Spine cut!": [
-"scripts/game/spectacle.gd:190"
+"scripts/game/spectacle.gd:124"
 ],
 "Brain strike!": [
-"scripts/game/spectacle.gd:191"
+"scripts/game/spectacle.gd:125"
 ],
 "Bone breaker!": [
-"scripts/game/spectacle.gd:207"
+"scripts/game/spectacle.gd:128"
 ],
 "Spike trap": [
 "scripts/game/hazards.gd:62"
@@ -5762,228 +5974,273 @@
 "Chariot scythe": [
 "scripts/game/hazards.gd:96"
 ],
-"VA_BODIES": [
-"scripts/game/match.gd:282",
-"scripts/game/match.gd:282"
-],
 "The Emperor decrees": [
-"scripts/game/match.gd:352",
-"scripts/game/match.gd:390"
+"scripts/game/match.gd:411",
+"scripts/game/match.gd:473"
 ],
 "For the crowd: %s": [
-"scripts/game/match.gd:373"
+"scripts/game/match.gd:453"
 ],
 "One on one: %s": [
-"scripts/game/match.gd:373"
+"scripts/game/match.gd:453"
 ],
 "Together: %s": [
-"scripts/game/match.gd:373"
+"scripts/game/match.gd:453"
 ],
 "your opponent": [
-"scripts/game/match.gd:374"
+"scripts/game/match.gd:454"
 ],
 "Stage %d": [
-"scripts/game/match.gd:376"
+"scripts/game/match.gd:456"
 ],
 "Round 1 of 3": [
-"scripts/game/match.gd:376"
+"scripts/game/match.gd:456"
+],
+"The friends' yard": [
+"scripts/game/match.gd:469"
+],
+"Shop and train as you like: money is no object here, your campaign is not touched · the gate opens the Arena's fights": [
+"scripts/game/match.gd:469"
 ],
 "The Ludus yard": [
-"scripts/game/match.gd:388"
+"scripts/game/match.gd:471"
 ],
 "Walk to a station and press G · dummies and throwing boards to play · the gate shows the fights on offer": [
-"scripts/game/match.gd:388"
+"scripts/game/match.gd:471"
 ],
 "%s beats its chest and roars!": [
-"scripts/game/match.gd:640"
+"scripts/game/match.gd:955"
 ],
 "%s raises its spiked tail!": [
-"scripts/game/match.gd:640"
+"scripts/game/match.gd:955"
 ],
 "%s trumpets and charges!": [
-"scripts/game/match.gd:640"
+"scripts/game/match.gd:955"
 ],
 "%s's eye is put out: he goes berserk!": [
-"scripts/game/match.gd:666"
+"scripts/game/match.gd:989"
 ],
 "%s came into the yard": [
-"scripts/game/match.gd:712"
+"scripts/game/match.gd:1045"
 ],
 "Veteran %s": [
-"scripts/game/match.gd:899"
+"scripts/game/match.gd:1237"
 ],
 "The other gate opens: %s!": [
-"scripts/game/match.gd:958"
+"scripts/game/match.gd:1303"
 ],
 "Bout": [
-"scripts/game/match.gd:983"
+"scripts/game/match.gd:1328"
 ],
 "Day %s · bout %d": [
-"scripts/game/match.gd:1012"
+"scripts/game/match.gd:1357"
 ],
 "Sparring partner": [
-"scripts/game/match.gd:1069"
+"scripts/game/match.gd:1414"
 ],
 "Lions' Den! Here comes the Emperor's pet.": [
-"scripts/game/match.gd:1229"
+"scripts/game/match.gd:1678"
 ],
 "%s patched up %s": [
-"scripts/game/match.gd:1505"
+"scripts/game/match.gd:2209"
 ],
 "%s is on fire!": [
-"scripts/game/match.gd:1544"
+"scripts/game/match.gd:2248"
 ],
 "The poison eats into %s!": [
-"scripts/game/match.gd:1544"
+"scripts/game/match.gd:2248"
 ],
 "%s picks up a %s": [
-"scripts/game/match.gd:2122"
+"scripts/game/match.gd:3024"
 ],
 "%s's %s is stuck fast in %s!": [
-"scripts/game/match.gd:2135"
+"scripts/game/match.gd:3037"
 ],
 "Round %d of 3": [
-"scripts/game/match.gd:2246"
+"scripts/game/match.gd:3148"
 ],
 "None of you can stand. The crowd moves on. Your campaign ends here: the next begins at the first bout.": [
-"scripts/game/match.gd:2299"
+"scripts/game/match.gd:3204"
 ],
 "None of you can stand. The crowd moves on.": [
-"scripts/game/match.gd:2299"
+"scripts/game/match.gd:3204"
 ],
 "The crowd moves on. Your campaign ends here: the next begins at the first bout.": [
-"scripts/game/match.gd:2299"
+"scripts/game/match.gd:3204"
 ],
 "The crowd moves on.": [
-"scripts/game/match.gd:2299"
+"scripts/game/match.gd:3204"
 ],
 "You can fight no more": [
-"scripts/game/match.gd:2305"
-],
-"You fall": [
-"scripts/game/match.gd:2305"
+"scripts/game/match.gd:3210"
 ],
 "Round %d won": [
-"scripts/game/match.gd:2313"
-],
-"%d denarii to each of you": [
-"scripts/game/match.gd:2632"
-],
-", %d of them the crowd's": [
-"scripts/game/match.gd:2327"
-],
-", %d for its favourite, %s": [
-"scripts/game/match.gd:2329"
+"scripts/game/match.gd:3218"
 ],
 "The crowd crowns %s its favourite": [
-"scripts/game/match.gd:2330"
-],
-"Bout %d won": [
-"scripts/game/match.gd:2331"
-],
-"Stage %d cleared": [
-"scripts/game/match.gd:2331"
+"scripts/game/match.gd:3236"
 ],
 "%s. Back to the yard: spend, mend, gear up.": [
-"scripts/game/match.gd:2331"
+"scripts/game/match.gd:3237"
 ],
 "Victory": [
-"scripts/game/match.gd:2333"
+"scripts/game/match.gd:3239"
 ],
 "%s lifts %s": [
-"scripts/game/match.gd:2436"
+"scripts/game/match.gd:3406"
 ],
 "DEFEAT": [
-"scripts/game/match.gd:2507",
-"scripts/game/match.gd:2512"
+"scripts/game/match.gd:3490",
+"scripts/game/match.gd:3495"
 ],
 "The Emperor turns his thumb down": [
-"scripts/game/match.gd:2507",
-"scripts/game/match.gd:2512"
+"scripts/game/match.gd:3490",
+"scripts/game/match.gd:3495"
 ],
 "VICTORY!": [
-"scripts/game/match.gd:2514"
+"scripts/game/match.gd:3497"
 ],
 "The crowd roars your name": [
-"scripts/game/match.gd:2514"
+"scripts/game/match.gd:3497"
+],
+"a foe waits outside": [
+"scripts/game/match.gd:3580"
+],
+"%d foes wait outside": [
+"scripts/game/match.gd:3582"
+],
+"game at %d%% speed: %s on the sand": [
+"scripts/game/match.gd:3586"
+],
+"1 man": [
+"scripts/game/match.gd:3586"
+],
+"%d men": [
+"scripts/game/match.gd:3586"
 ],
 "%s is carried off the sand": [
-"scripts/game/match.gd:2569"
+"scripts/game/match.gd:3671"
 ],
 "%s kills %s": [
-"scripts/game/match.gd:2745"
+"scripts/game/match.gd:3857"
 ],
 "%s SLAMS %s INTO THE SAND!": [
-"scripts/game/match.gd:2747"
+"scripts/game/match.gd:3859"
 ],
 "%s loses the %s!": [
-"scripts/game/match.gd:2749"
+"scripts/game/match.gd:3861"
 ],
 "%s's %s is BROKEN%s!": [
-"scripts/game/match.gd:2755"
+"scripts/game/match.gd:3867"
 ],
 ", the bone out through the skin": [
-"scripts/game/match.gd:2755"
+"scripts/game/match.gd:3867"
 ],
 "%s's skull is cracked!": [
-"scripts/game/match.gd:2757"
+"scripts/game/match.gd:3869"
 ],
 "%s's skull is broken!": [
-"scripts/game/match.gd:2757"
+"scripts/game/match.gd:3869"
 ],
 "%s is set alight!": [
-"scripts/game/match.gd:2828"
+"scripts/game/match.gd:3940"
 ],
 "%s is poisoned!": [
-"scripts/game/match.gd:2839"
+"scripts/game/match.gd:3951"
 ],
 "%s is chilled to the bone!": [
-"scripts/game/match.gd:2846"
+"scripts/game/match.gd:3958"
 ],
 "The ruby flares: %s's %s catches fire!": [
-"scripts/game/match.gd:2881"
+"scripts/game/match.gd:3993"
 ],
 "The sapphire bites cold: frostbite in %s's %s!": [
-"scripts/game/match.gd:2893"
+"scripts/game/match.gd:4005"
 ],
 "The emerald's poison eats into %s's %s!": [
-"scripts/game/match.gd:2903"
+"scripts/game/match.gd:4015"
 ],
 "a golden blow": [
-"scripts/game/match.gd:2922"
+"scripts/game/match.gd:4034"
 ],
 "BOING! %s goes flying!": [
-"scripts/game/match.gd:2960"
+"scripts/game/match.gd:4072"
 ],
 "Stuck! The glue holds %s fast.": [
-"scripts/game/match.gd:2972"
+"scripts/game/match.gd:4084"
 ],
 "%s giggles helplessly!": [
-"scripts/game/match.gd:2985"
+"scripts/game/match.gd:4097"
 ],
 "The magnet tears the %s out of %s's hand!": [
-"scripts/game/match.gd:3078"
+"scripts/game/match.gd:4190"
 ],
 "%s is dead": [
-"scripts/game/match.gd:3116"
+"scripts/game/match.gd:4228"
 ],
 "%s is beheaded": [
-"scripts/game/match.gd:3116"
+"scripts/game/match.gd:4228"
 ],
 "%s is back on his feet": [
-"scripts/game/match.gd:3286"
+"scripts/game/match.gd:4457",
+"scripts/game/match.gd:4611"
 ],
 "%s spits venom!": [
-"scripts/game/match.gd:3399"
+"scripts/game/match.gd:4731"
 ],
 "%s breathes FIRE!": [
-"scripts/game/match.gd:3399"
+"scripts/game/match.gd:4731"
 ],
 "%s is poisoned by the %s!": [
-"scripts/game/match.gd:3546"
+"scripts/game/match.gd:4878"
 ],
 "Broken weapon": [
-"scripts/game/match.gd:3801"
+"scripts/game/match.gd:5372"
+],
+"Damage dealt": [
+"scripts/game/bout_report.gd:18"
+],
+"Hardest blow": [
+"scripts/game/bout_report.gd:19"
+],
+"Limbs cut off": [
+"scripts/game/bout_report.gd:20",
+"scripts/game/run_scroll.gd:8"
+],
+"Damage taken": [
+"scripts/game/bout_report.gd:21"
+],
+"Crowd favour": [
+"scripts/game/bout_report.gd:24"
+],
+"Won from the crowd": [
+"scripts/game/bout_report.gd:25"
+],
+"Slayer": [
+"scripts/game/bout_report.gd:29"
+],
+"Wrecker": [
+"scripts/game/bout_report.gd:30"
+],
+"Hammer": [
+"scripts/game/bout_report.gd:31",
+"data/presets.json#name",
+"data/shop.json#name"
+],
+"Butcher": [
+"scripts/game/bout_report.gd:32"
+],
+"Iron hide": [
+"scripts/game/bout_report.gd:33"
+],
+"Good friend": [
+"scripts/game/bout_report.gd:34"
+],
+"The crowd's darling": [
+"scripts/game/bout_report.gd:35"
+],
+"Top earner": [
+"scripts/game/bout_report.gd:36"
 ],
 "Legionary": [
 "scripts/game/campaign_run.gd:10"
@@ -5997,498 +6254,581 @@
 "One life. A death ends the run: back to bout 1 with nothing. Win the rudis this way and the Emperor gives you what no one else gets.": [
 "scripts/game/campaign_run.gd:11"
 ],
+"Rounds": [
+"scripts/game/fight_opts.gd:83"
+],
+"Bots": [
+"scripts/game/fight_opts.gd:83"
+],
+"Decrees": [
+"scripts/game/fight_opts.gd:83"
+],
+"Length": [
+"scripts/game/fight_opts.gd:83"
+],
+"Fill the bracket": [
+"scripts/game/fight_opts.gd:91"
+],
+"Fill the sides": [
+"scripts/game/fight_opts.gd:91"
+],
+"No bots": [
+"scripts/game/fight_opts.gd:92"
+],
+"1 bot": [
+"scripts/game/fight_opts.gd:92"
+],
+"%d bots": [
+"scripts/game/fight_opts.gd:92"
+],
+"One decree": [
+"scripts/game/fight_opts.gd:94"
+],
+"%d decrees": [
+"scripts/game/fight_opts.gd:94"
+],
+"Last team standing": [
+"scripts/game/fight_opts.gd:97"
+],
+"Last one standing": [
+"scripts/game/fight_opts.gd:97"
+],
+"%d minutes": [
+"scripts/game/fight_opts.gd:98"
+],
+"You alone": [
+"scripts/game/fight_opts.gd:107"
+],
+"You and %d friends": [
+"scripts/game/fight_opts.gd:107"
+],
+"You and a friend": [
+"scripts/game/fight_opts.gd:107"
+],
+"%s, with %d bots": [
+"scripts/game/fight_opts.gd:110"
+],
+"%s, with a bot": [
+"scripts/game/fight_opts.gd:110"
+],
 "Squeaky": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Unholy": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Slightly Used": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Grandma's": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "The Emperor's": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Soggy": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Very Sharp": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Bent": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Legendary": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Questionable": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Haunted": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Discount": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Overcompensating": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Polite": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Angry": [
-"scripts/game/forge_lib.gd:405"
+"scripts/game/forge_lib.gd:547"
 ],
 "Toothpick": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Cleaver": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Letter Opener": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Butter Knife": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Widowmaker": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Chopper": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Divorce Papers": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Lumberjack": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Problem Solver": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Bonker": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Lollipop": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Meat Tenderizer": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Headache": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Shish Kebab": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Back Scratcher": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Long Argument": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Pokey Stick": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Spork": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Fork of Destiny": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Pool Noodle": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 "Ladle": [
-"scripts/game/forge_lib.gd:406"
+"scripts/game/forge_lib.gd:548"
 ],
 " of Doom": [
-"scripts/game/forge_lib.gd:407"
+"scripts/game/forge_lib.gd:549"
 ],
 " of Mild Inconvenience": [
-"scripts/game/forge_lib.gd:407"
+"scripts/game/forge_lib.gd:549"
 ],
 " (Do Not Touch)": [
-"scripts/game/forge_lib.gd:407"
+"scripts/game/forge_lib.gd:549"
 ],
 " of the Drunk Senator": [
-"scripts/game/forge_lib.gd:407"
+"scripts/game/forge_lib.gd:549"
 ],
 " II: The Return": [
-"scripts/game/forge_lib.gd:407"
+"scripts/game/forge_lib.gd:549"
 ],
 " of Regret": [
-"scripts/game/forge_lib.gd:407"
+"scripts/game/forge_lib.gd:549"
 ],
 "{adj} {noun}{suffix}": [
-"scripts/game/forge_lib.gd:418"
+"scripts/game/forge_lib.gd:560"
 ],
 "An empty anvil. Draw something. Anything. Please.": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:705"
 ],
 "Lovely. And where exactly do you plan to hold it? Put a few Hold blocks at the bottom.": [
-"scripts/game/forge_lib.gd:565"
+"scripts/game/forge_lib.gd:707"
 ],
 "It squeaks. The crowd will love you. Your enemies will be confused.": [
-"scripts/game/forge_lib.gd:567"
+"scripts/game/forge_lib.gd:709"
 ],
 "That is a fish. I am a blacksmith. Why am I holding a fish?": [
-"scripts/game/forge_lib.gd:569"
+"scripts/game/forge_lib.gd:711"
 ],
 "All gold? Shiny, heavy and soft as butter. The Emperor approves, physics does not.": [
-"scripts/game/forge_lib.gd:571"
+"scripts/game/forge_lib.gd:713"
 ],
 "Is that... lead? You will need to bench press a horse to swing this.": [
-"scripts/game/forge_lib.gd:573"
+"scripts/game/forge_lib.gd:715"
 ],
 "A door. You made a door. A very safe door.": [
-"scripts/game/forge_lib.gd:575"
+"scripts/game/forge_lib.gd:717"
 ],
 "A fine shield. Hide behind it and judge people.": [
-"scripts/game/forge_lib.gd:575"
+"scripts/game/forge_lib.gd:717"
 ],
 "Is this a weapon or a toothpick? Even the rats are laughing.": [
-"scripts/game/forge_lib.gd:577"
+"scripts/game/forge_lib.gd:719"
 ],
 "You could poke someone in the next city with this.": [
-"scripts/game/forge_lib.gd:579"
+"scripts/game/forge_lib.gd:721"
 ],
 "All the weight is at the far end. It will hit like a cart, and turn like one too.": [
-"scripts/game/forge_lib.gd:581"
+"scripts/game/forge_lib.gd:723"
 ],
 "No edge, no point, no weight. You will tickle them to death.": [
-"scripts/game/forge_lib.gd:583"
+"scripts/game/forge_lib.gd:725"
 ],
 "A proper bonker. No cutting, but heads will ring like bells.": [
-"scripts/game/forge_lib.gd:585"
+"scripts/game/forge_lib.gd:727"
 ],
 "Sharp and quick. Now that is a gladiator's weapon.": [
-"scripts/game/forge_lib.gd:587"
+"scripts/game/forge_lib.gd:729"
 ],
 "Pointy! Thrust with C for best results.": [
-"scripts/game/forge_lib.gd:589"
+"scripts/game/forge_lib.gd:731"
 ],
 "Light as a feather. Fast, but do not expect to cut through armour.": [
-"scripts/game/forge_lib.gd:591"
+"scripts/game/forge_lib.gd:733"
 ],
 "Not bad. Not bad at all. Go hit something with it.": [
-"scripts/game/forge_lib.gd:592"
+"scripts/game/forge_lib.gd:734"
+],
+"Draw speed": [
+"scripts/game/forge_lib.gd:751"
+],
+"Arrow power": [
+"scripts/game/forge_lib.gd:751"
+],
+"Arrow speed": [
+"scripts/game/forge_lib.gd:751"
+],
+"Steadiness": [
+"scripts/game/forge_lib.gd:751"
 ],
 "Light at the tip": [
-"scripts/game/forge_lib.gd:650"
+"scripts/game/forge_lib.gd:806"
+],
+"Balanced": [
+"scripts/game/forge_lib.gd:808",
+"scripts/game/forge_lib.gd:1019"
+],
+"Head-heavy": [
+"scripts/game/forge_lib.gd:809"
 ],
 "Blocks anything. Also blocks you from moving fast.": [
-"scripts/game/forge_lib.gd:659"
+"scripts/game/forge_lib.gd:815"
 ],
 "Blocks a sword. Bash with it when they get close.": [
-"scripts/game/forge_lib.gd:659"
+"scripts/game/forge_lib.gd:815"
+],
+"A %.1f s draw; a full draw looses an arrow at %d m/s that strikes %d%% as hard as the smith's Hunting Bow's. Hold the left button to draw, let go to loose.": [
+"scripts/game/forge_lib.gd:818"
 ],
 "point first": [
-"scripts/game/forge_lib.gd:663"
+"scripts/game/forge_lib.gd:820"
 ],
 "end over end": [
-"scripts/game/forge_lib.gd:663"
+"scripts/game/forge_lib.gd:820"
 ],
 "Made to fly, but at %.1f kg it flies short and slow. F throws it, %s.": [
-"scripts/game/forge_lib.gd:665"
+"scripts/game/forge_lib.gd:822"
 ],
 "Made to fly: faster and truer from the hand than any other weapon, %s. F throws it.": [
-"scripts/game/forge_lib.gd:666"
+"scripts/game/forge_lib.gd:823"
 ],
 "Barely a scratch. The dummy is laughing.": [
-"scripts/game/forge_lib.gd:669"
+"scripts/game/forge_lib.gd:826"
 ],
 "Opens a limb to the bone, and comes back fast.": [
-"scripts/game/forge_lib.gd:671"
+"scripts/game/forge_lib.gd:828"
 ],
 "Takes an arm clean off, if you can land it.": [
-"scripts/game/forge_lib.gd:671"
+"scripts/game/forge_lib.gd:828"
 ],
 "Goes straight through. Thrust with C.": [
-"scripts/game/forge_lib.gd:673"
+"scripts/game/forge_lib.gd:830"
 ],
 "Cracks ribs and knocks the dummy flat.": [
-"scripts/game/forge_lib.gd:675"
+"scripts/game/forge_lib.gd:832"
 ],
 "Flattens the dummy. One swing, if it connects.": [
-"scripts/game/forge_lib.gd:675"
+"scripts/game/forge_lib.gd:832"
 ],
 "Cuts deep enough to bleed them out.": [
-"scripts/game/forge_lib.gd:677"
+"scripts/game/forge_lib.gd:834"
 ],
 "Hurts, bruises, nothing dramatic. Hit them twice.": [
-"scripts/game/forge_lib.gd:678"
+"scripts/game/forge_lib.gd:835"
 ],
 "Give it a handle (Hold blocks)": [
-"scripts/game/forge_lib.gd:684"
+"scripts/game/forge_lib.gd:842",
+"scripts/game/forge_lib.gd:846"
+],
+"Limbs above and below the handle (the stave's blocks)": [
+"scripts/game/forge_lib.gd:843"
 ],
 "Add something that hurts (Cut, Stab or a heavy head)": [
-"scripts/game/forge_lib.gd:685"
+"scripts/game/forge_lib.gd:847"
 ],
 "Sword": [
-"scripts/game/forge_lib.gd:691"
+"scripts/game/forge_lib.gd:853"
 ],
 "Warhammer": [
-"scripts/game/forge_lib.gd:694",
-"scripts/game/forge_lib.gd:837",
+"scripts/game/forge_lib.gd:856",
+"scripts/game/forge_lib.gd:999",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Club": [
-"scripts/game/forge_lib.gd:697"
+"scripts/game/forge_lib.gd:859"
 ],
 "Shield": [
-"scripts/game/forge_lib.gd:698",
-"scripts/game/forge_lib.gd:841"
+"scripts/game/forge_lib.gd:860",
+"scripts/game/forge_lib.gd:1003"
 ],
 "Bow": [
-"scripts/game/forge_lib.gd:699",
-"scripts/game/forge_lib.gd:842"
+"scripts/game/forge_lib.gd:861",
+"scripts/game/forge_lib.gd:1004"
 ],
 "My %s": [
-"scripts/game/forge_lib.gd:718"
+"scripts/game/forge_lib.gd:880"
 ],
 "The short sword. Quick cuts and stabs.": [
-"scripts/game/forge_lib.gd:834"
+"scripts/game/forge_lib.gd:996"
 ],
 "Spatha": [
-"scripts/game/forge_lib.gd:835"
+"scripts/game/forge_lib.gd:997"
 ],
 "A long cavalry sword. Reach and slashes.": [
-"scripts/game/forge_lib.gd:835"
+"scripts/game/forge_lib.gd:997"
 ],
 "One heavy edge. Deep cuts, slow swings.": [
-"scripts/game/forge_lib.gd:836"
+"scripts/game/forge_lib.gd:998"
 ],
 "A flat head that knocks people over.": [
-"scripts/game/forge_lib.gd:837"
+"scripts/game/forge_lib.gd:999"
 ],
 "Keep them at the end of it.": [
-"scripts/game/forge_lib.gd:838"
+"scripts/game/forge_lib.gd:1000"
 ],
 "Tiny and fast. Get close.": [
-"scripts/game/forge_lib.gd:839"
+"scripts/game/forge_lib.gd:1001"
 ],
 "A ball of metal. Never goes dull.": [
-"scripts/game/forge_lib.gd:840"
+"scripts/game/forge_lib.gd:1002"
 ],
 "Goes in the off hand and blocks.": [
-"scripts/game/forge_lib.gd:841"
+"scripts/game/forge_lib.gd:1003"
 ],
 "Hold the left button to draw, release to shoot.": [
-"scripts/game/forge_lib.gd:842"
+"scripts/game/forge_lib.gd:1004"
 ],
 "A light spear made to be thrown. F throws it.": [
-"scripts/game/forge_lib.gd:843"
+"scripts/game/forge_lib.gd:1005"
 ],
 "Throwing axe": [
-"scripts/game/forge_lib.gd:844"
+"scripts/game/forge_lib.gd:1006"
 ],
 "A small axe that spins when thrown. F throws it.": [
-"scripts/game/forge_lib.gd:844"
+"scripts/game/forge_lib.gd:1006"
 ],
 "Something silly": [
-"scripts/game/forge_lib.gd:845"
+"scripts/game/forge_lib.gd:1007"
 ],
 "Vulcanus rolls the dice.": [
-"scripts/game/forge_lib.gd:845"
+"scripts/game/forge_lib.gd:1007"
 ],
 "Longer": [
-"scripts/game/forge_lib.gd:851"
+"scripts/game/forge_lib.gd:1013"
 ],
 "More reach, a bit heavier (a bow: a harder draw).": [
-"scripts/game/forge_lib.gd:851"
+"scripts/game/forge_lib.gd:1013"
 ],
 "Long": [
-"scripts/game/forge_lib.gd:851"
+"scripts/game/forge_lib.gd:1013"
 ],
 "Shorter": [
-"scripts/game/forge_lib.gd:852"
+"scripts/game/forge_lib.gd:1014"
 ],
 "Quicker, less reach.": [
-"scripts/game/forge_lib.gd:852"
+"scripts/game/forge_lib.gd:1014"
 ],
 "Short": [
-"scripts/game/forge_lib.gd:852",
-"scripts/game/forge_lib.gd:868"
+"scripts/game/forge_lib.gd:1014",
+"scripts/game/forge_lib.gd:1030"
 ],
 "Heavy head": [
-"scripts/game/forge_lib.gd:853"
+"scripts/game/forge_lib.gd:1015"
 ],
 "Hits harder, swings slower.": [
-"scripts/game/forge_lib.gd:853"
+"scripts/game/forge_lib.gd:1015"
 ],
 "Heavy": [
-"scripts/game/forge_lib.gd:853"
+"scripts/game/forge_lib.gd:1015"
 ],
 "Razor edge": [
-"scripts/game/forge_lib.gd:854"
+"scripts/game/forge_lib.gd:1016"
 ],
 "Cuts deeper, bleeds more.": [
-"scripts/game/forge_lib.gd:854"
+"scripts/game/forge_lib.gd:1016"
 ],
 "Razor": [
-"scripts/game/forge_lib.gd:854"
+"scripts/game/forge_lib.gd:1016"
 ],
 "Serrated": [
-"scripts/game/forge_lib.gd:855",
-"scripts/game/forge_lib.gd:855"
+"scripts/game/forge_lib.gd:1017",
+"scripts/game/forge_lib.gd:1017"
 ],
 "Teeth along the edge: ugly wounds.": [
-"scripts/game/forge_lib.gd:855"
+"scripts/game/forge_lib.gd:1017"
 ],
 "Spikes": [
-"scripts/game/forge_lib.gd:856"
+"scripts/game/forge_lib.gd:1018"
 ],
 "Steel points: stabbing on every hit.": [
-"scripts/game/forge_lib.gd:856"
+"scripts/game/forge_lib.gd:1018"
 ],
 "Spiked": [
-"scripts/game/forge_lib.gd:856"
+"scripts/game/forge_lib.gd:1018"
 ],
 "Lead pommel": [
-"scripts/game/forge_lib.gd:857"
+"scripts/game/forge_lib.gd:1019"
 ],
 "Balanced: faster swings.": [
-"scripts/game/forge_lib.gd:857"
+"scripts/game/forge_lib.gd:1019"
 ],
 "Long handle": [
-"scripts/game/forge_lib.gd:858"
+"scripts/game/forge_lib.gd:1020"
 ],
 "Steadier grip, a little more reach.": [
-"scripts/game/forge_lib.gd:858"
+"scripts/game/forge_lib.gd:1020"
 ],
 "Long-hafted": [
-"scripts/game/forge_lib.gd:858"
+"scripts/game/forge_lib.gd:1020"
 ],
 "Two-handed": [
-"scripts/game/forge_lib.gd:859"
+"scripts/game/forge_lib.gd:1021"
 ],
 "Much stronger swings. No shield.": [
-"scripts/game/forge_lib.gd:859"
+"scripts/game/forge_lib.gd:1021"
 ],
 "Great": [
-"scripts/game/forge_lib.gd:859"
+"scripts/game/forge_lib.gd:1021"
 ],
 "F throws it where you aim.": [
-"scripts/game/forge_lib.gd:860"
+"scripts/game/forge_lib.gd:1022"
 ],
 "Throwing": [
-"scripts/game/forge_lib.gd:860"
+"scripts/game/forge_lib.gd:1022"
 ],
 "Heavy, soft, the crowd loves it.": [
-"scripts/game/forge_lib.gd:861"
+"scripts/game/forge_lib.gd:1023"
 ],
 "Golden": [
-"scripts/game/forge_lib.gd:861"
+"scripts/game/forge_lib.gd:1023"
 ],
 "Stone": [
-"scripts/game/forge_lib.gd:862",
-"scripts/game/forge_lib.gd:862",
+"scripts/game/forge_lib.gd:1024",
+"scripts/game/forge_lib.gd:1024",
 "data/materials.json#name"
 ],
 "Very heavy. Crushes.": [
-"scripts/game/forge_lib.gd:862"
+"scripts/game/forge_lib.gd:1024"
 ],
 "Explosive": [
-"scripts/game/forge_lib.gd:863"
+"scripts/game/forge_lib.gd:1025"
 ],
 "BOOM on a hard hit. Once.": [
-"scripts/game/forge_lib.gd:863"
+"scripts/game/forge_lib.gd:1025"
 ],
 "Exploding": [
-"scripts/game/forge_lib.gd:863"
+"scripts/game/forge_lib.gd:1025"
 ],
 "Spring": [
-"scripts/game/forge_lib.gd:864"
+"scripts/game/forge_lib.gd:1026"
 ],
 "Bounces people across the arena.": [
-"scripts/game/forge_lib.gd:864"
+"scripts/game/forge_lib.gd:1026"
 ],
 "Springy": [
-"scripts/game/forge_lib.gd:864"
+"scripts/game/forge_lib.gd:1026"
 ],
 "Glue": [
-"scripts/game/forge_lib.gd:865"
+"scripts/game/forge_lib.gd:1027"
 ],
 "Sticks to bodies and weapons.": [
-"scripts/game/forge_lib.gd:865"
+"scripts/game/forge_lib.gd:1027"
 ],
 "Sticky": [
-"scripts/game/forge_lib.gd:865"
+"scripts/game/forge_lib.gd:1027"
 ],
 "Magnet": [
-"scripts/game/forge_lib.gd:866"
+"scripts/game/forge_lib.gd:1028"
 ],
 "Pulls iron weapons out of hands.": [
-"scripts/game/forge_lib.gd:866"
+"scripts/game/forge_lib.gd:1028"
 ],
 "Magnetic": [
-"scripts/game/forge_lib.gd:866"
+"scripts/game/forge_lib.gd:1028"
 ],
 "Heavy draw": [
-"scripts/game/forge_lib.gd:867"
+"scripts/game/forge_lib.gd:1029"
 ],
 "A stiffer bow: arrows hit harder, slower to draw.": [
-"scripts/game/forge_lib.gd:867"
+"scripts/game/forge_lib.gd:1029"
 ],
 "War": [
-"scripts/game/forge_lib.gd:867"
+"scripts/game/forge_lib.gd:1029"
 ],
 "Short bow": [
-"scripts/game/forge_lib.gd:868"
+"scripts/game/forge_lib.gd:1030"
 ],
 "Draws fast, hits softer.": [
-"scripts/game/forge_lib.gd:868"
+"scripts/game/forge_lib.gd:1030"
 ],
 "Fire arrows": [
-"scripts/game/forge_lib.gd:869"
+"scripts/game/forge_lib.gd:1031"
 ],
 "Arrows set the sand ablaze where they land.": [
-"scripts/game/forge_lib.gd:869"
+"scripts/game/forge_lib.gd:1031"
 ],
 "Fire": [
-"scripts/game/forge_lib.gd:869"
+"scripts/game/forge_lib.gd:1031"
 ],
 "Poison arrows": [
-"scripts/game/forge_lib.gd:870"
+"scripts/game/forge_lib.gd:1032"
 ],
 "Wounds that keep bleeding.": [
-"scripts/game/forge_lib.gd:870"
+"scripts/game/forge_lib.gd:1032"
 ],
 "Ice arrows": [
-"scripts/game/forge_lib.gd:871"
+"scripts/game/forge_lib.gd:1033"
 ],
 "A hit slows them to a crawl.": [
-"scripts/game/forge_lib.gd:871"
+"scripts/game/forge_lib.gd:1033"
 ],
 "Iron rim": [
-"scripts/game/forge_lib.gd:872"
+"scripts/game/forge_lib.gd:1034"
 ],
 "A harder shield, heavier.": [
-"scripts/game/forge_lib.gd:872"
+"scripts/game/forge_lib.gd:1034"
 ],
 "Iron-rimmed": [
-"scripts/game/forge_lib.gd:872"
+"scripts/game/forge_lib.gd:1034"
 ],
 "Tower": [
-"scripts/game/forge_lib.gd:873",
-"scripts/game/forge_lib.gd:873"
+"scripts/game/forge_lib.gd:1035",
+"scripts/game/forge_lib.gd:1035"
 ],
 "A door. A very safe door.": [
-"scripts/game/forge_lib.gd:873"
+"scripts/game/forge_lib.gd:1035"
 ],
 "{name} ({a}, {b})": [
-"scripts/game/forge_lib.gd:928"
+"scripts/game/forge_lib.gd:1090"
 ],
 "{name} ({a})": [
-"scripts/game/forge_lib.gd:932"
+"scripts/game/forge_lib.gd:1094"
 ],
 "Thing": [
-"scripts/game/forge_lib.gd:947"
+"scripts/game/forge_lib.gd:1146"
 ],
 "Fine": [
 "scripts/game/masterworks.gd:12"
@@ -6616,32 +6956,26 @@
 "Bouts won": [
 "scripts/game/run_scroll.gd:8"
 ],
-"Limbs cut off": [
-"scripts/game/run_scroll.gd:8"
-],
 "Falls": [
 "scripts/game/run_scroll.gd:8"
 ],
 "Bout %d: %s": [
-"scripts/autoload/data.gd:130"
+"scripts/autoload/data.gd:149"
 ],
 "Master": [
-"scripts/autoload/sfx.gd:94",
-"scripts/autoload/sfx.gd:106",
+"scripts/autoload/sfx.gd:102",
+"scripts/autoload/sfx.gd:114",
 "scripts/autoload/music.gd:95"
 ],
 "Crowd": [
-"scripts/autoload/sfx.gd:105",
-"scripts/autoload/sfx.gd:138"
-],
-"Save: %s could not be read; the backup was used": [
-"scripts/autoload/save.gd:32"
+"scripts/autoload/sfx.gd:113",
+"scripts/autoload/sfx.gd:146"
 ],
 "Voxel Arena": [
-"scripts/autoload/save.gd:76"
+"scripts/autoload/save.gd:310"
 ],
 "Lo": [
-"scripts/beast/beast.gd:764"
+"scripts/beast/beast.gd:765"
 ],
 "Galea helmet": [
 "data/armor.json#name"
@@ -8504,7 +8838,7 @@
 "Emote": [
 "data/controls.json#label"
 ],
-"New round (single player)": [
+"New round (single player) · in the yard: get up again (every 10 s)": [
 "data/controls.json#label"
 ],
 "Talk (voice chat, hold)": [
@@ -8835,10 +9169,6 @@
 "Imperial Scepter": [
 "data/presets.json#name"
 ],
-"Hammer": [
-"data/presets.json#name",
-"data/shop.json#name"
-],
 "Nail Plank": [
 "data/presets.json#name"
 ],
@@ -9068,7 +9398,7 @@
 "Smoke pot": [
 "data/shop.json#name"
 ],
-"Sand and smoke: a thick cloud. Enemies inside swing at nothing; bots lose their targets.": [
+"A thick cloud of smoke for eight seconds. Nobody in it sees further than arm's length, and nobody outside sees into it: bots lose whoever hides in it. It hurts no one.": [
 "data/shop.json#desc"
 ],
 "Mystery amphora": [
@@ -9107,16 +9437,16 @@
 "Bounces off the wall. A ricochet hit pays gold. Can come back around.": [
 "data/shop.json#desc"
 ],
+"Net": [
+"data/shop.json#name"
+],
+"A fighting net: thrown, it opens in the air and comes down over the man it is thrown at (to about six paces), draping over him and holding him for three seconds. A man who runs from under it is not caught.": [
+"data/shop.json#desc"
+],
 "Weighted net": [
 "data/shop.json#name"
 ],
-"A big net: catches everyone standing close together.": [
-"data/shop.json#desc"
-],
-"Boomerang gladius": [
-"data/shop.json#name"
-],
-"Comes back. Catch it with a free hand, or it hits you in the head.": [
+"A wide net weighted with lead: it opens in the air and comes down over whoever is under it, holding him four seconds, and is wide enough for two men standing close.": [
 "data/shop.json#desc"
 ],
 "Cheese wheel": [
@@ -9128,7 +9458,7 @@
 "Hand of Jupiter": [
 "data/shop.json#name"
 ],
-"Holds a man in the air for 3 s where you look. Wheel: nearer or further. F: hurl him. Twice a bout.": [
+"Holds a man in the air for 3 s where you look. Wheel: nearer or further. Tap F: hurl him. Hold F: slam him down. Not used up: it recharges in 20 s.": [
 "data/shop.json#desc"
 ],
 "Fire arrow": [
@@ -9166,262 +9496,5 @@
 ],
 "Barbs that hold in the flesh: the wound bleeds hard.": [
 "data/shop.json#desc"
-],
-"The room is full": [
-"scripts/net/net.gd:1146"
-],
-"Bout time %s": [
-"scripts/ui/report_screen.gd:40"
-],
-"Damage dealt": [
-"scripts/game/bout_report.gd:18"
-],
-"Hardest blow": [
-"scripts/game/bout_report.gd:19"
-],
-"Damage taken": [
-"scripts/game/bout_report.gd:21"
-],
-"Crowd favour": [
-"scripts/game/bout_report.gd:24"
-],
-"Won from the crowd": [
-"scripts/game/bout_report.gd:25"
-],
-"Standing": [
-"scripts/ui/report_screen.gd:147"
-],
-"Fallen": [
-"scripts/ui/report_screen.gd:147"
-],
-"Slayer": [
-"scripts/game/bout_report.gd:29"
-],
-"Wrecker": [
-"scripts/game/bout_report.gd:30"
-],
-"Butcher": [
-"scripts/game/bout_report.gd:32"
-],
-"Iron hide": [
-"scripts/game/bout_report.gd:33"
-],
-"Good friend": [
-"scripts/game/bout_report.gd:34"
-],
-"The crowd's darling": [
-"scripts/game/bout_report.gd:35"
-],
-"Top earner": [
-"scripts/game/bout_report.gd:36"
-],
-"Continue": [
-"scripts/ui/menu.gd:4904"
-],
-"MVP": [
-"scripts/ui/report_screen.gd:177"
-],
-"Select": [
-"scripts/ui/forge.gd:138"
-],
-"Click a block to pick it; drag a box round blocks to pick every block inside it, the ones behind too (Shift adds, Ctrl takes away); double-click picks the whole part, the blocks of one stuff joined together. Then move, copy, turn, flip or remake what is picked  [V]": [
-"scripts/ui/forge.gd:138"
-],
-"Select: click a block, or drag a box round blocks (Shift adds, Ctrl takes away, double-click picks the whole part, right click lets go)": [
-"scripts/ui/forge.gd:149"
-],
-"Pin it": [
-"scripts/ui/forge.gd:242"
-],
-"Pin the weapon as it is now: the bars then show what you change against it (a white mark on each bar, ▲ better and ▼ worse at the right) until you unpin it": [
-"scripts/ui/forge.gd:243"
-],
-"Unpin": [
-"scripts/ui/forge.gd:245"
-],
-"Take the comparison away": [
-"scripts/ui/forge.gd:246"
-],
-"Pin": [
-"scripts/ui/forge.gd:1204"
-],
-"Pin this design: the bars show how the weapon on the anvil compares with it": [
-"scripts/ui/forge.gd:1205"
-],
-"Pinned: %s": [
-"scripts/ui/forge.gd:1295",
-"scripts/ui/forge.gd:1371"
-],
-"Move the picked blocks left  [←]": [
-"scripts/ui/forge.gd:2368"
-],
-"Move the picked blocks right  [→]": [
-"scripts/ui/forge.gd:2369"
-],
-"Move the picked blocks up  [↑]": [
-"scripts/ui/forge.gd:2370"
-],
-"Move the picked blocks down  [↓]": [
-"scripts/ui/forge.gd:2371"
-],
-"Move the picked blocks to the front  [Page Down]": [
-"scripts/ui/forge.gd:2372"
-],
-"Move the picked blocks to the back  [Page Up]": [
-"scripts/ui/forge.gd:2373"
-],
-"Turn ↻": [
-"scripts/ui/forge.gd:2376"
-],
-"Turn the picked blocks a quarter, like a clock hand (Shift: the other way)": [
-"scripts/ui/forge.gd:2376"
-],
-"Roll": [
-"scripts/ui/forge.gd:2377"
-],
-"Roll the picked blocks a quarter round the weapon's length (Shift: the other way)": [
-"scripts/ui/forge.gd:2377"
-],
-"Tilt": [
-"scripts/ui/forge.gd:2378"
-],
-"Tilt the picked blocks a quarter toward you or away (Shift: the other way)": [
-"scripts/ui/forge.gd:2378"
-],
-"Flip ⟷": [
-"scripts/ui/forge.gd:2381"
-],
-"Flip the picked blocks left for right": [
-"scripts/ui/forge.gd:2381"
-],
-"Flip ⇕": [
-"scripts/ui/forge.gd:2503"
-],
-"Flip the picked blocks upside down": [
-"scripts/ui/forge.gd:2382"
-],
-"Flip ⇅": [
-"scripts/ui/forge.gd:2383"
-],
-"Flip the picked blocks front for back": [
-"scripts/ui/forge.gd:2383"
-],
-"Select all": [
-"scripts/ui/forge.gd:2394"
-],
-"Select none": [
-"scripts/ui/forge.gd:2395"
-],
-"Copy": [
-"scripts/ui/forge.gd:2400"
-],
-"Leave the picked blocks where they are: the next move carries a copy of them": [
-"scripts/ui/forge.gd:2401"
-],
-"Shift: five blocks at a time": [
-"scripts/ui/forge.gd:2408"
-],
-"Make them %s": [
-"scripts/ui/forge.gd:2429",
-"scripts/ui/forge.gd:2433"
-],
-"Every picked block becomes %s, the material picked on the left": [
-"scripts/ui/forge.gd:2430"
-],
-"Every picked block gets the job %s, the one picked on the left": [
-"scripts/ui/forge.gd:2434"
-],
-"%d block picked": [
-"scripts/ui/forge.gd:2464"
-],
-"%d blocks picked": [
-"scripts/ui/forge.gd:2464"
-],
-"That would tear the weapon in two": [
-"scripts/ui/forge.gd:2570"
-],
-"That will not fit on the anvil": [
-"scripts/ui/forge.gd:2573"
-],
-"Mirror: off": [
-"scripts/ui/forge.gd:1118"
-],
-"Mirror ⟷ ⇅": [
-"scripts/ui/forge.gd:1118"
-],
-"A block built on one side goes on the other side too: left and right (⟷), front and back (⇅), or both  [M, Shift+M]": [
-"scripts/ui/forge.gd:1128"
-],
-"Take back the last change  [Ctrl+Z]": [
-"scripts/ui/forge.gd:1105"
-],
-"Put back what was taken back  [Ctrl+Y]": [
-"scripts/ui/forge.gd:1107"
-],
-"More": [
-"scripts/ui/forge.gd:1144",
-"scripts/ui/menu.gd:2417"
-],
-"Take every block off but the grip": [
-"scripts/ui/forge.gd:1142"
-],
-"Take every block off but the grip, or let the forge surprise you": [
-"scripts/ui/forge.gd:1144"
-],
-"Turn": [
-"scripts/ui/forge.gd:2486"
-],
-"Flip": [
-"scripts/ui/forge.gd:2487"
-],
-"Change": [
-"scripts/ui/forge.gd:2488"
-],
-"Turn the picked blocks a quarter (Shift: the other way)": [
-"scripts/ui/forge.gd:2486"
-],
-"Flip the picked blocks over: left for right, upside down or front for back": [
-"scripts/ui/forge.gd:2487"
-],
-"Remake the picked blocks: of the material picked on the left, or with the job picked there": [
-"scripts/ui/forge.gd:2488"
-],
-"a damaged brain": [
-"scripts/ui/physician_screen.gd:250",
-"scripts/game/body.gd:407",
-"scripts/game/body.gd:437"
-],
-"A torn or bruised brain leaves a ringing that does not clear: slower on your feet, weaker in the arm, slow to see a blow coming. No needle or splint mends it. Only the god's own cure gives it back.": [
-"scripts/ui/physician_screen.gd:249"
-],
-"Blurred, doubled view after a blow to the head (from the next fight)": [
-"scripts/ui/menu.gd:3492"
-],
-"%s kicks (and stamps on a man who is down), %s shoves. Hold %s for a hard kick to the belly: it wounds and throws a man back. Kick or shove the dummy.": [
-"scripts/game/tutorial.gd:22"
-],
-"or a simple one, with every twist": [
-"scripts/ui/forge.gd:757"
-],
-"The smith's own, as he makes it: put a twist on it, or shape it by hand.": [
-"scripts/ui/forge.gd:752"
-],
-"Draw speed": [
-"scripts/game/forge_lib.gd:751"
-],
-"Arrow power": [
-"scripts/game/forge_lib.gd:751"
-],
-"Arrow speed": [
-"scripts/game/forge_lib.gd:751"
-],
-"Steadiness": [
-"scripts/game/forge_lib.gd:751"
-],
-"A %.1f s draw; a full draw looses an arrow at %d m/s that strikes %d%% as hard as the smith's Hunting Bow's. Hold the left button to draw, let go to loose.": [
-"scripts/game/forge_lib.gd:818"
-],
-"Limbs above and below the handle (the stave's blocks)": [
-"scripts/game/forge_lib.gd:843"
 ]
 }

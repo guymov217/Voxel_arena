@@ -74,37 +74,37 @@ static func _text_file(path: String) -> String:
 
 
 static func game_text(l: Dictionary = {}) -> String:
-	var lines := PackedStringArray(["WRECKSMITH", "Version %s" % version()])
+	var lines := PackedStringArray(["WRECKSMITH", Loc.t("Version %s") % version()])
 	var n := notice(l)
 	if n != "":
 		lines.append(n)
 	lines.append("")
-	lines.append("A game of voxel gladiators: every blow takes the voxels it hits, every limb can be lost.")
+	lines.append(Loc.t("A game of voxel gladiators: every blow takes the voxels it hits, every limb can be lost."))
 	lines.append("")
-	lines.append("Made with Godot Engine, with the fonts and the sounds named in the next pages. Their licences are printed in full, as they ask.")
+	lines.append(Loc.t("Made with Godot Engine, with the fonts and the sounds named in the next pages. Their licences are printed in full, as they ask."))
 	return "\n".join(lines)
 
 
 static func godot_text() -> String:
-	return "This game is made with Godot Engine %s (https://godotengine.org).\n\n%s" % [str(Engine.get_version_info().get("string", "")), Engine.get_license_text().strip_edges()]
+	return Loc.t("This game is made with Godot Engine %s (https://godotengine.org).") % str(Engine.get_version_info().get("string", "")) + "\n\n" + Engine.get_license_text().strip_edges()
 
 
 ## Every part Godot is made with (its copyright holders and the licence of each), then the texts of those licences.
 static func parts_text() -> String:
-	var out := PackedStringArray(["Godot Engine contains the following components. The game uses the parts the engine itself uses.", ""])
+	var out := PackedStringArray([Loc.t("Godot Engine contains the following components. The game uses the parts the engine itself uses."), ""])
 	for c in Engine.get_copyright_info():
 		out.append(str(c.get("name", "")))
 		for p in c.get("parts", []):
 			var files := PackedStringArray()
 			for f in p.get("files", []):
 				files.append(str(f))
-			out.append("    Files: %s" % ", ".join(files))
+			out.append("    " + Loc.t("Files: %s") % ", ".join(files))
 			for cp in p.get("copyright", []):
 				out.append("    © %s" % str(cp))
-			out.append("    Licence: %s" % str(p.get("license", "")))
+			out.append("    " + Loc.t("Licence: %s") % str(p.get("license", "")))
 		out.append("")
 	out.append("")
-	out.append("THE LICENCES")
+	out.append(Loc.t("THE LICENCES"))
 	var info: Dictionary = Engine.get_license_info()
 	var names := info.keys()
 	names.sort()
@@ -117,12 +117,12 @@ static func parts_text() -> String:
 
 static func steam_text() -> String:
 	return "\n".join([
-		"Playing together through Steam uses two extensions for Godot, both open source under the MIT licence:",
+		Loc.t("Playing together through Steam uses two extensions for Godot, both open source under the MIT licence:"),
 		"",
-		"• GodotSteam (https://godotsteam.com): Godot's link to Valve's Steamworks library, for the overlay, the lobbies, the invites and the achievements.",
-		"• The Steam multiplayer peer (SteamMultiplayerPeer): carries the game's online traffic over Steam's network.",
+		Loc.t("• GodotSteam (https://godotsteam.com): Godot's link to Valve's Steamworks library, for the overlay, the lobbies, the invites and the achievements."),
+		Loc.t("• The Steam multiplayer peer (SteamMultiplayerPeer): carries the game's online traffic over Steam's network."),
 		"",
-		"Their licence texts are in THIRD_PARTY_LICENSES.txt, beside the game, in the Steam version.",
+		Loc.t("Their licence texts are in THIRD_PARTY_LICENSES.txt, beside the game, in the Steam version."),
 		"",
 		"Steamworks SDK © Valve Corporation. Steam and the Steam logo are trademarks and/or registered trademarks of Valve Corporation in the U.S. and/or other countries.",
 	])
@@ -133,14 +133,14 @@ static func fonts_text() -> String:
 	for f in FONTS:
 		out.append("-------- %s --------" % f[0])
 		var t := _text_file(f[1])
-		out.append(t if t != "" else "(the licence text of %s is not in this build)" % f[0])
+		out.append(t if t != "" else Loc.t("(the licence text of %s is not in this build)") % f[0])
 		out.append("")
 	return "\n".join(out).strip_edges()
 
 
 static func art_text() -> String:
 	var md := _text_file(SOUND_CREDITS)
-	return plain(md) if md != "" else "(art/CREDITS.md is not in this build)"
+	return plain(md) if md != "" else Loc.t("(art/CREDITS.md is not in this build)")
 
 
 ## The text of one section of the screen.

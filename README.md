@@ -618,9 +618,12 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   (Simplified and Traditional Chinese, Russian, Spanish for Spain and for Latin America, Brazilian
   Portuguese, German, Japanese, French, Polish, Korean, Turkish, Italian, Ukrainian, Thai); the
   system's language unless one is picked in Options. Every line is written in English in the code
-  and the data; `python3 tools/i18n_extract.py . i18n/catalog.json` lists them all, and
+  and the data; `python3 tools/i18n_extract.py . i18n/catalog.json` lists them all (but not the
+  developer's own tools, the diagnostic test, the F3 record and the playtest pilots, whose words are
+  English by design, nor comments, nodes' names and the legal notice of Steam), and
   `i18n/<code>.json` holds each language's lines (`tests/test_loc.gd` checks that every one keeps
-  its placeholders). A line made up with names or numbers in it goes through `Loc.t()` whole.
+  its placeholders). A line made up with names or numbers in it goes through `Loc.t()` whole (the
+  credits' page too: its licence texts stay as they are written).
 - **Graphics**: the arena in 10 cm voxels (the floor smooth sand and packed earth with a fine
   voxel grain, raked rings, the trampled middle, damp sand by the wall, pebbles and dry grass) in a voxel world's manner (the bowl, gatehouses, the
   Emperor's box, the arcade and the props are models built by `tools/gen_voxel_art.py`), bodies,
