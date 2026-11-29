@@ -173,18 +173,19 @@ const PUSH_THRUST := 0.03    # how long the knee takes to be whipped out to stra
 const PUSH_OUT := 0.30       # the clock (s into the kick) the foot stays out to, and after it is drawn back
 const PUSH_KNEE := 2.2       # how high the thigh is held in the wind-up (rad from hanging: 126 degrees, the knee up over the hip by 0.26 m)
 const PUSH_FOLD := 2.4       # and how far the knee is bent in it (the heel drawn in under the knee, the foot near the hip: the foot comes out of it at his belly)
-const PUSH_STRAIGHT := -0.1  # and what it is driven out to
-const PUSH_THIGH_OUT := 1.9  # the thigh comes down to this (rad: a quarter turn and a bit over level) as the knee is whipped out, the foot going out at a man's belly and not up at his chest
+const PUSH_STRAIGHT := 0.1   # and what it is driven out to (not locked: a leg thrown out dead straight, the trunk upright, was a plank)
+const PUSH_THIGH_OUT := 1.75 # the thigh comes down to this (rad: a quarter turn and a little over level) as the knee is whipped out, the foot going out at a man's belly and not up at his chest (the trunk is leaning back through it: PUSH_LEAN_OUT)
 const PUSH_DROP := 0.14      # in this long (s)
 const PUSH_LEAN := 0.35      # how far back the trunk leans (rad) at a full wind-up, and
-const PUSH_LEAN_IN := 0.15   # how far in it leans as the foot is driven out
-## How far his trunk leans (rad, forward positive) for a push kick: back as the knee is drawn up (the leg can be raised the higher for it, and the wind-up is seen to swing), and in
-## behind the foot as it is driven out.
+const PUSH_LEAN_OUT := 0.2   # how far back it leans (rad) as the foot is driven out: the body behind the foot is a line leaning away from it, not a trunk standing upright over a leg held out (user: it looked silly)
+const PUSH_HEAD := 0.7       # how much of that lean the head takes back (it was tipped back with the trunk, up at the sky), so that his eyes stay on the man he kicks
+## How far his trunk leans (rad, forward positive) for a push kick: back as the knee is drawn up (the leg can be raised the higher for it, and the wind-up is seen to swing), and back
+## still as the foot is driven out.
 func _push_lean() -> float:
 	if kick_wind == 1:
 		return -PUSH_LEAN * PD.smooth(0.0, 1.0, kick_hold / (PUSH_HOLD * 0.5))
 	if kick_wind == 2 and kick_push > 0.0:
-		return PUSH_LEAN_IN * kick_push * (1.0 - PD.smooth(PUSH_OUT - 0.1, PUSH_OUT + 0.05, KICK_TIME - kick_timer))
+		return -PUSH_LEAN_OUT * kick_push * (1.0 - PD.smooth(PUSH_OUT - 0.1, PUSH_OUT + 0.05, KICK_TIME - kick_timer))
 	return 0.0
 ## The leg that kicks. Standing: the right, as it always was. Walking or running, the one that is behind: the foot that is ahead (or in the air, mid-step, coming down ahead) is the one that
 ## carries him, and the one left behind is free to come up. A body let go on over a foot left behind it sinks over it and pitches forward, the knee does not come up and the kick goes out
@@ -222,6 +223,16 @@ const PUSH_STILL := 0.25
 ## A push kick is on (the knee held, or the foot going out): he stands on the one foot for it (PUSH_STILL).
 func _push_planted() -> bool:
 	return kick_timer > 0.0 and (kick_wind == 1 or (kick_wind == 2 and kick_push > 0.0))
+## A push kick is over: the foot is set down as a step, from where it is to where he stands (his neutral), and not left to plant wherever the swing of the leg left it (half a metre behind him,
+## after the kick: the leg was whipped back and the man stood on in a stagger, the foot trailing).
+func _kick_end() -> void:
+	var ft = feet.get(kick_side)
+	var sh: VoxelPart = _legs[kick_side][1]
+	if ft == null or sh.severed or _legs[kick_side][0].severed:
+		return
+	ft.from = sh.global_transform * Vector3(0, -4 * V * S, 0)
+	ft.s = 0.0
+	ft.swing = true
 ## How far a push kick's knee is drawn up to the height of his waist, `w` (0..1) of the way to the held pose: all the way by two fifths of it.
 static func kick_raise(w: float) -> float:
 	return PD.smooth(0.0, 0.4, w)
@@ -4688,6 +4699,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		ly = clampf(ly, -1.1, 1.1)
 		# (A giant looks down at the man he fights, chin to chest: held to a man's tilt, his eye
 		# was on the air over the man's head.)
+		lp += PUSH_HEAD * _push_lean()   # (a push kick: the trunk is leaning back, and the head stays on the man he kicks, not on the sky)
 		lp = clampf(lp, -0.4 - (0.3 if S >= 1.3 else 0.0), 0.45)
 		var look_q := Quaternion(UP, ly) * Quaternion(Vector3(1, 0, 0), -lp)
 		pd_relative(head, torso, look_q, 20.0 * neck, 0.95, 90.0 * neck * MS * S, dt)
@@ -4695,7 +4707,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	# ----- Legs -----
 	# (A colossus's stamp and punt: the knee comes up slowly, the wind-up seen before it falls.)
 	var kick_rate := COLOSSUS_WIND if (stomp_at != null or punt_at != null) and kick_timer > STOMP_CHAMBER and bool(mods.get("colossus", false)) else 1.0
+	var kick_was := kick_timer > 0.0
 	kick_timer = maxf(0.0, kick_timer - dt * kick_rate)
+	if kick_was and kick_timer <= 0.0 and kick_push > 0.0:   # (the push kick's foot is set down; the plain kick and the stamp end as they did)
+		_kick_end()
 	# (A push kick: the key still down as the knee comes up, the kick waits there while it is held; held to PUSH_ARM s of the press it goes out by itself, one hard kick, at one strength
 	# (a long press, not a charge). Let go before that, or as he falls, runs out of breath or the leg is hurt, it is the plain kick, from where the knee is. A tap of the key never comes
 	# to it: the knee is not up yet; nor does one begun later in the kick (a breath got back as it goes out). The man himself is not driven by it: only the foot is.)

@@ -216,7 +216,11 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   coming down ahead, carries him), and a man in a push kick stands to it, his walk left at a quarter (`PUSH_STILL`, `_push_planted`) from the knee held to the foot set down: walking on
   at his pace the body ran on over the foot that carried it, sank (0.2 m) and pitched forward, and the knee would not come up (the foot's top height, over nine presses across a stride:
   under 0.7 m in 7 of a walk, as low as 0.14 m, in all 9 of a run and in 3 of a side-step; now 0.8 m and over in every one, 1.06 m standing). The plain kick is thrown on the move as
-  it was; a stamp and a colossus's punt keep the right leg; a guest's model of his walk is held to the same quarter (`walk_pace`). (`tests/test_push_kick.gd`.)
+  it was; a stamp and a colossus's punt keep the right leg; a guest's model of his walk is held to the same quarter (`walk_pace`). **How it looks** (user: "the player kicks like an idiot,
+  it looks too silly"): the trunk leans back into the kick, away from the foot (`_push_lean`, `PUSH_LEAN_OUT`; it stood upright over the leg at the blow, -0.03 rad, and pitched forward after
+  it) with the head kept on the man he kicks (`PUSH_HEAD`: it was tipped back with the trunk, up at the sky, -0.34 rad; now -0.11 to -0.16), the knee is not driven out dead straight (`PUSH_STRAIGHT`) under a thigh a little lower (`PUSH_THIGH_OUT`), and when the kick is over the foot is set down as a step under him
+  (`_kick_end`; it was whipped back half a metre behind him and left to plant where it fell: now never behind him, and 0.1 m ahead of his trunk). The blow's reach and its height,
+  his belly, are as they were; a plain kick and a stamp end as they did. (`tests/test_push_kick.gd`.)
 - **A spear is thrown as a javelin is, over the shoulder** (user: the javelin was held a third of
   the way up its shaft where it balances two thirds of the way, and its wind-up never drew the arm
   back; then, of a hold drawn back at the shoulder's height: spears are thrown over the shoulder;

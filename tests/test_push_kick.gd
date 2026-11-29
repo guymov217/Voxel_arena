@@ -349,6 +349,70 @@ func test_a_push_kick_in_a_stride_comes_up_and_the_man_stands_to_it() -> void:
 	var walk := await _stride(0.2, 0.6, {"mz": 1.0}, 3)
 	t.check(absf(walk.model - Fighter.PUSH_STILL) < 0.01, "a guest's model of his walk is held to it as the host holds him (%.2f of his pace)" % walk.model)
 
+## A man alone (bare, or with a sword and a shield) who throws a push kick at nothing, and how it looked: {lean (the trunk's lean, rad, forward positive, as the foot is out the farthest), head (the head's), reach (how far
+## out of his trunk the foot goes, m), top (the kicking ankle's greatest height at the blow, m), behind (how far behind his trunk the foot is, at the most, in the half second after the kick; 0 if never),
+## set (where the foot stands half a second after it, m ahead of his trunk)}.
+func _look(armed: bool) -> Dictionary:
+	seed(300)
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none", "respawn": false}, "headless": true, "seed": 7, "decrees": [], "hazards": []})
+	m.me.f.teleport(Vector3(0, 0, -30))
+	var a = m.spawn_fighter({"kind": "bot", "name": "A", "loadout": ({"main": "gladius", "off": "roundShield"} if armed else {}), "team": 2, "pos": Vector3(0, 0, -12), "yaw": 0.0})
+	a.erase("bot")
+	var st := {"kick": false, "hold": false}
+	a.drive = func(_e):
+		var o := {"kick": st.kick, "kickHold": st.hold}
+		st.kick = false
+		return o
+	await _steps(100)
+	var f: Fighter = a.f
+	st.kick = true
+	st.hold = true
+	var out := {"lean": 9.0, "head": 9.0, "reach": 0.0, "top": 0.0, "behind": 0.0, "set": 9.0}
+	var t_hold := 0.0
+	var end_k := -1
+	for k in 300:
+		await get_tree().physics_frame
+		if st.hold:
+			t_hold += 1.0 / 120.0
+			if t_hold >= 0.6:
+				st.hold = false
+		var shin: VoxelPart = f._legs[f.kick_side][1]
+		var foot: Vector3 = shin.global_transform * Vector3(0, -shin.half_ext.y, 0)
+		var ahead := foot.z - f.torso.global_position.z   # (he faces +z)
+		if f.kick_wind == 2 and f.kick_strike():
+			out.top = maxf(out.top, foot.y)
+			if ahead > out.reach:
+				out.reach = ahead
+				out.lean = f.torso.global_transform.basis.y.z
+				out.head = f.head.global_transform.basis.y.z
+		elif f.kick_timer <= 0.0 and f.kick_wind == 0 and out.reach > 0.0:
+			if end_k < 0:
+				end_k = k
+			var after := float(k - end_k) / 120.0
+			if after < 0.5:
+				out.behind = minf(out.behind, ahead)
+			elif out.set > 8.0:
+				out.set = ahead
+	m.queue_free()
+	await _steps(2)
+	return out
+
+## User: "from the pictures the player kicks like an idiot, it looks too silly". The trunk went in over the leg (upright at the blow, then pitched forward after it), the leg was thrown dead straight and
+## then whipped back behind him, the foot left half a metre behind him to plant where it fell. Now the body behind the foot is a line leaning away from it, the knee is not locked, and the foot is set down
+## under him, and the head is not tipped back with the trunk: the blow's reach and its height (the belly) are as they were.
+func test_a_push_kick_leans_back_into_it_and_the_foot_is_set_down_under_him() -> void:
+	for armed in [false, true]:
+		var who := "armed" if armed else "bare"
+		var o := await _look(armed)
+		t.check(o.reach > 0.7, "%s: the foot goes out to %.2f m ahead of his trunk" % [who, o.reach])
+		t.check(o.top > 0.85 and o.top < 1.15, "%s: at his belly, not up at his chest (the ankle at %.2f m)" % [who, o.top])
+		t.check(o.lean < -0.1, "%s: the trunk leans back into the blow, away from the foot (%.2f rad, forward positive; it was upright: -0.03)" % [who, o.lean])
+		t.check(o.head > -0.25, "%s: and his head is not tipped back with it, up at the sky: his eyes stay on the man he kicks (%.2f rad; it was -0.34)" % [who, o.head])
+		t.check(o.behind > -0.15, "%s: the foot is not whipped back behind him after it (%.2f m behind his trunk at the most; it was 0.5)" % [who, o.behind])
+		t.check(o.set > -0.05 and o.set < 0.3, "%s: and it is set down under him, a half second on (%.2f m ahead of his trunk; it was 0.17 behind)" % [who, o.set])
+
 func test_a_tap_of_the_key_in_a_stride_does_not_stop_the_man() -> void:
 	# (The plain kick is thrown on the move as it was: only the push kick is stood to.)
 	var r := await _stride(0.2, 0.0, {"mz": 1.0}, 0)
