@@ -1212,3 +1212,19 @@ entrance (eleven of them in two seconds at 13.7-15.5 s) are the catch-up of sect
 
 **Next**: count the host's network work in instructions as sections 21-25 counted the men's (the 1.6 ms a step is the largest piece not yet looked at), and what a foe's coming in costs the frame (the +28 to +42 nodes of the
 55-63 ms frames).
+
+## 33. A foe's coming in, measured
+
+The eighth report's clusters of 55-63 ms frames at a wave's entrance (section 32) sent me to count what a staged foe costs (`Match.spawn_fighter_staged`: built a part a frame, out of the world until whole). Measured in
+this container (the editor's debug binary, no window, a match with one man on the sand; the work between two yields of `Physique._frame` counted by a scratch copy of it, which is not kept), a foe in gladius, scutum,
+helmet, lorica and manica:
+
+| | frames he is built over | all his chunks | the longest chunk |
+|---|---|---|---|
+| the first of a session (cold) | 91 | 513 ms | 92 ms (the dressing, `Physique.dress`, a part a frame: `physique.gd:163`, the fine shells made for the first time), 14 (an armour shell) |
+| the next ones | 30-48 | 100-265 ms | 14-20 ms (an armour piece's shell, `fine_armor.gd:882`; 18-58 chunks a man), 14-16 (the head's three chunks, `fine_head.gd:194/250/197`), 7-9 (the dressing's parts), 5-7 (the ten parts of `Fighter.build`, `fighter.gd:565`) |
+
+One foe adds 137 nodes. So a warm foe is no stop of its own on a faster machine (the longest chunk is a fifth of a 60 ms frame), and the first one of a session is; the 55-63 ms frames of the report are the catch-up that follows
+a long frame (6-7 steps at once) more than a chunk. Ideas, none done: `Physique._frame` could let a chunk wait while the frame it would land in has already run long (the time since the frame began), and the first foe's
+dressing (92 ms cold, the fine shells made once for the session) could be made behind the veil of a match's start, as the net's and the Hand's shaders are (section 32). Both change only when a foe's chunks run, not what he is; the next report's HITCH lines
+say whether it is worth it.
