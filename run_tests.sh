@@ -86,6 +86,19 @@ wait $hp
 hs=$?
 grep -E "^(HOST|GUEST)" /tmp/va_netroom_host.log /tmp/va_netroom_guest.log
 if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (room): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (room): ok"; fi
+# What the waiting room adds (tests/net_lobby_host.gd, net_lobby_guest.gd): a room's password (a wrong word turned away, the right one let in), the ready
+# tick and the kit on each card, the talk both ways and the plan, then the guest's line cut: his place kept and shown, the way back tried, his own place
+# again; and a room that is closed is not tried for again.
+export NET_PORT=$((NET_PORT + 1))
+timeout 220 "$G" --headless --path . -- --probe net_lobby_host > /tmp/va_netlobby_host.log 2>&1 &
+hp=$!
+sleep 3
+timeout 200 "$G" --headless --path . -- --probe net_lobby_guest > /tmp/va_netlobby_guest.log 2>&1
+gs=$?
+wait $hp
+hs=$?
+grep -E "^(HOST|GUEST)" /tmp/va_netlobby_host.log /tmp/va_netlobby_guest.log
+if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (lobby): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (lobby): ok"; fi
 # The delay a guest feels (tests/net_lat_host.gd, net_lat_guest.gd): two games at 60 frames a second, he presses forward and times
 # how long until his man moves on his own screen. 115 ms before the network was read at the start of each physics step, 65 ms
 # when the players' fighters went out every frame, about 32 ms now that his own man is walked ahead of the host's word

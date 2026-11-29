@@ -363,6 +363,11 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   most" is who brought the crowd's part of it in: what the crowd paid for the show is shared out by the favour each earned
   above its indifference, and the favourite's bonus is his (`BoutReport.split`); what each is paid is not changed by it.
   `-- --probe reportshots` draws it for one, two, four and eight men.
+  **How hard it was** (`scripts/game/bout_feedback.gd`, `Menu._verdict_row`, `tests/test_bout_feedback.gd`; user, calibration): under the
+  report, three buttons (Too easy, Just right, Too hard), the picked one kept in the player's own save (`bout_feedback`: the stage,
+  whether the party won, the bout's seconds and the party's size, the last 300; the answer may be changed until he goes on). The
+  Options' game tab lists them by stage (a table to copy and send, and **Clear**), and the diagnostic test's report carries the same
+  table, so that the campaign's difficulty can be set by what players say. The game sends nothing by itself.
 - **The campaign's end** (`scripts/ui/ending_scene.gd`, `scripts/game/run_scroll.gd`): the ladder
   ends with the Dragon on bout 64 (bout 63's foe, in the Emperor's gold, is the Emperor's
   Champion: the Emperor himself watches from his box), and the campaign closes in the arena
@@ -834,6 +839,30 @@ host tells every guest who is in the room (`Net` "roster": id, name and round tr
 someone comes or goes and every two seconds); `Net.room_list()` gives either side the same list, and the lobby follows it by
 itself. A campaign room's host also has, under the cards, the row of his campaigns (one for each group of friends he plays
 with: see above). `tests/test_lobby.gd`, `tests/test_coop_slots.gd`; the whole of it, with two games, in `tests/e2e_*.gd`.
+
+**What the waiting room adds.** *Ready, kit and plan:* a guest has an **I'm ready** button (`Net.set_ready`, "lready"; the host is never waited
+for, the head counts "2 of 3 ready" and a ready card says READY; nothing is enforced, it is a word to the friends), every card says what its man
+carries in a line (`Net.kit_line`: the main and the off hand's weapon and the pieces of armour, told with the roster), and a campaign room's
+lobby says what comes next ("Campaign · bout N · how a fall is dealt with": the host's `Net.set_plan`, told to a guest as he comes in).
+*Talk:* a line to type and six quick phrases (`LobbyChat.PHRASES`, sent as numbers so that each reads them in his own language). A guest's
+word goes to the host ("chat"), who makes it plain (`LobbyChat.clean_text`: no markup, no control characters, 140 letters), puts the name he has
+for him to it, lets one line in 0.6 s through from each, keeps the last sixty and tells everyone; a guest takes only the host's word; the last
+twelve lines are given to a guest as he comes in. A friend who is muted is not shown. *Password, invite only, finding a room:* a room may have a
+password (`Net.room_password`, 32 letters; a guest brings it in his hello, a wrong one is turned away with "Wrong password"), a Steam room may
+be **Invite only** (a private lobby), the room list is narrowed by kind, by a place free and by no password (`LobbyFilter`, the fullest
+first, a room says in the list that it has a password) and **Quick play** joins the fullest open Arena room that has a place.
+*Coming back after a disconnect* (`scripts/net/seats.gd`, `Net._begin_reconnect`): a guest's game keeps what it needs to come back (the
+address or the Steam lobby, the word he made up as his own, `my_token`, sent in every hello and never shown, and the password). When his line
+drops (he did not leave, the host did not turn him out and did not close the room) a "Connection lost" screen counts the time left, the game
+tries again every few seconds for two minutes, and he is back in his own place: his card where it was, the talk given again, not ready. The
+host keeps the place for two minutes (`Seats`: counted in the room's places, shown as a card with a clock that he may give up) and tells the
+friends "NAME is back"; a man who was in the yard is walked in again (one fighter of his, never two), a bout that is on goes on without him
+and he waits in the lobby for the next yard. A guest who goes by himself says "bye" and a host who closes the room says "closing": neither
+is tried for again (the word goes first and the line is kept open for half a second after it, `Net.say_goodbye`, `GOODBYE_S`, because a
+line closed in the same breath takes the word with it). The word is kept in the running game only: a game that was closed or crashed comes
+back as a new guest. `tests/test_room_rules.gd` (the rules), `tests/test_lobby.gd` (the screens), and with two
+games `tests/net_lobby_host.gd`, `tests/net_lobby_guest.gd` (`run_tests.sh`, "net (lobby)": the password, ready, kit, talk, plan, a line cut in the
+lobby and again in the yard, a room closed).
 
 **A start waits for everyone** (`Match.hold`, `StartVeil`; user: "why can't they all be there before the map is shown? that they come in one by one makes the start unequal"). In a room, with a
 screen, the friends' men (and the yard's own people) are built over the frames that follow a start, and the map used to be on the screen, and the fight on, while they were: the first man in could walk

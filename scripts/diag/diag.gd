@@ -621,6 +621,9 @@ func _write_report(final: bool) -> void:
 	if final:
 		text += "\n== SUMMARY ==\n" + "\n".join(Diag.summary(results, facts, problems)) + "\n"
 	text += "\n".join(sections) + "\n"
+	var said := BoutFeedback.table_text(Save.get_value("bout_feedback", []))
+	if said != "":
+		text += "\n== HOW HARD THE PLAYER FOUND THE CAMPAIGN'S BOUTS (his own verdicts; by stage) ==\n" + said + "\n"
 	if final:
 		text += "\n== RAW (one result a line) ==\n"
 		for id in results:

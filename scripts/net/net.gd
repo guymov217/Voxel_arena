@@ -71,10 +71,12 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.connection_failed.connect(func(): connection_failed.emit("Could not reach the host"))
-	multiplayer.server_disconnected.connect(func():
-		leave()
-		disconnected.emit())
+	multiplayer.connection_failed.connect(func():
+		if reconnecting:
+			_attempt_failed()
+		else:
+			connection_failed.emit("Could not reach the host"))
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
 	_init_steam()
 	if OS.get_environment("NET_LAG") != "":
 		set_lag(int(OS.get_environment("NET_LAG")), float(OS.get_environment("NET_LOSS")) if OS.get_environment("NET_LOSS") != "" else 0.0)
@@ -103,6 +105,10 @@ func _process(dt: float) -> void:
 	if steam_ready:
 		steam.run_callbacks()
 	_meter(dt)
+	if reconnecting:
+		_reconnect_step(dt)
+	if not _dying.is_empty():
+		_service_dying(dt)
 	if not _held.is_empty():
 		var now := Time.get_ticks_msec()
 		while not _held.is_empty() and int(_held[0].due) <= now:
@@ -209,6 +215,32 @@ const KIND_CAMPAIGN := "campaign"
 const KIND_ARENA := "arena"
 var room_kind := KIND_CAMPAIGN
 var coop_run := 0               # the run of the party's campaign the room plays (the host's number, told to a guest as he comes in)
+var seats := Seats.new()        # (the host) the places kept for guests whose connection dropped
+var _seq := 0                   # (the host) the order guests come in, kept by a place that is kept
+var room_password := ""         # (the host) the word a guest brings to come in ("": none)
+var room_plan: Dictionary = {}  # what the host has told of the room's plan (a campaign room: its bout and how death is dealt with)
+var my_ready := false           # (a guest) he has said he is ready, in the waiting room
+var chat_log: Array = []        # what is said in the waiting room (LobbyChat): the last lines
+var _chat_last := {}            # (the host) peer id -> when he last spoke
+signal chat_received(e: Dictionary)
+signal plan_changed
+signal reconnect_changed
+
+# ---------- Coming back after a connection is lost (a guest's side; the host's is `seats`) ----------
+# A guest whose line drops does not fall out of the room: his game keeps what it needs to come back (the address or the Steam lobby, the
+# word he gave the host as his own (`my_token`) and the room's password), tries again every few seconds for RECONNECT_S, and the host keeps
+# his place that long (Seats), so that he comes back to it and not to the end of the line. A guest who left of his own accord, a guest the
+# host turned out and a room the host closed are not tried for again.
+const RECONNECT_S := 120.0
+const RECONNECT_TRY_S := 6.0    # an attempt that has not come through in this long is given up and made again
+var my_token := ""              # (a guest) the word that gives him his place back
+var rejoin: Dictionary = {}     # (a guest) how to get back: {t: "enet", a: address, p: port} or {t: "steam", l: lobby}
+var join_password := ""         # (a guest) the word he gave to come in
+var reconnecting := false
+var reconnect_left := 0.0
+var _rc_wait := 0.0
+var _rc_try := 0.0
+var _closing := false           # (a guest) the host said he was closing the room
 
 static func clean_kind(v) -> String:
 	return KIND_ARENA if (v is String and v == KIND_ARENA) else KIND_CAMPAIGN
@@ -232,19 +264,97 @@ func room_list() -> Array:
 	if not active():
 		return out
 	if is_host():
-		out.append({"id": 1, "name": my_name, "host": true, "you": true, "ping": 0.0})
+		out.append({"id": 1, "name": my_name, "host": true, "you": true, "ping": 0.0, "ready": true, "kit": kit_line(my_loadout), "away": false, "left": 0.0})
 		var ids := peers.keys()
-		ids.sort()
+		ids.sort_custom(func(a, b): return int(peers[a].get("seq", a)) < int(peers[b].get("seq", b)))
 		for id in ids:
-			out.append({"id": int(id), "name": String(peers[id].get("name", "Guest")), "host": false, "you": false, "ping": float(guest_pings.get(id, -1.0))})
+			out.append({"id": int(id), "name": String(peers[id].get("name", "Guest")), "host": false, "you": false, "ping": float(guest_pings.get(id, -1.0)),
+				"ready": bool(peers[id].get("ready", false)), "kit": kit_line(peers[id].get("loadout", {})), "away": false, "left": 0.0})
+		# The places kept for guests whose line dropped, after those who are here (his token is the host's alone: to give the place up).
+		var i := 0
+		for sk in seats.list(Time.get_ticks_msec()):
+			i += 1
+			out.append({"id": -i, "name": String(sk.name), "host": false, "you": false, "ping": -1.0, "ready": false, "kit": ["", "", 0], "away": true, "left": float(sk.left), "token": String(sk.token)})
 		return out
 	var me := my_id()
 	for r in _roster:
-		out.append({"id": int(r.id), "name": String(r.name), "host": int(r.id) == 1, "you": int(r.id) == me, "ping": ping_ms if int(r.id) == me else float(r.ping)})
+		out.append({"id": int(r.id), "name": String(r.name), "host": int(r.id) == 1, "you": int(r.id) == me, "ping": ping_ms if int(r.id) == me else float(r.ping),
+			"ready": my_ready if int(r.id) == me else bool(r.ready), "kit": r.kit, "away": bool(r.away), "left": float(r.left)})
 	if out.is_empty():
 		# (Before the host's first word: the host as a stranger, and me.)
-		out = [{"id": 1, "name": Loc.t("The host"), "host": true, "you": false, "ping": 0.0}, {"id": me, "name": my_name, "host": false, "you": true, "ping": ping_ms}]
+		out = [{"id": 1, "name": Loc.t("The host"), "host": true, "you": false, "ping": 0.0, "ready": true, "kit": ["", "", 0], "away": false, "left": 0.0},
+			{"id": me, "name": my_name, "host": false, "you": true, "ping": ping_ms, "ready": my_ready, "kit": ["", "", 0], "away": false, "left": 0.0}]
 	return out
+
+## What a room's card says of a man's kit: [main weapon's name, off hand's name, pieces of armour]. A weapon is a known preset's name or a forged design's own, 24 letters at most.
+static func kit_line(lo) -> Array:
+	var out := ["", "", 0]
+	if not (lo is Dictionary):
+		return out
+	for i in 2:
+		var w = lo.get("main" if i == 0 else "off")
+		if w is String and w != "":
+			out[i] = clean_name(Data.preset(w).get("name", w), 24, "")
+		elif w is Dictionary:
+			out[i] = clean_name(w.get("name", ""), 24, "")
+	var a = lo.get("armor", [])
+	out[2] = clampi((a as Array).size(), 0, 99) if a is Array else 0
+	return out
+
+## A kit line from the wire.
+static func clean_kit_line(v) -> Array:
+	if not (v is Array) or v.size() < 3:
+		return ["", "", 0]
+	return [clean_name(v[0], 24, ""), clean_name(v[1], 24, ""), clampi(int(num(v[2])), 0, 99)]
+
+## Whether every guest in the room has said he is ready (the host is, always).
+func all_ready() -> bool:
+	if not active():
+		return false
+	for r in room_list():
+		if not bool(r.ready) and not bool(r.away):
+			return false
+	return true
+
+## The plan a room has, from the wire: a campaign room's bout and how death is dealt with.
+static func clean_plan(v) -> Dictionary:
+	var out := {}
+	if v is Dictionary:
+		if v.has("st"):
+			out.st = clampi(int(num(v.get("st"), 1.0)), 1, 999)
+		var md := String(v.get("md", ""))
+		if md == "legionary" or md == "ironman":
+			out.md = md
+	return out
+
+## The host tells the room his plan (and tells a guest who comes in).
+func set_plan(plan: Dictionary) -> void:
+	var c := clean_plan(plan)
+	if c == room_plan:
+		return
+	room_plan = c
+	plan_changed.emit()
+	if is_host() and active():
+		send_all("plan", {"p": room_plan})
+
+## Says something in the waiting room: {t: text} or {q: a quick phrase's number}. The host's goes to everyone, a guest's to the host, who passes it on (and so the guest sees it as everyone does).
+func say(data: Dictionary) -> void:
+	if not active():
+		return
+	if is_host():
+		var e := LobbyChat.entry(1, my_name, data)
+		if not e.is_empty():
+			LobbyChat.add(chat_log, e)
+			chat_received.emit(e)
+			send_all("chat", e)
+	else:
+		send_host("chat", data)
+
+## A guest says he is ready (or no longer) in the waiting room.
+func set_ready(on: bool) -> void:
+	my_ready = on
+	if active() and not is_host():
+		send_host("lready", {"on": on})
 
 ## The host tells his guests who is in the room.
 ## The host tells every guest in the room what it is for and which run of the party's campaign it plays (as each is told as he comes in):
@@ -259,11 +369,15 @@ func send_roster() -> void:
 	_roster_t = 0.0
 	if peers.is_empty():
 		return
-	var list := [[1, my_name, 0]]
+	var list := [[1, my_name, 0, 1, kit_line(my_loadout)]]
 	var ids := peers.keys()
-	ids.sort()
+	ids.sort_custom(func(a, b): return int(peers[a].get("seq", a)) < int(peers[b].get("seq", b)))
 	for id in ids:
-		list.append([int(id), String(peers[id].get("name", "Guest")), int(roundf(float(guest_pings.get(id, -1.0))))])
+		list.append([int(id), String(peers[id].get("name", "Guest")), int(roundf(float(guest_pings.get(id, -1.0)))), 1 if bool(peers[id].get("ready", false)) else 0, kit_line(peers[id].get("loadout", {}))])
+	var i := 0
+	for sk in seats.list(Time.get_ticks_msec()):
+		i += 1
+		list.append([-i, String(sk.name), -1, 0, ["", "", 0], int(ceilf(float(sk.left)))])
 	send_all("roster", {"p": list})
 
 ## A roster from the wire as it may be kept: eight at most, names without markup, numbers that are numbers.
@@ -272,7 +386,9 @@ static func clean_roster(v) -> Array:
 	if v is Dictionary and v.get("p") is Array:
 		for r in (v.p as Array).slice(0, MAX_PLAYERS):
 			if r is Array and r.size() >= 3:
-				out.append({"id": int(num(r[0], -1.0)), "name": clean_name(r[1]), "ping": clampf(num(r[2], -1.0), -1.0, 9999.0)})
+				var left := clampf(num(r[5], 0.0), 0.0, 600.0) if r.size() > 5 else 0.0
+				out.append({"id": int(num(r[0], -1.0)), "name": clean_name(r[1]), "ping": clampf(num(r[2], -1.0), -1.0, 9999.0),
+					"ready": r.size() > 3 and int(num(r[3])) == 1, "kit": clean_kit_line(r[4]) if r.size() > 4 else ["", "", 0], "away": left > 0.0, "left": left})
 	return out
 
 ## This computer's addresses a friend on the same network can join by: IPv4 only, never the loopback or a link-local one, the
@@ -307,7 +423,7 @@ static func _addr_rank(a: String) -> int:
 		return 2 if second >= 16 and second <= 31 else 3
 	return 3
 
-func host_steam(public := true) -> void:
+func host_steam(public := true, pw := "", invite_only := false) -> void:
 	if not steam_available():
 		connection_failed.emit(Loc.t(steam_problem if steam_problem != "" else "Steam is not running"))
 		return
@@ -315,7 +431,8 @@ func host_steam(public := true) -> void:
 	if transport != "" or lobby_id:
 		leave()
 	room_kind = kind
-	steam.call("createLobby", 2 if public else 1, room_cap()) # LOBBY_TYPE_PUBLIC = 2, FRIENDS_ONLY = 1
+	room_password = pw.left(32)
+	steam.call("createLobby", 0 if invite_only else (2 if public else 1), room_cap()) # LOBBY_TYPE_PRIVATE (invite only) = 0, FRIENDS_ONLY = 1, PUBLIC = 2
 
 func _on_lobby_created(result: int, id: int) -> void:
 	if result != 1:
@@ -325,6 +442,8 @@ func _on_lobby_created(result: int, id: int) -> void:
 	steam.call("setLobbyData", id, "game", LOBBY_KEY)
 	steam.call("setLobbyData", id, "ver", build_tag())
 	steam.call("setLobbyData", id, "kind", room_kind)
+	steam.call("setLobbyData", id, "pw", "1" if room_password != "" else "0")
+	steam.call("setLobbyData", id, "cap", str(room_cap()))
 	steam.call("setLobbyData", id, "name", (Loc.t("%s's arena") if room_kind == KIND_ARENA else Loc.t("%s's party")) % my_name)   # (as the lobby screen's title says)
 	steam.call("setLobbyJoinable", id, true)
 	var p = _steam_peer()
@@ -358,26 +477,30 @@ func _describe(list: Array) -> Array:
 	var out := []
 	for id in list:
 		# (A stranger's lobby names itself: shown as a name, never as markup.)
-		out.append({"id": int(id), "name": clean_name(steam.call("getLobbyData", id, "name"), 40), "players": int(steam.call("getNumLobbyMembers", id)), "mode": clean_name(steam.call("getLobbyData", id, "mode"), 20, ""), "kind": clean_kind(steam.call("getLobbyData", id, "kind"))})
+		out.append({"id": int(id), "name": clean_name(steam.call("getLobbyData", id, "name"), 40), "players": int(steam.call("getNumLobbyMembers", id)), "mode": clean_name(steam.call("getLobbyData", id, "mode"), 20, ""), "kind": clean_kind(steam.call("getLobbyData", id, "kind")), "pw": str(steam.call("getLobbyData", id, "pw")) == "1", "cap": clampi(int(str(steam.call("getLobbyData", id, "cap")).to_int()), 0, MAX_PLAYERS)})
 	return out
 
 ## Join a Steam lobby: from the room list, or a friend's invite ("Join Game", or the overlay's). In a room already, that
 ## one is left first.
-func join_steam(id: int) -> void:
+func join_steam(id: int, pw := "", again := false) -> void:
 	if not steam_available():
-		connection_failed.emit(Loc.t(steam_problem if steam_problem != "" else "Steam is not running"))
+		_fail(Loc.t(steam_problem if steam_problem != "" else "Steam is not running"))
 		return
 	if id == lobby_id and transport != "":
 		return
-	if transport != "" or lobby_id:
+	if not again and (transport != "" or lobby_id):
 		leave()
 		leave_reason = Loc.t("Joining a friend's room...")
 		disconnected.emit()
+	if not again:
+		my_token = Seats.new_token()
+		join_password = pw
+		rejoin = {"t": "steam", "l": id}
 	steam.call("joinLobby", id)
 
 func _on_lobby_joined(id: int, _perm: int, _locked: bool, response: int) -> void:
 	if response != 1:
-		connection_failed.emit(Loc.t("Could not join that lobby (%d)") % response)
+		_fail(Loc.t("Could not join that lobby (%d)") % response)
 		return
 	lobby_id = id
 	var owner := int(steam.call("getLobbyOwner", id))
@@ -388,14 +511,19 @@ func _on_lobby_joined(id: int, _perm: int, _locked: bool, response: int) -> void
 	if theirs != build_tag():
 		steam.call("leaveLobby", id)
 		lobby_id = 0
-		connection_failed.emit(Loc.t("That room runs another version of the game (%s; yours is %s): update the game and join again.") % [theirs if theirs != "" else "?", build_tag()])
+		_fail(Loc.t("That room runs another version of the game (%s; yours is %s): update the game and join again.") % [theirs if theirs != "" else "?", build_tag()])
+		return
+	if str(steam.call("getLobbyData", id, "pw")) == "1" and join_password == "":
+		steam.call("leaveLobby", id)
+		lobby_id = 0
+		_fail(Loc.t("This room has a password: type it in the password box above the rooms, and join again"))
 		return
 	var p = _steam_peer()
 	var err = p.call("create_client", owner, 0) if p != null else ERR_UNAVAILABLE
 	if err != OK:
 		steam.call("leaveLobby", id)
 		lobby_id = 0
-		connection_failed.emit(Loc.t("Steam networking failed (%d)") % err)
+		_fail(Loc.t("Steam networking failed (%d)") % err)
 		return
 	multiplayer.multiplayer_peer = p
 	transport = "steam"
@@ -529,7 +657,8 @@ func steam_report() -> Array:
 const DTLS_NAME := "wrecksmith-host"
 var dtls := true
 
-func host_enet(port := PORT) -> Error:
+func host_enet(port := PORT, pw := "") -> Error:
+	_close_dying()
 	var p := ENetMultiplayerPeer.new()
 	var err := p.create_server(port, room_cap() - 1)   # (the guests: the host is one of the room's four or eight)
 	if err != OK:
@@ -545,10 +674,11 @@ func host_enet(port := PORT) -> Error:
 	p.host.compress(ENetConnection.COMPRESS_RANGE_CODER)   # (the guests' side does the same)
 	multiplayer.multiplayer_peer = p
 	transport = "enet"
+	room_password = pw.left(32)
 	connected.emit()
 	return OK
 
-func join_enet(address: String, port := PORT) -> Error:
+func join_enet(address: String, port := PORT, pw := "", again := false) -> Error:
 	var p := ENetMultiplayerPeer.new()
 	var err := p.create_client(address, port)
 	if err != OK:
@@ -562,6 +692,10 @@ func join_enet(address: String, port := PORT) -> Error:
 	multiplayer.multiplayer_peer = p
 	transport = "enet"
 	_set_local(is_this_computer(address))
+	if not again:
+		my_token = Seats.new_token()
+		join_password = pw
+		rejoin = {"t": "enet", "a": address, "p": port}
 	return OK
 
 # ---------- Both ----------
@@ -579,7 +713,50 @@ func campaign_full() -> bool:
 func my_id() -> int:
 	return multiplayer.get_unique_id() if transport != "" else 1
 
-func leave() -> void:
+## The word that goes first when this game ends a room's line of its own accord: a guest's "bye" (so that no place is kept for him) or the host's
+## "closing" (so that no guest tries to come back to a room that is closed). Sent and flushed at once; the line itself is closed a moment later
+## (GOODBYE_S: `leave`), because a line closed in the same breath takes the word with it. False when there was nobody to say it to.
+func say_goodbye() -> bool:
+	if not active() or multiplayer.multiplayer_peer == null:
+		return false
+	if is_host():
+		if peers.is_empty():
+			return false
+		send_all("closing", {})
+	else:
+		send_host("bye", {})
+	multiplayer.multiplayer_peer.poll()
+	return true
+
+const GOODBYE_S := 0.5          # how long a room's line stays open (and serviced) after the goodbye was said
+var _dying: Array = []          # [{peer, left}]: the lines of rooms left, open a moment longer
+
+func _service_dying(dt: float) -> void:
+	for d in _dying.duplicate():
+		d.left = float(d.left) - dt
+		var p: MultiplayerPeer = d.peer
+		if p == null or float(d.left) <= 0.0:
+			if p != null:
+				p.close()
+			_dying.erase(d)
+		else:
+			p.poll()
+
+## Closes the lines still open after a goodbye at once (a room opened on the same port straight after one closed needs the port).
+func _close_dying() -> void:
+	for d in _dying:
+		if d.peer != null:
+			(d.peer as MultiplayerPeer).close()
+	_dying.clear()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		say_goodbye()   # (the window is closed in a room: the others are told, as when it is left)
+
+func leave(keep_rejoin := false) -> void:
+	var said := false
+	if not keep_rejoin:
+		said = say_goodbye()
 	if steam_ready and lobby_id:
 		steam.call("leaveLobby", lobby_id)
 	lobby_id = 0
@@ -591,8 +768,24 @@ func leave() -> void:
 	host_fps = -1.0
 	guest_pings.clear()
 	_roster.clear()
+	seats.clear()
+	chat_log.clear()
+	_chat_last.clear()
+	room_plan = {}
+	room_password = ""
+	my_ready = false
+	_closing = false
+	if not keep_rejoin:
+		reconnecting = false
+		rejoin = {}
+		my_token = ""
+		join_password = ""
 	if multiplayer.multiplayer_peer:
-		multiplayer.multiplayer_peer.close()
+		var old := multiplayer.multiplayer_peer
+		if said and not (old is OfflineMultiplayerPeer):
+			_dying.append({"peer": old, "left": GOODBYE_S})   # (serviced a moment, so that the goodbye is out before the line is closed)
+		else:
+			old.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	transport = ""
 	room_kind = KIND_CAMPAIGN
@@ -666,6 +859,7 @@ func kick(id: int) -> void:
 	var key := _peer_key(id)
 	if key != "":
 		_banned[key] = true
+	peers[id].bye = true   # (no place is kept for him)
 	_turn_away(id)
 
 ## Tells a guest he is not wanted here, and lets him go a moment later (the word goes first).
@@ -709,11 +903,112 @@ func _on_peer_disconnected(id: int) -> void:
 	guest_pings.erase(id)
 	if _peer_local.erase(id):
 		_set_local(_peer_local.values().has(true))
+	var gone: Dictionary = peers.get(id, {})
 	if peers.erase(id):
+		# (Unless he said he was going, or was turned out, the place stays his for a while: Seats.)
+		if is_host() and String(gone.get("token", "")) != "" and not bool(gone.get("bye", false)):
+			seats.keep(String(gone.token), String(gone.get("name", "Guest")), int(gone.get("seq", 0)), Time.get_ticks_msec())
 		_presence_size()
 		peer_left.emit(id)
 		send_roster()
+	_chat_last.erase(id)
 	inputs.erase(id)
+
+## A guest who comes back by his word while the host has not yet seen his old line drop (it can take half a minute: the line was lost for him first) is the same man:
+## the old line goes (his fighter with it) and his place, with its order, is his. {} when no one in the room has this word.
+func _retire_old_line(token: String, new_id: int) -> Dictionary:
+	for oid in peers.keys():
+		if int(oid) != new_id and String(peers[oid].get("token", "")) == token:
+			var old: Dictionary = peers[oid]
+			var seat := {"name": String(old.get("name", "Guest")), "seq": int(old.get("seq", 0))}
+			peers.erase(oid)
+			guest_pings.erase(oid)
+			inputs.erase(oid)
+			_chat_last.erase(oid)
+			peer_left.emit(int(oid))
+			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(int(oid)):
+				multiplayer.multiplayer_peer.disconnect_peer(int(oid), true)
+			return seat
+	return {}
+
+func _on_server_disconnected() -> void:
+	var again := _can_rejoin()
+	leave(again)
+	if again:
+		_begin_reconnect()
+	disconnected.emit()
+
+func _can_rejoin() -> bool:
+	return not is_host() and not rejoin.is_empty() and my_token != "" and not _closing and leave_reason == ""
+
+func _begin_reconnect() -> void:
+	reconnecting = true
+	reconnect_left = RECONNECT_S
+	_rc_wait = 1.0
+	_rc_try = 0.0
+	reconnect_changed.emit()
+
+## The guest gives up the way back (the Cancel of the reconnect screen).
+func cancel_reconnect() -> void:
+	if reconnecting:
+		reconnecting = false
+		rejoin = {}
+		my_token = ""
+		join_password = ""
+		reconnect_changed.emit()
+
+func _give_up() -> void:
+	reconnecting = false
+	rejoin = {}
+	my_token = ""
+	join_password = ""
+	leave_reason = Loc.t("Could not get back into the room")
+	reconnect_changed.emit()
+
+func _attempt_failed() -> void:
+	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
+	if steam_ready and lobby_id:
+		steam.call("leaveLobby", lobby_id)
+		lobby_id = 0
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	transport = ""
+	_rc_wait = 2.5
+
+## One step of the way back: an attempt on its way is waited for (RECONNECT_TRY_S), then another is made every few seconds, until the time is out.
+func _reconnect_step(dt: float) -> void:
+	reconnect_left -= dt
+	if transport != "":
+		_rc_try += dt
+		var st := multiplayer.multiplayer_peer.get_connection_status() if multiplayer.multiplayer_peer != null else MultiplayerPeer.CONNECTION_DISCONNECTED
+		if st == MultiplayerPeer.CONNECTION_CONNECTED:
+			return   # (in: _on_connected says so)
+		if st != MultiplayerPeer.CONNECTION_CONNECTING or _rc_try >= RECONNECT_TRY_S:
+			_attempt_failed()
+		return
+	if reconnect_left <= 0.0:
+		_give_up()
+		return
+	_rc_wait -= dt
+	if _rc_wait > 0.0:
+		return
+	_rc_try = 0.0
+	var err := ERR_UNAVAILABLE
+	if String(rejoin.get("t", "")) == "enet":
+		err = join_enet(String(rejoin.get("a", "127.0.0.1")), int(rejoin.get("p", PORT)), join_password, true)
+	elif String(rejoin.get("t", "")) == "steam":
+		join_steam(int(rejoin.get("l", 0)), join_password, true)
+		_rc_wait = 8.0   # (Steam answers in its own time)
+		err = OK
+	if err != OK:
+		_attempt_failed()
+
+## A failure of coming in: told to the screen, or, on the way back, taken as one more try that did not come through.
+func _fail(reason: String) -> void:
+	if reconnecting:
+		_attempt_failed()
+	else:
+		connection_failed.emit(reason)
 
 ## ENet sheds unreliable packets on purpose whenever the round trip wobbles (its "throttle"):
 ## on a busy machine or a jittery line it threw away a quarter of the voice and of the
@@ -728,7 +1023,11 @@ func _on_connected() -> void:
 		if hp:
 			_no_throttle(hp)
 	connected.emit()
-	send_host("hello", {"name": my_name, "ver": build_tag(), "loadout": my_loadout, "kit": my_kit, "body": my_body})
+	if reconnecting:
+		reconnecting = false
+		reconnect_changed.emit()
+	my_ready = false
+	send_host("hello", {"name": my_name, "ver": build_tag(), "loadout": my_loadout, "kit": my_kit, "body": my_body, "rt": my_token, "pw": join_password})
 
 # ---------- How the connection is doing (the F3 meter, and the load test) ----------
 # Every guest asks the host once a second ("_ping"); the host answers at once ("_pong") with
@@ -992,7 +1291,7 @@ func _umsg(type: String, data) -> void:
 const MSG_PER_S := 240
 ## What a guest may say to the host at all: anything else (a snapshot, a spawn, a banner, the
 ## end of a bout) is the host's word alone and is dropped when a guest sends it.
-const FROM_GUESTS := ["hello", "me", "input", "vc", "_ping", "doctor_done", "ff_kit", "ff_ready", "rudis_vote", "gate_pick", "endless_pick", "stall", "respawn", "ready"]
+const FROM_GUESTS := ["hello", "me", "input", "vc", "_ping", "doctor_done", "ff_kit", "ff_ready", "rudis_vote", "gate_pick", "endless_pick", "stall", "respawn", "ready", "lready", "chat", "bye"]
 var _rate := {}   # peer id -> [the second's start (ms), messages in it]
 
 func _flooding(from: int) -> bool:
@@ -1143,11 +1442,30 @@ func _receive(type: String, data, from: int) -> void:
 			_roster = clean_roster(data)
 			roster_changed.emit()
 		return
+	if type == "plan":
+		if not is_host() and data is Dictionary:
+			room_plan = clean_plan(data.get("p"))
+			plan_changed.emit()
+		return
+	if type == "chat" and not is_host():
+		# (A guest takes only the host's word: the line as the host made it plain, with the name he put to it.)
+		if data is Dictionary:
+			var ge := LobbyChat.entry(clampi(int(num(data.get("from", 0))), 0, 2147483647), clean_name(data.get("name", ""), 24, ""), data)
+			if not ge.is_empty():
+				LobbyChat.add(chat_log, ge)
+				chat_received.emit(ge)
+		return
+	if type == "closing":
+		if not is_host():
+			_closing = true
+		return
 	if type == "kicked" and not is_host():
 		if data is Dictionary and str(data.get("why", "")) == "version":
 			leave_reason = Loc.t("The host's game is another version (%s; yours is %s): update the game and join again.") % [clean_name(data.get("ver", "?"), 24), build_tag()]
 		elif data is Dictionary and str(data.get("why", "")) == "full":
 			leave_reason = Loc.t("The room is full")
+		elif data is Dictionary and str(data.get("why", "")) == "password":
+			leave_reason = Loc.t("Wrong password")
 		else:
 			leave_reason = "The host removed you from the room"
 		leave()
@@ -1173,10 +1491,24 @@ func _receive(type: String, data, from: int) -> void:
 					if str(data.get("ver", "")) != build_tag():
 						_turn_away(from, "version")   # (another build in the room would be a different game)
 						return
-					if peers.size() + 1 >= room_cap():
+					# (A room with a password lets in only those who bring it.)
+					if room_password != "" and str(data.get("pw", "")) != room_password:
+						_turn_away(from, "password")
+						return
+					# (A guest whose line dropped comes back to the place kept for him, by the word he gave when he first came in.)
+					var token := Seats.clean_token(data.get("rt"))
+					var seat := seats.take(token, Time.get_ticks_msec())
+					if seat.is_empty() and token != "":
+						seat = _retire_old_line(token, from)
+					if peers.size() + seats.count(Time.get_ticks_msec()) + 1 >= room_cap():
 						_turn_away(from, "full")   # (the campaign's room takes four: the transport's own limit is the same, this is for a lobby that let one more through)
 						return
 					var info := {"name": clean_name(data.get("name", "Guest")), "loadout": sanitize_loadout(data.get("loadout")), "kit": sanitize_kit(data.get("kit")), "body": Body.sanitize(data.get("body"))}
+					_seq += 1
+					info.token = token
+					info.seq = int(seat.seq) if not seat.is_empty() else _seq
+					info.ready = false
+					info.back = not seat.is_empty()
 					# A room takes nothing of a guest's single campaign (his arms, bag, wounds): he comes in plain, and his gladiator for the
 					# room (the Arena's sandbox, the run's gladiator of the party's campaign) follows as "me" as soon as he has been told
 					# what the room is (the same breath: Menu). So a man of the single campaign in his armour is never built in the yard
@@ -1187,6 +1519,9 @@ func _receive(type: String, data, from: int) -> void:
 					peers[from] = info
 					_presence_size()
 					send_to(from, "room", {"k": room_kind, "run": coop_run})
+					send_to(from, "plan", {"p": room_plan})
+					for ce in chat_log.slice(-12):
+						send_to(from, "chat", ce)
 					peer_joined.emit(from, info)
 					send_roster()
 				return
@@ -1197,6 +1532,23 @@ func _receive(type: String, data, from: int) -> void:
 					peers[from].kit = sanitize_kit(data.get("kit"))
 					peers[from].body = Body.sanitize(data.get("body"))
 					message.emit(type, null, from)   # (the yard builds him again as he is now)
+				return
+			"lready":
+				if data is Dictionary and peers.has(from):
+					peers[from].ready = bool(data.get("on", false))
+					send_roster()
+				return
+			"bye":
+				if peers.has(from):
+					peers[from].bye = true
+				return
+			"chat":
+				if peers.has(from) and LobbyChat.allowed(_chat_last, from, Time.get_ticks_msec()):
+					var ce := LobbyChat.entry(from, String(peers[from].get("name", "Guest")), data)
+					if not ce.is_empty():
+						LobbyChat.add(chat_log, ce)
+						chat_received.emit(ce)
+						send_all("chat", ce)
 				return
 			"vc":
 				# A guest's voice: on to the other guests, and heard here.

@@ -18,6 +18,13 @@ var in_room := false
 var over_match := false   # a menu screen opened over a running match (Settings from the pause menu)
 var cmd_bot := false
 var room_list: VBoxContainer
+var room_pw_edit: LineEdit
+var join_pw_edit: LineEdit
+var room_pw := ""               # the password a room is opened with, and the one given to come into one (the Multiplayer screen keeps them between its redrawings)
+var join_pw := ""
+var lobby_filter := {"kind": "any", "free": true, "open": false}   # the room list's filters (LobbyFilter)
+var last_lobbies: Array = []
+var _quick_pending := false     # Quick play has asked for the list and joins the best room in it when it comes
 var _training_loaded := false
 var training := {"enemy": "gladiator", "count": 1, "difficulty": 0.5, "behaviour": "fights", "my_main": "built", "my_off": "roundShield", "immortal": true, "respawn": true}
 var backdrop: Match = null      # bots fighting behind the menus, seen by an orbiting camera
@@ -157,6 +164,8 @@ func _ready() -> void:
 	vc.menu = self
 	add_child(vc)
 	Net.peer_joined.connect(func(id, _info):
+		if Net.is_host() and bool(_info.get("back", false)) and match_ != null and is_instance_valid(match_):
+			match_.feed.emit(Loc.t("%s is back") % String(_info.get("name", "")))
 		if Net.is_host():
 			# The yard is the room: whoever joins walks in through the gate.
 			if in_yard() and match_.role == "host":
@@ -190,10 +199,18 @@ func _ready() -> void:
 		if screen == "room":
 			show_screen("room"))
 	Net.connection_failed.connect(func(r): show_screen("mp", r))
+	Net.reconnect_changed.connect(func():
+		if not Net.reconnecting and screen == "reconnect":
+			var why2 := Net.leave_reason
+			Net.leave_reason = ""
+			show_screen("mp", why2))
 	Net.disconnected.connect(func():
 		in_room = false
 		_box_off()
 		_end_match()
+		if Net.reconnecting:
+			show_screen("reconnect")   # (the room is tried for again, with the place kept: Net.reconnecting)
+			return
 		var why := Net.leave_reason if Net.leave_reason != "" else "The host left"
 		Net.leave_reason = ""
 		show_screen("mp", why))
@@ -478,6 +495,7 @@ func show_screen(s: String, msg := "") -> void:
 		"fights": _fights(v)
 		"fight_setup": _fight_setup(v)
 		"mp": _mp(v)
+		"reconnect": _reconnect(v)
 		"room": _room(v)
 		"options": _options(v)
 		"credits": _credits(v)
@@ -604,7 +622,9 @@ func _main(v: VBoxContainer) -> void:
 	foot.add_theme_constant_override("separation", 0)
 	foot.add_child(UIStyle.menu_entry("Settings", func(): show_screen("options"), 16))
 	foot.add_child(UIStyle.menu_entry("Credits", func(): show_screen("credits"), 16))
-	foot.add_child(UIStyle.menu_entry("Quit", func(): get_tree().quit(), 16))
+	foot.add_child(UIStyle.menu_entry("Quit", func():
+		Net.say_goodbye()
+		get_tree().quit(), 16))
 	rows.append(foot)
 	# Who he is and what he has, small, at the foot.
 	var who := UIStyle.label(Loc.t("%s  ·  %d denarii%s") % [String(Save.get_value("name", "Gladiator")), coins(), (Loc.t("  ·  Unbroken") if CampaignRun.unbroken() else "")], 14, Color(UIStyle.MUTED, 0.85))
@@ -3288,8 +3308,10 @@ func _mp(v: VBoxContainer) -> void:
 	kinds.add_child(_kind_card(Net.KIND_CAMPAIGN))
 	v.add_child(kinds)
 	v.add_child(UIStyle.label("OPEN A ROOM", 13, UIStyle.BRONZE))
+	room_pw_edit = _pw_edit("RoomPassword", Loc.t("Room password (optional)"), room_pw, func(t): room_pw = t)
+	v.add_child(room_pw_edit)
 	if Net.steam_available():
-		_row(v, [UIStyle.button("Host a Steam lobby", func(): _host_room(func(): Net.host_steam(true)), true), UIStyle.button("Friends only", func(): _host_room(func(): Net.host_steam(false)))])
+		_row(v, [UIStyle.button("Host a Steam lobby", func(): _host_room(func(): Net.host_steam(true, room_pw)), true), UIStyle.button("Friends only", func(): _host_room(func(): Net.host_steam(false, room_pw))), UIStyle.button("Invite only", func(): _host_room(func(): Net.host_steam(false, room_pw, true)))])
 	else:
 		var line := Loc.t("Steam is not running")
 		if Net.steam_problem.begins_with("Steam is running"):
@@ -3297,12 +3319,15 @@ func _mp(v: VBoxContainer) -> void:
 		v.add_child(UIStyle.label(line, 14, UIStyle.MUTED))
 	v.add_child(UIStyle.button("Host by address", func():
 		_host_room(func():
-			var err := Net.host_enet()
+			var err := Net.host_enet(Net.PORT, room_pw)
 			if err != OK:
 				show_screen("mp", Loc.t("Could not open port %d") % Net.PORT))))
 	v.add_child(UIStyle.label("JOIN A ROOM", 13, UIStyle.BRONZE))
+	join_pw_edit = _pw_edit("JoinPassword", Loc.t("Password of the room, if it has one"), join_pw, func(t): join_pw = t)
+	v.add_child(join_pw_edit)
 	if Net.steam_available():
-		v.add_child(UIStyle.button("Refresh rooms", func(): Net.list_steam_lobbies()))
+		v.add_child(_lobby_filters())
+		_row(v, [UIStyle.button("Quick play", func(): _quick_play(), true), UIStyle.button("Refresh rooms", func(): Net.list_steam_lobbies())])
 		room_list = VBoxContainer.new()
 		v.add_child(room_list)
 		Net.list_steam_lobbies()
@@ -3313,10 +3338,76 @@ func _mp(v: VBoxContainer) -> void:
 	_row(v, [addr, UIStyle.button("Join", func(): _join_address(addr.text))])
 	v.add_child(UIStyle.button("Back", func(): show_screen("main")))
 
-func _join_address(text: String) -> void:
-	var err := Net.join_enet(text.strip_edges() if text.strip_edges() != "" else "127.0.0.1")
+## A line to type a room's password in (kept in `keep` as it is typed, so that the screen drawn again has it).
+func _pw_edit(edit_name: String, hint: String, text: String, keep: Callable) -> LineEdit:
+	var e := LineEdit.new()
+	e.name = edit_name
+	e.placeholder_text = hint
+	e.max_length = 32
+	e.text = text
+	e.custom_minimum_size = Vector2(300, 0)
+	e.text_changed.connect(keep)
+	return e
+
+func _kind_filter_text() -> String:
+	match String(lobby_filter.get("kind", "any")):
+		"arena":
+			return Loc.t("Arena rooms")
+		"campaign":
+			return Loc.t("Campaign rooms")
+	return Loc.t("All rooms")
+
+## The room list's filters: which kind of room, only those with a place free, only those with no password.
+func _lobby_filters() -> Control:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 12)
+	var kb := UIStyle.button("", func(): pass)
+	kb.text = _kind_filter_text()
+	kb.name = "FilterKind"
+	kb.pressed.connect(func():
+		var order := ["any", "arena", "campaign"]
+		lobby_filter.kind = order[(order.find(String(lobby_filter.get("kind", "any"))) + 1) % order.size()]
+		kb.text = _kind_filter_text()
+		_on_lobbies(last_lobbies))
+	row.add_child(kb)
+	for f in [["free", "With a place free"], ["open", "Without a password"]]:
+		var key: String = f[0]
+		var cb := CheckBox.new()
+		cb.text = Loc.t(String(f[1]))
+		cb.name = "Filter_" + key
+		cb.button_pressed = bool(lobby_filter.get(key, false))
+		cb.toggled.connect(func(on):
+			lobby_filter[key] = on
+			_on_lobbies(last_lobbies))
+		row.add_child(cb)
+	return row
+
+## Quick play: the list asked for again, and the best open Arena room in it joined as it comes (_on_lobbies).
+func _quick_play() -> void:
+	_quick_pending = true
+	Net.list_steam_lobbies()
+
+func _join_address(text: String, port := Net.PORT) -> void:
+	var err := Net.join_enet(text.strip_edges() if text.strip_edges() != "" else "127.0.0.1", port, join_pw)
 	if err != OK:
 		show_screen("mp", "Could not connect")
+
+## The screen of a guest whose line dropped: the room is tried for again, his place is kept, and how long it is kept is counted down.
+func _reconnect(v: VBoxContainer) -> void:
+	v.add_child(UIStyle.title("Connection lost", 34))
+	var info := UIStyle.label("", 18, UIStyle.TEXT)
+	info.name = "ReconnectInfo"
+	v.add_child(info)
+	var upd := func():
+		if is_instance_valid(info):
+			info.text = Loc.t("Trying to come back into the room (%s left)") % LobbyScreen.clock_text(Net.reconnect_left)
+	upd.call()
+	var tw := info.create_tween().set_loops()   # (bound to the label: it ends with the screen)
+	tw.tween_interval(0.5)
+	tw.tween_callback(upd)
+	var b := UIStyle.button("Leave the room", func(): Net.cancel_reconnect())
+	b.name = "ReconnectCancel"
+	v.add_child(b)
 
 ## Straight into a room from the command line, for testing with two windows on one machine:
 ## `--host` opens a room by address (`--arena` for the friends' Arena, else the co-op campaign's; `--yard` goes into the yard
@@ -3384,16 +3475,27 @@ func _friend_mode(args: Array, room_port: int) -> void:
 	add_child(pilot)
 
 func _on_lobbies(list: Array) -> void:
+	last_lobbies = list
+	if _quick_pending:
+		_quick_pending = false
+		var best := LobbyFilter.best(list)
+		if best.is_empty():
+			show_screen("mp", Loc.t("No open Arena room right now: host one and invite your friends."))
+		else:
+			Net.join_steam(int(best.id), join_pw)
+		return
 	if room_list == null or not is_instance_valid(room_list):
 		return
 	for c in room_list.get_children():
 		c.queue_free()
-	if list.is_empty():
+	var shown := LobbyFilter.apply(list, LobbyFilter.clean(lobby_filter))
+	if shown.is_empty():
 		room_list.add_child(UIStyle.label("No open rooms. Host one and invite your friends.", 14, UIStyle.MUTED))
-	for l in list:
+	for l in shown:
 		var arena_kind: bool = String(l.get("kind", "")) == Net.KIND_ARENA
 		var tag := Loc.t("Arena") if arena_kind else Loc.t("Campaign")
-		_row(room_list, [UIStyle.label("[%s]  %s · %d/%d · %s" % [tag, l.name, l.players, Net.MAX_PLAYERS if arena_kind else Net.CAMPAIGN_PLAYERS, l.mode], 15), UIStyle.button("Join", func(): Net.join_steam(l.id))])
+		var lock := ("  · " + Loc.t("Password")) if bool(l.get("pw", false)) else ""
+		_row(room_list, [UIStyle.label("[%s]  %s · %d/%d · %s%s" % [tag, l.name, l.players, LobbyFilter.cap_of(l), l.mode, lock], 15), UIStyle.button("Join", func(): Net.join_steam(l.id, join_pw))])
 
 ## The room's waiting room (LobbyScreen): who is in it, how friends come in, and what is done next. The host sees it first
 ## after opening a room and opens the gates (the yard) when everyone is here; a guest waits in it until he does. Over a running game
@@ -3558,6 +3660,46 @@ func _options_game(v: VBoxContainer, st: Dictionary) -> void:
 	v.add_child(_check("Kill cam: the best kill replayed at the end of a fight (alone and online)", bool(st.get("killcam", true)), func(on): _set_opt("killcam", on)))
 	v.add_child(_check("Blurred, doubled view after a blow to the head (from the next fight)", bool(st.get("headBlur", false)), func(on): _set_opt("headBlur", on)))
 	v.add_child(_check("Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach, and a ring marks a blow you cannot see (from the next fight)", bool(st.get("camSight", true)), func(on): _set_opt("camSight", on)))
+	_options_feedback(v)
+
+## What the player has said of the campaign's bouts (BoutFeedback), by stage, to read, copy and send; and a way to start it again.
+func _options_feedback(v: VBoxContainer) -> void:
+	var list := BoutFeedback.clean(Save.get_value("bout_feedback", []))
+	v.add_child(UIStyle.label("HOW HARD THE BOUTS WERE", 13, UIStyle.BRONZE))
+	if list.is_empty():
+		v.add_child(UIStyle.label("After a campaign bout you can say whether it was too easy, just right or too hard. What you say stays on this computer, and is listed here to copy and send.", 14, UIStyle.MUTED))
+		return
+	var tot := BoutFeedback.totals(list)
+	var sum := UIStyle.label(Loc.t("%d bouts rated: %d too easy, %d just right, %d too hard") % [int(tot.n), int(tot.easy), int(tot.right), int(tot.hard)], 14, UIStyle.TEXT)
+	sum.name = "FeedbackSummary"
+	v.add_child(sum)
+	var box := TextEdit.new()
+	box.name = "FeedbackTable"
+	box.text = BoutFeedback.table_text(list)
+	box.editable = false
+	box.context_menu_enabled = false
+	box.virtual_keyboard_enabled = false
+	box.caret_blink = false
+	box.custom_minimum_size = Vector2(0, 130)
+	box.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # (copied and sent as it is written: in English)
+	var mono := SystemFont.new()
+	mono.font_names = PackedStringArray(["Consolas", "DejaVu Sans Mono", "Menlo", "Courier New", "monospace"])
+	box.add_theme_font_override("font", mono)
+	box.add_theme_font_size_override("font_size", 14)
+	for c in ["font_color", "font_readonly_color"]:
+		box.add_theme_color_override(c, UIStyle.TEXT)
+	v.add_child(box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var cb := UIStyle.button("Copy", func(): DisplayServer.clipboard_set(box.text))
+	cb.name = "FeedbackCopy"
+	row.add_child(cb)
+	var xb := UIStyle.button("Clear", func():
+		Save.set_value("bout_feedback", [])
+		show_screen("options"))
+	xb.name = "FeedbackClear"
+	row.add_child(xb)
+	v.add_child(row)
 
 func _options_controls(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "Mouse sensitivity", _slider(0.3, 2.5, 0.05, float(st.get("sensitivity", 1.0)), func(x): _set_opt("sensitivity", x)))
@@ -5106,7 +5248,7 @@ func _report_wait(r: Dictionary, was: Match) -> void:
 	var title := Loc.t("You fall")
 	if bool(r.get("won", false)):
 		title = Loc.t("Bout %d won" if duel else "Stage %d cleared") % int(r.get("stage", 1))
-	report_info = {"report": r.report, "title": title}
+	report_info = {"report": r.report, "title": title, "stage": int(r.get("stage", 1)), "fb_id": int(Time.get_unix_time_from_system())}
 	report_wait = true
 	report_t0 = Time.get_ticks_msec()
 	if hud:
@@ -5128,11 +5270,46 @@ func _report(v: VBoxContainer) -> void:
 	var rep: Dictionary = report_info.get("report", {}) if report_info.get("report") is Dictionary else {}
 	var sc := ReportScreen.new(rep, String(Save.get_value("name", "Gladiator")))
 	v.add_child(sc)
+	v.add_child(_verdict_row(rep))
 	var go := UIStyle.button(Loc.t("Continue") + "  (Space)", func():
 		report_wait = false, true)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.custom_minimum_size = Vector2(260, 0)
 	v.add_child(go)
+
+## "How was this bout?": three buttons, the picked one kept in the save (BoutFeedback), so that the campaign's difficulty can be set by what players say. The answer may be changed until he goes on.
+func _verdict_row(rep: Dictionary) -> Control:
+	var box := VBoxContainer.new()
+	box.name = "Verdict"
+	box.add_theme_constant_override("separation", 6)
+	var q := UIStyle.label("How was this bout?", 14, UIStyle.MUTED)
+	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(q)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var id := int(report_info.get("fb_id", 0))
+	var stage := int(report_info.get("stage", 1))
+	var men := (rep.get("rows", []) as Array).size() if rep.get("rows") is Array else 1
+	var picked := BoutFeedback.verdict_of(Save.get_value("bout_feedback", []), id)
+	var buttons := []
+	for i in BoutFeedback.LABELS.size():
+		var verdict := i - 1
+		var b := UIStyle.button(String(BoutFeedback.LABELS[i]), func(): pass)
+		b.name = "Verdict%d" % i
+		b.toggle_mode = true
+		b.button_pressed = picked == verdict
+		b.custom_minimum_size = Vector2(150, 0)
+		buttons.append(b)
+		row.add_child(b)
+	for i in buttons.size():
+		var verdict2 := i - 1
+		(buttons[i] as Button).pressed.connect(func():
+			Save.set_value("bout_feedback", BoutFeedback.rate(Save.get_value("bout_feedback", []), id, stage, verdict2, bool(rep.get("won", false)), float(rep.get("secs", 0.0)), men))
+			for j in buttons.size():
+				(buttons[j] as Button).set_pressed_no_signal(j == i))
+	return box
 
 # ---------- The party's glory: the run's scroll and one rudis (PartyGlory) ----------
 

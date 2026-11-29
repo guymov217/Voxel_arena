@@ -21,7 +21,7 @@ extends VBoxContainer
 ## (The places a room has: four in a campaign room, eight in an Arena room: Net.room_cap.)
 ## The medallions' colours, one for each place (cloth dyes: crimson, indigo, olive, purple, ochre, teal, rust, slate).
 const TINTS := [Color(0.62, 0.17, 0.12), Color(0.17, 0.29, 0.58), Color(0.3, 0.44, 0.17), Color(0.45, 0.22, 0.52), Color(0.74, 0.54, 0.16), Color(0.12, 0.44, 0.44), Color(0.72, 0.34, 0.12), Color(0.36, 0.39, 0.44)]
-const CARD := Vector2(268, 214)
+const CARD := Vector2(268, 232)
 const SAVE_COINS := 3           # (the friends of a saved campaign shown on its card: a campaign room has places for three besides the host)
 
 var acts := {}
@@ -31,6 +31,13 @@ var _count: Label
 var _cap: Label
 var _saves: HBoxContainer        # (the host's campaigns, in a campaign room's lobby)
 var _start: Button
+var _plan: Label                # (what the room is about to play: a campaign room's bout and how death is dealt with)
+var _ready_lbl: Label           # (how many are ready)
+var _ready_btn: Button          # (a guest's: ready, or not yet)
+var _chat_log: VBoxContainer
+var _chat_scroll: ScrollContainer
+var _chat_in: LineEdit
+var _away := {}                 # id -> the label of a kept place's time left
 var _t := 1.0
 var _sig := ""
 var _shown := {}                # id -> true: who was on the cards (a new one fades in)
@@ -207,6 +214,14 @@ func _ready() -> void:
 	_count.add_theme_color_override("font_color", UIStyle.GOLD)
 	_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_count)
+	_ready_lbl = UIStyle.label("", 15, Color(0.5, 0.8, 0.4))
+	_ready_lbl.name = "LobbyReadyCount"
+	_ready_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_ready_lbl)
+	_plan = UIStyle.label("", 15, UIStyle.MUTED)
+	_plan.name = "LobbyPlan"
+	_plan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_plan)
 	# The eight places.
 	_grid = GridContainer.new()
 	_grid.columns = 4
@@ -216,6 +231,8 @@ func _ready() -> void:
 	# The host's campaigns, one for each group of friends he plays with (the lobby before the campaign, not the pause menu's room).
 	if host and not arena and not bool(acts.get("overlay", false)):
 		add_child(_saves_row())
+	# What is said in the room.
+	add_child(_chat_panel())
 	# The buttons.
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 14)
@@ -223,6 +240,7 @@ func _ready() -> void:
 	var first := _build_bar(bar, arena, host)
 	_sig = _signature(list)
 	_rebuild(list)
+	_refresh_lines(list)
 	if first != null:
 		first.grab_focus.call_deferred()   # (Enter, Space or the pad's A does the one thing to do)
 
@@ -295,6 +313,9 @@ func _build_bar(bar: HBoxContainer, arena: bool, host: bool) -> Button:
 		var tw := wait.create_tween().set_loops()
 		tw.tween_property(wait, "modulate:a", 0.4, 0.9).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(wait, "modulate:a", 1.0, 0.9).set_trans(Tween.TRANS_SINE)
+		_ready_btn = _action("I'm ready", func(): Net.set_ready(not Net.my_ready), "LobbyReady", false)
+		_ready_btn.custom_minimum_size.x = 220
+		bar.add_child(_ready_btn)
 	bar.add_child(_spacer())
 	bar.add_child(_action("Close the room" if host else "Leave the room", acts.get("leave", func(): pass), "LobbyLeave", false))
 	return first
@@ -309,7 +330,9 @@ func _campaign_bar(bar: HBoxContainer) -> Button:
 			mo.add_item(Loc.t(String(CampaignRun.MODES[m].name)))
 		mo.select(1 if CampaignRun.mode(true) == "ironman" else 0)
 		mo.tooltip_text = "%s\n%s" % [Loc.t(String(CampaignRun.MODES.legionary.desc)), Loc.t(String(CampaignRun.MODES.ironman.desc))]
-		mo.item_selected.connect(func(i): CampaignRun.begin(["legionary", "ironman"][i], true))
+		mo.item_selected.connect(func(i):
+			CampaignRun.begin(["legionary", "ironman"][i], true)
+			Net.set_plan({"st": cs, "md": CampaignRun.mode(true)}))
 		mo.custom_minimum_size = Vector2(150, 62)
 		mo.name = "LobbyDeath"
 		bar.add_child(mo)
@@ -425,13 +448,16 @@ func _small_button(text: String, cb: Callable) -> Button:
 
 ## What the cards show, in a line: who is there, in what order, and what room it is (so that a change is noticed).
 func _signature(list: Array) -> String:
-	return "%s|%s|%s" % [Net.room_kind, Net.campaign_full(), str(list.map(func(r): return [r.id, r.name]))]
+	return "%s|%s|%s" % [Net.room_kind, Net.campaign_full(), str(list.map(func(r): return [r.id, r.name, r.ready, r.kit, r.away]))]
 
 func _process(dt: float) -> void:
 	_t += dt
 	if _t < 0.25:
 		return
 	_t = 0.0
+	if Net.is_host() and Net.room_kind == Net.KIND_CAMPAIGN:
+		# (A campaign room tells its guests what it is about to play: the bout and how a fall is dealt with.)
+		Net.set_plan({"st": int(Save.get_value("coop_stage", 1)), "md": CampaignRun.mode(true)})
 	var list := Net.room_list()
 	var sig := _signature(list)
 	if sig != _sig:
@@ -439,6 +465,7 @@ func _process(dt: float) -> void:
 		_rebuild(list)
 	else:
 		_update_pings(list)
+	_refresh_lines(list)
 
 ## The eight places, again: those who are in the room, then the places kept for friends to come.
 func _rebuild(list: Array) -> void:
@@ -446,6 +473,7 @@ func _rebuild(list: Array) -> void:
 		c.queue_free()
 		_grid.remove_child(c)
 	_live.clear()
+	_away.clear()
 	var now := {}
 	var free := 0
 	var slots := Net.room_cap()
@@ -560,6 +588,8 @@ func _free_card(n: int) -> Control:
 	return holder
 
 func _card(i: int, r: Dictionary) -> Control:
+	if bool(r.get("away", false)):
+		return _away_card(i, r)
 	var who := String(r.name)
 	var card := PanelContainer.new()
 	card.custom_minimum_size = CARD
@@ -591,11 +621,24 @@ func _card(i: int, r: Dictionary) -> Control:
 		role.append(Loc.t("HOST"))
 	if r.you:
 		role.append(Loc.t("YOU"))
-	var rl := UIStyle.label(" · ".join(role), 12, Color(UIStyle.BRONZE, 0.9))
+	var ready_now: bool = bool(r.get("ready", false)) and not bool(r.host)
+	if ready_now:
+		role.append(Loc.t("READY"))
+	var rl := UIStyle.label(" · ".join(role), 12, Color(0.5, 0.8, 0.4) if ready_now else Color(UIStyle.BRONZE, 0.9))
 	rl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.custom_minimum_size = Vector2(0, 16)
 	col.add_child(rl)
+	var kt := kit_text(r.get("kit", []))
+	var kl := UIStyle.label(kt, 12, UIStyle.MUTED)
+	kl.name = "Kit%d" % i
+	kl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	kl.clip_text = true
+	kl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	kl.custom_minimum_size = Vector2(0, 16)
+	kl.tooltip_text = kt
+	col.add_child(kl)
 	if not r.host:
 		var sig := HBoxContainer.new()
 		sig.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -638,6 +681,157 @@ func _card(i: int, r: Dictionary) -> Control:
 				Net.kick(pid))
 			btns.add_child(kb)
 	return card
+
+## What a man carries, in a line: his weapons and his armour.
+static func kit_text(kit) -> String:
+	if not (kit is Array) or kit.size() < 3:
+		return ""
+	var parts := PackedStringArray()
+	for i in 2:
+		var n := String(kit[i])
+		if n != "":
+			parts.append(Loc.t(n))
+	var a := int(kit[2])
+	if a > 0:
+		parts.append((Loc.t("%d pieces of armour") % a) if a != 1 else Loc.t("1 piece of armour"))
+	return " · ".join(parts)
+
+## "1:48": seconds as minutes and seconds.
+static func clock_text(sec: float) -> String:
+	var n := maxi(0, int(ceilf(sec)))
+	return "%d:%02d" % [n / 60, n % 60]
+
+## A place kept for a friend whose line dropped: his name, that he is coming back and for how long, and to the host a button to give the place up.
+func _away_card(i: int, r: Dictionary) -> Control:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = CARD
+	card.name = "Slot%d" % i
+	card.modulate.a = 0.75
+	card.add_theme_stylebox_override("panel", _card_style("free_hover"))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	card.add_child(col)
+	var med := Medallion.new()
+	med.tint = tint_of(i)
+	med.letter = initial_of(String(r.name))
+	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(med)
+	var nl := Label.new()
+	nl.text = String(r.name)
+	nl.add_theme_font_override("font", UIStyle.serif(1, 700))
+	nl.add_theme_font_size_override("font_size", 21)
+	nl.add_theme_color_override("font_color", UIStyle.TEXT)
+	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nl.clip_text = true
+	nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nl.custom_minimum_size = Vector2(120, 0)
+	col.add_child(nl)
+	var al := UIStyle.label(Loc.t("Connection lost: the place is kept"), 12, Color(0.92, 0.72, 0.26))
+	al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(al)
+	var tl := UIStyle.label(clock_text(float(r.get("left", 0.0))), 18, UIStyle.GOLD)
+	tl.name = "Away%d" % i
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(tl)
+	_away[int(r.id)] = tl
+	if Net.is_host() and String(r.get("token", "")) != "":
+		var token := String(r.token)
+		var fb := _small_button(Loc.t("Give the place up"), func():
+			Net.seats.drop(token)
+			Net.send_roster())
+		fb.name = "FreeSeat%d" % i
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_child(fb)
+		col.add_child(row)
+	return card
+
+## The room's lines that change without a card changing: how many are ready, the plan, the ready button, the time a kept place has left.
+func _refresh_lines(list: Array) -> void:
+	var here := 0
+	var ready := 0
+	for r in list:
+		if bool(r.get("away", false)):
+			var w = _away.get(int(r.id))
+			if w != null and is_instance_valid(w):
+				(w as Label).text = clock_text(float(r.get("left", 0.0)))
+			continue
+		here += 1
+		if bool(r.get("ready", false)):
+			ready += 1
+	if _ready_lbl != null:
+		_ready_lbl.text = (Loc.t("%d of %d ready") % [ready, here]) if here > 1 else ""
+	if _plan != null:
+		_plan.text = _plan_text()
+		_plan.visible = _plan.text != ""
+	if _ready_btn != null:
+		_ready_btn.text = Loc.t("Not ready") if Net.my_ready else Loc.t("I'm ready")
+
+## What the room is about to play, for a campaign room: the bout the party is at and how a fall is dealt with.
+func _plan_text() -> String:
+	var pl: Dictionary = Net.room_plan
+	if Net.room_kind != Net.KIND_CAMPAIGN or pl.is_empty():
+		return ""
+	var md := String(pl.get("md", ""))
+	var mode_name := Loc.t(String(CampaignRun.MODES[md].name)) if CampaignRun.MODES.has(md) else ""
+	return Loc.t("Campaign · bout %d · %s") % [int(pl.get("st", 1)), mode_name]
+
+## The waiting room's talk: the last lines, a line to type, and the quick phrases.
+func _chat_panel() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.name = "LobbyChat"
+	_chat_scroll = ScrollContainer.new()
+	_chat_scroll.custom_minimum_size = Vector2(0, 74)
+	_chat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_chat_log = VBoxContainer.new()
+	_chat_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_log.add_theme_constant_override("separation", 2)
+	_chat_scroll.add_child(_chat_log)
+	box.add_child(_chat_scroll)
+	_chat_in = LineEdit.new()
+	_chat_in.name = "LobbyChatIn"
+	_chat_in.placeholder_text = Loc.t("Say something to the room")
+	_chat_in.max_length = LobbyChat.MAX_LEN
+	_chat_in.text_submitted.connect(func(t):
+		var c := LobbyChat.clean_text(t)
+		if c != "":
+			Net.say({"t": c})
+		_chat_in.clear())
+	box.add_child(_chat_in)
+	var phrases := HFlowContainer.new()
+	phrases.add_theme_constant_override("h_separation", 6)
+	for i in LobbyChat.PHRASES.size():
+		var q := i
+		var b := _small_button(Loc.t(LobbyChat.PHRASES[i]), func(): Net.say({"q": q}))
+		b.name = "LobbyPhrase%d" % i
+		phrases.add_child(b)
+	box.add_child(phrases)
+	for e in Net.chat_log:
+		_chat_line(e)
+	Net.chat_received.connect(_chat_line)
+	return box
+
+func _chat_line(e: Dictionary) -> void:
+	if _chat_log == null or not is_instance_valid(_chat_log) or VoiceChat.muted.has(int(e.get("from", 0))):
+		return
+	var l := Label.new()
+	l.text = "%s: %s" % [String(e.get("name", "")), LobbyChat.text_of(e)]
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 14)
+	_chat_log.add_child(l)
+	while _chat_log.get_child_count() > 40:
+		var old := _chat_log.get_child(0)
+		_chat_log.remove_child(old)
+		old.queue_free()
+	_scroll_chat.call_deferred()
+
+func _scroll_chat() -> void:
+	if not is_inside_tree() or _chat_scroll == null or not is_instance_valid(_chat_scroll):
+		return   # (a screen that was drawn again meanwhile has gone from the tree)
+	await get_tree().process_frame
+	if is_inside_tree() and is_instance_valid(_chat_scroll):
+		_chat_scroll.scroll_vertical = int(_chat_scroll.get_v_scroll_bar().max_value)
 
 func _set_ping(id: int, ping: float) -> void:
 	var w: Dictionary = _live.get(id, {})

@@ -361,3 +361,253 @@ func test_leaving_the_lobby_goes_back_to_the_multiplayer_screen() -> void:
 	t.check(not Net.active(), "the room is closed")
 	menu.queue_free()
 	Net.transport = ""
+
+# ---------- What the waiting room adds: who is ready, what each carries, the plan, the talk, the places kept ----------
+
+func test_a_card_says_what_its_man_carries_and_who_is_ready() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	Net.my_loadout = {"main": "gladius", "off": "roundShield", "armor": ["helmet", "chest"]}
+	Net.peers[9] = {"name": "Brutus", "loadout": {"main": "axe"}, "seq": 1, "ready": true}
+	Net.peers[10] = {"name": "Cassia", "loadout": {}, "seq": 2, "ready": false}
+	menu.show_screen("room")
+	await _steps(3)
+	var kit0: Label = _named(menu, "Kit0")
+	t.check(kit0 != null and String(kit0.text).contains(String(Data.preset("gladius").get("name", "gladius"))), "the host's card says his sword: %s" % (kit0.text if kit0 != null else "-"))
+	t.check(String(kit0.text).contains("2"), "and his two pieces of armour")
+	var kit1: Label = _named(menu, "Kit1")
+	t.check(kit1 != null and String(kit1.text).contains(String(Data.preset("axe").get("name", "axe"))), "a friend's card says his axe")
+	t.eq(String(_named(menu, "Kit2").text), "", "a man with nothing says nothing")
+	var texts := _slots(menu).map(func(c): return c.find_children("*", "Label", true, false).map(func(l): return String(l.text)))
+	t.check(texts[1].any(func(s): return s.contains(Loc.t("READY"))), "Brutus is marked ready")
+	t.check(not texts[2].any(func(s): return s.contains(Loc.t("READY"))), "and Cassia is not")
+	t.check(not texts[0].any(func(s): return s.contains(Loc.t("READY"))), "nor the host, who is not waited for")
+	var count: Label = _named(menu, "LobbyReadyCount")
+	t.eq(String(count.text) if count != null else "-", Loc.t("%d of %d ready") % [2, 3], "the head counts them (the host is never waited for): two of the three")
+	Net.my_loadout = {}
+	_leave_room_menu(pair)
+
+func test_a_card_that_is_ready_or_armed_differently_is_drawn_again() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	Net.peers[9] = {"name": "Brutus", "loadout": {}, "seq": 1, "ready": false}
+	menu.show_screen("room")
+	await _steps(3)
+	var lobby: Node = _named(menu, "Lobby")
+	t.eq(String(_named(menu, "Kit1").text), "", "nothing carried yet")
+	Net.peers[9].loadout = {"main": "axe"}
+	Net.peers[9].ready = true
+	await _steps(40)
+	t.check(String(_named(menu, "Kit1").text) != "", "the card follows what he now carries")
+	t.check(_slots(menu)[1].find_children("*", "Label", true, false).any(func(l): return String(l.text).contains(Loc.t("READY"))), "and that he is ready")
+	t.check(_named(menu, "Lobby") == lobby, "without the screen being drawn again")
+	_leave_room_menu(pair)
+
+func test_the_host_of_a_campaign_room_tells_the_plan_and_the_screen_says_it() -> void:
+	Save.set_value("coop_stage", 3)
+	var pair := _room_menu(Net.KIND_CAMPAIGN)
+	var menu: Node = pair[0]
+	menu.match_ = null
+	menu.show_screen("room")
+	await _steps(40)
+	t.eq(int(Net.room_plan.get("st", 0)), 3, "the host's room has the bout he is at")
+	var plan: Label = _named(menu, "LobbyPlan")
+	t.check(plan != null and plan.visible and String(plan.text).contains("3"), "the screen says it: %s" % (plan.text if plan != null else "-"))
+	pair[0].match_ = pair[1]
+	_leave_room_menu(pair)
+	pair = _room_menu(Net.KIND_ARENA)
+	menu = pair[0]
+	menu.match_ = null
+	menu.show_screen("room")
+	await _steps(40)
+	t.check(not (_named(menu, "LobbyPlan") as Label).visible, "the friends' Arena room has no plan to say")
+	pair[0].match_ = pair[1]
+	_leave_room_menu(pair)
+
+func test_what_is_said_in_the_room_is_on_the_screen_and_the_phrases_say_it() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	Net.chat_log.clear()
+	menu.show_screen("room")
+	await _steps(3)
+	var box: LineEdit = _named(menu, "LobbyChatIn")
+	t.check(box != null, "a line to type in")
+	box.text = "  Hail   [b]all[/b] "
+	box.text_submitted.emit(box.text)
+	await _steps(2)
+	t.eq(Net.chat_log.size(), 1, "what the host typed is said")
+	t.eq(String(Net.chat_log[0].t), "Hail b all /b", "made plain")
+	t.eq(box.text, "", "and the line is empty again")
+	box.text_submitted.emit("   ")
+	t.eq(Net.chat_log.size(), 1, "an empty line is not said")
+	var phrases := menu.find_children("LobbyPhrase*", "Button", true, false)
+	t.eq(phrases.size(), LobbyChat.PHRASES.size(), "a button for each quick phrase")
+	phrases[2].pressed.emit()
+	await _steps(2)
+	t.eq(int(Net.chat_log[1].q), 2, "a phrase goes as its number")
+	var shown: Array = menu.find_children("*", "Label", true, false).map(func(l): return String(l.text)).filter(func(s): return s.contains("Hail b all /b") or s.contains(Loc.t(LobbyChat.PHRASES[2])))
+	t.check(shown.size() >= 2, "both are in the room's talk: %s" % str(shown))
+	# A friend's word, said when the screen is up, comes in by itself; and a muted friend's is not shown.
+	Net.peers[9] = {"name": "Brutus", "loadout": {}, "seq": 1}
+	var before := menu.find_children("*", "Label", true, false).size()
+	Net._chat_last.clear()
+	Net._receive("chat", {"t": "Morituri"}, 9)
+	await _steps(2)
+	t.check(menu.find_children("*", "Label", true, false).any(func(l): return String(l.text) == "Brutus: Morituri"), "his line is shown with his name")
+	VoiceChat.muted[9] = true
+	Net._chat_last.clear()
+	Net._receive("chat", {"t": "Hidden"}, 9)
+	await _steps(2)
+	t.check(not menu.find_children("*", "Label", true, false).any(func(l): return String(l.text).contains("Hidden")), "but a muted friend's is not")
+	t.check(before > 0, "(the screen had its labels)")
+	Net.chat_log.clear()
+	_leave_room_menu(pair)
+
+func test_a_place_kept_for_a_friend_whose_line_dropped_is_a_card_the_host_can_give_up() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	Net.seats.keep("0123456789abcdef", "Brutus", 1, Time.get_ticks_msec())
+	menu.show_screen("room")
+	await _steps(3)
+	var away: Label = _named(menu, "Away1")
+	t.check(away != null, "a card for the place kept, with its clock")
+	t.check(away != null and (String(away.text).begins_with("1:5") or String(away.text).begins_with("2:00")), "which counts down from two minutes: %s" % (away.text if away != null else "-"))
+	t.check(_named(menu, "Mute1") == null and _named(menu, "Remove1") == null, "it has no mute or removal: nobody is there")
+	t.eq(_slots(menu).size(), 2, "the host's card and the kept place")
+	var free: Button = _named(menu, "FreeSeat1")
+	t.check(free != null, "the host may give the place up")
+	free.pressed.emit()
+	await _steps(40)
+	t.eq(Net.seats.count(Time.get_ticks_msec()), 0, "he did")
+	t.eq(_slots(menu).size(), 1, "and the card is gone")
+	_leave_room_menu(pair)
+
+func test_the_clock_of_a_kept_place_is_minutes_and_seconds() -> void:
+	t.eq(LobbyScreen.clock_text(120.0), "2:00", "two minutes")
+	t.eq(LobbyScreen.clock_text(59.2), "1:00", "a part of a second counts as a whole one")
+	t.eq(LobbyScreen.clock_text(9.0), "0:09", "seconds are two digits")
+	t.eq(LobbyScreen.clock_text(-5.0), "0:00", "and nothing is below nothing")
+	t.eq(LobbyScreen.kit_text(["Gladius", "Round shield", 3]), "%s · %s · %s" % [Loc.t("Gladius"), Loc.t("Round shield"), Loc.t("%d pieces of armour") % 3], "a kit in a line")
+	t.eq(LobbyScreen.kit_text(["", "", 1]), Loc.t("1 piece of armour"), "one piece")
+	t.eq(LobbyScreen.kit_text(["", "", 0]), "", "nothing")
+	t.eq(LobbyScreen.kit_text(null), "", "no kit")
+
+# ---------- The way back, and the Multiplayer screen ----------
+
+func test_a_guest_whose_line_dropped_sees_the_way_back_and_may_give_it_up() -> void:
+	var menu := _menu()
+	await _steps(2)
+	Net.rejoin = {"t": "test"}
+	Net.my_token = "0123456789abcdef"
+	Net._on_server_disconnected()
+	await _steps(3)
+	t.eq(menu.screen, "reconnect", "the screen says the connection is lost")
+	var info: Label = _named(menu, "ReconnectInfo")
+	t.check(info != null and (String(info.text).contains("2:00") or String(info.text).contains("1:5")), "and how long the way back is tried for: %s" % (info.text if info != null else "-"))
+	var cancel: Button = _named(menu, "ReconnectCancel")
+	t.check(cancel != null, "with a way to give it up")
+	cancel.pressed.emit()
+	await _steps(2)
+	t.check(not Net.reconnecting, "he gave it up")
+	t.eq(menu.screen, "mp", "and is at the Multiplayer screen")
+	menu.queue_free()
+	Net.leave_reason = ""
+	Net.transport = ""
+
+func test_a_way_back_that_ran_out_ends_at_the_multiplayer_screen_with_the_reason() -> void:
+	var menu := _menu()
+	await _steps(2)
+	Net.rejoin = {"t": "test"}
+	Net.my_token = "0123456789abcdef"
+	Net._on_server_disconnected()
+	await _steps(2)
+	t.eq(menu.screen, "reconnect", "on the way back")
+	Net._reconnect_step(Net.RECONNECT_S + 1.0)
+	await _steps(2)
+	t.eq(menu.screen, "mp", "the time is out: the Multiplayer screen")
+	var said: Array = menu.find_children("*", "Label", true, false).filter(func(l): return String(l.text).contains(Loc.t("Could not get back into the room")))
+	t.check(not said.is_empty(), "which says why")
+	menu.queue_free()
+	Net.leave_reason = ""
+	Net.transport = ""
+
+func test_a_room_asks_a_password_and_the_screen_keeps_what_is_typed() -> void:
+	var menu := _menu()
+	await _steps(2)
+	menu.show_screen("mp")
+	await _steps(2)
+	var room_pw: LineEdit = _named(menu, "RoomPassword")
+	var join_pw: LineEdit = _named(menu, "JoinPassword")
+	t.check(room_pw != null and join_pw != null, "a box for the password of a room opened and one for a room joined")
+	t.check(room_pw.max_length > 0 and room_pw.max_length <= 32, "kept to a length")
+	room_pw.text = "sesame"
+	room_pw.text_changed.emit("sesame")
+	join_pw.text = "open"
+	join_pw.text_changed.emit("open")
+	menu.show_screen("mp")   # (drawn again: the Back from a message, a refresh)
+	await _steps(2)
+	t.eq(String((_named(menu, "RoomPassword") as LineEdit).text), "sesame", "the password of the room is where it was")
+	t.eq(String((_named(menu, "JoinPassword") as LineEdit).text), "open", "and the other")
+	menu.room_pw = ""
+	menu.join_pw = ""
+	menu.queue_free()
+
+func test_the_room_list_is_narrowed_by_its_filters_and_says_which_has_a_password() -> void:
+	var menu := _menu()
+	await _steps(2)
+	menu.room_list = VBoxContainer.new()
+	menu.add_child(menu.room_list)
+	var list := [
+		{"id": 1, "name": "Aulus's arena", "players": 3, "mode": "Duel", "kind": Net.KIND_ARENA, "pw": false, "cap": 8},
+		{"id": 2, "name": "Cassia's party", "players": 2, "mode": "Lobby", "kind": Net.KIND_CAMPAIGN, "pw": true, "cap": 4},
+		{"id": 3, "name": "Full house", "players": 8, "mode": "Duel", "kind": Net.KIND_ARENA, "pw": false, "cap": 8}]
+	menu.lobby_filter = {"kind": "any", "free": true, "open": false}
+	menu._on_lobbies(list)
+	await _steps(2)
+	var lines := func() -> Array:
+		return menu.room_list.get_children().filter(func(c): return not c.is_queued_for_deletion()).map(func(row):
+			return String(row.text) if row is Label else String(row.find_children("*", "Label", true, false)[0].text))
+	var got: Array = lines.call()
+	t.eq(got.size(), 2, "the full room is not shown: %s" % str(got))
+	t.check(String(got[0]).contains("Aulus's arena") and String(got[0]).contains("3/8"), "the fullest first, with its places")
+	t.check(String(got[1]).contains("2/4") and String(got[1]).contains(Loc.t("Password")), "and the one with a password says so")
+	menu.lobby_filter = {"kind": "arena", "free": false, "open": false}
+	menu._on_lobbies(list)
+	await _steps(2)
+	t.eq(lines.call().size(), 2, "the Arena's rooms, the full one too")
+	menu.lobby_filter = {"kind": "any", "free": true, "open": true}
+	menu._on_lobbies(list)
+	await _steps(2)
+	t.eq(lines.call().size(), 1, "without a password: one")
+	menu.lobby_filter = {"kind": "campaign", "free": true, "open": true}
+	menu._on_lobbies(list)
+	await _steps(2)
+	t.check(lines.call().size() == 1 and String(lines.call()[0]).contains(Loc.t("No open rooms. Host one and invite your friends.")), "no room fits: it says so")
+	menu.lobby_filter = {"kind": "any", "free": true, "open": false}
+	menu.queue_free()
+
+func test_quick_play_joins_the_best_open_arena_room_or_says_there_is_none() -> void:
+	var menu := _menu()
+	await _steps(2)
+	menu.show_screen("mp")
+	await _steps(2)
+	# No Steam in the tests: the list comes back empty at once, and Quick play says so.
+	menu._quick_play()
+	await _steps(3)
+	t.check(not menu._quick_pending, "it asked and the answer came")
+	t.eq(menu.screen, "mp", "the Multiplayer screen")
+	var said: Array = menu.find_children("*", "Label", true, false).filter(func(l): return String(l.text).contains(Loc.t("No open Arena room right now: host one and invite your friends.")))
+	t.check(not said.is_empty(), "with the reason, no room to join")
+	# A list with only rooms that are not for it (a full one, a locked one, the campaign's): the same.
+	menu._quick_pending = true
+	menu._on_lobbies([{"id": 3, "name": "Full", "players": 8, "mode": "Duel", "kind": Net.KIND_ARENA, "pw": false, "cap": 8}, {"id": 4, "name": "Locked", "players": 2, "mode": "Duel", "kind": Net.KIND_ARENA, "pw": true, "cap": 8}])
+	await _steps(2)
+	t.check(not menu._quick_pending and menu.screen == "mp", "none of them is for it")
+	# A room that is: it is joined, with the password typed (Steam is not here, so the join says so).
+	menu.join_pw = ""
+	menu._quick_pending = true
+	menu._on_lobbies([{"id": 5, "name": "Open", "players": 4, "mode": "Duel", "kind": Net.KIND_ARENA, "pw": false, "cap": 8}])
+	await _steps(2)
+	t.check(not menu._quick_pending, "the best room was taken")
+	menu.queue_free()
+	Net.leave_reason = ""

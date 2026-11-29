@@ -86,6 +86,17 @@ the fight for everyone and after the bout everyone is back in the yard.
   a + is a free place, and for the host it is a button: it copies the address of this computer for a friend to join by.
   *Mute* is for you alone; *Remove* asks twice and the friend cannot come back until a new room is opened.
   Esc in the yard opens the pause menu: *The room* is the same lobby over the game.
+- **What the lobby adds.** The guest's **I'm ready** turns his card READY and the head counts "2 of 3 ready"; each card says in
+  a line what its man carries; a campaign room says "Campaign · bout N · how a fall is dealt with"; the line under the cards
+  takes typed words and six quick phrases for everyone. A room opened with a password turns away a wrong one ("Wrong
+  password") and lets the right one in; a Steam room may be **Invite only**; the room list can be narrowed and **Quick play**
+  joins the fullest open Arena room.
+- **A line that drops.** Turn the guest's Wi-Fi off (or pull his cable) for about half a minute and put it back within two
+  minutes: when the line is seen to be gone the host's lobby shows his place as a card with a clock ("Connection lost: the
+  place is kept", the host may give it up), the guest's window shows "Connection lost" with the time left and tries again by
+  itself, and when he is in he has his own place, his own gladiator and (in the yard) one fighter, not two; the host sees
+  "NAME is back". A guest who presses **Leave the room**, or a host who closes it, is not waited for or tried for again.
+  (A game that was closed or crashed does not come back to its place: the word that gives it is kept in the running game only.)
 - Both players are in the yard and see each other walk about; E by a keeper opens his stall in either window.
 - **Arena room:** each has a gladiator of his own, money is no object (the purse shows ∞), and the campaign is not touched
   in either window. **Campaign room:** each has a purse of his own (150 to begin), a stick and a whole body, the room takes four,
