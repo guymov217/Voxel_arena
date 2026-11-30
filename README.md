@@ -478,6 +478,21 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   untouched (it is mirrored in the C++ core and decides every fight): the fragility of a heavy two-hander near that 0.25 m/s line is old, and the stance was the first thing to push him over it. `tests/test_stance.gd`
   stands every kit with the stance on and asks that none go anywhere (0.2 m and 0.25 m/s in five seconds): the 18 weapons each with no shield, a round shield and a scutum, in armour, two weapons or none, the 21 kinds of the campaign's
   men that are not giants, the player in four modes with five kits and no key down, a man who has walked and stopped, a man shoved, and a man who takes his weapon in both hands.
+  *The same drift with no stance at all (the owner's #429: "the player drifts to the left when he stands without moving... a problem solved long ago: run tests until you know for sure it does not happen, in any
+  stance")*. The two-handed stance was one way into it; the walk that goes on of itself was the other, and it was there with the stance off. `tests/driftmatrix.gd` (`tools/drift_matrix.sh`, four processes, ten minutes) stands a
+  PLAYER's man (the match's own, `Fighter.player`) with no key down: for every weapon preset (42) three off hands (none, a round shield, a scutum) and six places for his hands to be left in (a player's hands stay where he
+  last aimed them: the guards of the owner's video 1029), 756 men, six seconds each; and the same 42 with two off hands, four directions and two shoves (60 and 200 N s), 672 men, three seconds to find their feet and three
+  watched. Before: one of the 756 walked off (a ram with its arms out to the right: 1.93 m in six seconds, 0.44 m/s) and six of the 672 went on for good after the hard shove (a ram in all four directions at 0.51 m/s, a
+  warhammer in two at 0.40), with the stance on or off alike; no other weapon ever did. Cause as above: a man over 0.25 m/s is a man who walks, and his feet are put on ahead of him, which keeps him walking; a heavy
+  two-hander sits at 0.15 to 0.21 m/s and a shove, a landing or a hand out to the side takes him over the line. `Fighter.IDLE_AFTER` / `IDLE_GAIT` / `IDLE_FOE`: a human's man (a player's or a friend's, never a bot's or an
+  autopilot's: `Fighter.idle_ok`, which the match sets every few steps) standing on the sand with no key down (and nothing else walking him: no lunge, no reach, no kick, no hop, no hand or jaws on him) and no foe
+  within 4 m, for 0.35 s and below 0.8 m/s, is told to the gait as still (`plant_speed` 0 and `move_dir` zero in the call of the legs, so the C++ core's `leg_plant` takes the same two numbers: nothing changed
+  there): his feet stay where they are and come back under him if they are out, and a foot that slips still steps; a shove above 0.8 m/s, a walk that is being stopped (the keys have to have been up for 0.35 s) and
+  every fight's own dynamics are as they were (the rule first ran for every man with no key down and put the crocodile test's count of bites out: `test_beast_attacks`; foes start 7 m or more from the player in every mode
+  but the hunt's rat at 4.3 m, which is far enough), and so are the bots' fights (the replay fingerprints are the same line for line). After: 0 of the 756 and 0 of the 672 with the stance on and 0 and 0 with none (the worst, 5 cm
+  and 1 cm; nobody fell), a hosted yard of eight with the owner's kits (24 men, three seeds, both stances) and the player at the start of every round in every mode stand where they are put. What is left is a sway, not a
+  drift: a scepter or a spork with a shield, and a ram with its hands out, rock the trunk to a peak of 0.3 m/s for an instant, the same before the change, and go nowhere. `tests/test_stance.gd` has the shoves (24 men), the
+  hands (30), every preset in a player's hands, and the rule itself (a player's alone, waits for the keys, does not freeze a shoved man).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board

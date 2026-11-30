@@ -8,6 +8,11 @@ extends Node
 ## warhammer in both hands, given the stance, was walked off to his own left at a third of a metre a second (two metres in six seconds, in every mode), the brute, the flailman and the retiarius
 ## among the campaign's own men too; and a walk once begun goes on, the stance taken away or not (the gait steps ahead of whatever speed it finds above 0.2 m/s). So the tests below stand every
 ## kit there is, in every mode, with the stance on, and ask that none of them go anywhere.
+##
+## And again (user, #429: "the player drifts to the left when he stands without moving... a problem that was solved long ago: run tests until you know for sure it does not happen in any stance"): the
+## gait's walk, once begun, goes on of itself, and a heavy man's sway, a shove or a hand held out to the side began it with no stance at all (a warhammer shoved hard went on at 0.4 m/s for good, a ram
+## held out to one side at 0.44). A player's man with no key down is now told to the gait as still (Fighter.IDLE_AFTER, IDLE_GAIT). The tests that follow stand a PLAYER's man (a remote's body, Fighter.player)
+## in every kit, shove him in four directions, hold his hands out every way, and take his keys away mid-walk. (tests/driftmatrix.gd runs the whole of it, every weapon there is, as a tool.)
 
 var t
 var pi: PlayerInput = null
@@ -15,6 +20,15 @@ var pi: PlayerInput = null
 const WEAPONS := ["gladius", "longsword", "zweihander", "falx", "axe", "executionerAxe", "mace", "warhammer", "hammer", "spear", "trident", "dagger", "javelin", "flail", "meteorHammer", "whip", "bow", "crossbow"]
 const DRIFT_M := 0.2        # (m) the most a man standing may move off his place in the time he is given
 const DRIFT_SPEED := 0.25   # (m/s) and the fastest he may go: the gait takes a man above this for one who walks
+## Where his hands are held, as last aimed (a player's hands stay where he left them): the marks of the main and the off hand. (user video 1029, "he walked off to the left by himself, the sword raised by his head".)
+const GUARDS := {
+	"rest": [{"x": 0.1, "y": 0.15}, {"x": -0.35, "y": 0.1}],
+	"video": [{"x": 0.35, "y": 0.95}, {"x": -0.25, "y": 0.55}],
+	"high": [{"x": 0.2, "y": 1.3}, {"x": -0.35, "y": 0.1}],
+	"right": [{"x": 1.0, "y": 0.3}, {"x": -0.35, "y": 0.1}],
+	"left": [{"x": -0.8, "y": 0.4}, {"x": -0.35, "y": 0.1}],
+	"both_up": [{"x": 0.3, "y": 1.0}, {"x": -0.3, "y": 1.0}],
+}
 
 func _steps(n: int) -> void:
 	for i in n:
@@ -33,8 +47,9 @@ func _keys() -> PlayerInput:
 	return pi
 
 ## A fresh match in training with the setting as given ("" for none kept), the player away at the far end, and one man standing in the middle with the kit `lo` (a sword and a shield if none
-## is given). His input is the real one's (PlayerInput.sample, no key down) with the walk `st.mz` put in it: {m, f, st}.
-func _man(word: String, lo := {"main": "gladius", "off": "roundShield"}) -> Dictionary:
+## is given). His input is the real one's (PlayerInput.sample, no key down) with the walk `st.mz` put in it, and the hands `st.guard` (their two marks) if it is set: {m, f, st}. He is a player's
+## man (a remote's body: Fighter.player, which is what the idle rule is for) unless `human` is false, a bot's, with the AI taken off.
+func _man(word: String, lo := {"main": "gladius", "off": "roundShield"}, human := true) -> Dictionary:
 	Save.reset()
 	if word != "":
 		Save.set_value("settings", {"stance": word})
@@ -43,13 +58,16 @@ func _man(word: String, lo := {"main": "gladius", "off": "roundShield"}) -> Dict
 	add_child(m)
 	m.setup({"mode": "training", "training": {"enemy": "none", "respawn": false}, "headless": true, "seed": 3, "decrees": [], "hazards": []})
 	m.me.f.teleport(Vector3(0, 0, -20))
-	var e = m.spawn_fighter({"kind": "bot", "name": "S", "loadout": lo, "team": 1, "pos": Vector3(0, 0, 0), "yaw": 0.0})
+	var e = m.spawn_fighter({"kind": "remote" if human else "bot", "name": "S", "loadout": lo, "team": 1, "pos": Vector3(0, 0, 0), "yaw": 0.0})
 	e.erase("bot")
-	var st := {"mz": 0.0, "grip": false}
+	var st := {"mz": 0.0, "grip": false, "guard": null}
 	var keys := _keys()
 	e.drive = func(_e):
 		var inp: Dictionary = keys.sample(1.0 / 120.0)
 		inp.look = {"yaw": 0.0, "pitch": 0.0}
+		if st.guard != null:
+			inp.main = st.guard[0]
+			inp.off = st.guard[1]
 		if float(st.mz) != 0.0:
 			inp.mz = st.mz
 		if st.grip:
@@ -389,6 +407,127 @@ func test_a_man_given_a_shove_comes_to_rest() -> void:
 			bad.append("%s+%s: %.2f m, %.2f m/s, %s" % [lo.main, lo.off, Vector2(gone.x, gone.z).length(), maxsp, f.state])
 		_done(d)
 	t.check(bad.is_empty(), "pushed, he finds his feet and stands: in the three seconds after the next two he goes nowhere %s" % str(bad))
+
+## What a man does in `secs` s of standing, from now: how far he goes (m) and the fastest he goes (m/s), and whether he is still on his feet.
+func _watch(d: Dictionary, secs: float) -> Dictionary:
+	var f = d.f
+	var p0: Vector3 = f.torso.global_position
+	var maxsp := 0.0
+	for k in int(secs * 4.0):
+		await _steps(30)
+		maxsp = maxf(maxsp, Vector2(f.torso.linear_velocity.x, f.torso.linear_velocity.z).length())
+	var gone: Vector3 = f.torso.global_position - p0
+	return {"d": Vector2(gone.x, gone.z).length(), "maxsp": maxsp, "state": f.state}
+
+## The heaviest shove a man is given in a fight (200 N s: 2 m/s and more) in each of the four directions, to the two kits that went on at 0.4 and 0.5 m/s for good after it (a warhammer and a ram
+## in both hands), a longsword and two more that never did, and a sword and shield: three seconds to find his feet, then three in which he goes nowhere.
+func test_a_hard_shove_does_not_set_a_heavy_man_creeping_for_good() -> void:
+	var bad := []
+	var n := 0
+	for lo in [{"main": "warhammer", "off": ""}, {"main": "ram", "off": ""}, {"main": "zweihander", "off": ""}, {"main": "executionerAxe", "off": ""}, {"main": "spear", "off": ""}, {"main": "gladius", "off": "roundShield"}]:
+		for dir in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
+			var d: Dictionary = _man("light", lo)
+			await _steps(240)
+			d.f.torso.apply_central_impulse(dir * 200.0)
+			await _steps(360)
+			var r: Dictionary = await _watch(d, 3.0)
+			n += 1
+			if float(r.d) > DRIFT_M or float(r.maxsp) > DRIFT_SPEED or str(r.state) != "stand":
+				bad.append("%s+%s %s: %.2f m, %.2f m/s, %s" % [lo.main, lo.off, str(dir), float(r.d), float(r.maxsp), r.state])
+			_done(d)
+	t.check(bad.is_empty(), "%d hard shoves: after three seconds nobody is still going %s" % [n, str(bad)])
+
+## A hand held out to one side or up, where it was last aimed, is not a push to walk by: the heavy men and a few others, in every guard.
+func test_hands_held_out_every_way_do_not_walk_a_man_off() -> void:
+	var bad := []
+	var n := 0
+	for lo in [{"main": "ram", "off": ""}, {"main": "warhammer", "off": ""}, {"main": "zweihander", "off": ""}, {"main": "executionerAxe", "off": ""}, {"main": "longsword", "off": ""}, {"main": "gladius", "off": "scutum"}]:
+		for g in GUARDS:
+			var d: Dictionary = _man("light", lo)
+			d.st.guard = GUARDS[g]
+			await _steps(240)
+			var r: Dictionary = await _watch(d, 4.0)
+			n += 1
+			# (A hand out to the side sways the trunk a little, a ram's 0.24 m/s at the most, 4 cm over the time: a walk is what the 0.2 m is for, and none that went on was under 0.4 m/s.)
+			if float(r.d) > DRIFT_M or float(r.maxsp) > 0.4 or str(r.state) != "stand":
+				bad.append("%s+%s %s: %.2f m, %.2f m/s" % [lo.main, lo.off, g, float(r.d), float(r.maxsp)])
+			_done(d)
+	t.check(bad.is_empty(), "%d kits and guards: nobody walks off with his hands out %s" % [n, str(bad)])
+
+## Every weapon there is (the presets), each in the hands of a player with the stance on and no key down: none goes anywhere. (The 18 above are tried with a shield too, and the whole of it,
+## three off hands and six guards, in tests/driftmatrix.gd.)
+func test_every_weapon_there_is_stands_still_in_a_players_hands() -> void:
+	var bad := []
+	var n := 0
+	var keys: Array = Data.presets.keys()
+	keys.sort()
+	for k in keys:
+		var r: Dictionary = await _stands("light", {"main": k, "off": ""}, 4.0)
+		n += 1
+		if float(r.d) > DRIFT_M or float(r.maxsp) > DRIFT_SPEED or str(r.state) != "stand":
+			bad.append("%s: %.2f m, %.2f m/s, %s" % [k, float(r.d), float(r.maxsp), r.state])
+	t.check(n >= 40, "the presets there are (%d)" % n)
+	t.check(bad.is_empty(), "and none of them goes anywhere %s" % str(bad))
+
+## The rule is a player's alone (a bot's gait is as it always was: the fights the bots fight are the same to the bit), it waits for the keys to be let go (a walk that is being stopped stops as it
+## did) and it does not freeze a man who is shoved (he steps to catch himself).
+func test_the_idle_rule_is_a_players_and_waits_and_lets_a_shoved_man_step() -> void:
+	var lo := {"main": "gladius", "off": "roundShield"}
+	var bot: Dictionary = _man("light", lo, false)
+	await _steps(120)
+	t.check(not bot.f.player and bot.f.idle_t == 0.0, "a bot's gait is not told he is still (%.2f)" % bot.f.idle_t)
+	_done(bot)
+	var d: Dictionary = _man("light", lo)
+	var f = d.f
+	await _steps(120)
+	t.check(f.player and f.idle_t > Fighter.IDLE_AFTER, "a player's man with no key down is idle after a moment (%.2f s)" % f.idle_t)
+	d.st.mz = 1.0
+	await _steps(60)
+	t.eq(f.idle_t, 0.0, "a key down: not idle")
+	d.st.mz = 0.0
+	await _steps(10)
+	t.check(f.idle_t < Fighter.IDLE_AFTER, "the key let go: not at once (%.2f s): the walk is let stop as it did" % f.idle_t)
+	await _steps(120)
+	t.check(f.idle_t > Fighter.IDLE_AFTER, "a moment on he is (%.2f s)" % f.idle_t)
+	await _steps(240)
+	# A hard shove: he is above the speed the rule is for, and takes steps to catch himself.
+	var steps := 0
+	var was := {"L": false, "R": false}
+	f.torso.apply_central_impulse(Vector3(200.0, 0.0, 0.0))
+	var fastest := 0.0
+	for i in 90:
+		await _steps(1)
+		fastest = maxf(fastest, Vector2(f.torso.linear_velocity.x, f.torso.linear_velocity.z).length())
+		for sd in ["L", "R"]:
+			var ft = f.feet[sd]
+			var sw: bool = ft != null and ft.swing
+			if sw and not was[sd]:
+				steps += 1
+			was[sd] = sw
+	t.check(fastest > Fighter.IDLE_GAIT, "the shove took him over the rule's speed (%.2f m/s)" % fastest)
+	t.check(steps >= 1, "and he stepped to catch himself (%d steps in three quarters of a second)" % steps)
+	_done(d)
+
+## The rule is for a man standing alone: with a foe within Fighter.IDLE_FOE the fight's own dynamics are as they were (a blow's push, a beast's jaws: the crocodile tests, which the rule for every man
+## put out of their count of bites), and it is there again when the foe has gone or is dead.
+func test_the_idle_rule_leaves_a_fight_alone_and_comes_when_the_foe_is_gone() -> void:
+	var d: Dictionary = _man("light", {"main": "gladius", "off": "roundShield"})
+	var f = d.f
+	var foe = d.m.spawn_fighter({"kind": "bot", "name": "Foe", "loadout": {"main": "gladius", "off": ""}, "team": 0, "pos": Vector3(0, 0, 2.5), "yaw": PI})
+	foe.erase("bot")
+	foe.drive = func(_e): return {}
+	await _steps(120)
+	t.check(not f.idle_ok and f.idle_t == 0.0, "a foe two and a half metres off: the man's gait is as it was (idle_ok %s, %.2f s)" % [str(f.idle_ok), f.idle_t])
+	foe.f.teleport(Vector3(0, 0, 12))
+	await _steps(120)
+	t.check(f.idle_ok and f.idle_t > Fighter.IDLE_AFTER, "the foe off at twelve: the man is alone again (%.2f s)" % f.idle_t)
+	foe.f.teleport(Vector3(0, 0, 2.5))
+	await _steps(60)
+	t.check(not f.idle_ok and f.idle_t == 0.0, "back at two and a half: not alone")
+	foe.f.die("wounds")
+	await _steps(60)
+	t.check(f.idle_ok and f.idle_t > 0.0, "a dead foe is no foe (%.2f s)" % f.idle_t)
+	_done(d)
 
 func test_taking_the_weapon_in_both_hands_lets_go_of_the_stance_and_he_stands() -> void:
 	var d: Dictionary = _man("light", {"main": "gladius", "off": ""})

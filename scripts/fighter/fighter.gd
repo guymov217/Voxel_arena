@@ -400,6 +400,17 @@ var stance_k := 0.0       # how much of it he has now (0..1)
 var stance_live := false  # the feet's rest is off the ground floor, and must be put back to it when the stance goes
 var stance_tries := {"L": 0, "R": 0}   # how often each foot has been set toward its mark since he stopped (a mark out of the leg's reach is stepped at a few times, not for ever)
 const STANCE_TRIES := 3
+## A player's man with nobody touching him stands where he is (user, #426 and #429: "the player drifts to the left when he stands without moving"). The gait takes a man over 0.25 m/s for
+## one who walks and steps his feet on ahead of whatever speed it finds, and a walk once begun goes on with nothing asked of it: the sway of a heavy man, a shove, a landing, a hand held out to the
+## side, the stance's lean were each enough to start it (a warhammer shoved hard went on at 0.40 m/s for good, a ram at 0.51, a ram with its arms out to one side at 0.45). So a man who is a human's,
+## standing on the sand with no key down and nothing else walking him and no foe within IDLE_FOE m (`idle_ok`: the match says so, a bot's and an autopilot's never; a fight's own dynamics, a blow's push and
+## a beast's jaws, are as they were), after IDLE_AFTER s of it and below IDLE_GAIT m/s, is told to the gait as still: his feet stay where they are (and are brought back under him if they are out), and
+## what moves him on from there is a push at his feet, which still steps. A shove above that speed and a walk that is being stopped are as they were too.
+const IDLE_AFTER := 0.35
+const IDLE_GAIT := 0.8
+const IDLE_FOE := 4.0
+var idle_ok := false      # the match's word that the rule may be asked of this man now: a human's, with no foe near (Match sets it every few steps; false for everyone else)
+var idle_t := 0.0         # how long he has stood with no key down (s)
 ## The level an option's word stands for (anything else is no stance).
 static func stance_level_of(word) -> int:
 	var w := str(word)
@@ -4832,6 +4843,15 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	var move_amt: float = minf(1.0, h_speed / 2.5)
 	var t_inv := t_rot.inverse()
 	var move_dir := v_smooth.normalized() if v_smooth.length_squared() >= 0.04 else Vector3.ZERO
+	# (A human's man with no key down, standing, no foe near, below IDLE_GAIT: still, to the gait. See IDLE_AFTER.)
+	var plant_speed := h_speed
+	if idle_ok and standing and grounded and not rising and not wants_move and move_local.length_squared() < 0.01 and kick_timer <= 0.0 and hop_phase <= 0.0 and not is_instance_valid(grabbed_by) and not (has_meta("beast_hold") and is_instance_valid(get_meta("beast_hold"))):
+		idle_t += dt
+		if idle_t > IDLE_AFTER and h_speed < IDLE_GAIT:
+			plant_speed = 0.0
+			move_dir = Vector3.ZERO
+	else:
+		idle_t = 0.0
 	# (What each leg can do, asked once for the two of them: nothing in the loop harms a leg.)
 	var leg_now := {"L": leg_func("L"), "R": leg_func("R")}
 	for side in ["L", "R"]:
@@ -4911,9 +4931,9 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			# (The whole of it, and the leg's end after it, in one call of the C++ core where that is there: VoxelCore.leg_plant, held to these lines by tests/test_native.gd.
 			# Not a man getting up, nor a foot with no record yet: those are the script's.)
 			if Greedy.plant_ok and not rising and feet[side] != null and Greedy.nc != null:
-				_leg_plant_native(side, thigh, shin, f, leg_f, leg_now, t_pos, t_rot, yaw_q, ground_y, h_speed, step_len, move_dir, hop_k, sprint, wants_move, move_amt, leg_avg, dt)
+				_leg_plant_native(side, thigh, shin, f, leg_f, leg_now, t_pos, t_rot, yaw_q, ground_y, plant_speed, step_len, move_dir, hop_k, sprint, wants_move, move_amt, leg_avg, dt)
 				continue
-			var pose := _leg_plant(side, thigh, shin, leg_f, leg_now, hip, t_pos, yaw_q, t_inv, ground_y, h_speed, step_len, move_dir, hop_k, sprint, wants_move, move_amt, leg_avg, l1, l2, dt)
+			var pose := _leg_plant(side, thigh, shin, leg_f, leg_now, hip, t_pos, yaw_q, t_inv, ground_y, plant_speed, step_len, move_dir, hop_k, sprint, wants_move, move_amt, leg_avg, l1, l2, dt)
 			thigh_q = pose[0]
 			bend = pose[1]
 		else:

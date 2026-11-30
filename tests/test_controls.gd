@@ -63,6 +63,31 @@ func test_a_pad_resting_off_centre_does_not_move_him() -> void:
 	t.check(PlayerInput.pad_reading(rest.duplicate(), rest, false, true).live, "and so is a pad whose button is pressed")
 	t.check(PlayerInput.pad_reading(rest.duplicate(), rest, true, false).live, "once taken up it stays in use")
 
+## A stand-in for Steam's singleton: the signal the game hooks.
+class FakeSteam extends Object:
+	signal overlay_toggled(active, user_initiated, app_id)
+
+## A key let go while the Steam overlay was up may never reach the game, which would hold it down for good and walk the man on with nobody touching him (the owner's #429, his room open with Steam's friends
+## over it). As the overlay comes and goes the game lets go of every key it thinks is down; a key still held is pressed again.
+func test_the_steam_overlay_lets_go_of_the_keys_the_game_thinks_are_down() -> void:
+	var pin := PlayerInput.new()
+	add_child(pin)
+	pin.setup_actions({})
+	Input.action_press("va_left")
+	Input.action_press("va_forward")
+	t.check(pin.held("left") and pin.held("forward"), "two keys the game takes for down")
+	var fake := FakeSteam.new()
+	t.check(Net.hook_overlay(fake), "the overlay's signal is hooked")
+	fake.overlay_toggled.emit(true, true, 480)
+	t.check(not pin.held("left") and not pin.held("forward"), "the overlay up: both are let go")
+	Input.action_press("va_left")
+	fake.overlay_toggled.emit(false, true, 480)
+	t.check(not pin.held("left"), "and as it closes")
+	t.check(pin.sample(1.0 / 60.0).mx == 0.0, "a man with no key down is asked to walk nowhere")
+	t.check(not Net.hook_overlay(RefCounted.new()) and not Net.hook_overlay(null), "a Steam with no such signal, or none: nothing to hook, no error")
+	fake.free()
+	pin.queue_free()
+
 ## The thrust key (user: the toggle, with the mouse pushing the point in and out, was neither
 ## handy nor plain): a tap is a whole stab, the key long let go; held, the point stays out until
 ## it is let go; the mouse turns the view both ways the whole time (that is how the stab is

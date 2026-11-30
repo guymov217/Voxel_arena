@@ -1674,6 +1674,8 @@ func _physics_process(dt: float) -> void:
 					inp = merge_skipped(inp, e.inp_skipped)
 					e.erase("inp_skipped")
 			e.input = inp
+			if ((tick + int(e.get("id", 0))) & 3) == 0:
+				f.idle_ok = (e.kind == "local" or e.kind == "remote") and not e.has("bot") and not _foe_within(e, f.torso.global_position, Fighter.IDLE_FOE)   # (Fighter.IDLE_AFTER: a human's man, no foe near; not an autopilot's)
 			inp = social.before(e, inp, cdt)
 			f.arm_lod_ok = player_like and mode == "yard" and role != "guest"   # (the yard's men's arms at rest are seen to every other step: Fighter.arm_lod_ok)
 			if control_threads and not control_half and _threadable(f, inp):
@@ -1923,6 +1925,17 @@ func _human_near(e: Dictionary, at: Vector3) -> bool:
 				break
 	e.hnear = near
 	return near
+
+## A foe of this man (another team, alive, not a yard's dummy or keeper) within `r` m of `p` on the sand: what the idle rule asks (Fighter.IDLE_FOE), a few steps' answer.
+func _foe_within(e: Dictionary, p: Vector3, r: float) -> bool:
+	var r2 := r * r
+	for o in entities:
+		if o == e or o.team == e.team or o.kind == "npc" or not is_instance_valid(o.f) or not o.f.alive or o.get("harmless", false):
+			continue
+		var q: Vector3 = o.f.torso.global_position
+		if Vector2(q.x - p.x, q.z - p.z).length_squared() < r2:
+			return true
+	return false
 
 func _human_idle(e: Dictionary, f, inp: Dictionary, dt: float) -> bool:
 	if not human_idle_on or mode != "yard" or role == "guest" or not (f is Fighter):

@@ -140,6 +140,14 @@ func held(id: String) -> bool:
 	var act := "va_" + id
 	return InputMap.has_action(act) and Input.is_action_pressed(act)
 
+## Every key the game thinks is down, let go. A key let go while the Steam overlay (Shift+Tab: the friends, an invite) was up, or in any window that takes the keyboard from the game for a while, may never reach the
+## game, which then holds it down for good: the man walks on with nobody touching him (the owner's #429: "the player drifts to the left when he stands without moving", his room open with Steam's friends over it).
+## Net.hook_overlay calls this as the overlay comes and goes; a key still held is pressed again by the player.
+static func release_held() -> void:
+	for a in InputMap.get_actions():
+		if String(a).begins_with("va_"):
+			Input.action_release(a)
+
 ## Whether a pad's own button for `id` is down (a thrust held on a pad, which has no mouse to
 ## drive it in depth, drives itself out).
 func _pad_holds(id: String) -> bool:

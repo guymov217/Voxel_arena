@@ -177,11 +177,20 @@ func _init_steam() -> void:
 	steam.connect("lobby_match_list", func(list): lobbies.emit(_describe(list)))
 	if steam.has_signal("join_requested"):
 		steam.connect("join_requested", func(lobby, _friend): join_steam(int(lobby)))
+	hook_overlay(steam)
 	# Valve's advice: ask for the relay network at the start, so the first lobby is not slowed by it finding its servers.
 	if steam.has_method("initRelayNetworkAccess"):
 		steam.call("initRelayNetworkAccess")
 	# Steam starts the game with "+connect_lobby <id>" when a friend's invite (or "Join Game") is taken while it is closed.
 	launch_lobby = lobby_from_args(OS.get_cmdline_args())
+
+## The Steam overlay (Shift+Tab: the friends list, an invite) takes the keyboard while it is up, and a key let go in it may never reach the game: whichever way it goes, the game lets go of the keys it thinks are
+## down (PlayerInput.release_held), so that no man walks on with nobody touching him. False where this Steam has no such signal (an older GodotSteam): nothing to hook, and no error.
+static func hook_overlay(s: Object) -> bool:
+	if s == null or not s.has_signal("overlay_toggled"):
+		return false
+	s.connect("overlay_toggled", func(_on = false, _user = false, _app = 0): PlayerInput.release_held())
+	return true
 
 ## The lobby id after "+connect_lobby" in these arguments, 0 where there is none.
 static func lobby_from_args(args: PackedStringArray) -> int:
