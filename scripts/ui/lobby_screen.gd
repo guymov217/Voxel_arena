@@ -21,12 +21,19 @@ extends VBoxContainer
 ## (The places a room has: four in a campaign room, eight in an Arena room: Net.room_cap.)
 ## The medallions' colours, one for each place (cloth dyes: crimson, indigo, olive, purple, ochre, teal, rust, slate).
 const TINTS := [Color(0.62, 0.17, 0.12), Color(0.17, 0.29, 0.58), Color(0.3, 0.44, 0.17), Color(0.45, 0.22, 0.52), Color(0.74, 0.54, 0.16), Color(0.12, 0.44, 0.44), Color(0.72, 0.34, 0.12), Color(0.36, 0.39, 0.44)]
-const CARD := Vector2(268, 232)
+const CARD := Vector2(262, 232)   # (262 wide: four of them and their gaps leave room for the places' scroll bar in a room of four)
+const CARD_SMALL := Vector2(262, 176)   # (a room of eight: two rows of these and the talk under them, on a screen 900 high)
+## What the screen leaves a room: what the plate takes round the lobby (its margins and frame), the air to keep above and below the plate (the plate is centred on the
+## screen; less of it on a short screen), and the least of the places to show (a row, cut) before the room is allowed to be taller than the screen.
+const FIT_PLATE := 108.0
+const FIT_AIR := 64.0
+const FIT_LEAST := 100.0
 const SAVE_COINS := 3           # (the friends of a saved campaign shown on its card: a campaign room has places for three besides the host)
 
 var acts := {}
 var _title: Label
 var _grid: GridContainer
+var _grid_scroll: ScrollContainer   # (the places scroll between the head and the talk if the screen leaves them too little room: _fit)
 var _count: Label
 var _cap: Label
 var _saves: HBoxContainer        # (the host's campaigns, in a campaign room's lobby)
@@ -81,15 +88,17 @@ class Medallion extends Control:
 	var letter := ""
 	var host := false
 	var empty := false
+	var k := 1.0   # (its size: the cards of a room of eight are drawn smaller, so that the room is no taller than the screen)
 	var _font: Font
 
-	func _init() -> void:
-		custom_minimum_size = Vector2(90, 98)
+	func _init(size_k := 1.0) -> void:
+		k = size_k
+		custom_minimum_size = Vector2(90, 98) * k
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_font = UIStyle.serif(0, 700)
 
 	func _draw() -> void:
-		var r := 37.0
+		var r := 37.0 * k
 		var c := Vector2(size.x * 0.5, size.y - r - 3.0)
 		if empty:
 			var n := 18
@@ -97,22 +106,22 @@ class Medallion extends Control:
 				var a := TAU * float(i) / float(n)
 				draw_arc(c, r - 1.0, a, a + TAU / float(n) * 0.55, 6, Color(UIStyle.BRONZE_DARK, 0.8), 2.0, true)
 			var col := Color(UIStyle.BRONZE, 0.55)
-			draw_line(c + Vector2(-12, 0), c + Vector2(12, 0), col, 3.0, true)
-			draw_line(c + Vector2(0, -12), c + Vector2(0, 12), col, 3.0, true)
+			draw_line(c + Vector2(-12, 0) * k, c + Vector2(12, 0) * k, col, 3.0, true)
+			draw_line(c + Vector2(0, -12) * k, c + Vector2(0, 12) * k, col, 3.0, true)
 			return
 		draw_circle(c, r, tint.darkened(0.4))
 		draw_circle(c, r - 3.0, tint)
 		draw_arc(c, r - 6.0, PI * 1.05, PI * 1.62, 14, Color(1, 1, 1, 0.24), 2.5, true)   # (the light on a struck coin)
 		draw_arc(c, r - 0.5, 0.0, TAU, 48, UIStyle.GOLD if host else UIStyle.BRONZE_DARK.lightened(0.3), 3.5 if host else 2.5, true)
-		var fs := 40
+		var fs := roundi(40.0 * k)
 		var ts := _font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		draw_string(_font, Vector2(c.x - ts.x * 0.5, c.y + fs * 0.34), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.82))
 		if host:
 			# A crown on the ring's top: a band and three points.
-			var w := 38.0
-			var by := c.y - r + 6.0
-			var ty := by - 18.0
-			var pts := PackedVector2Array([Vector2(c.x - w * 0.5, by), Vector2(c.x - w * 0.5, ty + 4.0), Vector2(c.x - w * 0.25, ty + 10.0), Vector2(c.x, ty), Vector2(c.x + w * 0.25, ty + 10.0), Vector2(c.x + w * 0.5, ty + 4.0), Vector2(c.x + w * 0.5, by)])
+			var w := 38.0 * k
+			var by := c.y - r + 6.0 * k
+			var ty := by - 18.0 * k
+			var pts := PackedVector2Array([Vector2(c.x - w * 0.5, by), Vector2(c.x - w * 0.5, ty + 4.0 * k), Vector2(c.x - w * 0.25, ty + 10.0 * k), Vector2(c.x, ty), Vector2(c.x + w * 0.25, ty + 10.0 * k), Vector2(c.x + w * 0.5, ty + 4.0 * k), Vector2(c.x + w * 0.5, by)])
 			draw_colored_polygon(pts, UIStyle.GOLD)
 			draw_polyline(pts + PackedVector2Array([pts[0]]), UIStyle.INK, 1.5, true)
 			for p in [pts[1], pts[3], pts[5]]:
@@ -216,6 +225,7 @@ func _ready() -> void:
 	head.add_child(_count)
 	_ready_lbl = UIStyle.label("", 15, Color(0.5, 0.8, 0.4))
 	_ready_lbl.name = "LobbyReadyCount"
+	_ready_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF   # (a label that may wrap asks the row for no width at all, and "1 of 8 ready" came down the screen a letter a line)
 	_ready_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_ready_lbl)
 	_plan = UIStyle.label("", 15, UIStyle.MUTED)
@@ -227,7 +237,13 @@ func _ready() -> void:
 	_grid.columns = 4
 	_grid.add_theme_constant_override("h_separation", 14)
 	_grid.add_theme_constant_override("v_separation", 14)
-	add_child(_grid)
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid_scroll = ScrollContainer.new()
+	_grid_scroll.name = "LobbyPlaces"
+	_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_grid_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_grid_scroll.add_child(_grid)
+	add_child(_grid_scroll)
 	# The host's campaigns, one for each group of friends he plays with (the lobby before the campaign, not the pause menu's room).
 	if host and not arena and not bool(acts.get("overlay", false)):
 		add_child(_saves_row())
@@ -241,8 +257,33 @@ func _ready() -> void:
 	_sig = _signature(list)
 	_rebuild(list)
 	_refresh_lines(list)
+	_fit()
+	_fit.call_deferred()
 	if first != null:
 		first.grab_focus.call_deferred()   # (Enter, Space or the pad's A does the one thing to do)
+
+## Whether the cards are the small ones: the places are eight (an Arena room), not four.
+static func small_cards() -> bool:
+	return Net.room_cap() > 4
+
+## The room is never taller than the screen it is on: what is above the places and below them is kept, and the places scroll between them if there is not room for
+## all (the phrases of the talk in a longer language, a campaign host's row of saves, a window made small by the UI scale). It was 1038 high on a screen 900 high, and its
+## buttons below the edge.
+func _fit() -> void:
+	if _grid_scroll == null or not is_inside_tree():
+		return
+	var screen_h := get_viewport_rect().size.y
+	var room := screen_h - clampf(screen_h * 0.07, 12.0, FIT_AIR) - FIT_PLATE
+	var others := 0.0
+	var shown := 0
+	for c in get_children():
+		if c == _grid_scroll or not (c is Control) or not (c as Control).visible:
+			continue
+		others += (c as Control).get_combined_minimum_size().y
+		shown += 1
+	others += float(get_theme_constant("separation")) * float(shown)   # (a gap under each of the others, and the one above the places)
+	var want := _grid.get_combined_minimum_size().y
+	_grid_scroll.custom_minimum_size.y = clampf(room - others, minf(want, FIT_LEAST), want)
 
 ## Whose room it is, by what it is for.
 static func _title_of(arena: bool, host_name: String) -> String:
@@ -328,6 +369,7 @@ func _visibility_box() -> Control:
 	box.name = "LobbyVisibilityBox"
 	box.add_theme_constant_override("separation", 8)
 	var l := UIStyle.label("Who can find this room", 14, UIStyle.MUTED)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF   # (a label that may wrap asks its row for no width at all: the Steam host's bar had this line a letter to a line)
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(l)
 	var ob := OptionButton.new()
@@ -487,6 +529,7 @@ func _process(dt: float) -> void:
 	else:
 		_update_pings(list)
 	_refresh_lines(list)
+	_fit()
 
 ## The eight places, again: those who are in the room, then the places kept for friends to come.
 func _rebuild(list: Array) -> void:
@@ -548,7 +591,8 @@ func _card_style(kind: String) -> StyleBoxFlat:
 		_:
 			s.bg_color = Color(0.11, 0.085, 0.06, 0.93)
 			s.border_color = UIStyle.BRONZE_DARK
-	s.content_margin_left = 12; s.content_margin_right = 12; s.content_margin_top = 8; s.content_margin_bottom = 8
+	var vm := 5 if small_cards() else 8
+	s.content_margin_left = 12; s.content_margin_right = 12; s.content_margin_top = vm; s.content_margin_bottom = vm
 	return s
 
 ## A place not taken: a dashed ring. To the host it is a button that gives a friend the way in: the address on this network,
@@ -564,7 +608,7 @@ func _free_card(n: int) -> Control:
 	if can:
 		var b := Button.new()
 		b.name = "LobbyInvite%d" % n
-		b.custom_minimum_size = CARD
+		b.custom_minimum_size = CARD_SMALL if small_cards() else CARD
 		for st in ["normal", "disabled"]:
 			b.add_theme_stylebox_override(st, _card_style("free"))
 		for st in ["hover", "pressed", "hover_pressed", "focus"]:
@@ -572,18 +616,18 @@ func _free_card(n: int) -> Control:
 		holder = b
 	else:
 		var p := PanelContainer.new()
-		p.custom_minimum_size = CARD
+		p.custom_minimum_size = CARD_SMALL if small_cards() else CARD
 		p.add_theme_stylebox_override("panel", _card_style("free"))
 		holder = p
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 3 if small_cards() else 6)
 	col.alignment = BoxContainer.ALIGNMENT_BEGIN
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if can:
 		col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		col.offset_top = 8
 	holder.add_child(col)
-	var med := Medallion.new()
+	var med := Medallion.new(0.8 if small_cards() else 1.0)
 	med.empty = true
 	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(med)
@@ -613,14 +657,14 @@ func _card(i: int, r: Dictionary) -> Control:
 		return _away_card(i, r)
 	var who := String(r.name)
 	var card := PanelContainer.new()
-	card.custom_minimum_size = CARD
+	card.custom_minimum_size = CARD_SMALL if small_cards() else CARD
 	card.name = "Slot%d" % i
 	card.add_theme_stylebox_override("panel", _card_style("host" if r.host else ("you" if r.you else "guest")))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 1 if small_cards() else 4)
 	col.alignment = BoxContainer.ALIGNMENT_BEGIN
 	card.add_child(col)
-	var med := Medallion.new()
+	var med := Medallion.new(0.8 if small_cards() else 1.0)
 	med.tint = tint_of(i)
 	med.letter = initial_of(who)
 	med.host = bool(r.host)
@@ -725,14 +769,14 @@ static func clock_text(sec: float) -> String:
 ## A place kept for a friend whose line dropped: his name, that he is coming back and for how long, and to the host a button to give the place up.
 func _away_card(i: int, r: Dictionary) -> Control:
 	var card := PanelContainer.new()
-	card.custom_minimum_size = CARD
+	card.custom_minimum_size = CARD_SMALL if small_cards() else CARD
 	card.name = "Slot%d" % i
 	card.modulate.a = 0.75
 	card.add_theme_stylebox_override("panel", _card_style("free_hover"))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
+	col.add_theme_constant_override("separation", 1 if small_cards() else 4)
 	card.add_child(col)
-	var med := Medallion.new()
+	var med := Medallion.new(0.8 if small_cards() else 1.0)
 	med.tint = tint_of(i)
 	med.letter = initial_of(String(r.name))
 	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -803,7 +847,7 @@ func _chat_panel() -> Control:
 	box.add_theme_constant_override("separation", 6)
 	box.name = "LobbyChat"
 	_chat_scroll = ScrollContainer.new()
-	_chat_scroll.custom_minimum_size = Vector2(0, 74)
+	_chat_scroll.custom_minimum_size = Vector2(0, 56 if small_cards() else 74)
 	_chat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_chat_log = VBoxContainer.new()
 	_chat_log.size_flags_horizontal = Control.SIZE_EXPAND_FILL

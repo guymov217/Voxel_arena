@@ -950,6 +950,15 @@ someone comes or goes and every two seconds); `Net.room_list()` gives either sid
 itself. A campaign room's host also has, under the cards, the row of his campaigns (one for each group of friends he plays
 with: see above). `tests/test_lobby.gd`, `tests/test_coop_slots.gd`; the whole of it, with two games, in `tests/e2e_*.gd`.
 
+*It stands on the screen it is on* (the owner's #428: the room of eight "stretches beyond the screen and its text is garbled"; measured, a plate 1038 high on a screen 900 high, the buttons 150 px below its edge). A label
+that may wrap (`UIStyle.label` wraps by default) is asked for no width by a row that has other things to size, and was given a pixel: "1 of 8 ready" came down the head ten lines a letter each (177 px), and the Steam
+host's "Who can find this room" beside its switch the same; both now keep to one line. An Arena room's eight places are the smaller card (`LobbyScreen.CARD_SMALL`, a 0.8 medallion; a campaign room's four keep the
+large one: `small_cards`), the talk's log a little shorter, and the places sit in a scroller (`LobbyPlaces`) that `_fit` sizes every quarter of a second to what the screen leaves after the head, the talk and the buttons
+(the plate's own margins `FIT_PLATE`, some air above and below it, at the least `FIT_LEAST` of the places): at 1600x900 the room of eight is 820 high with no scrolling at all, and a window made small by the UI scale
+(Options, up to 1.6) scrolls the places between the head and the talk instead of pushing the buttons off. `tests/test_lobby.gd` stands a full room (the longest names, a place kept for a friend) at nine window sizes, at four
+UI scales, in all sixteen languages (as a Steam host, with its switch, and as a campaign host with his row of saves) and asks that the plate and every button are on the screen, the count one line, and no label under
+24 px wide.
+
 **Public rooms** (`Net.host_steam`, `Net.set_room_visibility`, `LobbyFilter`, `Menu._mp`). A Steam room is **Public** (Steam's public lobby: in
 the list of public rooms that every player of the game sees on the Multiplayer screen), **Friends only** (his Steam friends join it from their
 friends list) or **Invite only** (a private lobby: by his invitation alone), chosen when it is opened and changed while it is open by the switch

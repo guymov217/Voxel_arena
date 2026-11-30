@@ -619,3 +619,168 @@ func test_a_room_by_address_has_no_switch_for_who_can_find_it() -> void:
 	await _steps(3)
 	t.check(_named(menu, "LobbyVisibility") == null, "only a Steam room is public or not: a room by address is found by the address alone")
 	_leave_room_menu(pair)
+
+# ---------- The room is on the screen it is on (user: the friends' room of eight "stretches beyond the screen and its text breaks") ----------
+# It was the head's "1 of 8 ready" given no width (a label that may wrap asks its row for none: ten lines, a letter each, 177 px high), the cards 239 high, the talk 145 and
+# the buttons 62 under them: a plate 1038 high on a screen 900 high, the buttons 150 px below its edge.
+
+## Writing that was given next to no width: what a label that may wrap is given by a row that has other things to size.
+func _slivers(root: Node) -> Array:
+	return root.find_children("*", "Label", true, false).filter(func(l): return (l as Label).is_visible_in_tree() and String((l as Label).text).length() >= 3 and (l as Label).size.x < 24.0)
+
+## How a room sits on its screen: the plate and every button inside the screen's edges, the head one row, the count of the ready one line, no writing squeezed to a sliver.
+func _sits(menu: Node, tag: String) -> void:
+	var vp: Vector2 = menu.get_viewport().get_visible_rect().size
+	var lobby: Node = _named(menu, "Lobby")
+	t.check(lobby != null, "%s: the lobby is there" % tag)
+	if lobby == null:
+		return
+	var rect: Rect2 = menu.panel.get_global_rect()
+	t.check(rect.position.y >= -0.5 and rect.end.y <= vp.y + 0.5, "%s: the plate is between the screen's top and bottom (%.0f to %.0f of %.0f)" % [tag, rect.position.y, rect.end.y, vp.y])
+	t.check(rect.position.x >= -0.5 and rect.end.x <= vp.x + 0.5, "%s: and between its sides (%.0f to %.0f of %.0f)" % [tag, rect.position.x, rect.end.x, vp.x])
+	for nm in ["LobbyEnter", "LobbyCampaign", "LobbyLeave", "LobbyReady", "LobbyWait", "LobbyBack", "LobbyGate", "LobbyDeath", "LobbyVisibility", "LobbyChatIn", "LobbySaves"]:
+		var c := _named(menu, nm)
+		if c is Control and (c as Control).is_visible_in_tree():
+			var r := (c as Control).get_global_rect()
+			t.check(r.end.y <= vp.y + 0.5 and r.end.x <= vp.x + 0.5 and r.position.x >= -0.5, "%s: %s is on the screen (%s of %s)" % [tag, nm, str(r), str(vp)])
+	var rl: Label = (lobby as LobbyScreen)._ready_lbl
+	if rl.text != "":
+		t.eq(rl.get_line_count(), 1, "%s: '%s' is one line" % [tag, rl.text])
+	var squeezed := _slivers(lobby)
+	t.check(squeezed.is_empty(), "%s: no writing squeezed to a sliver: %s" % [tag, str(squeezed.map(func(l): return "%s %.0f" % [l.text, l.size.x]))])
+	var head: Control = lobby.get_child(0)
+	t.check(head.size.y < 90.0, "%s: the head is one row (%.0f high)" % [tag, head.size.y])
+
+## A friends' room of eight with the longest names there are, kits, some ready and a place kept for one whose line dropped (the tallest card there is).
+func _fill_eight(away: bool) -> void:
+	var kits := [{"main": "gladius", "off": "scutum"}, {"main": "spear"}, {"main": "axe"}, {"main": "mace", "off": "scutum"}, {"main": "zweihander"}, {"main": "axe", "off": "scutum"}]
+	var count := 6 if away else 7
+	for i in count:
+		Net.peers[20 + i] = {"name": "W".repeat(24) if i % 2 == 0 else "Quintus Sertorius Maximus", "loadout": kits[i % kits.size()], "ready": i % 3 == 0}
+		Net.guest_pings[20 + i] = 33.0 + 40.0 * i
+	if away:
+		Net.seats.keep("0123456789abcdef", "Brutus", 1, Time.get_ticks_msec())
+
+func _clear_eight() -> void:
+	Net.seats.drop("0123456789abcdef")
+
+## The room of eight, at the sizes a window is: it ends above the screen's bottom with its buttons on it, and "1 of 8 ready" is a line.
+func test_the_room_of_eight_is_on_the_screen_at_every_window_size() -> void:
+	var win := get_tree().root
+	var was := win.size
+	for sz in [Vector2i(1600, 900), Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(1024, 768), Vector2i(800, 600), Vector2i(1600, 1200)]:
+		win.size = sz
+		await _steps(2)
+		var pair := _room_menu(Net.KIND_ARENA)
+		var menu: Node = pair[0]
+		menu.match_ = null
+		_fill_eight(false)
+		menu.show_screen("room")
+		await _steps(30)
+		_sits(menu, "%dx%d" % [sz.x, sz.y])
+		var lobby: LobbyScreen = _named(menu, "Lobby")
+		t.eq(_slots(menu).size(), 8, "%dx%d: all eight places are held" % [sz.x, sz.y])
+		t.eq(lobby._ready_lbl.text, "4 of 8 ready", "%dx%d: and the count says who is ready (the host and three friends)" % [sz.x, sz.y])
+		var places: ScrollContainer = _named(menu, "LobbyPlaces")
+		t.check(places != null and places.custom_minimum_size.y >= lobby._grid.get_combined_minimum_size().y - 0.5, "%dx%d: nothing of the eight needs scrolling to (the places %.0f of %.0f)" % [sz.x, sz.y, places.custom_minimum_size.y if places != null else -1.0, lobby._grid.get_combined_minimum_size().y])
+		menu.match_ = pair[1]
+		_leave_room_menu(pair)
+	win.size = was
+	await _steps(2)
+
+## The same with a place kept for a friend (the tallest card), and the room over the yard (the pause menu's door to it).
+func test_a_kept_place_does_not_stretch_the_room() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	menu.match_ = null
+	_fill_eight(true)
+	menu.show_screen("room")
+	await _steps(30)
+	_sits(menu, "a kept place")
+	t.eq(_slots(menu).size(), 8, "six friends, the host and the kept place are on cards")
+	var clock: Control = menu.find_children("Away*", "Label", true, false)[0] if not menu.find_children("Away*", "Label", true, false).is_empty() else null
+	var away: Control = clock.get_parent().get_parent() if clock != null else null
+	var card: Control = _named(menu, "Mute2").get_parent().get_parent().get_parent() if _named(menu, "Mute2") != null else null
+	t.check(away != null and card != null and away.get_combined_minimum_size().y <= card.get_combined_minimum_size().y + 60.0, "the kept place's card is not far taller than a held one's (%.0f, %.0f)" % [away.get_combined_minimum_size().y if away != null else -1.0, card.get_combined_minimum_size().y if card != null else -1.0])
+	var grid_h: float = (_named(menu, "Lobby") as LobbyScreen)._grid.get_combined_minimum_size().y
+	t.check(grid_h < 470.0, "and two rows of cards are under 470 px (%.0f)" % grid_h)
+	_clear_eight()
+	menu.match_ = pair[1]
+	_leave_room_menu(pair)
+
+## In every language: the room of eight as the Steam host sees it (the switch for who can find the room is in the bar too) and the campaign host's room with a row of
+## saves, each ends above the screen's bottom and breaks no label to a sliver.
+func test_the_room_is_on_the_screen_in_every_language() -> void:
+	var was := Loc.code()
+	for l in Loc.LANGS:
+		var lang: String = l[0]
+		Loc.apply(lang)
+		var pair := _room_menu(Net.KIND_ARENA)
+		var menu: Node = pair[0]
+		menu.match_ = null
+		Net.transport = "steam"
+		_fill_eight(true)
+		menu.show_screen("room")
+		await _steps(8)
+		_sits(menu, "%s arena" % lang)
+		_clear_eight()
+		menu.match_ = pair[1]
+		_leave_room_menu(pair)
+		Save.data["coop_run"] = 4242
+		Save.set_value("coop_stage", 6)
+		Save.coop_note_members(["Cassia"])
+		for k in 4:
+			Save.coop_open(5100 + k)
+		Save.coop_open(4242)
+		pair = _room_menu(Net.KIND_CAMPAIGN)
+		menu = pair[0]
+		menu.match_ = null
+		for i in 3:
+			Net.peers[20 + i] = {"name": "W".repeat(24), "loadout": {"main": "gladius"}}
+		menu.show_screen("room")
+		await _steps(8)
+		_sits(menu, "%s campaign" % lang)
+		t.check(_named(menu, "LobbySaves") != null, "%s: the host has his campaigns" % lang)
+		menu.match_ = pair[1]
+		_leave_room_menu(pair)
+	Loc.apply(was)
+
+## A window made small by the UI scale (Options): the places scroll between the head and the talk and the room still ends above the bottom.
+func test_the_places_scroll_when_the_screen_is_short() -> void:
+	var win := get_tree().root
+	var scale_was := win.content_scale_factor
+	for k in [1.0, 1.1, 1.25, 1.4]:
+		win.content_scale_factor = k
+		await _steps(2)
+		var pair := _room_menu(Net.KIND_ARENA)
+		var menu: Node = pair[0]
+		menu.match_ = null
+		_fill_eight(true)
+		menu.show_screen("room")
+		await _steps(30)
+		_sits(menu, "UI scale %.2f" % k)
+		var places: ScrollContainer = _named(menu, "LobbyPlaces")
+		var grid_h: float = (_named(menu, "Lobby") as LobbyScreen)._grid.get_combined_minimum_size().y
+		if k <= 1.0:
+			t.check(places.custom_minimum_size.y >= grid_h - 0.5, "UI scale %.2f: the screen has room for all the places" % k)
+		else:
+			t.check(places.custom_minimum_size.y <= grid_h + 0.5 and places.custom_minimum_size.y >= 100.0, "UI scale %.2f: the places have what is left of the screen (%.0f of %.0f)" % [k, places.custom_minimum_size.y, grid_h])
+		_clear_eight()
+		menu.match_ = pair[1]
+		_leave_room_menu(pair)
+	win.content_scale_factor = scale_was
+	await _steps(2)
+
+## The four places of a campaign room keep their large cards, the eight of an Arena room have the small ones, and the medallion is drawn at the size asked.
+func test_a_room_of_four_has_large_cards_and_a_room_of_eight_small_ones() -> void:
+	Net.room_kind = Net.KIND_CAMPAIGN
+	t.check(not LobbyScreen.small_cards(), "four places: the large cards")
+	Net.room_kind = Net.KIND_ARENA
+	t.check(LobbyScreen.small_cards(), "eight places: the small cards")
+	Net.room_kind = Net.KIND_CAMPAIGN
+	var big := LobbyScreen.Medallion.new()
+	var small := LobbyScreen.Medallion.new(0.8)
+	t.check(small.custom_minimum_size.x < big.custom_minimum_size.x and small.custom_minimum_size.y < big.custom_minimum_size.y, "a medallion of 0.8 is smaller (%s, %s)" % [str(small.custom_minimum_size), str(big.custom_minimum_size)])
+	t.check(LobbyScreen.CARD_SMALL.y < LobbyScreen.CARD.y, "the small card is shorter")
+	big.free()
+	small.free()
