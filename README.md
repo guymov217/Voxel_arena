@@ -99,7 +99,12 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   in an arm mends between bouts (`Body.snapshot`), a break stays until the physician sets it.
   The bots' and the beasts' bones, and a player's legs, break as ever (`tests/test_arm_cracks.gd`).
   With his weapon arm out and his good hand on a shield only, G lets the shield go and takes
-  the weapon lying by him (`Fighter.swap_target`; the HUD's "Pick up" shows it).
+  the weapon lying by him (`Fighter.swap_target`; the HUD's "Pick up" shows it). **A bow takes two good
+  hands** (the owner: with one hand unusable the player can shoot no more; `Fighter.bow_hands_ok`,
+  `Throwables._draw_bow`): with either arm cut off, hanging, broken or a hook, the string is not drawn,
+  a draw begun is let down and not loosed, the player is told now and then, and the one good hand cannot
+  shoot a bow it took up off the sand; a bot archer in that state comes in and fights instead of
+  circling at range (`tests/test_bows.gd`).
 - **Weapons**: built from the same voxel designs, with greedy-merged colliders and shields.
   Chain weapons, bows and crossbows, throwables and the market. A weapon is only ever taken up by
   hand (G): the hand reaches for the grip (he stoops for one on the sand, steps to one a pace
@@ -441,11 +446,10 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   turn it, and it never turns by itself to keep a foe in the frame. The owner asked that he always see where he hits (#391), in the third person and in a comfortable view, and it does three things for it.
   While a foe is within reach (3.6 body lengths; he is fought until he is further than 5.2) it sits a little further out over its shoulder (`CLEAR_OUT`, 0.35 rad, about where it goes to aim a throw), once
   and slowly, and goes back when the foe has been far off a second: his own head and trunk then screen less of where blows land. His own head and arms are seen through when they hide the foe or the spot
-  just struck. And a blow of his own that lands where he cannot see it (behind his own body or shield, behind the foe, off the edge of the screen or behind the view) is marked: a ring that closes in on the
-  spot, drawn over everything, or at the screen's edge an arrow toward it (`CameraRig.spot_hidden`, `Hud._hit_mark_step`; a spot in plain sight gets nothing; a guest's own blows are told him by the host's `hit`
-  fx). Measured in bot duels with the view kept on the foe (about 100 blows a try): the blows in plain sight went from 43% to 55%, the ones the ring has to mark from 47% to 27%; a stance of 0.1, 0.2, 0.3,
+  just struck. (A ring and an arrow that marked a blow he could not see were made for it and taken out again at the owner's word, #421: nothing is drawn on the screen for a blow; a guest's own blows are still
+  told him by the host's `hit` fx, `Match.my_hit`, for the camera.) Measured in bot duels with the view kept on the foe (about 100 blows a try): the blows in plain sight went from 43% to 55%; a stance of 0.1, 0.2, 0.3,
   0.4 rad gave 47, 53, 53, 58%, a lift with it won one point in a hundred, and going back across the other way lost ten (33%), so the camera has the one place and no more. Settings, "Blows in sight", turns the
-  camera's place and the ring off (`camSight`).
+  camera's place off (`camSight`).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board
@@ -542,7 +546,13 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
 - **Quick start's bases are the smith's wares** (user: the same weapons in Quick start as at the smith's; `tests/test_forge.gd`). Every ware he sells (`Arms.bases()`) is a button
   of the forge's first step, on the anvil exactly as he makes it (`ForgeLib.build_from_ware`; a base's key there is `w:` and the ware's), with the twists that go on a finished weapon
   (`ForgeLib.WARE_TWISTS`: a razor edge, teeth, two hands, a throw, a head of gold or stone, a bow's arrows; `WARE_FAMILY` says what fits which) and not those that reshape one.
-  The simple bases (Spatha, a throwing axe, something silly...) follow under their own line and take every twist, as they always did. The lobby's forge and the smith's are the one
+  *Something silly* is one more button of that grid (the row of simple bases under it, Spatha, a throwing axe..., was taken out at the owner's word, #422; `ForgeLib.BASES` still holds them for the
+  library and its tests) and takes every twist. Its dice are far wider than they were (`ForgeLib.silly_simple`, `tests/test_forge.gd`): a weapon of any of twelve shapes (the old eight and a **fork**, a
+  **paddle**, a **noodle** and a **crook**, which only it deals, with the names to go with them: a Pitchfork, a Frying Pan, a Baguette, a Candy Cane), a head of any of the anvil's eleven stuffs
+  (bronze, bone and the gems too; the big heads never of lead or gold) and, one time in three, **wild**: a shaft up to 1.6 times longer, a head up to three voxels fatter than the shape's own range. What the
+  dice make is made fit to lift (`ForgeLib._fit_silly`): one that lost its handle under its own head is made again as a sensible one, one over 9 kg (the warhammer, the heaviest of the smith's wares)
+  is made smaller a step at a time, and one too heavy for one hand takes two (over 1000 weapons, none was left too heavy for its hand, where one in four was). Building a weapon from numbers keeps an
+  index of its cells while it does (`set_voxel`), so a body of a thousand voxels no longer takes half a second; the ready-made and the simple bases come out voxel for voxel as before. The lobby's forge and the smith's are the one
   class (`scripts/ui/forge.gd`); the flags (`workshop`, `free_build`, `scratch`) change only the price lines and the buttons under them.
 - **A bow is what its blocks make it** (user: the forge's bow was only for looks; `scripts/game/bow_design.gd`, `tests/test_bow_design.gd`). Held against the smith's Hunting Bow (1.0 in all of it, so the bow he sells
   shoots as it always did): the **draw weight** is how thick the limbs are (the blocks of the stave to a row) times how stiff their stuff is (`BowDesign.STIFF`: steel 1.35, iron 1.2, wood 1, bone 0.85, gold 0.35...),

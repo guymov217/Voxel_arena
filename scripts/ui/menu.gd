@@ -3698,7 +3698,7 @@ func _options_game(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "The Emperor's decrees", dsel, "Odd rules the Emperor lays on an arena duel.")
 	v.add_child(_check("Kill cam: the best kill replayed at the end of a fight (alone and online)", bool(st.get("killcam", true)), func(on): _set_opt("killcam", on)))
 	v.add_child(_check("Blurred, doubled view after a blow to the head (from the next fight)", bool(st.get("headBlur", false)), func(on): _set_opt("headBlur", on)))
-	v.add_child(_check("Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach, and a ring marks a blow you cannot see (from the next fight)", bool(st.get("camSight", true)), func(on): _set_opt("camSight", on)))
+	v.add_child(_check("Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach (from the next fight)", bool(st.get("camSight", true)), func(on): _set_opt("camSight", on)))
 	_options_feedback(v)
 
 ## What the player has said of the campaign's bouts (BoutFeedback), by stage, to read, copy and send; and a way to start it again.

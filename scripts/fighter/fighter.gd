@@ -3099,6 +3099,11 @@ func hand_works(side: String) -> bool:
 	var upper: VoxelPart = arm[side].upper
 	return not (fore.severed or fore.hanging or fore.missing or fore.prosthetic != "" or upper.severed or upper.hanging or arm_broken(side))
 
+## Whether both hands can work a bow: one holds the stave and the other draws the string, so with either arm
+## cut off, hanging, broken or a hook it is not drawn (user: with one hand out the player can shoot no more).
+func bow_hands_ok() -> bool:
+	return hand_works("R") and hand_works("L")
+
 ## The hand a pot is held in and thrown from: the one it was readied in while that hand still
 ## works, else the free one (the left first), else whichever works. "" with no hand left. (The
 ## throw came from the left hand whatever happened to it: cut off by a crocodile, it left from

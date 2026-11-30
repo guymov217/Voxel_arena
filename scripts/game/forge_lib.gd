@@ -20,6 +20,19 @@ static func empty_design(name := "New weapon") -> Dictionary:
 static func set_voxel(d: Dictionary, x: int, y: int, z: int, mat: String, type: String) -> bool:
 	if not in_grid(x, y, z):
 		return false
+	# (While a weapon is being built from numbers, simple_weapon keeps an index of the cells: a body of a thousand voxels took half a second
+	# to scan for its own cells. A design in hand has none, and is scanned as ever.)
+	var ix = d.get("_ix")
+	if ix is Dictionary:
+		var cell := Vector3i(x, y, z)
+		if ix.has(cell):
+			d.voxels[ix[cell]] = [x, y, z, mat, type]
+			return true
+		if d.voxels.size() >= MAX_VOXELS:
+			return false
+		ix[cell] = d.voxels.size()
+		d.voxels.append([x, y, z, mat, type])
+		return true
 	for i in d.voxels.size():
 		var v: Array = d.voxels[i]
 		if int(v[0]) == x and int(v[1]) == y and int(v[2]) == z:
@@ -545,7 +558,8 @@ static func auto_grip(d: Dictionary, length := 5) -> int:
 # ---------- Names and "surprise me" ----------
 
 const ADJ := ["Squeaky", "Unholy", "Slightly Used", "Grandma's", "The Emperor's", "Soggy", "Very Sharp", "Bent", "Legendary", "Questionable", "Haunted", "Discount", "Overcompensating", "Polite", "Angry"]
-const NOUN := {"blade": ["Toothpick", "Cleaver", "Letter Opener", "Butter Knife", "Widowmaker"], "axe": ["Chopper", "Divorce Papers", "Lumberjack", "Problem Solver"], "mace": ["Bonker", "Lollipop", "Meat Tenderizer", "Headache"], "polearm": ["Shish Kebab", "Back Scratcher", "Long Argument", "Pokey Stick"], "silly": ["Spork", "Fork of Destiny", "Pool Noodle", "Ladle"]}
+const NOUN := {"blade": ["Toothpick", "Cleaver", "Letter Opener", "Butter Knife", "Widowmaker"], "axe": ["Chopper", "Divorce Papers", "Lumberjack", "Problem Solver"], "mace": ["Bonker", "Lollipop", "Meat Tenderizer", "Headache"], "polearm": ["Shish Kebab", "Back Scratcher", "Long Argument", "Pokey Stick"], "silly": ["Spork", "Fork of Destiny", "Pool Noodle", "Ladle"],
+	"fork": ["Spork", "Fork of Destiny", "Pitchfork"], "paddle": ["Ladle", "Frying Pan"], "noodle": ["Pool Noodle", "Baguette", "Rolling Pin"], "crook": ["Candy Cane", "Shepherd's Crook"]}
 const SUFFIX := ["", "", " of Doom", " of Mild Inconvenience", " +1", " (Do Not Touch)", " of the Drunk Senator", " II: The Return", " of Regret"]
 
 static func _pick(a: Array, rng: RandomNumberGenerator):
@@ -859,6 +873,11 @@ const SIMPLE_SHAPES := {
 	"club": {"label": "Club", "blade": [10, 26], "width": [1, 4]},
 	"shield": {"label": "Shield", "blade": [8, 14], "width": [4, 8]},
 	"bow": {"label": "Bow", "blade": [7, 14], "width": [1, 2]},
+	# The shapes only Something silly deals: a spork, a frying pan, a pool noodle, a shepherd's crook.
+	"fork": {"label": "Fork", "blade": [10, 34], "width": [2, 6]},
+	"paddle": {"label": "Paddle", "blade": [12, 36], "width": [2, 6]},
+	"noodle": {"label": "Noodle", "blade": [14, 30], "width": [1, 2]},
+	"crook": {"label": "Crook", "blade": [12, 34], "width": [2, 7]},
 }
 ## The four tricks set aside for now (user: take them out of the forge): the explosive, spring, glue
 ## and magnet blocks are not on the anvil, not dealt as twists, not in the random stock. Weapons
@@ -872,12 +891,15 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 	var p := DEFAULT_SIMPLE.duplicate()
 	p.merge(o, true)
 	var sh: Dictionary = SIMPLE_SHAPES.get(p.shape, SIMPLE_SHAPES.sword)
-	var blade := clampi(roundi(float(p.blade)), sh.blade[0], sh.blade[1])
-	var width := clampi(roundi(float(p.width)), sh.width[0], sh.width[1])
+	# (A wild one, Something silly's now and then, may be a little shorter and far longer, far fatter than the shape's own range.)
+	var wild: bool = bool(p.get("wild", false))
+	var blade := clampi(roundi(float(p.blade)), roundi(sh.blade[0] * (0.7 if wild else 1.0)), roundi(sh.blade[1] * (1.6 if wild else 1.0)))
+	var width := clampi(roundi(float(p.width)), sh.width[0], sh.width[1] + (3 if wild else 0))
 	var handle := clampi(roundi(float(p.handle)), 3, 14)
 	var mat: String = p.mat
 	var hm: String = p.get("handleMat", "wood")
 	var d := empty_design(str(p.get("name", "")) if str(p.get("name", "")) != "" else Loc.t("My %s") % Loc.t(str(sh.label)))
+	d["_ix"] = {}
 	d.sharpness = clampf(float(p.sharp), 0.0, 1.0)
 	d.twoHanded = bool(p.twoHanded) and p.shape != "shield" and p.shape != "dagger"
 	d.throwable = bool(p.throwable) and p.shape != "shield"
@@ -893,15 +915,18 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 			var h := mini(18, blade + 4)
 			d.kind = "shield"
 			d.voxels = []
+			d["_ix"] = {}
 			box(d, -1, 1, int(h / 2) - 2, int(h / 2) + 2, 0, 0, "leather", "grip")
 			box(d, -w, w, 0, h, 1, 1, mat, "blunt")
 			for x in range(-w, w + 1):
 				set_voxel(d, x, 0, 1, hm, "blunt")
 				set_voxel(d, x, h, 1, hm, "blunt")
+			d.erase("_ix")
 			one_piece(d)
 			return d
 		"bow":
 			d.voxels = []
+			d["_ix"] = {}
 			d.twoHanded = true
 			d.throwable = false
 			d.shoots = "arrow"
@@ -917,6 +942,7 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 			for xy in [[-1, 0], [-1, 1], [-1, 2 * l + 4], [-1, 2 * l + 3], [-2, 1], [-2, 2 * l + 3]]:
 				set_voxel(d, xy[0], xy[1], 0, "wood", "blunt")
 			box(d, -2, -2, 2, 2 * l + 2, 0, 0, "leather", "blunt")
+			d.erase("_ix")
 			one_piece(d)
 			return d
 		"sword":
@@ -964,6 +990,51 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 			box(d, -width, width, top - hh, top, -1, 1, mat, "blunt")
 			if p.spikes:
 				box(d, -width - 2, -width - 1, top - int(hh / 2), top - int(hh / 2), 0, 0, "steel", "point")
+		"fork":
+			# A shaft ending in a bar with prongs, a spork or a pitchfork (`width` is how far they spread).
+			var pr := clampi(int(blade / 5), 3, 6)
+			box(d, 0, 0, handle + 1, top - pr - 1, 0, 0, hm, "blunt")
+			box(d, -half, half, top - pr, top - pr, 0, 0, mat, "blunt")
+			for x in range(-half, half + 1, 2):
+				box(d, x, x, top - pr + 1, top - 1, 0, 0, mat, "blunt")
+				set_voxel(d, x, top, 0, mat, "point")
+		"paddle":
+			# A shaft ending in a flat head, round or square: a frying pan, a ladle, a spade (`width` is its radius).
+			var r := width
+			top = mini(GRID.maxY, handle + maxi(blade, 2 * r + 3))
+			var cy := top - r
+			box(d, 0, 0, handle + 1, cy - r, 0, 0, hm, "blunt")
+			for x in range(-r, r + 1):
+				for y in range(-r, r + 1):
+					if int(p.get("variant", 0)) == 0 and x * x + y * y > r * r + 1:
+						continue
+					set_voxel(d, x, cy + y, 0, mat, "blunt")
+					if absi(x) < r and absi(y) < r and (int(p.get("variant", 0)) == 1 or x * x + y * y <= (r - 1) * (r - 1)):
+						set_voxel(d, x, cy + y, -1, mat, "blunt")
+						set_voxel(d, x, cy + y, 1, mat, "blunt")
+		"noodle":
+			# A long thick tube, hollow but for its two ends: a pool noodle, a baguette, a rolling pin (`width` is its thickness).
+			var rr := mini(width, 2)
+			for x in range(-rr, rr + 1):
+				for z in range(-rr, rr + 1):
+					var q := x * x + z * z
+					if q > rr * rr + 1:
+						continue
+					box(d, x, x, handle + 1, handle + 1, z, z, mat, "blunt")
+					box(d, x, x, top, top, z, z, mat, "blunt")
+					if rr < 2 or q >= rr * rr - 1:
+						box(d, x, x, handle + 2, top - 1, z, z, mat, "blunt")
+			if p.spikes:
+				for y in range(handle + 3, top - 1, 4):
+					set_voxel(d, rr + 1, y, 0, "steel", "point")
+					set_voxel(d, -rr - 1, y, 0, "steel", "point")
+		"crook":
+			# A staff that bends over at the top into a hook with a point: a shepherd's crook, a candy cane (`width` is how far it reaches over).
+			var dr := clampi(int(blade / 5), 2, 5)
+			box(d, 0, 0, handle + 1, top, 0, 0, hm, "blunt")
+			box(d, 1, width, top, top, 0, 0, hm, "blunt")
+			box(d, width, width, top - dr, top - 1, 0, 0, hm, "blunt")
+			set_voxel(d, width, top - dr - 1, 0, mat, "point")
 		_:
 			box(d, 0, 0, handle + 1, top, 0, 0, hm, "blunt")
 			box(d, -half, half, top - int(blade / 2), top, 0, 0, hm, "blunt")
@@ -977,18 +1048,61 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 			set_voxel(d, half + 1, y, 0, "steel", "point")
 	# Spikes off a blade narrower than they stand out from, and the like: nothing is left
 	# hanging in the air, apart from the weapon (Something silly, any card).
+	d.erase("_ix")
 	one_piece(d)
 	return d
 
+## What Something silly makes a head of: the whole anvil (user: far more random; the stock was six stuffs). The big heads (an axe, a
+## hammer, a mace, a pan, a noodle) are never lead or gold: they could not be lifted.
+const SILLY_HEADS := ["steel", "iron", "bronze", "wood", "bone", "stone", "ruby", "sapphire", "emerald"]
+const SILLY_HEAVY := ["gold", "lead"]
+const SILLY_BULKY := ["axe", "mace", "hammer", "club", "paddle", "noodle"]
+const SILLY_SHAFTS := ["wood", "wood", "iron", "gold", "bone", "bronze", "stone"]
+## Which names a shape is given (NOUN); the rest are clubs and maces.
+const SILLY_KIND := {"sword": "blade", "dagger": "blade", "spear": "polearm", "axe": "axe", "fork": "fork", "paddle": "paddle", "noodle": "noodle", "crook": "crook"}
+## The most a silly weapon weighs, kg: the warhammer's, the heaviest of the smith's wares.
+const SILLY_MAX_MASS := 9.0
+
+## A weapon of any shape the dice give (a sword, a spork, a pan, a pool noodle, a bow...), made of any stuff, and now and then (one in
+## three) wild: a shaft far longer and a head far bigger than a sensible one's (simple_weapon stretches the shape's range for it).
 static func silly_simple(rng: RandomNumberGenerator) -> Dictionary:
 	var shapes: Array = SIMPLE_SHAPES.keys().filter(func(s): return s != "shield")
 	var shape: String = _pick(shapes, rng)
 	var sh: Dictionary = SIMPLE_SHAPES[shape]
-	var kind := "blade" if shape == "sword" or shape == "dagger" else ("polearm" if shape == "spear" else ("axe" if shape == "axe" else "mace"))
-	return {"shape": shape, "blade": rng.randi_range(sh.blade[0], sh.blade[1]), "width": rng.randi_range(sh.width[0], sh.width[1]),
-		"handle": rng.randi_range(3, 10), "mat": _pick(SIMPLE_MATERIALS, rng), "handleMat": _pick(["wood", "wood", "iron", "gold"], rng),
-		"pommel": rng.randi_range(0, 2), "spikes": rng.randf() < 0.5, "twoHanded": rng.randf() < 0.3, "throwable": rng.randf() < 0.3,
-		"sharp": roundf(rng.randf() * 20.0) / 20.0, "name": weapon_name(kind, rng)}
+	var wild := rng.randf() < 0.35
+	var b_lo: int = roundi(sh.blade[0] * (0.7 if wild else 1.0))
+	var b_hi: int = roundi(sh.blade[1] * (1.6 if wild else 1.0))
+	var w_hi: int = int(sh.width[1]) + (3 if wild else 0)
+	var heads: Array = SILLY_HEADS if SILLY_BULKY.has(shape) else SILLY_HEADS + SILLY_HEAVY
+	if shape == "noodle":
+		heads = heads.filter(func(m): return m != "stone")   # (a noodle of stone could not be lifted at any length)
+	var mat: String = _pick(heads, rng)
+	return {"shape": shape, "wild": wild, "variant": rng.randi_range(0, 1), "blade": rng.randi_range(b_lo, b_hi), "width": rng.randi_range(sh.width[0], w_hi),
+		"handle": rng.randi_range(3, 12), "mat": mat, "handleMat": mat if rng.randf() < 0.25 else _pick(SILLY_SHAFTS, rng),
+		"pommel": rng.randi_range(0, 3), "spikes": rng.randf() < 0.5, "twoHanded": rng.randf() < 0.3, "throwable": rng.randf() < 0.3,
+		"sharp": roundf(rng.randf() * 20.0) / 20.0, "name": weapon_name(String(SILLY_KIND.get(shape, "mace")), rng)}
+
+## What the dice made, made fit to lift: one that lost its handle under its own head is made again as a sensible one, one heavier than the
+## heaviest of the smith's wares is made smaller a step at a time, and one too heavy for one hand takes two.
+static func _fit_silly(p: Dictionary, d: Dictionary) -> Dictionary:
+	if not compute_stats(d).hasGrip:
+		p.wild = false
+		d = simple_weapon(p)
+	for i in 5:
+		var m: float = compute_stats(d).mass
+		if m <= SILLY_MAX_MASS:
+			break
+		var k := sqrt(clampf(SILLY_MAX_MASS / m, 0.25, 0.95))
+		var blade := maxi(4, int(float(p.blade) * k))
+		var width := maxi(1, int(float(p.width) * k))
+		if blade == int(p.blade) and width == int(p.width):
+			break
+		p.blade = blade
+		p.width = width
+		d = simple_weapon(p)
+	if not d.twoHanded and compute_stats(d).tooHeavy:
+		d.twoHanded = true
+	return d
 
 # ---------- The guided forge: a base card, up to two modifier cards ----------
 
@@ -1146,6 +1260,8 @@ static func build_from_cards(base_key: String, mod_keys: Array, rng: RandomNumbe
 	var label: String = Loc.t(String(base.label)) if base.params != null else str(p.get("name", Loc.t("Thing")))
 	p.name = name if name != "" else cards_name(label, mods)
 	var d := simple_weapon(p)
+	if base.params == null:
+		d = _fit_silly(p, d)
 	if p.get("serrated", false):
 		d.serrated = true
 	if p.get("gem") != null:

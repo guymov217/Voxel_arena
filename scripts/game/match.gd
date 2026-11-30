@@ -31,7 +31,7 @@ var arena: Arena
 var combat: Combat
 var cam: CameraRig
 var input: PlayerInput
-var my_hit := {}               # where the player last struck a foe: {p, f, t, rel (from his torso), skip (what struck)}
+var my_hit := {}               # where the player last struck a foe: {p, f, t} (the camera keeps the spot in view for a moment)
 var entities: Array = []        # {id, f, kind, team, bot, peer, boss, spec}
 var me = null
 var over := false
@@ -399,7 +399,7 @@ func _setup(opts: Dictionary) -> void:
 		add_child(input)
 		cam = CameraRig.new()
 		add_child(cam)
-		CameraRig.clear_on = bool(Save.get_value("settings", {}).get("camSight", true))   # (Settings: the camera's place in a fight, and the Hud's ring for a blow he cannot see)
+		CameraRig.clear_on = bool(Save.get_value("settings", {}).get("camSight", true))   # (Settings: the camera's place in a fight)
 	if role == "guest":
 		combat.enabled = false
 		guest_bot_on = bool(opts.get("autopilot", false))
@@ -2774,16 +2774,12 @@ func guest_message(type: String, data) -> void:
 								vf = ""
 							Sfx.voice(str(data.v), fp, clampf(float(data.get("g", 1.0)), 0.0, 1.5), clampf(float(data.get("h", 1.0)), 0.3, 3.0), vf)
 
-## (A guest) a blow of his own landed on the man `victim_id` at `p`, as the host told it: noted as the host's own are in `_on_hit` (`my_hit`), for the HUD's mark of a spot he cannot see.
+## (A guest) a blow of his own landed on the man `victim_id` at `p`, as the host told it: noted as the host's own are in `_on_hit` (`my_hit`), for his camera to keep in view.
 func _guest_my_hit(p: Vector3, victim_id: int) -> void:
 	var ve = entity_by_id(victim_id)
 	if ve == null or me == null or not is_instance_valid(ve.f) or not is_instance_valid(me.f) or ve.f == me.f or ve.team == me.team:
 		return
-	var struck := []
-	for w in [me.f.weapons.get("R"), me.f.weapons.get("L")]:
-		if w != null and is_instance_valid(w) and not w.is_shield:
-			struck.append(w)
-	my_hit = {"p": p, "f": ve.f, "t": time, "rel": p - (ve.f.torso.global_position as Vector3), "skip": struck}
+	my_hit = {"p": p, "f": ve.f, "t": time}
 
 ## The roster for the step's loop over the men (_physics_process): for each team, those a man of it may go for (its foes: not of his team, not harmless) or a beast of it
 ## (its prey: other beasts only where harmless, a goat), and the world a bot of it is given (its own men). nearest_enemy and _world_of asked every entity's record for its
@@ -3977,8 +3973,7 @@ func _on_hit(h: Dictionary) -> void:
 	if me and h.get("attacker") == me.f and h.get("char") is Fighter and h.char.team != me.f.team:
 		hit_by_me[h.char] = true
 		if h.get("p") is Vector3:
-			# (`rel`: where on him, so that the mark follows him as he reels; `skip`: what struck, which is no hindrance to the sight of the spot: Hud._hit_mark_step)
-			my_hit = {"p": h.p, "f": h.char, "t": time, "rel": (h.p as Vector3) - h.char.torso.global_position, "skip": [h.get("weapon"), h.get("att_part")]}
+			my_hit = {"p": h.p, "f": h.char, "t": time}
 		if h.get("punch", false):
 			mission_event("punch")
 		if h.get("part") == h.char.head:
@@ -4022,7 +4017,7 @@ func _on_hit(h: Dictionary) -> void:
 			var ev = entity_of(h.get("char")) if h.get("char") != null else null
 			if ev:
 				msg.v = ev.id
-			# (A guest's own blow: his screen marks where it landed when he cannot see the spot, as the host's does for the host's: Hud._hit_mark_step.)
+			# (A guest's own blow: his camera keeps the spot in view, as the host's does for the host's: `_guest_my_hit`.)
 			var eb = entity_of(h.get("attacker")) if h.get("attacker") != null else null
 			if eb and eb.kind == "remote":
 				msg.b = eb.id

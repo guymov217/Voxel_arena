@@ -594,6 +594,8 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		ideal = minf(hand_fwd + horiz * 0.65, swing_reach - 0.35)
 		aim_small = clampf(atan2(dy, maxf(0.3, dist - hand_fwd)) / 0.92, -1.5, 0.6)
 	var keep_away = p.get("keepAway")
+	if keep_away != null and p.get("bow", false) and w != null and str(w.design.get("shoots", "")) == "arrow" and not c.bow_hands_ok():
+		keep_away = null   # (an archer who can no longer draw his bow, an arm broken or gone, comes in and fights: Fighter.bow_hands_ok)
 	var cornered: bool = keep_away != null and dist < 1.6
 	if keep_away != null and not cornered:
 		if dist < keep_away[0]:

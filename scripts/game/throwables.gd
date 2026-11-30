@@ -2495,6 +2495,17 @@ func update_shooters(dt: float) -> void:
 
 func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	var c = e.f
+	# A bow takes two good hands, one to hold it and one to draw the string (user: with one hand out the player can shoot no more, whichever hand it is,
+	# and a bow taken up by the one good hand is no use either): a draw begun is let down, not loosed, and the player is told, now and then.
+	if not c.bow_hands_ok():
+		if float(w.get_meta("draw", 0.0)) > 0.0:
+			w.set_meta("draw", 0.0)
+			w.set_meta("hold_t", 0.0)
+			_show_draw(w, c, 0.0)
+		if e.kind == "local" and bool(inp.get("power", false)) and m.time - float(w.get_meta("hands_note", -99.0)) > 4.0:
+			w.set_meta("hands_note", m.time)
+			m.feed.emit(Loc.t("A bow takes two good hands: with one out you cannot draw it"))
+		return
 	var pull := arrow_pull(c)   # (a strong arm's draw: faster arrows)
 	var held: bool = inp.get("power", false)
 	# A war bow is hard work: a long pull (longer the longer the limbs, slower tired), a pause to

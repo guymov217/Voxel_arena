@@ -743,7 +743,8 @@ func show_try_result(t: Dictionary, who: String) -> void:
 
 func _cards_ui() -> void:
 	mode_box.add_child(UIStyle.label("1 · PICK A BASE", 13, UIStyle.BRONZE))
-	# The smith's wares first, as he makes them (user: the same weapons here as at the smith's), then the simple bases, which take every twist.
+	# The smith's wares, as he makes them (user: the same weapons here as at the smith's), and Something silly among them (user: no row of
+	# simple bases apart: the dice are rolled for a weapon of any shape, and it takes every twist).
 	var grid := GridContainer.new()
 	grid.columns = 3
 	mode_box.add_child(grid)
@@ -755,18 +756,13 @@ func _cards_ui() -> void:
 		b.button_pressed = key == base_key
 		b.custom_minimum_size = Vector2(135, 0)
 		grid.add_child(b)
-	mode_box.add_child(UIStyle.label("or a simple one, with every twist", 13, UIStyle.MUTED))
-	var simple := GridContainer.new()
-	simple.columns = 3
-	mode_box.add_child(simple)
-	for k in ForgeLib.BASES:
-		var key: String = k
-		var b := UIStyle.button(ForgeLib.BASES[k].label, func(): _pick_base(key))
-		b.tooltip_text = ForgeLib.BASES[k].blurb
-		b.toggle_mode = true
-		b.button_pressed = key == base_key
-		b.custom_minimum_size = Vector2(135, 0)
-		simple.add_child(b)
+	var silly: Dictionary = ForgeLib.BASES.silly
+	var sb := UIStyle.button(silly.label, func(): _pick_base("silly"))
+	sb.tooltip_text = silly.blurb
+	sb.toggle_mode = true
+	sb.button_pressed = base_key == "silly"
+	sb.custom_minimum_size = Vector2(135, 0)
+	grid.add_child(sb)
 	if base_key == "":
 		return
 	mode_box.add_child(UIStyle.label(Loc.t("2 · ADD UP TO %d TWISTS") % ForgeLib.MAX_PICKS, 13, UIStyle.BRONZE))

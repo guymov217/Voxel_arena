@@ -493,8 +493,8 @@ long campaign on real hardware before a release date is set.
 
 - The fight camera (the owner: "in every state he sees where he hits, in the third person and a comfortable view, nothing silly"): measured in bot duels (the view kept on the foe, 4 fights, about 100
   blows) only 43-46% of the blows landed in plain sight (his own head hid 1 in 4, his trunk 1 in 10). Now, while a foe is within reach, the camera sits 0.35 rad further out over its shoulder (once,
-  slowly; back when the foe is far off), 55% in plain sight; a blow he cannot see is marked by a ring on the spot, or an arrow at the edge of the screen (27% of the blows, from 47%); the camera is
-  still turned by the player alone. Settings, "Blows in sight", turns both off. Only the numbers and a software renderer's pictures are in: how the camera's move feels under a real mouse (the old
+  slowly; back when the foe is far off), 55% in plain sight; the camera is still turned by the player alone. (A ring and an arrow that marked a blow he could not see were tried and taken out again at
+  the owner's word, #421: nothing is drawn on the screen for a blow.) Settings, "Blows in sight", turns the camera's place off. Only the numbers and a software renderer's pictures are in: how the camera's move feels under a real mouse (the old
   orbit "ran off as he aimed") wants a hand on a real game, and a word from the owner on the 0.35 (0.2 won 10 points of the 12, 0.4 won 15, at a wider stance).
 
 ## Not in yet (later, not needed for the demo)

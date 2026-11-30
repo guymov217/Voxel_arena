@@ -213,78 +213,29 @@ func test_the_view_goes_where_the_mouse_points() -> void:
 	t.check(cam.shift.length() < 0.5, "and it has gone only a little round him (%s)" % str(cam.shift))
 	m.queue_free()
 
-## The spot where his blow landed is told out of sight when his own head is between the camera and it, or it is off the screen or behind the view, and not when it is in plain view; what struck is
-## no hindrance to the sight of it (user: the camera must always show where he hits; the camera itself stays the player's, and only the HUD marks the spot).
-func test_a_blow_out_of_his_sight_is_told_so() -> void:
-	await get_tree().physics_frame
-	var m := Match.new()
-	add_child(m)
-	m.setup({"mode": "training", "training": {"enemy": "none"}, "headless": true, "seed": 3, "decrees": [], "hazards": []})
-	var me: Fighter = m.me.f
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	var cam := CameraRig.new()
-	m.add_child(cam)
-	var fwd := Vector3(sin(me.yaw), 0, cos(me.yaw))
-	var right := Vector3(-cos(me.yaw), 0, sin(me.yaw))
-	var head := me.head.global_position
-	cam.global_position = head - fwd * 2.6 + Vector3(0, 0.05, 0)
-	cam.look_at(cam.global_position + fwd * 5.0, Vector3.UP)
-	var past := head + fwd * 1.4
-	t.check(cam.spot_hidden(past), "a spot past his own head is out of sight")
-	t.check(not cam.spot_hidden(past, null, [me.head]), "with the head left out (it struck) it is not")
-	t.check(not cam.spot_hidden(me.torso.global_position + fwd * 1.4 + right * 2.0), "a spot to the side, in plain view, is not")
-	t.check(cam.spot_hidden(me.torso.global_position + fwd * 1.4 + right * 9.0), "a spot off the side of the screen is")
-	t.check(cam.spot_hidden(cam.global_position - fwd * 3.0), "a spot behind the view is")
-	m.queue_free()
-
-## The HUD marks a blow of his own that he cannot see: a ring on the spot (over everything), or at the edge of the screen an arrow toward it when it is off the screen; nothing for a spot in plain
-## view; and the mark is gone in its fraction of a second.
-func test_the_hud_marks_a_blow_he_cannot_see() -> void:
+## The HUD draws nothing on a blow of his own (user: "remove the crosshair that appears on every hit on an opponent": a ring closing in on the spot, or an arrow at the screen's edge, was drawn over
+## the picture for any blow he could not see). The camera keeps the spot in view (`my_hit`, below) and the sparks say where it landed.
+func test_the_hud_draws_no_mark_on_a_blow_he_lands() -> void:
 	await get_tree().physics_frame
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode": "training", "training": {"enemy": "none"}, "seed": 3, "decrees": [], "hazards": []})
-	var me: Fighter = m.me.f
-	var e = m.spawn_fighter({"kind": "bot", "name": "Foe", "loadout": {"main": "gladius", "off": ""}, "team": Match.ENEMY_TEAM, "pos": me.torso.global_position + Vector3(sin(me.yaw), 0, cos(me.yaw)) * 2.2 - Vector3(0, me.torso.global_position.y, 0), "yaw": me.yaw + PI})
-	e.erase("bot")
-	e.drive = func(_e): return {}
-	var foe: Fighter = e.f
 	var hud := Hud.new(m)
 	add_child(hud)
 	for i in 3:
 		await get_tree().physics_frame
 	await get_tree().process_frame
-	var cam: CameraRig = m.cam
-	t.check(cam != null, "a match that is drawn has its camera")
-	var fwd := Vector3(sin(me.yaw), 0, cos(me.yaw))
-	var right := Vector3(-cos(me.yaw), 0, sin(me.yaw))
-	var head := me.head.global_position
-	cam.global_position = head - fwd * 2.6 + Vector3(0, 0.05, 0)
-	cam.look_at(cam.global_position + fwd * 5.0, Vector3.UP)
-	var clock := [m.time + 10.0]   # (a lambda takes a variable's value, not the variable: an array it can change)
-	var land := func(p: Vector3, skip: Array) -> void:
-		clock[0] += 1.0
-		m.my_hit = {"p": p, "f": foe, "t": clock[0], "rel": p - foe.torso.global_position, "skip": skip}
-		hud._hit_mark_step(1.0 / 60.0)
-	land.call(head + fwd * 1.4, [])
-	t.check(hud.hit_mark.visible and not hud._mark_out, "a blow behind his own head is marked on the spot")
-	var at: Vector2 = hud._mark_at
-	t.check(at.x > 0.0 and at.x < hud.root.size.x and at.y > 0.0 and at.y < hud.root.size.y, "on the screen (%s)" % str(at))
-	for i in 60:
-		hud._hit_mark_step(1.0 / 60.0)
-	t.check(not hud.hit_mark.visible, "and the mark is gone in its moment")
-	land.call(me.torso.global_position + fwd * 1.4 + right * 2.0, [])
-	t.check(not hud.hit_mark.visible, "a blow in plain view is not marked")
-	land.call(me.torso.global_position + fwd * 1.4 + right * 9.0, [])
-	t.check(hud.hit_mark.visible and hud._mark_out and hud._mark_dir.x > 0.5, "one off the right of the screen is an arrow at the edge, pointing right (%s)" % str(hud._mark_dir))
-	t.check(hud._mark_at.x > hud.root.size.x * 0.8, "at the right edge (%s)" % str(hud._mark_at))
-	land.call(head + fwd * 1.4, [me.head])
-	t.check(not hud.hit_mark.visible, "what struck is no hindrance: not marked")
+	t.check(hud.get("hit_mark") == null and not hud.has_method("_hit_mark_step"), "no ring and no arrow of a blow in the HUD")
+	var before := hud.root.get_child_count()
+	m.my_hit = {"p": m.me.f.torso.global_position + Vector3(0, 0.3, 1.0), "f": m.me.f, "t": m.time + 10.0}
+	for i in 5:
+		await get_tree().process_frame
+	t.eq(hud.root.get_child_count(), before, "and a blow of his own adds nothing to the screen")
+	t.check(not (m.cam as CameraRig).has_method("spot_hidden"), "the camera has no test of a spot out of sight any more")
 	m.queue_free()
 
-## A guest's own blow, as the host tells it in its `hit` fx (`b`: the striker's entity, sent only for a guest's), is noted as the host's own are, so that his HUD marks a spot he cannot see.
-func test_a_guests_own_blow_is_noted_for_the_mark() -> void:
+## A guest's own blow, as the host tells it in its `hit` fx (`b`: the striker's entity, sent only for a guest's), is noted as the host's own are, so that his camera keeps the spot in view.
+func test_a_guests_own_blow_is_noted_for_his_camera() -> void:
 	await get_tree().physics_frame
 	var m := Match.new()
 	add_child(m)
@@ -304,7 +255,7 @@ func test_a_guests_own_blow_is_noted_for_the_mark() -> void:
 	msg["b"] = m.me.id
 	m.guest_message("fx", msg)
 	t.check(not m.my_hit.is_empty() and m.my_hit.f == e.f, "his own is noted, on the man struck")
-	t.check((m.my_hit.p as Vector3).distance_to(at) < 0.02 and (m.my_hit.rel as Vector3).distance_to(at - e.f.torso.global_position) < 0.02, "at the spot, and where on him it is")
+	t.check((m.my_hit.p as Vector3).distance_to(at) < 0.02, "at the spot")
 	m.my_hit = {}
 	msg["v"] = m.me.id
 	m.guest_message("fx", msg)

@@ -69,6 +69,106 @@ func test_cards_build_real_weapons() -> void:
 	t.check(ForgeLib.compute_stats(s).hasGrip and s.name != "", "surprise: " + s.name)
 	t.check(ForgeLib.blacksmith_says(s) != "", "and the smith has an opinion")
 
+## Something silly rolls far more than it did (user: raise its randomness): a weapon of any of twelve shapes (the old eight and a fork, a paddle,
+## a noodle and a crook), of any of eleven stuffs (the whole anvil, not the stock of six), and now and then a wild one, far longer or fatter than a
+## sensible weapon of its shape.
+func test_something_silly_rolls_far_more_than_it_did() -> void:
+	var rng := RandomNumberGenerator.new()
+	var shapes := {}
+	var heads := {}
+	var recipes := {}
+	var wild := 0
+	var longest := 0.0
+	var n := 400
+	for seed in n:
+		rng.seed = seed
+		var p := ForgeLib.silly_simple(rng)
+		shapes[p.shape] = true
+		heads[p.mat] = true
+		recipes[str([p.shape, p.blade, p.width, p.handle, p.mat, p.handleMat, p.spikes, p.twoHanded, p.throwable, p.sharp])] = true
+		if p.wild:
+			wild += 1
+		if p.shape == "spear":
+			longest = maxf(longest, float(p.blade))
+	t.eq(shapes.size(), ForgeLib.SIMPLE_SHAPES.size() - 1, "every shape but the shield comes up (%s)" % str(shapes.keys()))
+	for k in ["fork", "paddle", "noodle", "crook"]:
+		t.check(shapes.has(k), "the new %s comes up" % k)
+	t.check(heads.size() >= 10, "heads of ten stuffs or more, gems and bone and bronze among them (%d: %s)" % [heads.size(), str(heads.keys())])
+	t.check(heads.has("ruby") and heads.has("bone") and heads.has("bronze"), "the whole anvil, not the stock of six")
+	t.check(recipes.size() >= n - 2, "no two alike (%d of %d)" % [recipes.size(), n])
+	t.check(wild > n / 5 and wild < n / 2, "about one in three runs wild (%d of %d)" % [wild, n])
+	t.check(longest > float(ForgeLib.SIMPLE_SHAPES.spear.blade[1]) * 1.3, "a wild spear is far longer than a sensible one's top (%d)" % int(longest))
+
+## ...and whatever the dice make can be held and lifted: a grip, one piece, on the grid, no heavier than the warhammer (but for the odd one at
+## its smallest), and what is too heavy for one hand takes two.
+func test_every_silly_weapon_can_be_held_and_lifted() -> void:
+	var rng := RandomNumberGenerator.new()
+	var bad := []
+	var over := 0
+	var n := 300
+	var mods: Array = ForgeLib.MODIFIERS.keys().filter(func(k): return not ForgeLib.SET_ASIDE.has(k) and ForgeLib.mod_fits(k, "silly"))
+	for seed in n:
+		rng.seed = seed
+		var picks := []
+		for k in rng.randi_range(0, ForgeLib.MAX_PICKS):
+			picks.append(mods[rng.randi_range(0, mods.size() - 1)])
+		var d := ForgeLib.build_from_cards("silly", picks, rng)
+		var st := ForgeLib.compute_stats(d)
+		var cells := {}
+		for v in d.voxels:
+			cells[Vector3i(int(v[0]), int(v[1]), int(v[2]))] = true
+		var why := ""
+		if not st.hasGrip:
+			why = "no grip"
+		elif ForgeLib.pieces(cells).size() != 1:
+			why = "in pieces"
+		elif d.voxels.size() > ForgeLib.MAX_VOXELS or not d.voxels.all(func(v): return ForgeLib.in_grid(int(v[0]), int(v[1]), int(v[2]))):
+			why = "off the grid"
+		elif d.has("_ix"):
+			why = "an index left in it"
+		elif st.tooHeavy:
+			why = "too heavy for the one hand it is made for"
+		elif st.mass > ForgeLib.SILLY_MAX_MASS * 2.0:
+			why = "%.1f kg" % st.mass
+		if why != "" and bad.size() < 5:
+			bad.append("%d %s: %s" % [seed, str(picks), why])
+		if st.mass > ForgeLib.SILLY_MAX_MASS:
+			over += 1
+	t.check(bad.is_empty(), "%d silly weapons, each one to hold and lift %s" % [n, bad])
+	t.check(over <= n / 20, "hardly any over the warhammer's weight (%d of %d)" % [over, n])
+
+## The four new shapes are what they are called: a fork has its prongs, a paddle its flat head, a noodle is a hollow tube, a crook a hook with a point.
+func test_the_new_silly_shapes_are_what_they_are_called() -> void:
+	var cells_of := func(d: Dictionary) -> Dictionary:
+		var c := {}
+		for v in d.voxels:
+			c[Vector3i(int(v[0]), int(v[1]), int(v[2]))] = [v[3], v[4]]
+		return c
+	var fork := ForgeLib.simple_weapon({"shape": "fork", "blade": 24, "width": 4, "handle": 5, "mat": "iron", "handleMat": "wood", "name": "f"})
+	var tips: Array = fork.voxels.filter(func(v): return v[4] == "point")
+	t.eq(tips.size(), 3, "a fork of width four has three prongs")
+	t.check(tips.all(func(v): return v[1] == tips[0][1]), "that end at the one height")
+	for variant in [0, 1]:
+		var pan := ForgeLib.simple_weapon({"shape": "paddle", "blade": 20, "width": 4, "handle": 5, "mat": "iron", "handleMat": "wood", "variant": variant, "name": "p"})
+		var xs: Array = pan.voxels.filter(func(v): return v[3] == "iron").map(func(v): return int(v[0]))
+		t.check(xs.max() - xs.min() == 8, "a paddle's head is nine voxels across (variant %d)" % variant)
+		t.check(ForgeLib.compute_stats(pan).hasGrip and ForgeLib.pieces(cells_of.call(pan)).size() == 1, "and it is held by its shaft, one piece (variant %d)" % variant)
+	var tube := ForgeLib.simple_weapon({"shape": "noodle", "blade": 20, "width": 2, "handle": 5, "mat": "wood", "handleMat": "wood", "name": "n"})
+	var tc: Dictionary = cells_of.call(tube)
+	var mid_y := 5 + 10
+	t.check(not tc.has(Vector3i(0, mid_y, 0)) and tc.has(Vector3i(2, mid_y, 0)) and tc.has(Vector3i(-2, mid_y, 0)), "a noodle of width two is a tube, hollow in the middle")
+	t.check(tc.has(Vector3i(0, 5 + 1, 0)) and ForgeLib.pieces(tc).size() == 1, "closed at its foot, so it stands on its handle")
+	var crook := ForgeLib.simple_weapon({"shape": "crook", "blade": 20, "width": 4, "handle": 5, "mat": "steel", "handleMat": "wood", "name": "c"})
+	var cc: Dictionary = cells_of.call(crook)
+	t.check(cc.has(Vector3i(4, 5 + 20, 0)), "a crook bends over at the top, four voxels across")
+	t.eq(crook.voxels.filter(func(v): return v[4] == "point").size(), 1, "and the hook ends in one point")
+	t.check(ForgeLib.compute_stats(crook).hasGrip and ForgeLib.pieces(cc).size() == 1, "held by its staff, one piece")
+	# Building from numbers keeps its index to itself: a design in hand is scanned as ever, and a replaced voxel stays replaced.
+	var d := ForgeLib.empty_design("t")
+	ForgeLib.set_voxel(d, 0, 0, 0, "wood", "grip")
+	ForgeLib.set_voxel(d, 0, 0, 0, "steel", "blunt")
+	t.check(d.voxels.size() == 1 and d.voxels[0][3] == "steel" and not d.has("_ix"), "a voxel put on a voxel replaces it")
+
 func test_a_dragged_stroke_builds_many_voxels_with_one_undo() -> void:
 	var f = load("res://scripts/ui/forge.gd").new()
 	add_child(f)
@@ -125,17 +225,11 @@ func test_reshaping_into_another_kind_costs_the_difference() -> void:
 	add_child(f)
 	f.open(Data.preset("warhammer"), 5000, func(_d, _c): pass)
 	t.eq(f.job, "blunt", "a hammer starts with the blunt job in hand")
-	var bases := []
-	for c in f.find_children("*", "Button", true, false):
-		for k in ForgeLib.BASES:
-			if c.text == ForgeLib.BASES[k].label:
-				bases.append(k)
 	f._show_mode("cards")
+	var labels := []
 	for c in f.find_children("*", "Button", true, false):
-		for k in ForgeLib.BASES:
-			if c.text == ForgeLib.BASES[k].label and not bases.has(k):
-				bases.append(k)
-	t.check(bases.has("gladius"), "a sword base for a hammer too (%s)" % str(bases))
+		labels.append(c.text)
+	t.check(labels.has(Loc.t(String(Arms.base("gladius").name))), "a sword among the smith's wares for a hammer too (%s)" % str(labels.slice(0, 6)))
 	# Paint an edge on it: the smith hands it over as a blade, for the difference.
 	var taken := []
 	f.done = func(d, c): taken.append([d, c])
@@ -1180,7 +1274,22 @@ func test_quick_start_offers_the_smiths_wares_as_he_makes_them() -> void:
 	t.check(Arms.bases().size() >= 16, "the smith sells %d wares" % Arms.bases().size())
 	for w in Arms.bases():
 		t.check(names.has(Loc.t(String(w.name))), "Quick start has the smith's %s" % w.name)
-	t.check(names.has("Spatha") and names.has("Something silly"), "and the simple bases are still there (%d buttons)" % names.size())
+	t.check(names.has("Something silly") and names.size() == Arms.bases().size() + 1, "and Something silly with them, nothing else (%d buttons)" % names.size())
+	t.check(not names.has("Spatha") and not names.has("Throwing axe"), "the row of simple bases is gone (user)")
+	var kept := false
+	var stack2 := [f.mode_box]
+	while not stack2.is_empty():
+		var c2: Node = stack2.pop_back()
+		for k2 in c2.get_children():
+			stack2.append(k2)
+		if c2 is Label and (c2 as Label).text.begins_with("or a simple one"):
+			kept = true
+	t.check(not kept, "and so is the line that told of it")
+	var in_grid := {}
+	for c3 in f.mode_box.find_children("*", "Button", true, false):
+		if c3.text == "Something silly" or c3.text == Loc.t(String(Arms.bases()[0].name)):
+			in_grid[c3.text] = c3.get_parent()
+	t.check(in_grid.size() == 2 and in_grid.values()[0] == in_grid.values()[1], "Something silly stands in the one grid with the wares")
 	for w in Arms.bases():
 		var key: String = w.key
 		f._pick_base(ForgeLib.WARE_PREFIX + key)
@@ -1191,8 +1300,15 @@ func test_quick_start_offers_the_smiths_wares_as_he_makes_them() -> void:
 	if f.dealt.has("razor"):
 		f._toggle_pick("razor")
 		t.check(f.design.has("sharpness") and is_equal_approx(float(f.design.sharpness), 1.0), "a twist picked goes on the weapon on the anvil (%s)" % str(f.picks))
-	f._pick_base("axe")
-	t.check(not ForgeLib.is_ware(f.base_key) and f.dealt.size() >= 3, "and a simple base still deals its twists (%s)" % str(f.dealt))
+	f._pick_base("silly")
+	t.check(not ForgeLib.is_ware(f.base_key) and f.dealt.size() >= 3 and f.cells.size() > 4, "and Something silly deals its twists on a weapon (%s)" % str(f.dealt))
+	f._show_mode("cards")
+	await get_tree().process_frame
+	var lit := []
+	for c4 in f.mode_box.find_children("*", "Button", true, false):
+		if (c4 as Button).toggle_mode and (c4 as Button).button_pressed and not String(c4.text).contains("  "):
+			lit.append(c4.text)
+	t.check(lit == ["Something silly"], "and it is the one lit (%s)" % str(lit))
 	f.queue_free()
 	await get_tree().process_frame
 

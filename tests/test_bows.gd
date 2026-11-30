@@ -169,3 +169,133 @@ func test_a_bot_archer_misses_a_man_now_and_then() -> void:
 	t.check(poor_still < good_still - 0.1 and poor_still < 0.42, "a poor archer's, fewer than his (%.0f%%)" % (100.0 * poor_still))
 	t.check(poor_strafe < good_strafe and poor_strafe < 0.35, "the poor one's at a man who strafes fewest (%.0f%%)" % (100.0 * poor_strafe))
 	m.queue_free()
+
+## A bow takes two good hands, one to hold it and one to draw the string (user: with one hand out the
+## player can shoot no more): arrows fly from a man with both arms, from none with an arm broken (the
+## bow's own or the other), nor from the one good hand that took the fallen bow up.
+func _guest(m: Match):
+	return m.spawn_fighter({"kind": "remote", "peer": 77, "name": "Guest", "loadout": {"main": "bow"}, "team": 0, "pos": Vector3(0, 0, 0), "yaw": 0.0})
+
+func _break_arm(f: Fighter, side: String) -> void:
+	f.sturdy_arms = false   # (a player's arm only cracks at the first blow)
+	f._fracture(f.arm[side].fore, Vector3.ZERO, 40.0, {}, 2)
+
+## Holds the button for 2.5 s at a mark ahead (breaking `side`'s arm at frame `break_at`, if given): the
+## most the bow was drawn before and after, and whether any arrow flew.
+func _volley(m: Match, e, break_at := -1, side := "L") -> Dictionary:
+	var mark := Vector3(0.0, 1.2, 12.0)
+	var before := 0.0
+	var after := 0.0
+	var flew := false
+	for i in 200:
+		if i == break_at:
+			_break_arm(e.f, side)
+		var inp := {"look": {"yaw": 0.0, "pitch": 0.0}, "main": {"x": 0.0, "y": 0.2}, "power": i < 150, "aimAt": mark}
+		Net.inputs[77] = PlayerInput.unpack(PlayerInput.pack(inp))
+		await get_tree().physics_frame
+		for sd in ["R", "L"]:
+			var bw = e.f.weapons.get(sd)
+			if bw and bw.design.has("shoots"):
+				if break_at >= 0 and i > break_at:
+					after = maxf(after, float(bw.get_meta("draw", 0.0)))
+				else:
+					before = maxf(before, float(bw.get_meta("draw", 0.0)))
+		for it in m.items.list:
+			if str(it.type).begins_with("pot_arrow") and it.owner == e.f:
+				flew = true
+	Net.inputs.erase(77)
+	return {"before": before, "after": after, "flew": flew}
+
+func test_a_bow_is_drawn_with_two_good_hands() -> void:
+	var m := _match()
+	var e = _guest(m)
+	for i in 30:
+		await get_tree().physics_frame
+	t.check(e.f.bow_hands_ok(), "both his hands work")
+	var r: Dictionary = await _volley(m, e)
+	t.check(r.flew and r.before > 0.5, "he draws and looses (draw %.2f)" % r.before)
+	m.queue_free()
+
+func test_a_bow_is_not_drawn_with_the_other_arm_broken() -> void:
+	var m := _match()
+	var e = _guest(m)
+	for i in 30:
+		await get_tree().physics_frame
+	_break_arm(e.f, "L")
+	t.check(e.f.arm_broken("L") and not e.f.bow_hands_ok(), "his left arm is broken, so one hand is out")
+	var r: Dictionary = await _volley(m, e)
+	t.check(not r.flew, "no arrow flies")
+	t.check(r.before == 0.0, "the string is not drawn (draw %.2f)" % r.before)
+	m.queue_free()
+
+func test_a_draw_begun_is_let_down_when_an_arm_breaks() -> void:
+	var m := _match()
+	var e = _guest(m)
+	for i in 30:
+		await get_tree().physics_frame
+	var r: Dictionary = await _volley(m, e, 60, "L")
+	t.check(r.before > 0.2, "he had begun to draw (draw %.2f)" % r.before)
+	t.check(r.after == 0.0, "the string goes slack the moment the arm breaks (draw %.2f)" % r.after)
+	t.check(not r.flew, "and the arrow is not loosed when he lets go")
+	m.queue_free()
+
+func test_the_one_good_hand_cannot_shoot_a_bow_taken_up_from_the_sand() -> void:
+	var m := _match()
+	var e = _guest(m)
+	var f: Fighter = e.f
+	for i in 30:
+		await get_tree().physics_frame
+	_break_arm(f, "R")   # the bow's own arm: the bow falls
+	for i in 40:
+		await get_tree().physics_frame
+	var lost: Weapon = null
+	for lw in Combat.current.loose_weapons:
+		if is_instance_valid(lw) and lw.design.has("shoots"):
+			lost = lw
+	t.check(lost != null and f.weapons.R == null, "the bow fell from the broken arm")
+	if lost:
+		t.check(f.pick_up("L", lost), "the left hand took it up")
+		for i in 30:
+			await get_tree().physics_frame
+		var r: Dictionary = await _volley(m, e)
+		t.check(not r.flew and r.before == 0.0, "but it will not draw with one hand (draw %.2f, arrows: %s)" % [r.before, r.flew])
+	m.queue_free()
+
+## The player is told why the string will not come back (once in a while, never while he is not trying).
+func test_the_player_is_told_why_the_bow_will_not_draw() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none"}, "headless": true, "seed": 3, "loadout": {"main": "bow", "off": ""}})
+	for i in 20:
+		await get_tree().physics_frame
+	var f: Fighter = m.me.f
+	var bow: Weapon = f.weapons.R
+	t.check(bow != null, "he holds a bow")
+	var notes := []
+	m.feed.connect(func(txt): notes.append(txt))
+	_break_arm(f, "L")
+	m.throwables._draw_bow(m.me, bow, {"power": false}, 0.016)
+	t.eq(notes.size(), 0, "he is told nothing while he is not drawing")
+	for i in 30:
+		m.throwables._draw_bow(m.me, bow, {"power": true}, 0.016)
+	t.eq(notes.size(), 1, "told once as he tries, not at every frame")
+	m.time += 5.0
+	m.throwables._draw_bow(m.me, bow, {"power": true}, 0.016)
+	t.eq(notes.size(), 2, "and again a while later")
+	t.check(float(bow.get_meta("draw", 0.0)) == 0.0, "the string is not drawn")
+	m.queue_free()
+
+## A bot archer with an arm out has nothing to loose: he comes in and fights, not circles at range.
+func test_an_archer_who_cannot_draw_comes_in_instead_of_circling_at_range() -> void:
+	var m := _match()
+	var e = m.spawn_fighter({"kind": "bot", "name": "A", "loadout": {"main": "bow", "off": ""}, "team": 2, "pos": Vector3(0, 0, 0), "yaw": 0.0, "diff": 0.7, "personality": "archer"})
+	var v := _victim(m, Vector3(0, 0, 7.0))
+	for i in 40:
+		await get_tree().physics_frame
+	var b: Bot = e.bot
+	var inp: Dictionary = b.update(1.0 / 120.0, v, m._world_of(e))
+	t.check(absf(float(inp.mz)) < 0.1, "at the range he likes he holds his ground (mz %.2f)" % float(inp.mz))
+	_break_arm(e.f, "L")
+	inp = b.update(1.0 / 120.0, v, m._world_of(e))
+	t.check(float(inp.mz) > 0.3, "with an arm broken he walks in on the man (mz %.2f)" % float(inp.mz))
+	m.queue_free()

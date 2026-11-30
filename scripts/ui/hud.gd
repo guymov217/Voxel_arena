@@ -89,14 +89,6 @@ var charge := 0.0
 var mind_ring: Control          # the Hand of Jupiter's grip, a ring round the crosshair that empties in its three seconds
 var mind_left := 0.0
 var mind_glow: TextureRect      # and a gold light at the edges of the captor's view while it lasts
-var hit_mark_on := true         # Settings (Blows in sight)
-var hit_mark: Control           # where his own blow landed when he cannot see the spot: a ring that closes in on it, over everything; off the screen, an arrow at the edge toward it
-var _mark_t := -1.0             # (the my_hit it is for)
-var _mark_age := 9.0
-var _mark_at := Vector2.ZERO    # (where it is drawn, in the HUD's own units)
-var _mark_out := false
-var _mark_dir := Vector2.ZERO
-const MARK_LIFE := 0.55
 ## The thrust switched on (C): the crosshair turns into a spear's point with the stab's depth
 ## beside it, and a tag under it says so and how to stab and leave (user: a toggle, with a sign
 ## the player sees).
@@ -120,7 +112,6 @@ var hands_t := -100.0
 func _init(m: Match) -> void:
 	match_ = m
 	head_blur = bool(Save.get_value("settings", {}).get("headBlur", false))
-	hit_mark_on = bool(Save.get_value("settings", {}).get("camSight", true))
 
 # ---------- Styles ----------
 
@@ -981,78 +972,6 @@ func _build_crosshair() -> void:
 	mind_ring.visible = false
 	root.add_child(mind_ring)
 	root.add_child(charge_hint)
-	hit_mark = Control.new()
-	hit_mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hit_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hit_mark.draw.connect(_draw_hit_mark)
-	hit_mark.visible = false
-	root.add_child(hit_mark)
-
-## The ring (or, off the screen, the arrow) of `hit_mark`: it closes in on the spot at once and fades.
-func _draw_hit_mark() -> void:
-	var k := clampf(_mark_age / MARK_LIFE, 0.0, 1.0)
-	var a := 1.0 - k * k
-	var c := Color(1.0, 0.9, 0.55, a)
-	var dark := Color(0, 0, 0, 0.55 * a)
-	if _mark_out:
-		var d := _mark_dir
-		var side := Vector2(-d.y, d.x)
-		var base := _mark_at - d * 11.0
-		var tip := _mark_at + d * 19.0
-		hit_mark.draw_colored_polygon(PackedVector2Array([tip + d * 4.0, base + side * 19.0, base - side * 19.0]), dark)
-		hit_mark.draw_colored_polygon(PackedVector2Array([tip, base + side * 14.0, base - side * 14.0]), c)
-		return
-	var r := lerpf(46.0, 19.0, 1.0 - pow(1.0 - minf(1.0, k * 2.5), 2.0))
-	hit_mark.draw_arc(_mark_at, r, 0.0, TAU, 40, dark, 7.0, true)
-	hit_mark.draw_arc(_mark_at, r, 0.0, TAU, 40, c, 3.5, true)
-	for i in 4:
-		var d := Vector2.from_angle(float(i) * PI / 2.0 + PI / 4.0)
-		hit_mark.draw_line(_mark_at + d * (r + 3.0), _mark_at + d * (r + 14.0), dark, 6.0, true)
-		hit_mark.draw_line(_mark_at + d * (r + 3.0), _mark_at + d * (r + 14.0), c, 3.5, true)
-	hit_mark.draw_circle(_mark_at, 5.0, dark)
-	hit_mark.draw_circle(_mark_at, 3.0, c)
-
-## A blow of the player's own that lands where he cannot see it (his own head, trunk, arm or shield between the camera and the spot, the foe's own body, the edge of the screen, or behind the view)
-## is marked: a ring closing in on the spot, drawn over everything, or at the screen's edge an arrow toward it. Decided as the blow lands (CameraRig.spot_hidden); a spot in plain sight gets
-## nothing, the sparks there say it. The camera does not move for it (the player turns it, always).
-func _hit_mark_step(dt: float) -> void:
-	if not hit_mark_on:
-		return
-	var mh: Dictionary = match_.my_hit
-	var cam = match_.cam
-	if not mh.is_empty() and float(mh.t) != _mark_t:
-		_mark_t = float(mh.t)
-		_mark_age = 9.0
-		if is_instance_valid(cam) and cam is CameraRig and (cam as CameraRig).spot_hidden(mh.p, mh.get("f"), mh.get("skip", [])):
-			_mark_age = 0.0
-	if _mark_age >= MARK_LIFE:
-		if hit_mark.visible:
-			hit_mark.visible = false
-		return
-	if not is_instance_valid(cam) or not (cam is CameraRig):
-		_mark_age = 9.0
-		return
-	_mark_age += dt
-	var pos: Vector3 = mh.p
-	var foe = mh.get("f")
-	if is_instance_valid(foe) and foe is Fighter and mh.get("rel") is Vector3:
-		pos = (foe as Fighter).torso.global_position + (mh.rel as Vector3)
-	var local: Vector3 = (cam as CameraRig).global_transform.affine_inverse() * pos
-	var sp := (cam as CameraRig).unproject_position(pos) / ui_scale
-	var edge := 34.0
-	var size := root.size
-	if local.z < 0.0 and sp.x >= edge and sp.x <= size.x - edge and sp.y >= edge and sp.y <= size.y - edge:
-		_mark_out = false
-		_mark_at = sp
-	else:
-		_mark_out = true
-		var d := Vector2(local.x, -local.y)
-		d = d.normalized() if d.length() > 0.001 else Vector2(0.0, 1.0)
-		var half := size * 0.5 - Vector2(edge, edge)
-		_mark_at = size * 0.5 + d * minf(half.x / maxf(absf(d.x), 0.0001), half.y / maxf(absf(d.y), 0.0001))
-		_mark_dir = d
-	hit_mark.visible = true
-	hit_mark.queue_redraw()
 
 # ---------- Events ----------
 
@@ -1315,7 +1234,6 @@ func _process(dt: float) -> void:
 		mind_left = float(gm.left)
 		mind_ring.queue_redraw()
 	mind_glow.modulate.a = lerpf(mind_glow.modulate.a, (0.6 + 0.4 * sin(Time.get_ticks_msec() / 140.0) * 0.5 + ch * 0.5) if not gm.is_empty() else 0.0, minf(1.0, dt * 6.0))
-	_hit_mark_step(dt)
 	charge_bar.visible = ch > 0.0
 	charge_hint.visible = ch > 0.0
 	if ch > 0.0 and match_.me and is_instance_valid(match_.me.f):

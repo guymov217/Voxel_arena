@@ -107,42 +107,6 @@ static func _hides_in(inv: Transform3D, e: Vector3, eye: Vector3, to: Vector3) -
 				return false
 	return t1 < 0.97
 
-## Whether the spot `p` (where a blow of his landed on `foe`) is out of his sight from here: behind the camera, off the screen (or in its outer margin), or with a body or a weapon between
-## (a ray from the eye is stopped more than a hand's breadth short of it; the foe's own near surface, and what struck, `skip`, are not in the way: they are what he sees land). Only that
-## it is told: the camera never moves for it (user: the player turns it, always, and only a wall moves it); the HUD marks the spot (Hud._hit_mark_step).
-const SPOT_MARGIN := 0.05    # (of the screen's size) how near its edge a spot is lost to sight
-func spot_hidden(p: Vector3, foe = null, skip: Array = []) -> bool:
-	if not is_inside_tree():
-		return false
-	if is_position_behind(p):
-		return true
-	var size := get_viewport().get_visible_rect().size
-	var sp := unproject_position(p)
-	if sp.x < size.x * SPOT_MARGIN or sp.x > size.x * (1.0 - SPOT_MARGIN) or sp.y < size.y * SPOT_MARGIN or sp.y > size.y * (1.0 - SPOT_MARGIN):
-		return true
-	var q := PhysicsRayQueryParameters3D.create(global_position, p, VoxelPart.LAYER_BODY | VoxelPart.LAYER_WEAPON | VoxelPart.LAYER_CORPSE)
-	var ex: Array[RID] = []
-	for o in skip:
-		if is_instance_valid(o) and o is CollisionObject3D:   # (what struck may have gone: a weapon let go of, a man freed)
-			ex.append((o as CollisionObject3D).get_rid())
-	var space := get_world_3d().direct_space_state
-	for i in 8:
-		q.exclude = ex
-		var hit := space.intersect_ray(q)
-		if hit.is_empty():
-			return false
-		var col = hit.collider
-		var reach: float = (hit.position as Vector3).distance_to(p)
-		if reach <= 0.2:
-			return false   # (its own surface, where it landed)
-		if foe != null and col is VoxelPart and col.fighter == foe and reach <= 0.5:
-			return false   # (the foe's near side, with the blow some way into him)
-		if col is VoxelPart and (col as VoxelPart).severed:
-			ex.append((col as CollisionObject3D).get_rid())   # (a cut-off piece does not hide a thing)
-			continue
-		return true
-	return true
-
 ## The camera in a fight (user: in every state the player must see where he hits the foe, in the third person and in a comfortable view, nothing silly). It is still the player's, turned by his
 ## mouse and by nothing else but a wall; only its place is let go a little. While a foe is within reach it sits a little further out over the shoulder it is on (`CLEAR_OUT`: about where it goes to
 ## aim a throw), where his own head and trunk screen less of the foe and of where blows land, and the character stands a little left of the middle of the picture with the foe in it; it goes there

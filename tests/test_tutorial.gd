@@ -105,7 +105,7 @@ func test_the_forge_lesson_goes_step_by_step() -> void:
 	var ls: ForgeLesson = f.lesson
 	t.check(ls != null and f.lesson_card != null, "a lesson, its card over the view")
 	t.eq(String(ls.view().title), "Quick start", "first, the cards")
-	f._pick_base(String(ForgeLib.BASES.keys()[0]))
+	f._pick_base("silly")
 	await _next(ls, "Twists", "a base picked")
 	f._toggle_pick(String(f.dealt[0]))
 	await _next(ls, "Shape by hand", "a twist taken")
