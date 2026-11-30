@@ -970,8 +970,9 @@ that may wrap (`UIStyle.label` wraps by default) is asked for no width by a row 
 host's "Who can find this room" beside its switch the same; both now keep to one line. An Arena room's eight places are the smaller card (`LobbyScreen.CARD_SMALL`, a 0.8 medallion; a campaign room's four keep the
 large one: `small_cards`), the talk's log a little shorter, and the places sit in a scroller (`LobbyPlaces`) that `_fit` sizes every quarter of a second to what the screen leaves after the head, the talk and the buttons
 (the plate's own margins `FIT_PLATE`, some air above and below it, at the least `FIT_LEAST` of the places): at 1600x900 the room of eight is 820 high with no scrolling at all, and a window made small by the UI scale
-(Options, up to 1.6) scrolls the places between the head and the talk instead of pushing the buttons off. `tests/test_lobby.gd` stands a full room (the longest names, a place kept for a friend) at nine window sizes, at four
-UI scales, in all sixteen languages (as a Steam host, with its switch, and as a campaign host with his row of saves) and asks that the plate and every button are on the screen, the count one line, and no label under
+(Options, up to 1.6) scrolls the places between the head and the talk instead of pushing the buttons off (the room is 1180 wide: above a scale of 1.27 the screen is narrower than its plate and its right edge is cut, as
+that of every wide screen of the menu is: not changed here). `tests/test_lobby.gd` stands a full room (the longest names, a place kept for a friend) at nine window sizes, at four
+screen heights (900, 720, 643 and 562: what the UI scale leaves; a headless window takes none, so they are sub-viewports), in all sixteen languages (as a Steam host, with its switch, and as a campaign host with his row of saves) and asks that the plate and every button are on the screen, the count one line, and no label under
 24 px wide.
 
 **Public rooms** (`Net.host_steam`, `Net.set_room_visibility`, `LobbyFilter`, `Menu._mp`). A Steam room is **Public** (Steam's public lobby: in
