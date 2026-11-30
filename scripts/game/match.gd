@@ -1614,7 +1614,7 @@ func _physics_process(dt: float) -> void:
 			"bot":
 				var tgt = nearest_enemy(e, true)
 				var mt = e.get("manual_target")
-				if mt != null and mt.f.alive and mt.team != e.team:
+				if mt != null and is_instance_valid(mt.f) and mt.f.alive and mt.team != e.team:   # (the man a bot was set on may have been taken off the sand since)
 					tgt = mt
 				if tgt:
 					var d: Vector3 = tgt.f.torso.global_position - f.torso.global_position
@@ -3600,6 +3600,15 @@ const UNFIT_OUT := 5.0
 const DOWN_OUT := 12.0
 func _unfit(e: Dictionary, dt: float) -> bool:
 	var f = e.f
+	# A statue can fight no more, however whole he is (user: when every player is turned to stone, that is the end of the fight too): out of it at once, and counted fallen, as a man
+	# down for good is, in the modes that stand the fallen up again (his time runs from the stone).
+	if f is Fighter and f.alive and f.petrified:
+		e.unfit_t = float(e.get("unfit_t", 0.0)) + dt
+		e.stone_out = true
+		return true
+	if e.get("stone_out", false):
+		e.stone_out = false   # (let go of the stone: a man again, from nothing)
+		e.unfit_t = 0.0
 	var down: bool = f is Fighter and f.alive and f.state != "stand"
 	# Only standing a while counts as being up again: one who keeps half rising and falling
 	# back is still down.
@@ -4645,14 +4654,6 @@ func mind_wait_local() -> float:
 	if role == "guest":
 		return maxf(0.0, mind_ready_local - time)
 	return social.mind_wait(me)
-
-## Whether the local player has the glove in his bag, recharged and not at work: the grip would close if he used it now.
-func mind_glove_ready() -> bool:
-	if me == null or not is_instance_valid(me.get("f")) or not me.f.alive or over:
-		return false
-	if not Throwables.hotbar_of(me.get("inventory", {})).has("telekinesis"):
-		return false
-	return mind_wait_local() <= 0.0 and local_mind().is_empty()
 
 ## A man hurled or slammed is followed through the air by a trail of gold, on this screen (the guests are told by the grip's "hurl" or "slam").
 func mind_flight_fx(t) -> void:

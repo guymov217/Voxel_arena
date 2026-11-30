@@ -354,7 +354,7 @@ func test_the_nemean_lion_and_the_phoenix_are_drawn_tinted_and_called_by_their_b
 	var nem = m.spawn_beast({"beast": "nemean", "team": Match.ENEMY_TEAM, "pos": Vector3(4, 0.1, 6.0), "yaw": PI})
 	t.eq(Voices.file_key(nem.f, "call"), "lion_call", "it has a lion's rendered voice")
 	var ph = m.spawn_beast({"beast": "phoenix", "team": Match.ENEMY_TEAM, "pos": Vector3(-4, 0.1, 6.0), "yaw": PI})
-	t.eq(Voices.file_key(ph.f, "hurt"), "griffin_hurt", "and the Phoenix, a bird, the griffin's")
+	t.eq(Voices.file_key(ph.f, "hurt"), "phoenix_hurt", "and the Phoenix, a bird of fire, a voice of its own (not the griffin's)")
 	t.check(nem.f.display_name.contains("Nemean") and ph.f.display_name.contains("Phoenix"), "and their own names (%s, %s)" % [nem.f.display_name, ph.f.display_name])
 	m.queue_free()
 
@@ -622,7 +622,7 @@ func test_the_phoenix_is_a_firebird_with_a_body_of_its_own() -> void:
 		var d := FineBody.beast_data("phoenix", n)
 		t.check(d.has("cells") and (d.cells as PackedInt32Array).size() > 0, "and %s is sculpted" % n)
 	t.check(bool(def.flies) and String(def.breath) == "fire" and bool(def.rebirth), "it flies, breathes fire and is reborn")
-	t.eq(String(def.voice), "griffin", "with the griffin's voice")
+	t.check(not def.has("voice") and not def.has("as"), "with a voice of its own (phoenix_call, not the griffin's)")
 	t.check(not by.has("legBL") and not by.has("legBR"), "it has no hind legs: it is a bird")
 	# (A joint is where two parts meet: it lies within the part it hangs from, and within its own.)
 	for n in by:

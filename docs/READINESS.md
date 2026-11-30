@@ -483,7 +483,7 @@ long campaign on real hardware before a release date is set.
 - Everything above was checked headless and with a software renderer; lighting, shadows and
   frame rate must be looked at on a real GPU.
 - The Hand of Jupiter was remade (the owner: "implement all of it", then "invest in the effects"): a visible great golden hand, tethers of
-  lightning, a glow, a sigil and a hum for everyone in the room; a bracket on the foe the grip would take (giants dimmed); a hurl at
+  lightning, a glow, a sigil and a hum for everyone in the room (no marker on the foe it would take: the owner had it taken out); a hurl at
   19 m/s judged at the impact (a standing, healthy man loses about 44% of his blood and 140 voxels; a slam about 207 voxels, with a
   shock of 3.2 m that throws men down); a recharge of 20 s in place of "twice a bout"; a hard blow on the captor (16 and more) or his
   death breaks the grip. Tested headless (tests/test_pots.gd: the mechanics, the messages' sanitising, the recharge, the counterplay);

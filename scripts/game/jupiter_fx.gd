@@ -3,14 +3,12 @@ extends Node3D
 ## The Hand of Jupiter, seen and heard (user: nothing showed the grip but a few sparks; "invest in the effects"). A grip is a great golden hand that comes down out of a shaft of light and closes
 ## on the man, a glow round him with golden motes rising off it, a sigil turning on the sand under him, three bolts of lightning that leap from the captor's gloved hand to him (and fork), a gold
 ## light on the sand, and a hum that rises with the grip. A slam wound up shows on the sand how far its shock will reach. When it lets go: the hand opens and goes up, a crack; a hurled man
-## trails gold as he flies; where he lands there is a flash, a ring of shock, sparks, dust and a shake of the view, and for a slam cracks in the sand and bolts running over it. And for the man whose
-## glove is ready, a bracket on the foe the grip would take (a dim crossed one on a giant it cannot).
+## trails gold as he flies; where he lands there is a flash, a ring of shock, sparks, dust and a shake of the view, and for a slam cracks in the sand and bolts running over it.
 ## Drawn from Match.mind_links (a host's own grips, a guest's from the host's `mind` messages) and the host's `fx` messages, so every screen in the room sees the same. Visuals and sound only:
 ## nothing here touches the fight. Every shape is made of its own UVs in a shader, or of boxes: no textures to make.
 
 const GOLD := Color(1.0, 0.78, 0.28)
 const HOT := Color(1.0, 0.96, 0.78)
-const MARK_S := 1.5            # the bracket's size, m
 const FADE_IN := 0.2
 const FADE_OUT := 0.5
 const REACH_T := 0.4           # the hand comes down and closes in this
@@ -151,9 +149,6 @@ var _warm_nodes: Array = []
 var _warm_frames := 0
 var _ribbon_mat: StandardMaterial3D = null     # (lightning: seen through bodies)
 var _ground_mat: StandardMaterial3D = null     # (cracks and bolts on the sand: hidden by what stands in front)
-var _mark: Sprite3D = null
-var _tex_ready: ImageTexture = null
-var _tex_big: ImageTexture = null
 var _clock := 0.0
 var _shake_t := 0.0
 var _shake_k := 0.0
@@ -434,7 +429,6 @@ func _process(dt: float) -> void:
 	_rings_step(dt)
 	_marks_step(dt)
 	_shake_step(dt)
-	_preview()
 
 ## As it lets go: a crack, and a burst of gold off him.
 func _release(v: Dictionary) -> void:
@@ -841,76 +835,3 @@ func _marks_step(dt: float) -> void:
 							pts.append(from.lerp(to, o.x) + side * (o.y * dir.length()) + Vector3(0, 0.12 + absf(o.z) * dir.length() * 0.5, 0))
 						_ribbon(im, pts, Vector3.ZERO, 0.07, 0.8, Color(GOLD.r, GOLD.g, GOLD.b, 0.5 * a), true, _ground_mat)
 						_ribbon(im, pts, Vector3.ZERO, 0.026, 0.75, Color(1.0, 0.98, 0.85, 0.95 * a), true, _ground_mat)
-
-# ---------- The bracket on the man the grip would take ----------
-
-## A square's four corners, in gold; or, in a dim grey, with a cross through it (a foe the grip cannot take).
-static func _bracket_tex(col: Color, cross: bool) -> ImageTexture:
-	var n := 128
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var arm := 30
-	var th := 6
-	var inset := 8
-	for pass_i in 2:
-		var g: int = th + (4 if pass_i == 0 else 0)
-		var c := Color(col.r, col.g, col.b, 0.28 if pass_i == 0 else 1.0)
-		var o := inset - (2 if pass_i == 0 else 0)
-		for corner in 4:
-			var cx: int = o if corner % 2 == 0 else n - o
-			var cy: int = o if corner < 2 else n - o
-			var sx: int = 1 if corner % 2 == 0 else -1
-			var sy: int = 1 if corner < 2 else -1
-			var rx := Rect2i(mini(cx, cx + sx * arm), mini(cy, cy + sy * g), arm, g)
-			var ry := Rect2i(mini(cx, cx + sx * g), mini(cy, cy + sy * arm), g, arm)
-			img.fill_rect(rx, c)
-			img.fill_rect(ry, c)
-	if cross:
-		for k in range(-26, 27):
-			for w in 3:
-				var x := n / 2 + k
-				var y1 := n / 2 + k + w
-				var y2 := n / 2 - k + w
-				if y1 >= 0 and y1 < n:
-					img.set_pixel(x, y1, Color(col.r, col.g, col.b, 0.9))
-				if y2 >= 0 and y2 < n:
-					img.set_pixel(x, y2, Color(col.r, col.g, col.b, 0.9))
-	return ImageTexture.create_from_image(img)
-
-func _preview() -> void:
-	var at := Vector3.ZERO
-	var size := 1.0
-	var big := false
-	var show := false
-	if m.mind_glove_ready() and m.cam != null:
-		var from: Vector3 = m.cam.global_position
-		var dir: Vector3 = -m.cam.global_basis.z
-		var pick: Dictionary = m.social.mind_pick(m.me, from, dir)
-		var o = pick.best if pick.best != null else pick.big
-		if o != null and is_instance_valid(o.f):
-			show = true
-			big = pick.best == null
-			at = o.f.torso.global_position
-			size = float(o.f.S)
-	if not show:
-		if _mark != null:
-			_mark.visible = false
-		return
-	if _mark == null:
-		_tex_ready = _bracket_tex(GOLD, false)
-		_tex_big = _bracket_tex(Color(0.62, 0.6, 0.58), true)
-		_mark = Sprite3D.new()
-		_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_mark.shaded = false
-		_mark.double_sided = true
-		_mark.no_depth_test = true
-		_mark.transparent = true
-		_mark.render_priority = 20
-		_mark.pixel_size = MARK_S / 128.0
-		_mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_mark)
-	_mark.visible = true
-	_mark.texture = _tex_big if big else _tex_ready
-	_mark.global_position = at
-	_mark.scale = Vector3.ONE * size * (1.0 + 0.05 * sin(_clock * 6.0))
-	_mark.modulate = Color(1, 1, 1, 0.55 if big else 0.9)

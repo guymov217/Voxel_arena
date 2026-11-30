@@ -212,7 +212,7 @@ func test_a_try_of_the_glove_that_finds_nobody_costs_nothing() -> void:
 	await _steps(3)
 	t.check(m.social.minds.is_empty() and m.social.mind_wait(me) == 0.0, "nobody in the crosshair: nothing is seized, and the glove is ready for the next try")
 	t.check(lines.any(func(s): return s.contains("closes on nothing")), "he is told so (%s)" % str(lines))
-	# What the crosshair would mark: the foe that would be taken, or the one too big (Social.mind_pick, what the bracket on the screen shows).
+	# Whom the grip would take, or the one too big (Social.mind_pick).
 	var from := Vector3(6, 1.4, -4)
 	var pick: Dictionary = m.social.mind_pick(me, from, (g.torso.global_position - from).normalized())
 	t.check(pick.best == null and pick.big != null and is_same(pick.big.f, g), "the pick finds the giant as too big, and nobody to take")
@@ -396,7 +396,6 @@ func test_the_grip_is_drawn_and_goes_when_it_lets_go() -> void:
 	fx.track_flight(v)
 	await _steps(5)
 	t.eq(fx._flights.size(), 1, "a man in flight is followed by a trail")
-	t.check(JupiterFx._bracket_tex(JupiterFx.GOLD, false).get_width() == 128 and JupiterFx._bracket_tex(Color(0.6, 0.6, 0.6), true).get_height() == 128, "the brackets are made")
 	fx.queue_free()
 	m.queue_free()
 

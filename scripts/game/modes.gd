@@ -342,7 +342,7 @@ func _stand_up(dt: float) -> void:
 			continue
 		if e.f.alive:
 			if float(e.get("unfit_t", 0.0)) >= Match.UNFIT_OUT:
-				e.f.die("wounds")
+				e.f.die("wounds")   # (a statue too, in his turn: he stands up again a man)
 			continue
 		if e.get("swapping", false):
 			continue
@@ -444,7 +444,7 @@ func _clock_end() -> void:
 	_win(winner)
 
 func _alive_fighters() -> Array:
-	return m.entities.filter(func(e): return e.f.alive and e.kind != "beast")
+	return m.entities.filter(func(e): return e.kind != "beast" and e.f.alive and not e.f.petrified)   # (a statue is no one on his feet)
 
 func _hill(dt: float) -> void:
 	var inside: Array = _alive_fighters().filter(func(e): return Vector2(e.f.torso.global_position.x - hill.p.x, e.f.torso.global_position.z - hill.p.z).length() < hill.r)
@@ -456,7 +456,7 @@ func _hill(dt: float) -> void:
 			m.feed.emit(Loc.t("%s holds the hill") % e.f.display_name)
 	var k = m.entity_by_id(int(hill.king)) if hill.king != null else null
 	for e in m.entities:
-		if e.kind == "bot" and k and k.f.alive and e != k:
+		if e.kind == "bot" and k and is_instance_valid(k.f) and k.f.alive and e != k:
 			e.manual_target = k
 
 func _last_limb(dt: float) -> void:
@@ -566,7 +566,7 @@ func check(dt: float) -> void:
 		return
 	# One who has lain unable to stand for a while is out (Match._unfit), as in any bout.
 	var alive: Array = m.entities.filter(func(e): return e.f.alive and not m._unfit(e, dt) and not e.get("harmless", false))
-	var humans_alive: Array = m.humans().filter(func(e): return e.f.alive and float(e.get("unfit_t", 0.0)) < Match.UNFIT_OUT)
+	var humans_alive: Array = m.humans().filter(func(e): return e.f.alive and not e.f.petrified and float(e.get("unfit_t", 0.0)) < Match.UNFIT_OUT)
 	# A fight on a clock ends on the clock, whoever is standing.
 	if time_s > 0.0:
 		_clock_end()

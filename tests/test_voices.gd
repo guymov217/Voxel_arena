@@ -32,11 +32,11 @@ func test_who_cries_what() -> void:
 func test_every_voice_is_rendered() -> void:
 	var keys := []
 	for sp in Data.beasts.keys():
-		var body := String(Data.beasts[sp].get("voice", Data.beasts[sp].get("as", sp)))   # (one that wears another's body has its voice, and one with a voice of its own named is called by that: the Phoenix's is the griffin's)
+		var body := String(Data.beasts[sp].get("voice", Data.beasts[sp].get("as", sp)))   # (one that wears another's body has its voice: the Nemean Lion's is a lion's)
 		for ev in ["call", "hurt", "death"]:
 			if not keys.has("%s_%s" % [body, ev]):
 				keys.append("%s_%s" % [body, ev])
-	for g in Voices.GIANTS:
+	for g in Voices.BOSS_VOICES:
 		for ev in ["call", "hurt", "death"]:
 			keys.append("%s_%s" % [g, ev])
 	for th in ["man_light", "man_mid", "man_heavy"]:
@@ -102,6 +102,41 @@ func test_the_cyclops_screams_when_blinded() -> void:
 			t.check(ResourceLoader.exists(path) or FileAccess.file_exists(path), "%s is there" % path.get_file())
 	t.check(Sfx._voice_stream("cyclops_rage") != null, "the scream loads as a stream")
 	t.check(Sfx._voice_stream("cyclops_rampage") != null, "and the raging")
+	m.queue_free()
+
+## Medusa is a woman, with a voice of her own (Warfork's female voices, `tools/build_voices.py`): her stare opens with her cry
+## (not a cry of pain), she is hurt in her own throat and dies in it. The Phoenix sings in a voice of its own, where it and the
+## griffin had one between them (user: "the same, and maddening"), and neither's cry is a three-second din any more.
+func test_medusa_is_a_woman_and_the_phoenix_and_the_griffin_do_not_sound_alike() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none"}, "headless": true, "seed": 3})
+	var man: Fighter = m.me.f
+	man.mods["voice"] = "medusa"
+	t.eq(Voices.giant_voice(man), "medusa", "a boss of the voice 'medusa' has it")
+	t.eq(Voices.file_key(man, "gaze"), "medusa_call", "her stare begins with her cry")
+	t.eq(Voices.file_key(man, "effort"), "medusa_effort", "her swing's effort is a short shout of its own (her long cry is for her stare)")
+	t.eq(Voices.file_key(man, "hurt"), "medusa_hurt", "she is hurt in her own throat")
+	t.eq(Voices.file_key(man, "grave"), "medusa_hurt", "a blow that takes a limb too")
+	t.eq(Voices.file_key(man, "death"), "medusa_death", "and dies in it")
+	t.check(is_equal_approx(Voices.pitch_of_species(man), Voices.pitch_of(man)), "her rendered voice is not shifted again")
+	man.mods.erase("voice")
+	var ph = m.spawn_beast({"beast": "phoenix", "team": Match.ENEMY_TEAM, "pos": Vector3(-4, 0.1, 6.0), "yaw": PI})
+	var gr = m.spawn_beast({"beast": "griffin", "team": Match.ENEMY_TEAM, "pos": Vector3(4, 0.1, 6.0), "yaw": PI})
+	for ev in ["call", "hurt", "death", "gaze"]:
+		t.check(Voices.file_key(ph.f, ev) != Voices.file_key(gr.f, ev), "%s: the Phoenix's is not the griffin's (%s, %s)" % [ev, Voices.file_key(ph.f, ev), Voices.file_key(gr.f, ev)])
+	t.eq(Voices.file_key(ph.f, "gaze"), "phoenix_call", "its gust begins with its own cry")
+	t.eq(Voices.file_key(gr.f, "gaze"), "griffin_call", "and the griffin's with its own")
+	for k in ["griffin_call", "phoenix_call", "medusa_call"]:
+		var takes: Array = Sfx._voice_takes(k)
+		t.check(takes.size() >= 3, "%s has its takes (%d)" % [k, takes.size()])
+		for st in takes:
+			var secs: float = (st as AudioStream).get_length()
+			t.check(secs > 0.3 and secs < 2.8, "a take of %s is short (%.2f s; the old griffin's was 3.2)" % [k, secs])
+	t.check(Sfx._voice_takes("medusa_hurt").size() >= 4, "Medusa's cries of pain vary (they come every few seconds)")
+	for st in Sfx._voice_takes("medusa_effort"):
+		t.check((st as AudioStream).get_length() < 0.7, "and her shout as she strikes is short (%.2f s)" % (st as AudioStream).get_length())
+	t.check(Sfx._voice_takes("medusa_effort").size() >= 3, "in takes")
 	m.queue_free()
 
 ## Blinded, the Cyclops' rampage goes on: the raging cry comes again and again while he rages.

@@ -136,7 +136,7 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   was; Ictus raises the damage a blow is held to as well as its weight.
 - **The Hand of Jupiter**: a telekinesis glove from the market (never used up: it recharges 20 s after a grip ends, `Social.MIND_RECHARGE`)
   seizes the foe under the crosshair, up to 12 m off (a man or a beast; not a giant, not the great monsters of myth), for three seconds.
-  A bracket on the man the grip would take shows while the glove is ready (a dim crossed one on a giant it cannot; a miss costs nothing);
+  A try that finds nobody costs nothing (nothing is drawn on a foe before the grip: user, the gold bracket on whoever was looked at was taken out);
   the wheel draws him nearer or further (1.3 to 6 m); a tap on F hurls him at 19 m/s and F held for half a second slams him into the sand.
   The landing is judged at the impact, by his speed (`Social.MIND_LAND_K`: a hurl is about 36, nearly half a standing man's blood, a slam
   about 43, and the men within 3.2 m of a slam are thrown down), and a hard blow on the captor (16 and more) or his death breaks the grip.
@@ -685,7 +685,10 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   - *Stone* (`scripts/fighter/stone.gd`): a limb turned to stone goes grey from where it was touched, a few thousand voxels a
     step, is no use (`VoxelPart.function` 0.01), bleeds nothing and takes no fire, and only chips under a blow; a heavy blunt blow
     (or enough chips) breaks the part off, bloodless, as rubble that crumbles in a few seconds. A man whose trunk is stone is a
-    statue, held where he stood and out of the bout (`Fighter.petrified`, `is_beaten`: a party of statues has lost the bout);
+    statue, held where he stood and out of the bout (`Fighter.petrified`, `is_beaten`: a party of statues has lost the bout, in every
+    mode and at once, not after the five seconds of a man lying unable to stand: `Match._unfit` counts a statue unfit and the fallen
+    stand up again a man in the fights that stand them up; user: "when all the players turn to stone that is the end of the fight too,
+    they cannot fight", `tests/test_stone_ends_the_bout.gd`);
     a statue can be broken like marble (a limb comes off and he is a limb short; the trunk or the head goes and he is dead,
     "shattered"). Stone is *bound* to what turned it (`stone_src`): when Medusa dies every man she made stone is flesh again;
     what has no keeper (the Basilisk's) is left on him as a carried wound (`Body.stone`): the physician wakes the limb
@@ -725,6 +728,12 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
     and fire and not blood, a cut artery's jet, a stump's stream and a wound's drip are embers too (`bleeds: fire` in its data, `VoxelPart.POURS`, `Match._firebird_hit_fx`), the sand takes no
     mark of blood and its dying leaves no pool (`bloodless`). A stare is a lamp at the creature's eyes in its own
     colour, with glints now and then, a flash when it falls; and a limb freed from stone (Medusa dead, the physician) gives off golden motes.
+  - *Voices* (`art/audio/voices`, built by `tools/build_voices.py`; `Voices`, `tests/test_voices.gd`): Medusa's is a woman's (Warfork's real
+    female player voices: a breath drawn, a cry, her death, a short shout as she strikes, pitched down with the throat kept so she stays a woman, and the
+    hiss of her snakes under and after the cry; a boss's `mods.voice`, `Voices.BOSS_VOICES`, and her stare begins with her cry, not a cry of pain), the Phoenix
+    sings (a day bird's notes an octave down and slower, swaying, the snaps of a fire beneath them) and the griffin's is a great bird's
+    caw over a cat's snarl, short and no louder than the lion's. The two used to have one voice between them, a gull's wail three
+    seconds long at -10 LUFS against the lion's -16 (user: "the same, and maddening").
 - **Multiplayer**: host-authoritative. Guests send input; the host sends snapshots, spawns, voxel
   losses and effects.
 

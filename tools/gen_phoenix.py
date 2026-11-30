@@ -29,7 +29,7 @@ rng = random.Random(11)
 # The stats it had as a griffin's body in another colour (the entry's, kept); what is new is its body.
 STATS = {"name": "The Phoenix", "scale": SCALE, "grow": 1.2, "height": 0.727, "ai": "hunter", "speed": 8.5, "bite": 28, "lunge": 7.0,
          "lungeUp": 2.2, "stalkRadius": 3.2, "cooldown": 1.7, "maul": False, "flies": True, "breath": "fire", "breathRange": 5.0,
-         "harmless": False, "multiHead": False, "mult": 0.6, "fur": 0xD9501C, "toughness": 1.35, "rebirth": True, "voice": "griffin", "bleeds": "fire", "bloodless": True}
+         "harmless": False, "multiHead": False, "mult": 0.6, "fur": 0xD9501C, "toughness": 1.35, "rebirth": True, "bleeds": "fire", "bloodless": True}
 
 
 def quat_x(deg):

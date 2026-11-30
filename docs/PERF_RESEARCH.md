@@ -1228,3 +1228,38 @@ One foe adds 137 nodes. So a warm foe is no stop of its own on a faster machine 
 a long frame (6-7 steps at once) more than a chunk. Ideas, none done: `Physique._frame` could let a chunk wait while the frame it would land in has already run long (the time since the frame began), and the first foe's
 dressing (92 ms cold, the fine shells made once for the session) could be made behind the veil of a match's start, as the net's and the Hand's shaders are (section 32). Both change only when a foe's chunks run, not what he is; the next report's HITCH lines
 say whether it is worth it.
+
+## 34. The ninth report (`242a6be`): what a foe costs, the two experiments, and a room that holds its speed
+
+The owner's machine again (i5-14600KF, RTX 4070, the editor's debug binary; the whole test, 10 min 46 s), after the myth pack, the push-kick work and the Arena; the eighth report (`9c4cbf6`) beside it:
+
+| | eighth (`9c4cbf6`) | ninth (`242a6be`) |
+|---|---|---|
+| a step, no window, debug: 8 men / 8 + 3 foes / 8 + 8 foes (ms) | 2.42 / 5.46 / 7.76 | 2.37 / 4.49 / 8.47 |
+| the native core's share of the 8-man step | -55% | -52% (2.37 ms; 4.97 with the scripts' own ways; 8 + 3 foes 4.49 against 8.20) |
+| the fight in a window (8 men, up to 8 foes, the gate off), debug | 33.4 ms a frame, 94% | 40.7 ms a frame, 79% (**the window was not in front for that half**; a step 7.3 ms against 6.6, the rest of a frame 12.5 against 8.6) |
+| the room (eight players, seven friend windows on the machine), debug: speed and frames a second by half minute | (release) 100%: 41, 48, 51, 32, 55 | 95%: 29, 100%: 46, 100%: 60, 99%: 57, 99%: 33 |
+
+**A foe is what a step costs, not a man**: eight men standing together cost 2.37 ms (0.26 each); the foes who fight them cost 0.71-0.76 ms each (3 foes +2.1 ms, 8 foes +6.1), a lion 1.25 (three of them +3.75), a cyclops 2.4.
+The work of a fight, not the number of bodies, is what the step is made of (the contacts, the blows, the blood, the weapons), as sections 21-27 counted.
+
+**No regression found.** The 8 + 8 step is 9% over the eighth report's and the 8 + 3 step 18% under it: the two fights are chaotic and the readings differ by that much run to run (the 8 + 3 step's p99 went from 15.5 to 7.8 ms, the 8 + 8's from 13.5 to 14.3). What the
+commits between the two reports added to `Fighter.control` is a `petrified` test, two small calls (`_push_planted`, `_push_lean`) and a kick-side lookup: about 0.3% of a fighting step. The idle 8-man step did not move (2.42 -> 2.37).
+The slow half of that fight is the one with the window in the background (the report says so: `THE WINDOW WAS NOT IN FRONT`); one 2.1 s stop in it (4 steps, 4 pipelines, no new nodes) the report cannot attribute.
+
+**The room holds its speed.** Eight players and seven friend windows on the same twenty threads, in the debug binary: 95-100% of the game's speed in every half minute, 29-60 frames a second. The two weak half minutes are the two
+waves coming in (29 and 33 frames a second; 266 and 129 frames over 50 ms in them, the catch-up frames of 6-8 steps at 6.3-6.7 ms), and the rest of the time it is at 46-60. The room's step (6.3 ms with eight men and two to five foes)
+is the same fight's 4.5 plus what the seven other game windows take from the same cores.
+
+**The men's controls on the worker threads (the experiment, off in the game)**: the headless step 1.70 against 2.37 ms with eight men (-28%), 4.07 against 4.49 with three foes (-9%), 7.31 against 8.47 with eight (-14%). In a drawn fight
+it is a failure as built, as in the second report: 30% of the speed (a step of 20.0 ms) and 60,628 engine errors, `Adding children to a node inside the SceneTree is only allowed from the main thread` out of `blood_at`; in the room 27-52% and 169,408. It
+stays off. Two things stand in its way: a wound's blood is made from the control, and the order of the controls changes the fight from the first step (section 19), so it is not the same game; both wait on the owner's choice (the list of
+gameplay-affecting options).
+
+**The engine's render thread (the experiment, off in the game)**: 82% of the speed against 79% (+3 points), a step 9% dearer (7.9 ms), the rest of a frame 32% cheaper (8.5 ms against 12.5), but 64 frames over 50 ms against 12 and
+four engine errors (`p_image.is_null() || p_image->is_empty()`) and 15,665 script backtraces in its log (8,684 of them out of `apply_hit` through `_blow`; the report does not name the messages they came with). The gain is inside the noise and the thread model is the engine's own "experimental": not worth turning on.
+
+**The first frames, as before**: the first 3D frame of the process costs 2.5 s (209 of the 283 pipelines compiled in the first 12 s; section 32 and task #329), and nothing else over 100 ms in those 12 s.
+
+**Next**: the foes' own cost. A fighting man is two thirds of the step's work (0.5 ms of a fighting man's 0.76 beyond the 0.26 of standing): the contacts and the blows (`Combat`), the blood (`bleed_step`) and the weapons' step, counted in
+instructions with `tools/ir_profile` as sections 21-25 did the standing men's; and the host's network work in the room (section 32's last open item).

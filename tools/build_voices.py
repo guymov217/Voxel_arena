@@ -3,13 +3,15 @@
 recordings, each species its own animal: a wolf's howl is an NPS wolf, a bear a Yellowstone grizzly,
 a boar a wild pig, a crocodile an alligator; the beasts of myth are layered from the animals they
 are made of (a chimera: lion, goat and snake; a basilisk: a serpent and a cock; a cerberus: three
-hounds). The men are men. See art/CREDITS.md for every recording.
+hounds). The men are men, and Medusa is a woman (Warfork's female voices, the throat kept). The
+Phoenix sings (a day bird, an octave down) and the griffin caws (a crow, far down, over a big cat).
+See art/CREDITS.md for every recording.
 
   python3 tools/build_voices.py --pool <conquest>/client/sounds --cc0 <cc0-public-domain-sounds> [--out art/audio/voices] [--demo <dir>]
 
 The pools are hoffspot/conquest (its processed CC0 creature cuts, 48 kHz mp3) and
 lavenderdotpet/cc0-public-domain-sounds (Warfork's player voices, The Motion Monkey's vocal pack).
-Needs numpy, scipy and ffmpeg.
+Needs numpy, scipy and ffmpeg (with librubberband: Medusa, the Phoenix and the --hq build use it).
 
 Afterwards: python3 tools/clean_voices.py (clipping, hiss and the noise floor taken out).
 """
@@ -48,11 +50,13 @@ def ff(x, chain):
                          capture_output=True, check=True).stdout
     return np.frombuffer(raw, dtype=np.float64).copy()
 
-def rb(x, pitch=1.0, tempo=1.0):
-    """Rubber Band: pitch (ratio) and tempo (speed ratio) each on its own, at studio quality."""
+def rb(x, pitch=1.0, tempo=1.0, formant=False):
+    """Rubber Band: pitch (ratio) and tempo (speed ratio) each on its own, at studio quality
+    (formant: the throat's own resonances kept as they were, so a woman lowered stays a woman)."""
     if abs(pitch - 1.0) < 1e-3 and abs(tempo - 1.0) < 1e-3:
         return x
-    return ff(x, f"rubberband=pitch={pitch:.5f}:tempo={tempo:.5f}:transients=mixed:pitchq=quality:window=standard:phase=laminar")
+    return ff(x, f"rubberband=pitch={pitch:.5f}:tempo={tempo:.5f}:transients=mixed:pitchq=quality:window=standard:phase=laminar"
+                 + (":formant=preserved" if formant else ""))
 
 def pool(name, n=1):
     """The n-th (1-based, cycled) cut of a conquest family: pool("wolf-call", 2)."""
@@ -69,6 +73,10 @@ def warfork(name):
 
 def mm(name):
     return cc0(f"MMRetroArcadeSoundsPack1_0_5/Vocal/m4a/{name}.m4a")
+
+def warfork_f(name):
+    """A woman: Warfork's female player voice."""
+    return cc0(f"warfork-cc0/sounds/players/female/{name}.ogg")
 
 # ---------------------------------------------------------------- processing
 def trim(x, thr=0.004):
@@ -112,6 +120,69 @@ def deep(x, r, keep=0.65):
 
 def gain(x, g):
     return x * g
+
+def vshift(x, r):
+    """A voice's pitch by ratio r with its throat kept (Rubber Band, formants preserved): lowered, a
+    woman is a deeper woman, not a man (shift() moves the resonances with the pitch, and past
+    about 0.8 a woman turns into one)."""
+    return rb(x, pitch=r, formant=True)
+
+def vstretch(x, r):
+    """Longer by r at the same pitch, the throat as it was (Rubber Band)."""
+    return rb(x, tempo=1.0 / r) if abs(r - 1.0) > 1e-3 else x
+
+def glide(x, r0, r1):
+    """Pitch and speed together, the rate running from r0 to r1 along the sound (a voice sinking:
+    1.0 -> 0.6, or a bird's note rising)."""
+    n = len(x)
+    if n < 8:
+        return x
+    u = np.linspace(0.0, 1.0, 512)
+    k = np.concatenate([[0.0], np.cumsum((n / (r0 + (r1 - r0) * 0.5 * (u[1:] + u[:-1]))) * np.diff(u))])
+    out_n = int(k[-1])
+    pos = np.interp(np.arange(out_n), k, u) * (n - 1)
+    return np.interp(pos, np.arange(n), x)
+
+def vibrato(x, hz=5.5, depth=0.01, delay=0.15):
+    """A singer's vibrato: the pitch swaying by +-depth at hz, grown in after the first notes."""
+    t = np.arange(len(x)) / SR
+    ramp = np.clip((t - delay) / 0.25, 0.0, 1.0)
+    pos = np.arange(len(x)) + ramp * depth * SR / (2 * np.pi * hz) * np.sin(2 * np.pi * hz * t)
+    return np.interp(pos, np.arange(len(x)), x)
+
+def under(x, ref, k):
+    """x scaled so its peak is k times ref's: snaps and clicks kept beneath a voice, not over it."""
+    m = np.max(np.abs(x)) if len(x) else 0.0
+    return x * (k * np.max(np.abs(ref)) / m) if m > 1e-9 else x
+
+def rms_norm(x, db=-17.0, ceil=0.89):
+    """Level by the sound's own body (its RMS over what is not silence), the peaks softly kept under
+    ceil (a tanh shoulder over 0.7), found by a few rounds since the shoulder takes some of what was
+    added: a short cry and a long one, a clean voice and a breathy one, come out as loud as one another."""
+    a = np.abs(x)
+    live = a > 0.03 * (a.max() + 1e-9)
+    want = 10 ** (db / 20)
+    g = 1.0
+    k = 0.7
+    for _ in range(8):
+        y = x * g
+        big = np.abs(y) > k
+        y[big] = np.sign(y[big]) * (k + (ceil - k) * np.tanh((np.abs(y[big]) - k) / (ceil - k)))
+        r = np.sqrt(np.mean(y[live] ** 2)) + 1e-9
+        if abs(20 * np.log10(r / want)) < 0.2:
+            break
+        g *= want / r
+    return y
+
+def loudest(x, t, hop=0.01):
+    """The stretch of t seconds where the sound is fullest (a song's best notes, a cry's body)."""
+    n = int(t * SR)
+    if len(x) <= n:
+        return x
+    e = np.convolve(x * x, np.ones(int(hop * SR)), "same")
+    c = np.concatenate([[0.0], np.cumsum(e)])
+    i = int(np.argmax(c[n:] - c[:-n]))
+    return env(x[i:i + n], 0.02, 0.05)
 
 def env(x, a=0.005, r=0.05):
     x = x.copy(); na = int(a * SR); nr = int(r * SR)
@@ -467,13 +538,38 @@ def ostrich(ev, i):
 
 @voice("griffin")
 def griffin(ev, i):
-    # An eagle's screech (a gull brought down) ending in a big cat's snarl.
-    screech = peak(shift(pool("gull", i), 0.72), 2200, 1.5, 5)
+    # An eagle's head on a lion: a great bird's rasping caw (a crow brought far down) with a big
+    # cat's snarl behind it, short, and neither shrill nor loud. It was a gull's wail brought down,
+    # a din for three seconds at a time, and the Phoenix's too (user: "annoying, maddening").
+    caw = lp(peak(shift(pool("crow", i), 0.66), 700, 1.2, 3), 3000)
     if ev == "call":
-        return room(seq(screech, gain(shift(pool("big-cat-call", i), 0.9), 0.8), gap=-0.2), 0.6, 0.22)
+        return room(mix(caw, (cut(shift(pool("big-cat-call", i), 0.95), 0, 1.1), 0.16, 0.7)), 0.5, 0.18)
     if ev == "hurt":
-        return mix(shift(pool("gull", i + 1), 0.7), (shift(pool("big-cat-hurt", i), 0.9), 0.05, 0.5))
-    return room(fade_out(seq(shift(screech, 0.85), gain(shift(pool("big-cat-death", i), 0.9), 0.8), gap=-0.3), 1.0), 0.7, 0.25)
+        return mix(cut(caw, 0, 0.55), (shift(pool("big-cat-hurt", i), 0.9), 0.04, 0.6))
+    return room(fade_out(seq(caw, gain(shift(pool("big-cat-death", i), 0.9), 0.8), gap=-0.25), 0.9), 0.6, 0.2)
+
+# The day birds whose notes stay soft an octave down (the pool's 3 and 8 are shrill even then).
+PHOENIX_SONGS = [1, 6, 4]
+
+@voice("phoenix")
+def phoenix(ev, i):
+    # The firebird sings, it does not screech: a day bird's clearest notes an octave down and slower,
+    # as a bird the size of a house would, swaying like a singer's, two voices a hair apart (warm,
+    # not a pure whistle), the snaps of a fire beneath and a hall's tail. Soft, nothing of the
+    # griffin's rasp; short, and not loud.
+    base = lp(rb(loudest(pool("bird-day", PHOENIX_SONGS[(i - 1) % 3]), 1.0), pitch=0.46, tempo=0.72), 2600)
+    def sing(x):
+        x = vibrato(x, 5.4, 0.011)
+        return env(mix((x, 0.0, 1.0), (shift(x, 1.007), 0.011, 0.6)), 0.05, 0.12)
+    embers = lp(hp(pool("crackle", i), 800), 3000)
+    if ev == "call":
+        song = sing(glide(base, 0.92, 1.08))
+        return room(mix((song, 0.0, 1.0), (under(cut(embers, 0, 1.2), song, 0.22), 0.15, 1.0)), 0.8, 0.26)
+    if ev == "hurt":
+        song = sing(glide(fade_out(cut(base, 0, 0.55), 0.2), 1.12, 0.88))
+        return room(mix((song, 0.0, 1.0), (under(cut(embers, 0, 0.35), song, 0.3), 0.0, 1.0)), 0.4, 0.15)
+    song = sing(glide(base, 1.0, 0.55))
+    return room(fade_out(mix((song, 0.0, 1.0), (under(embers, song, 0.25), 0.25, 1.0), (under(pool("crackle", i + 1), song, 0.22), 0.9, 1.0)), 1.2), 1.0, 0.3)
 
 @voice("cerberus")
 def cerberus(ev, i):
@@ -627,8 +723,48 @@ def titan(ev, i):
         return room(mix(deep(pool("human-rough-hurt", i), 0.52), (cut(thunder, 0, 0.8), 0.0, 0.5)), 0.7, 0.22)
     return room(fade_out(mix(deep(pool("human-rough-death", i), 0.48), (cut(thunder, 0, 2.5), 0.3, 0.8)), 1.8), 1.4, 0.38)
 
+# Medusa: a woman. Warfork's real female voices (a breath drawn, a cry, a death, a pain), the pitch
+# lowered with the throat kept (vshift: she stays a woman), the serpents of her hair hissing under
+# and after her. Her own throat, a woman's, among the men, beasts and giants. Only the lower of
+# the recordings: the long fall-scream and the third pain are a soprano's squeal.
+MEDUSA_CALLS = [   # (recording, pitch, longer by): a cry in two parts, the breath before it or a second shout after
+    [("gasp", 0.95, 1.0), ("death", 0.88, 1.4)],
+    [("gasp", 0.9, 1.0), ("death", 0.8, 1.7)],
+    [("dash_2", 0.85, 2.0), ("pain50", 0.9, 1.5)],
+    [("death", 0.95, 1.2), ("dash_1", 0.85, 1.6)],
+]
+MEDUSA_HURT = ["pain100", "pain50", "dash_1", "dash_2"]
+MEDUSA_EFFORT = [("dash_1", 0.95), ("dash_2", 0.92), ("jump_1", 0.98), ("jump_2", 0.95)]   # the shout as she strikes: short, a woman's "hah!"
+
+def _woman(name, r, st=1.0):
+    x = warfork_f(name)
+    if name == "gasp":     # the breath drawn: its fullest half second, quiet
+        return gain(loudest(x, 0.5), 0.55)
+    return vstretch(vshift(x, r), st)
+
+@voice("medusa")
+def medusa(ev, i):
+    k = (i - 1) % 4
+    hiss = bp(pool("snake-attack", i), 2200, 7500)
+    if ev == "call":    # a breath, a woman's shriek, and the hiss of her snakes after it
+        cry = seq(*[_woman(*part) for part in MEDUSA_CALLS[k]], gap=-0.12)[:int(1.9 * SR)]
+        x = mix((cry, 0.0, 1.0), (gain(cut(hiss, 0, 1.0), 0.5), len(cry) / SR * 0.5, 1.0))
+        return rms_norm(soft(room(x, 0.9, 0.26), 0.68, 7000), -15.0)
+    if ev == "effort":  # a swing's shout (quiet, short: she strikes more often than she calls)
+        name, r = MEDUSA_EFFORT[k]
+        return rms_norm(soft(vshift(warfork_f(name), r), 0.5, 7000), -17.0)
+    if ev == "hurt":
+        x = vshift(warfork_f(MEDUSA_HURT[k]), 0.92 + 0.04 * (i % 3))
+        return rms_norm(soft(mix((x, 0.0, 1.0), (gain(cut(hiss, 0, 0.35), 0.4), 0.05, 1.0)), 0.6, 7000), -15.5)
+    # death: the cry, her last breath out after it, and the serpents' hiss
+    cry = vstretch(vshift(warfork_f("death"), 0.8 + 0.03 * (i - 1)), 1.4)
+    last = glide(vstretch(vshift(warfork_f("gasp"), 0.82 + 0.03 * (i - 1)), 1.3)[:int(1.4 * SR)], 1.0, 0.75)
+    x = mix((cry, 0.0, 1.0), (gain(last, 0.6), len(cry) / SR * 0.7, 1.0), (gain(pool("snake-death", i + 1), 0.5), 1.0, 1.0))
+    return rms_norm(soft(room(fade_out(x, 1.0), 1.0, 0.3), 0.68, 7000), -15.0)
+
 EVENTS = {k: ["effort", "grunt", "pain", "scream", "death"] for k in ["man_light", "man_mid", "man_heavy"]}
 EVENTS["cyclops"] = ["call", "hurt", "death", "rage", "rampage"]
+EVENTS["medusa"] = ["call", "hurt", "death", "effort"]
 # The longest a cut may run (seconds): a fight has no time for an aria.
 LIMIT = {"call": 3.2, "hurt": 1.2, "death": 4.5, "rage": 3.8, "rampage": 1.9}
 
@@ -636,11 +772,11 @@ def limit(x, ev):
     n = int(LIMIT.get(ev, 1.5) * SR)
     return fade_out(x[:n], 0.35) if len(x) > n else x
 TAKES = 3
-TAKES_OF = {"man_light": 6, "man_mid": 6, "man_heavy": 6}
+TAKES_OF = {"man_light": 6, "man_mid": 6, "man_heavy": 6, "medusa": 4}
 EVENT_TAKES = {"rampage": 5}
 # Quieter than the rest after finishing (peak): a bird, not a lion.
-LEVEL = {"ostrich": 0.42, "basilisk": 0.6}
-SOFT = ["man_light", "man_mid", "man_heavy", "rat"]   # already finished quietly: no limiter, no drive
+LEVEL = {"ostrich": 0.42, "basilisk": 0.6, "griffin": 0.5, "phoenix": 0.5}
+SOFT = ["man_light", "man_mid", "man_heavy", "rat", "medusa"]   # already finished quietly: no limiter, no drive
 
 # ---------------------------------------------------------------- output
 def write_ogg(x, path):

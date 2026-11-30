@@ -1061,7 +1061,7 @@ func mind_wait(e: Dictionary) -> float:
 	return maxf(0.0, float(e.get("mind_ready", 0.0)) - m.time)
 
 ## Whom the grip would take, looking from `from` along `dir`: {"best": the foe nearest the line in its cone (null for none), "big": the nearest one in it that is too big for the
-## grip (null for none)}. What the crosshair marks before the grip closes, and what it takes.
+## grip (null for none)}. What the grip takes, and what it is told is too big.
 func mind_pick(e: Dictionary, from: Vector3, dir: Vector3) -> Dictionary:
 	var best = null
 	var big = null

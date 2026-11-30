@@ -14,12 +14,12 @@ const CALLS := {
 	"nemean": "roar", "phoenix": "screech",
 }
 
-## The giants of myth with a rendered voice of their own (mods.voice, set for a boss).
-const GIANTS := ["cyclops", "giant", "minotaur", "troll", "titan"]
+## The bosses of myth with a rendered voice of their own (mods.voice, set for a boss): the giants', and Medusa's, a woman's.
+const BOSS_VOICES := ["cyclops", "giant", "minotaur", "troll", "titan", "medusa"]
 
 static func giant_voice(f) -> String:
 	var mods = f.get("mods")
-	if mods is Dictionary and GIANTS.has(String(mods.get("voice", ""))):
+	if mods is Dictionary and BOSS_VOICES.has(String(mods.get("voice", ""))):
 		return String(mods.voice)
 	return ""
 
@@ -97,13 +97,15 @@ static func throat_of(f) -> String:
 static func file_key(f, event: String) -> String:
 	if f.get("kind") == "beast":
 		var def: Dictionary = Data.beasts.get(String(f.species), {})
-		var sp_ := String(def.get("voice", def.get("as", f.species)))   # (one that wears another's body has its voice; the Phoenix, of a body of its own, the griffin's)
+		var sp_ := String(def.get("voice", def.get("as", f.species)))   # (one that wears another's body has its voice: the Nemean Lion's is a lion's)
 		return "%s_%s" % [sp_, event if ["call", "hurt", "death"].has(event) else "call"]
 	var g := giant_voice(f)
 	if g == "cyclops" and (event == "rage" or event == "rampage"):
 		return "cyclops_" + event   # (his one eye put out: his own scream, his own raging)
+	if g == "medusa" and event == "effort":
+		return "medusa_effort"   # (a woman's short shout as she strikes: her long cry is for her stare)
 	if g != "":
-		return "%s_%s" % [g, "death" if event == "death" else ("call" if ["call", "effort"].has(event) else "hurt")]
+		return "%s_%s" % [g, "death" if event == "death" else ("call" if ["call", "effort", "gaze"].has(event) else "hurt")]   # (Medusa's stare begins with her cry, not a cry of pain)
 	var t := throat_of(f)
 	match event:
 		"call", "effort": return t + "_effort"
