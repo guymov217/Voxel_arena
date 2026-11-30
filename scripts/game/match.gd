@@ -329,6 +329,7 @@ func _setup(opts: Dictionary) -> void:
 	# Bodies smooth-skinned or as plain voxels (Settings, Graphics; VA_BODIES overrides).
 	var bodies := OS.get_environment("VA_BODIES") if OS.has_environment("VA_BODIES") else (str(Save.get_value("settings", {}).get("bodies", "smooth")) if SMOOTH_BODIES_OFFERED else "blocky")
 	VoxelPart.smooth_skin = bodies == "smooth"
+	Fighter.stance_level = Fighter.stance_level_of(Save.get_value("settings", {}).get("stance", "off"))   # (Settings, Game: how a man stands when still; one level for the match, the host's: a guest only draws what the host simulates)
 	mode = opts.get("mode", "campaign")
 	stage = int(opts.get("stage", 1))
 	coop = bool(opts.get("coop", false))

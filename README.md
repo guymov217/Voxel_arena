@@ -450,6 +450,16 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   told him by the host's `hit` fx, `Match.my_hit`, for the camera.) Measured in bot duels with the view kept on the foe (about 100 blows a try): the blows in plain sight went from 43% to 55%; a stance of 0.1, 0.2, 0.3,
   0.4 rad gave 47, 53, 53, 58%, a lift with it won one point in a hundred, and going back across the other way lost ten (33%), so the camera has the one place and no more. Settings, "Blows in sight", turns the
   camera's place off (`camSight`).
+- **Fighting stance** (Settings, Game, "Fighting stance"; the owner's #414: men stood in a neutral stand, and he asked for them to stand like fighters, then to have the three he was shown as an option to try): how a man
+  stands when he is still. Neutral as before is the default; light, medium and strong (`Fighter.STANCES`, kept as `stance` in the settings: `off`, `light`, `medium`, `strong`) set the foot on the shield's side forward and the
+  other back, a little wider, the knees bent, and the trunk turned on to the foe and leaned in. Once the feet have settled, against the neutral stand: the head 4, 7 and 9 cm lower, the trunk 16, 25 and 38 degrees off the
+  way he faces (4 now), the feet 27, 34 and 28 cm one before the other and 5, 11 and 9 cm wider apart (the legs reach only so far, so the feet do not keep growing with the level: the twist and the knees do). It comes as he comes
+  to a stop (`Fighter.stance_k`, whole in a third of a second) and goes as he walks (all gone at 1.4 m/s); it is not there in a kick, on the ground, dead, as a stone, or on a giant (`_stance_target`). A man who has stopped sets
+  his feet in it, each at most `STANCE_TRIES` (3) times: a mark the leg cannot reach was stepped at for ever, the foot shuffling in place (tests/test_stance.gd fails without the cap). One level for the whole match, bots
+  included, read by `Match.setup` from the settings of the machine that simulates it: online, the host's choice is everyone's (a guest only draws what the host simulates, so his own setting does nothing there). With none
+  nothing of it runs: the replay fingerprints (`tools/replay_check.sh`) are the same line for line (the 33 that repeat from run to run; the mixed run's last seven do not repeat even with no change at all). Measured in
+  bot duels, sword and shield each, 48 a level (a fight stopped at 20 s): the median time to a kill 10.2 s neutral, 10.5, 11.8 and 12.2 s light, medium, strong; blows landed 1967, 1963, 2030, 2126; fights ended in a kill
+  47, 45, 46, 45 of 48. A light stance changes nothing a duel can show; the medium and the strong make a fight about a sixth longer.
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board

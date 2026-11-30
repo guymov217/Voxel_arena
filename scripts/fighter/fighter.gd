@@ -382,6 +382,67 @@ var two_side := "R"
 var net_two_side := "R"   # a guest's copy (status)
 var feet := {"L": null, "R": null}
 var stance := {"L": Vector2.ZERO, "R": Vector2.ZERO}   # each foot's rest off from under its hip (forward, outward; x S): a guard's lead foot forward
+## How a man stands when he is still (Options > Fighting stance; one level for the whole match, read by Match.setup: a guest only draws what the host simulates). 0 is as he always
+## stood; 1 light, 2 medium, 3 strong set the foot on the shield's side forward and the other back, a little wider, the knees bent (the head lower), the trunk turned on to the foe and
+## leaned in. It comes as he comes to a stop, goes as he walks (all gone at STANCE_GONE m/s) and is not there in a kick, a fall, a faint or a stone, nor on a giant. Each level's
+## `lead` and `rear` foot (m, x S), `wide` (m, each foot out), `twist` (rad), `crouch` (of a full crouch) and `lean` (rad).
+static var stance_level := 0
+const STANCE_NAMES := ["off", "light", "medium", "strong"]   # (as the option is kept)
+const STANCES := [
+	{"lead": 0.0, "rear": 0.0, "wide": 0.0, "twist": 0.0, "crouch": 0.0, "lean": 0.0},
+	{"lead": 0.16, "rear": 0.12, "wide": 0.03, "twist": 0.35, "crouch": 0.12, "lean": 0.04},
+	{"lead": 0.19, "rear": 0.16, "wide": 0.06, "twist": 0.5, "crouch": 0.22, "lean": 0.07},
+	{"lead": 0.22, "rear": 0.2, "wide": 0.08, "twist": 0.7, "crouch": 0.3, "lean": 0.1},
+]
+const STANCE_GONE := 1.4
+var stance_k := 0.0       # how much of it he has now (0..1)
+var stance_live := false  # the feet's rest is off the ground floor, and must be put back to it when the stance goes
+var stance_tries := {"L": 0, "R": 0}   # how often each foot has been set toward its mark since he stopped (a mark out of the leg's reach is stepped at a few times, not for ever)
+const STANCE_TRIES := 3
+## The level an option's word stands for (anything else is no stance).
+static func stance_level_of(word) -> int:
+	return maxi(0, STANCE_NAMES.find(str(word)))
+func _stance_params() -> Dictionary:
+	return STANCES[clampi(stance_level, 0, STANCES.size() - 1)]
+func _stance_target() -> float:
+	if stance_level == 0 or state != "stand" or not alive or petrified or kick_timer > 0.0 or S >= 1.3:
+		return 0.0
+	return clampf(1.0 - Vector2(torso.linear_velocity.x, torso.linear_velocity.z).length() / STANCE_GONE, 0.0, 1.0)
+## The foot that goes forward: the one on the shield's side (the shield before him), the left otherwise.
+func _stance_lead() -> String:
+	var wr = weapons.get("R")
+	return "R" if wr != null and wr.is_shield else "L"
+## The trunk turned so that the lead side is the near one to the foe (rad about the vertical).
+func _stance_twist() -> float:
+	return -signf((_legs[_stance_lead()][0] as VoxelPart).pa.x) * float(_stance_params().twist) * stance_k
+## His feet's rest at this step: the lead foot forward, the other back, both a little out, as far as he has the stance; and a man who has stopped sets his feet in it, one at a time, and
+## does not wait for them to be a long step out.
+func _stance_feet(t_pos: Vector3, yaw_q: Quaternion, standing: bool, grounded: bool, rising: bool) -> void:
+	var sc := _stance_params()
+	var lead := _stance_lead()
+	var rear := "L" if lead == "R" else "R"
+	stance[lead] = Vector2(float(sc.lead), float(sc.wide)) * stance_k
+	stance[rear] = Vector2(-float(sc.rear), float(sc.wide)) * stance_k
+	stance_live = stance_k > 0.0
+	if stance_k < 0.3:
+		stance_tries.L = 0
+		stance_tries.R = 0
+	elif stance_k > 0.8 and standing and grounded and not rising and kick_timer <= 0.0:
+		for sd in [lead, rear]:
+			var ftp = feet[sd]
+			var os2 := "L" if sd == "R" else "R"
+			var fo = feet[os2]
+			if ftp == null or fo == null or ftp.swing or fo.swing or _legs[sd][1].severed or _legs[os2][1].severed or int(stance_tries[sd]) >= STANCE_TRIES:
+				continue
+			var th0: VoxelPart = _legs[sd][0]
+			var nb := t_pos + yaw_q * Vector3(th0.pa.x * 1.15 + signf(th0.pa.x) * (stance[sd] as Vector2).y * S, 0, (stance[sd] as Vector2).x * S)
+			if Vector2(ftp.anchor.x - nb.x, ftp.anchor.z - nb.z).length() > 0.09 * S:
+				stance_tries[sd] = int(stance_tries[sd]) + 1
+				ftp.swing = true
+				ftp.from = ftp.anchor
+				ftp.s = 0.0
+				ftp.half = int(floor(gait_phase / PI))
+				break
 var v_smooth := Vector3.ZERO
 var hand_lead := {"R": null, "L": null}
 var lead_vel := {"R": Vector3.ZERO, "L": Vector3.ZERO}
@@ -4412,6 +4473,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	# the legs hung).
 	var hit := _ground_ray(space, t_pos)
 	var crouch := 1.0 - e2 if rising else (1.0 if inp.get("crouch", false) else minf(1.0, maxf(low_hand * 0.9, stoop)))
+	if stance_level != 0 or stance_k > 0.0:
+		stance_k = move_toward(stance_k, _stance_target(), dt * 3.0)
+		if stance_k > 0.0 and not rising:
+			crouch = minf(1.0, crouch + float(_stance_params().crouch) * stance_k)   # (the knees bent as he stands set: the head lower)
 	# A giant over a man a third his size bends at the hips, and his knees give half what a
 	# man's do to a low blow (sunk on them as deep, the cyclops sat on its heels with a leg out
 	# wide: the capsule art, user). Bent down to a grip on the sand, as far as a man.
@@ -4650,6 +4715,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 				turn_r *= 1.0 - turn_l
 		var jab_twist := (turn_r - turn_l) * JAB_TURN
 		var lean_a := (0.2 if sprint else 0.1) * move_local.z + crouch * 0.25 / sqrt(maxf(1.0, S)) + (0.12 if one_leg else 0.0) + low_lean + stoop * 0.6 / sqrt(maxf(1.0, S)) + grab_deep * GRAB_DEEP_LEAN + (crouch - crouch_h) * 0.6 + jab_lean + _push_lean()
+		if stance_k > 0.0:
+			lean_a += float(_stance_params().lean) * stance_k
 		if S < 1.3:
 			lean_a = minf(lean_a, LEAN_MAX)   # (a giant leans far out over a man on the sand to reach him)
 		var lean := Quaternion(Vector3(1, 0, 0), lean_a + kneel_lean)
@@ -4657,6 +4724,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			var sway := 7.0 if one_leg else 1.0
 			lean = Quaternion(Vector3(0, 0, 1), 0.01 * sway * sin(time * 0.6 * sqrt(sway) + slot * 2)) * Quaternion(Vector3(1, 0, 0), 0.012 * sway * sin(time * 0.9 * sqrt(sway) + slot)) * lean
 		var twist := jab_twist
+		if stance_k > 0.0:
+			twist += _stance_twist()
 		# (How fast that turn is meant to go, for the drive below: held to the turn alone, the
 		# trunk came round a tenth of a second behind the fist.)
 		var twist_rate := (jab_twist - jab_twist_was) / dt
@@ -4710,6 +4779,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		pd_relative(head, torso, look_q, 20.0 * neck, 0.95, 90.0 * neck * MS * S, dt)
 
 	# ----- Legs -----
+	if stance_level != 0 or stance_live:
+		_stance_feet(t_pos, yaw_q, standing, grounded, rising)
 	# (A colossus's stamp and punt: the knee comes up slowly, the wind-up seen before it falls.)
 	var kick_rate := COLOSSUS_WIND if (stomp_at != null or punt_at != null) and kick_timer > STOMP_CHAMBER and bool(mods.get("colossus", false)) else 1.0
 	var kick_was := kick_timer > 0.0
