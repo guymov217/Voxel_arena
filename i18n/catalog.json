@@ -551,7 +551,7 @@
 "Gold": [
 "scripts/ui/armour_forge.gd:25",
 "scripts/fighter/physique.gd:1107",
-"scripts/game/forge_lib.gd:1137",
+"scripts/game/forge_lib.gd:1513",
 "data/materials.json#name"
 ],
 "White": [
@@ -759,24 +759,24 @@
 ],
 "Speed": [
 "scripts/ui/forge.gd:115",
-"scripts/game/forge_lib.gd:766"
+"scripts/game/forge_lib.gd:771"
 ],
 "Damage": [
 "scripts/ui/forge.gd:115",
-"scripts/game/forge_lib.gd:766"
+"scripts/game/forge_lib.gd:771"
 ],
 "Reach": [
 "scripts/ui/forge.gd:115",
-"scripts/game/forge_lib.gd:766"
+"scripts/game/forge_lib.gd:771"
 ],
 "Vs armour": [
 "scripts/ui/forge.gd:115",
-"scripts/game/forge_lib.gd:766"
+"scripts/game/forge_lib.gd:771"
 ],
 "Durability": [
 "scripts/ui/forge.gd:115",
-"scripts/game/forge_lib.gd:765",
-"scripts/game/forge_lib.gd:766"
+"scripts/game/forge_lib.gd:770",
+"scripts/game/forge_lib.gd:771"
 ],
 "Build": [
 "scripts/ui/forge.gd:131",
@@ -1023,7 +1023,7 @@
 ],
 "Throwable": [
 "scripts/ui/forge.gd:1088",
-"scripts/game/forge_lib.gd:1136"
+"scripts/game/forge_lib.gd:1512"
 ],
 "Sharpness": [
 "scripts/ui/forge.gd:1103"
@@ -2121,35 +2121,35 @@
 ],
 "Dagger": [
 "scripts/ui/menu.gd:1203",
-"scripts/game/forge_lib.gd:872",
-"scripts/game/forge_lib.gd:1115",
+"scripts/game/forge_lib.gd:877",
+"scripts/game/forge_lib.gd:1491",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Gladius": [
 "scripts/ui/menu.gd:1203",
-"scripts/game/forge_lib.gd:1110",
+"scripts/game/forge_lib.gd:1486",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Axe": [
 "scripts/ui/menu.gd:1203",
-"scripts/game/forge_lib.gd:868",
-"scripts/game/forge_lib.gd:1112",
+"scripts/game/forge_lib.gd:873",
+"scripts/game/forge_lib.gd:1488",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Mace": [
 "scripts/ui/menu.gd:1203",
-"scripts/game/forge_lib.gd:869",
-"scripts/game/forge_lib.gd:1116",
+"scripts/game/forge_lib.gd:874",
+"scripts/game/forge_lib.gd:1492",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Spear": [
 "scripts/ui/menu.gd:1203",
-"scripts/game/forge_lib.gd:871",
-"scripts/game/forge_lib.gd:1114",
+"scripts/game/forge_lib.gd:876",
+"scripts/game/forge_lib.gd:1490",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
@@ -4558,7 +4558,7 @@
 "Venom": [
 "scripts/game/ladder.gd:98",
 "scripts/game/arms.gd:430",
-"scripts/game/forge_lib.gd:1146"
+"scripts/game/forge_lib.gd:1522"
 ],
 "The Emperor's Champion": [
 "scripts/game/ladder.gd:99"
@@ -4720,7 +4720,7 @@
 ],
 "Javelin": [
 "scripts/game/achievements.gd:21",
-"scripts/game/forge_lib.gd:1119",
+"scripts/game/forge_lib.gd:1495",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
@@ -5588,7 +5588,7 @@
 ],
 "Frost": [
 "scripts/game/arms.gd:430",
-"scripts/game/forge_lib.gd:1147"
+"scripts/game/forge_lib.gd:1523"
 ],
 "no edge to hone": [
 "scripts/game/arms.gd:454"
@@ -6631,425 +6631,509 @@
 "Shepherd's Crook": [
 "scripts/game/forge_lib.gd:562"
 ],
+"Slab": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:888"
+],
+"Giant Key": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:889"
+],
+"Glow Stick": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:890"
+],
+"Wand": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:891"
+],
+"Crowbar": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:892"
+],
+"Pickaxe": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:893"
+],
+"Wrench": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:894"
+],
+"Chainsaw": [
+"scripts/game/forge_lib.gd:563",
+"scripts/game/forge_lib.gd:895"
+],
+"Plunger": [
+"scripts/game/forge_lib.gd:564",
+"scripts/game/forge_lib.gd:896"
+],
+"Rubber Duck": [
+"scripts/game/forge_lib.gd:564",
+"scripts/game/forge_lib.gd:897"
+],
+"Banana": [
+"scripts/game/forge_lib.gd:564",
+"scripts/game/forge_lib.gd:898"
+],
+"Baseball Bat": [
+"scripts/game/forge_lib.gd:564",
+"scripts/game/forge_lib.gd:899"
+],
+"Racket": [
+"scripts/game/forge_lib.gd:564",
+"scripts/game/forge_lib.gd:900"
+],
+"Anvil": [
+"scripts/game/forge_lib.gd:564",
+"scripts/game/forge_lib.gd:901",
+"data/shop.json#name"
+],
 " of Doom": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:565"
 ],
 " of Mild Inconvenience": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:565"
 ],
 " (Do Not Touch)": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:565"
 ],
 " of the Drunk Senator": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:565"
 ],
 " II: The Return": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:565"
 ],
 " of Regret": [
-"scripts/game/forge_lib.gd:563"
+"scripts/game/forge_lib.gd:565"
 ],
 "{adj} {noun}{suffix}": [
-"scripts/game/forge_lib.gd:574"
+"scripts/game/forge_lib.gd:577"
 ],
 "An empty anvil. Draw something. Anything. Please.": [
-"scripts/game/forge_lib.gd:719"
+"scripts/game/forge_lib.gd:724"
 ],
 "Lovely. And where exactly do you plan to hold it? Put a few Hold blocks at the bottom.": [
-"scripts/game/forge_lib.gd:721"
+"scripts/game/forge_lib.gd:726"
 ],
 "It squeaks. The crowd will love you. Your enemies will be confused.": [
-"scripts/game/forge_lib.gd:723"
+"scripts/game/forge_lib.gd:728"
 ],
 "That is a fish. I am a blacksmith. Why am I holding a fish?": [
-"scripts/game/forge_lib.gd:725"
+"scripts/game/forge_lib.gd:730"
 ],
 "All gold? Shiny, heavy and soft as butter. The Emperor approves, physics does not.": [
-"scripts/game/forge_lib.gd:727"
+"scripts/game/forge_lib.gd:732"
 ],
 "Is that... lead? You will need to bench press a horse to swing this.": [
-"scripts/game/forge_lib.gd:729"
+"scripts/game/forge_lib.gd:734"
 ],
 "A door. You made a door. A very safe door.": [
-"scripts/game/forge_lib.gd:731"
+"scripts/game/forge_lib.gd:736"
 ],
 "A fine shield. Hide behind it and judge people.": [
-"scripts/game/forge_lib.gd:731"
+"scripts/game/forge_lib.gd:736"
 ],
 "Is this a weapon or a toothpick? Even the rats are laughing.": [
-"scripts/game/forge_lib.gd:733"
+"scripts/game/forge_lib.gd:738"
 ],
 "You could poke someone in the next city with this.": [
-"scripts/game/forge_lib.gd:735"
+"scripts/game/forge_lib.gd:740"
 ],
 "All the weight is at the far end. It will hit like a cart, and turn like one too.": [
-"scripts/game/forge_lib.gd:737"
+"scripts/game/forge_lib.gd:742"
 ],
 "No edge, no point, no weight. You will tickle them to death.": [
-"scripts/game/forge_lib.gd:739"
+"scripts/game/forge_lib.gd:744"
 ],
 "A proper bonker. No cutting, but heads will ring like bells.": [
-"scripts/game/forge_lib.gd:741"
+"scripts/game/forge_lib.gd:746"
 ],
 "Sharp and quick. Now that is a gladiator's weapon.": [
-"scripts/game/forge_lib.gd:743"
-],
-"Pointy! Thrust with C for best results.": [
-"scripts/game/forge_lib.gd:745"
-],
-"Light as a feather. Fast, but do not expect to cut through armour.": [
-"scripts/game/forge_lib.gd:747"
-],
-"Not bad. Not bad at all. Go hit something with it.": [
 "scripts/game/forge_lib.gd:748"
 ],
+"Pointy! Thrust with C for best results.": [
+"scripts/game/forge_lib.gd:750"
+],
+"Light as a feather. Fast, but do not expect to cut through armour.": [
+"scripts/game/forge_lib.gd:752"
+],
+"Not bad. Not bad at all. Go hit something with it.": [
+"scripts/game/forge_lib.gd:753"
+],
 "Draw speed": [
-"scripts/game/forge_lib.gd:765"
+"scripts/game/forge_lib.gd:770"
 ],
 "Arrow power": [
-"scripts/game/forge_lib.gd:765"
+"scripts/game/forge_lib.gd:770"
 ],
 "Arrow speed": [
-"scripts/game/forge_lib.gd:765"
+"scripts/game/forge_lib.gd:770"
 ],
 "Steadiness": [
-"scripts/game/forge_lib.gd:765"
+"scripts/game/forge_lib.gd:770"
 ],
 "Light at the tip": [
-"scripts/game/forge_lib.gd:820"
+"scripts/game/forge_lib.gd:825"
 ],
 "Balanced": [
-"scripts/game/forge_lib.gd:822",
-"scripts/game/forge_lib.gd:1133"
+"scripts/game/forge_lib.gd:827",
+"scripts/game/forge_lib.gd:1509"
 ],
 "Head-heavy": [
-"scripts/game/forge_lib.gd:823"
+"scripts/game/forge_lib.gd:828"
 ],
 "Blocks anything. Also blocks you from moving fast.": [
-"scripts/game/forge_lib.gd:829"
+"scripts/game/forge_lib.gd:834"
 ],
 "Blocks a sword. Bash with it when they get close.": [
-"scripts/game/forge_lib.gd:829"
+"scripts/game/forge_lib.gd:834"
 ],
 "A %.1f s draw; a full draw looses an arrow at %d m/s that strikes %d%% as hard as the smith's Hunting Bow's. Hold the left button to draw, let go to loose.": [
-"scripts/game/forge_lib.gd:832"
-],
-"point first": [
-"scripts/game/forge_lib.gd:834"
-],
-"end over end": [
-"scripts/game/forge_lib.gd:834"
-],
-"Made to fly, but at %.1f kg it flies short and slow. F throws it, %s.": [
-"scripts/game/forge_lib.gd:836"
-],
-"Made to fly: faster and truer from the hand than any other weapon, %s. F throws it.": [
 "scripts/game/forge_lib.gd:837"
 ],
+"point first": [
+"scripts/game/forge_lib.gd:839"
+],
+"end over end": [
+"scripts/game/forge_lib.gd:839"
+],
+"Made to fly, but at %.1f kg it flies short and slow. F throws it, %s.": [
+"scripts/game/forge_lib.gd:841"
+],
+"Made to fly: faster and truer from the hand than any other weapon, %s. F throws it.": [
+"scripts/game/forge_lib.gd:842"
+],
 "Barely a scratch. The dummy is laughing.": [
-"scripts/game/forge_lib.gd:840"
+"scripts/game/forge_lib.gd:845"
 ],
 "Opens a limb to the bone, and comes back fast.": [
-"scripts/game/forge_lib.gd:842"
+"scripts/game/forge_lib.gd:847"
 ],
 "Takes an arm clean off, if you can land it.": [
-"scripts/game/forge_lib.gd:842"
+"scripts/game/forge_lib.gd:847"
 ],
 "Goes straight through. Thrust with C.": [
-"scripts/game/forge_lib.gd:844"
-],
-"Cracks ribs and knocks the dummy flat.": [
-"scripts/game/forge_lib.gd:846"
-],
-"Flattens the dummy. One swing, if it connects.": [
-"scripts/game/forge_lib.gd:846"
-],
-"Cuts deep enough to bleed them out.": [
-"scripts/game/forge_lib.gd:848"
-],
-"Hurts, bruises, nothing dramatic. Hit them twice.": [
 "scripts/game/forge_lib.gd:849"
 ],
+"Cracks ribs and knocks the dummy flat.": [
+"scripts/game/forge_lib.gd:851"
+],
+"Flattens the dummy. One swing, if it connects.": [
+"scripts/game/forge_lib.gd:851"
+],
+"Cuts deep enough to bleed them out.": [
+"scripts/game/forge_lib.gd:853"
+],
+"Hurts, bruises, nothing dramatic. Hit them twice.": [
+"scripts/game/forge_lib.gd:854"
+],
 "Give it a handle (Hold blocks)": [
-"scripts/game/forge_lib.gd:856",
-"scripts/game/forge_lib.gd:860"
+"scripts/game/forge_lib.gd:861",
+"scripts/game/forge_lib.gd:865"
 ],
 "Limbs above and below the handle (the stave's blocks)": [
-"scripts/game/forge_lib.gd:857"
+"scripts/game/forge_lib.gd:862"
 ],
 "Add something that hurts (Cut, Stab or a heavy head)": [
-"scripts/game/forge_lib.gd:861"
+"scripts/game/forge_lib.gd:866"
 ],
 "Sword": [
-"scripts/game/forge_lib.gd:867"
+"scripts/game/forge_lib.gd:872"
 ],
 "Warhammer": [
-"scripts/game/forge_lib.gd:870",
-"scripts/game/forge_lib.gd:1113",
+"scripts/game/forge_lib.gd:875",
+"scripts/game/forge_lib.gd:1489",
 "data/presets.json#name",
 "data/shop.json#name"
 ],
 "Club": [
-"scripts/game/forge_lib.gd:873"
-],
-"Shield": [
-"scripts/game/forge_lib.gd:874",
-"scripts/game/forge_lib.gd:1117"
-],
-"Bow": [
-"scripts/game/forge_lib.gd:875",
-"scripts/game/forge_lib.gd:1118"
-],
-"Fork": [
-"scripts/game/forge_lib.gd:877"
-],
-"Paddle": [
 "scripts/game/forge_lib.gd:878"
 ],
+"Shield": [
+"scripts/game/forge_lib.gd:879",
+"scripts/game/forge_lib.gd:1493"
+],
+"Bow": [
+"scripts/game/forge_lib.gd:880",
+"scripts/game/forge_lib.gd:1494"
+],
+"Fork": [
+"scripts/game/forge_lib.gd:882"
+],
+"Paddle": [
+"scripts/game/forge_lib.gd:883"
+],
 "Noodle": [
-"scripts/game/forge_lib.gd:879"
+"scripts/game/forge_lib.gd:884"
 ],
 "Crook": [
-"scripts/game/forge_lib.gd:880"
+"scripts/game/forge_lib.gd:885"
 ],
 "My %s": [
-"scripts/game/forge_lib.gd:901"
+"scripts/game/forge_lib.gd:922"
+],
+"Googly-Eyed": [
+"scripts/game/forge_lib.gd:1300"
+],
+"Winged": [
+"scripts/game/forge_lib.gd:1300"
+],
+"Fluffy": [
+"scripts/game/forge_lib.gd:1300"
+],
+"Cherry-Topped": [
+"scripts/game/forge_lib.gd:1300"
+],
+"Flag-Waving": [
+"scripts/game/forge_lib.gd:1300"
+],
+"Gift-Wrapped": [
+"scripts/game/forge_lib.gd:1301"
+],
+"Jingling": [
+"scripts/game/forge_lib.gd:1301"
+],
+"Smelly": [
+"scripts/game/forge_lib.gd:1301"
+],
+"Dapper": [
+"scripts/game/forge_lib.gd:1301"
 ],
 "The short sword. Quick cuts and stabs.": [
-"scripts/game/forge_lib.gd:1110"
+"scripts/game/forge_lib.gd:1486"
 ],
 "Spatha": [
-"scripts/game/forge_lib.gd:1111"
+"scripts/game/forge_lib.gd:1487"
 ],
 "A long cavalry sword. Reach and slashes.": [
-"scripts/game/forge_lib.gd:1111"
+"scripts/game/forge_lib.gd:1487"
 ],
 "One heavy edge. Deep cuts, slow swings.": [
-"scripts/game/forge_lib.gd:1112"
+"scripts/game/forge_lib.gd:1488"
 ],
 "A flat head that knocks people over.": [
-"scripts/game/forge_lib.gd:1113"
+"scripts/game/forge_lib.gd:1489"
 ],
 "Keep them at the end of it.": [
-"scripts/game/forge_lib.gd:1114"
+"scripts/game/forge_lib.gd:1490"
 ],
 "Tiny and fast. Get close.": [
-"scripts/game/forge_lib.gd:1115"
+"scripts/game/forge_lib.gd:1491"
 ],
 "A ball of metal. Never goes dull.": [
-"scripts/game/forge_lib.gd:1116"
+"scripts/game/forge_lib.gd:1492"
 ],
 "Goes in the off hand and blocks.": [
-"scripts/game/forge_lib.gd:1117"
+"scripts/game/forge_lib.gd:1493"
 ],
 "Hold the left button to draw, release to shoot.": [
-"scripts/game/forge_lib.gd:1118"
+"scripts/game/forge_lib.gd:1494"
 ],
 "A light spear made to be thrown. F throws it.": [
-"scripts/game/forge_lib.gd:1119"
+"scripts/game/forge_lib.gd:1495"
 ],
 "Throwing axe": [
-"scripts/game/forge_lib.gd:1120"
+"scripts/game/forge_lib.gd:1496"
 ],
 "A small axe that spins when thrown. F throws it.": [
-"scripts/game/forge_lib.gd:1120"
+"scripts/game/forge_lib.gd:1496"
 ],
 "Something silly": [
-"scripts/game/forge_lib.gd:1121"
+"scripts/game/forge_lib.gd:1497"
 ],
 "Vulcanus rolls the dice.": [
-"scripts/game/forge_lib.gd:1121"
+"scripts/game/forge_lib.gd:1497"
 ],
 "Longer": [
-"scripts/game/forge_lib.gd:1127"
+"scripts/game/forge_lib.gd:1503"
 ],
 "More reach, a bit heavier (a bow: a harder draw).": [
-"scripts/game/forge_lib.gd:1127"
+"scripts/game/forge_lib.gd:1503"
 ],
 "Long": [
-"scripts/game/forge_lib.gd:1127"
+"scripts/game/forge_lib.gd:1503"
 ],
 "Shorter": [
-"scripts/game/forge_lib.gd:1128"
+"scripts/game/forge_lib.gd:1504"
 ],
 "Quicker, less reach.": [
-"scripts/game/forge_lib.gd:1128"
+"scripts/game/forge_lib.gd:1504"
 ],
 "Short": [
-"scripts/game/forge_lib.gd:1128",
-"scripts/game/forge_lib.gd:1144"
+"scripts/game/forge_lib.gd:1504",
+"scripts/game/forge_lib.gd:1520"
 ],
 "Heavy head": [
-"scripts/game/forge_lib.gd:1129"
+"scripts/game/forge_lib.gd:1505"
 ],
 "Hits harder, swings slower.": [
-"scripts/game/forge_lib.gd:1129"
+"scripts/game/forge_lib.gd:1505"
 ],
 "Heavy": [
-"scripts/game/forge_lib.gd:1129"
+"scripts/game/forge_lib.gd:1505"
 ],
 "Razor edge": [
-"scripts/game/forge_lib.gd:1130"
+"scripts/game/forge_lib.gd:1506"
 ],
 "Cuts deeper, bleeds more.": [
-"scripts/game/forge_lib.gd:1130"
+"scripts/game/forge_lib.gd:1506"
 ],
 "Razor": [
-"scripts/game/forge_lib.gd:1130"
+"scripts/game/forge_lib.gd:1506"
 ],
 "Serrated": [
-"scripts/game/forge_lib.gd:1131"
+"scripts/game/forge_lib.gd:1507"
 ],
 "Teeth along the edge: ugly wounds.": [
-"scripts/game/forge_lib.gd:1131"
+"scripts/game/forge_lib.gd:1507"
 ],
 "Spikes": [
-"scripts/game/forge_lib.gd:1132"
+"scripts/game/forge_lib.gd:1508"
 ],
 "Steel points: stabbing on every hit.": [
-"scripts/game/forge_lib.gd:1132"
+"scripts/game/forge_lib.gd:1508"
 ],
 "Spiked": [
-"scripts/game/forge_lib.gd:1132"
+"scripts/game/forge_lib.gd:1508"
 ],
 "Lead pommel": [
-"scripts/game/forge_lib.gd:1133"
+"scripts/game/forge_lib.gd:1509"
 ],
 "Balanced: faster swings.": [
-"scripts/game/forge_lib.gd:1133"
+"scripts/game/forge_lib.gd:1509"
 ],
 "Long handle": [
-"scripts/game/forge_lib.gd:1134"
+"scripts/game/forge_lib.gd:1510"
 ],
 "Steadier grip, a little more reach.": [
-"scripts/game/forge_lib.gd:1134"
+"scripts/game/forge_lib.gd:1510"
 ],
 "Long-hafted": [
-"scripts/game/forge_lib.gd:1134"
+"scripts/game/forge_lib.gd:1510"
 ],
 "Two-handed": [
-"scripts/game/forge_lib.gd:1135"
+"scripts/game/forge_lib.gd:1511"
 ],
 "Much stronger swings. No shield.": [
-"scripts/game/forge_lib.gd:1135"
+"scripts/game/forge_lib.gd:1511"
 ],
 "Great": [
-"scripts/game/forge_lib.gd:1135"
+"scripts/game/forge_lib.gd:1511"
 ],
 "F throws it where you aim.": [
-"scripts/game/forge_lib.gd:1136"
+"scripts/game/forge_lib.gd:1512"
 ],
 "Throwing": [
-"scripts/game/forge_lib.gd:1136"
+"scripts/game/forge_lib.gd:1512"
 ],
 "Heavy, soft, the crowd loves it.": [
-"scripts/game/forge_lib.gd:1137"
+"scripts/game/forge_lib.gd:1513"
 ],
 "Golden": [
-"scripts/game/forge_lib.gd:1137"
+"scripts/game/forge_lib.gd:1513"
 ],
 "Stone": [
-"scripts/game/forge_lib.gd:1138",
+"scripts/game/forge_lib.gd:1514",
 "data/materials.json#name"
 ],
 "Very heavy. Crushes.": [
-"scripts/game/forge_lib.gd:1138"
+"scripts/game/forge_lib.gd:1514"
 ],
 "Explosive": [
-"scripts/game/forge_lib.gd:1139"
+"scripts/game/forge_lib.gd:1515"
 ],
 "BOOM on a hard hit. Once.": [
-"scripts/game/forge_lib.gd:1139"
+"scripts/game/forge_lib.gd:1515"
 ],
 "Exploding": [
-"scripts/game/forge_lib.gd:1139"
+"scripts/game/forge_lib.gd:1515"
 ],
 "Spring": [
-"scripts/game/forge_lib.gd:1140"
+"scripts/game/forge_lib.gd:1516"
 ],
 "Bounces people across the arena.": [
-"scripts/game/forge_lib.gd:1140"
+"scripts/game/forge_lib.gd:1516"
 ],
 "Springy": [
-"scripts/game/forge_lib.gd:1140"
+"scripts/game/forge_lib.gd:1516"
 ],
 "Glue": [
-"scripts/game/forge_lib.gd:1141"
+"scripts/game/forge_lib.gd:1517"
 ],
 "Sticks to bodies and weapons.": [
-"scripts/game/forge_lib.gd:1141"
+"scripts/game/forge_lib.gd:1517"
 ],
 "Sticky": [
-"scripts/game/forge_lib.gd:1141"
+"scripts/game/forge_lib.gd:1517"
 ],
 "Magnet": [
-"scripts/game/forge_lib.gd:1142"
+"scripts/game/forge_lib.gd:1518"
 ],
 "Pulls iron weapons out of hands.": [
-"scripts/game/forge_lib.gd:1142"
+"scripts/game/forge_lib.gd:1518"
 ],
 "Magnetic": [
-"scripts/game/forge_lib.gd:1142"
+"scripts/game/forge_lib.gd:1518"
 ],
 "Heavy draw": [
-"scripts/game/forge_lib.gd:1143"
+"scripts/game/forge_lib.gd:1519"
 ],
 "A stiffer bow: arrows hit harder, slower to draw.": [
-"scripts/game/forge_lib.gd:1143"
+"scripts/game/forge_lib.gd:1519"
 ],
 "War": [
-"scripts/game/forge_lib.gd:1143"
+"scripts/game/forge_lib.gd:1519"
 ],
 "Short bow": [
-"scripts/game/forge_lib.gd:1144"
+"scripts/game/forge_lib.gd:1520"
 ],
 "Draws fast, hits softer.": [
-"scripts/game/forge_lib.gd:1144"
+"scripts/game/forge_lib.gd:1520"
 ],
 "Fire arrows": [
-"scripts/game/forge_lib.gd:1145"
+"scripts/game/forge_lib.gd:1521"
 ],
 "Arrows set the sand ablaze where they land.": [
-"scripts/game/forge_lib.gd:1145"
+"scripts/game/forge_lib.gd:1521"
 ],
 "Fire": [
-"scripts/game/forge_lib.gd:1145"
+"scripts/game/forge_lib.gd:1521"
 ],
 "Poison arrows": [
-"scripts/game/forge_lib.gd:1146"
+"scripts/game/forge_lib.gd:1522"
 ],
 "Wounds that keep bleeding.": [
-"scripts/game/forge_lib.gd:1146"
+"scripts/game/forge_lib.gd:1522"
 ],
 "Ice arrows": [
-"scripts/game/forge_lib.gd:1147"
+"scripts/game/forge_lib.gd:1523"
 ],
 "A hit slows them to a crawl.": [
-"scripts/game/forge_lib.gd:1147"
+"scripts/game/forge_lib.gd:1523"
 ],
 "Iron rim": [
-"scripts/game/forge_lib.gd:1148"
+"scripts/game/forge_lib.gd:1524"
 ],
 "A harder shield, heavier.": [
-"scripts/game/forge_lib.gd:1148"
+"scripts/game/forge_lib.gd:1524"
 ],
 "Iron-rimmed": [
-"scripts/game/forge_lib.gd:1148"
+"scripts/game/forge_lib.gd:1524"
 ],
 "Tower": [
-"scripts/game/forge_lib.gd:1149"
+"scripts/game/forge_lib.gd:1525"
 ],
 "A door. A very safe door.": [
-"scripts/game/forge_lib.gd:1149"
+"scripts/game/forge_lib.gd:1525"
 ],
 "{name} ({a}, {b})": [
-"scripts/game/forge_lib.gd:1204"
+"scripts/game/forge_lib.gd:1580"
 ],
 "{name} ({a})": [
-"scripts/game/forge_lib.gd:1208"
+"scripts/game/forge_lib.gd:1584"
 ],
 "Thing": [
-"scripts/game/forge_lib.gd:1260"
+"scripts/game/forge_lib.gd:1636"
 ],
 "Fine": [
 "scripts/game/masterworks.gd:12"
@@ -9687,9 +9771,6 @@
 ],
 "Six rubber chickens burst out. The crowd loses it.": [
 "data/shop.json#desc"
-],
-"Anvil": [
-"data/shop.json#name"
 ],
 "Heavy. Slow throw. Craters whatever it lands on.": [
 "data/shop.json#desc"

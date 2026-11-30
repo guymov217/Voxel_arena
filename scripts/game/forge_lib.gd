@@ -559,7 +559,9 @@ static func auto_grip(d: Dictionary, length := 5) -> int:
 
 const ADJ := ["Squeaky", "Unholy", "Slightly Used", "Grandma's", "The Emperor's", "Soggy", "Very Sharp", "Bent", "Legendary", "Questionable", "Haunted", "Discount", "Overcompensating", "Polite", "Angry"]
 const NOUN := {"blade": ["Toothpick", "Cleaver", "Letter Opener", "Butter Knife", "Widowmaker"], "axe": ["Chopper", "Divorce Papers", "Lumberjack", "Problem Solver"], "mace": ["Bonker", "Lollipop", "Meat Tenderizer", "Headache"], "polearm": ["Shish Kebab", "Back Scratcher", "Long Argument", "Pokey Stick"], "silly": ["Spork", "Fork of Destiny", "Pool Noodle", "Ladle"],
-	"fork": ["Spork", "Fork of Destiny", "Pitchfork"], "paddle": ["Ladle", "Frying Pan"], "noodle": ["Pool Noodle", "Baguette", "Rolling Pin"], "crook": ["Candy Cane", "Shepherd's Crook"]}
+	"fork": ["Spork", "Fork of Destiny", "Pitchfork"], "paddle": ["Ladle", "Frying Pan"], "noodle": ["Pool Noodle", "Baguette", "Rolling Pin"], "crook": ["Candy Cane", "Shepherd's Crook"],
+	"slab": ["Slab"], "key": ["Giant Key"], "glow": ["Glow Stick"], "wand": ["Wand"], "crowbar": ["Crowbar"], "pickaxe": ["Pickaxe"], "wrench": ["Wrench"], "chainsaw": ["Chainsaw"],
+	"plunger": ["Plunger"], "duck": ["Rubber Duck"], "banana": ["Banana"], "bat": ["Baseball Bat"], "racket": ["Racket"], "anvil": ["Anvil"]}
 const SUFFIX := ["", "", " of Doom", " of Mild Inconvenience", " +1", " (Do Not Touch)", " of the Drunk Senator", " II: The Return", " of Regret"]
 
 static func _pick(a: Array, rng: RandomNumberGenerator):
@@ -567,8 +569,9 @@ static func _pick(a: Array, rng: RandomNumberGenerator):
 
 ## (Made in the player's language, like a name he typed: "{adj} {noun}{suffix}" puts the words
 ## in that language's order.)
-static func weapon_name(kind: String, rng: RandomNumberGenerator) -> String:
-	var adj := Loc.t(String(_pick(ADJ, rng)))
+static func weapon_name(kind: String, rng: RandomNumberGenerator, gag := "") -> String:
+	# (A weapon with a joke fastened to it is named for the joke: a Googly-Eyed Spork.)
+	var adj := Loc.t(String(GAGS[gag])) if GAGS.has(gag) else Loc.t(String(_pick(ADJ, rng)))
 	var noun := Loc.t(String(_pick(NOUN[kind], rng)))
 	var suffix := str(_pick(SUFFIX, rng))
 	var fmt := Loc.t("{adj} {noun}{suffix}")
@@ -578,7 +581,8 @@ static func weapon_name(kind: String, rng: RandomNumberGenerator) -> String:
 
 static func surprise_weapon(rng: RandomNumberGenerator) -> Dictionary:
 	var kind: String = _pick(["blade", "blade", "axe", "mace", "polearm", "silly"], rng)
-	var d := empty_design(weapon_name(kind, rng))
+	var gag := _gag_roll(rng, SURPRISE_GAG_CHANCE)
+	var d := empty_design(weapon_name(kind, rng, gag))
 	var metal: String = _pick(["steel", "steel", "iron", "iron", "gold", "stone"], rng)
 	var haft: String = _pick(["wood", "wood", "wood", "iron"], rng)
 	var grip := rng.randi_range(3, 12 if kind == "polearm" else 6)
@@ -655,6 +659,7 @@ static func surprise_weapon(rng: RandomNumberGenerator) -> Dictionary:
 				set_voxel(d, x, top + y, 0, metal, "point")
 	auto_sharpen(d)
 	one_piece(d)
+	add_gag(d, gag, {"gagGem": _pick(["ruby", "emerald", "sapphire"], rng)})
 	d.sharpness = roundf((0.5 + rng.randf() * 0.5) * 20.0) / 20.0
 	d.twoHanded = compute_stats(d).tooHeavy or (kind == "polearm" and rng.randf() < 0.5)
 	return d
@@ -878,6 +883,22 @@ const SIMPLE_SHAPES := {
 	"paddle": {"label": "Paddle", "blade": [12, 36], "width": [2, 6]},
 	"noodle": {"label": "Noodle", "blade": [14, 30], "width": [1, 2]},
 	"crook": {"label": "Crook", "blade": [12, 34], "width": [2, 7]},
+	# And what the games and the cartoons made famous, each only a plain thing of its own kind, with no names: a slab of a sword, a key too big for any door,
+	# a blade of light, a wizard's stick, a crowbar, a pickaxe, a spanner, a chainsaw, a plunger, a rubber duck, a banana, a bat, a racket, an anvil.
+	"slab": {"label": "Slab", "blade": [22, 40], "width": [5, 9]},
+	"key": {"label": "Giant Key", "blade": [18, 40], "width": [3, 6]},
+	"glow": {"label": "Glow Stick", "blade": [20, 36], "width": [1, 3]},
+	"wand": {"label": "Wand", "blade": [10, 18], "width": [1, 1]},
+	"crowbar": {"label": "Crowbar", "blade": [16, 34], "width": [2, 4]},
+	"pickaxe": {"label": "Pickaxe", "blade": [18, 34], "width": [3, 7]},
+	"wrench": {"label": "Wrench", "blade": [14, 30], "width": [3, 6]},
+	"chainsaw": {"label": "Chainsaw", "blade": [18, 36], "width": [1, 2]},
+	"plunger": {"label": "Plunger", "blade": [14, 30], "width": [2, 4]},
+	"duck": {"label": "Rubber Duck", "blade": [14, 28], "width": [2, 4]},
+	"banana": {"label": "Banana", "blade": [12, 26], "width": [2, 3]},
+	"bat": {"label": "Baseball Bat", "blade": [18, 34], "width": [1, 3]},
+	"racket": {"label": "Racket", "blade": [16, 32], "width": [2, 5]},
+	"anvil": {"label": "Anvil", "blade": [10, 18], "width": [2, 4]},
 }
 ## The four tricks set aside for now (user: take them out of the forge): the explosive, spring, glue
 ## and magnet blocks are not on the anvil, not dealt as twists, not in the random stock. Weapons
@@ -1028,6 +1049,161 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 				for y in range(handle + 3, top - 1, 4):
 					set_voxel(d, rr + 1, y, 0, "steel", "point")
 					set_voxel(d, -rr - 1, y, 0, "steel", "point")
+		"slab":
+			# A sword of absurd size: a plain slab of metal, edged along one side and the top, three gems let into its foot.
+			box(d, -2, 2, handle + 1, handle + 1, 0, 0, "bronze", "blunt")
+			box(d, -half, half, handle + 2, top, 0, 0, mat, "blunt")
+			box(d, half, half, handle + 2, top, 0, 0, mat, "edge")
+			box(d, -half, half, top, top, 0, 0, mat, "edge")
+			for i in 3:
+				set_voxel(d, i - 1, handle + 3, 1, ["ruby", "emerald", "sapphire"][i], "blunt")
+		"key":
+			# A key too big for any door, held by its tip: the teeth of its bit above the grip, a long shaft, and its ring for a head.
+			var kr := clampi(half + 1, 2, 4)
+			top = mini(GRID.maxY, handle + maxi(blade, 2 * kr + 10))
+			var ky := top - kr
+			box(d, 0, 0, handle + 1, ky - kr, 0, 0, hm, "blunt")
+			for i in 3:
+				var ty := handle + 2 + 2 * i
+				box(d, 1, 2 if i == 1 else 1, ty, ty, 0, 0, hm, "edge")
+			for x in range(-kr, kr + 1):
+				for y in range(-kr, kr + 1):
+					if absf(sqrt(float(x * x + y * y)) - float(kr)) <= 0.7:
+						set_voxel(d, x, ky + y, 0, mat, "blunt")
+		"glow":
+			# A blade of light (a gem stands for it): a small guard, a slim emitter, a long thin blade edged on both sides and pointed.
+			box(d, -1, 1, handle + 1, handle + 1, 0, 0, "iron", "blunt")
+			box(d, 0, 0, handle + 2, handle + 3, 0, 0, "steel", "blunt")
+			box(d, -half, half, handle + 4, top, 0, 0, mat, "blunt")
+			box(d, -half - 1, -half - 1, handle + 4, top - 1, 0, 0, mat, "edge")
+			box(d, half + 1, half + 1, handle + 4, top - 1, 0, 0, mat, "edge")
+			box(d, -half, half, top, top, 0, 0, mat, "point")
+		"wand":
+			# A slim stick with a gem at its tip, and nothing else to it.
+			box(d, 0, 0, handle + 1, top - 1, 0, 0, mat, "blunt")
+			set_voxel(d, 0, top, 0, ["ruby", "sapphire", "emerald"][(handle + blade) % 3], "point")
+		"crowbar":
+			# A prying bar: a plain rod that bends over at its top into a claw.
+			var cw := clampi(width, 2, 4)
+			box(d, 0, 0, handle + 1, top, 0, 0, mat, "blunt")
+			box(d, 1, cw + 1, top, top, 0, 0, mat, "blunt")
+			box(d, cw + 1, cw + 1, top - 3, top - 1, 0, 0, mat, "blunt")
+			set_voxel(d, cw + 1, top - 4, 0, mat, "point")
+		"pickaxe":
+			# A haft with a bar across its top whose two ends curve down to points.
+			var pw := clampi(width, 3, 8)
+			box(d, 0, 0, handle + 1, top, 0, 0, hm, "blunt")
+			box(d, -pw, pw, top - 1, top, 0, 0, mat, "blunt")
+			for s in [-1, 1]:
+				box(d, s * (pw + 1), s * (pw + 1), top - 2, top - 1, 0, 0, mat, "blunt")
+				set_voxel(d, s * (pw + 2), top - 2, 0, mat, "blunt")
+				set_voxel(d, s * (pw + 2), top - 3, 0, mat, "point")
+		"wrench":
+			# A rod ending in an open jaw, the mouth of a spanner.
+			var wr := clampi(width, 3, 6)
+			top = mini(GRID.maxY, handle + maxi(blade, wr + 8))
+			var wy := top - wr - 2
+			box(d, 0, 0, handle + 1, wy - 1, 0, 0, mat, "blunt")
+			box(d, -half - 1, -half, wy, top, 0, 0, mat, "blunt")
+			box(d, -half - 1, half + 1, top - 1, top, 0, 0, mat, "blunt")
+			box(d, -half - 1, half + 1, wy, wy + 1, 0, 0, mat, "blunt")
+		"chainsaw":
+			# A motor above the grip and a long bar whose teeth stand out of both its edges.
+			box(d, -2, 2, handle + 1, handle + 4, 0, 0, "iron", "blunt")
+			box(d, -1, 1, handle + 1, handle + 4, -1, 1, "iron", "blunt")
+			box(d, -1, 1, handle + 5, top, 0, 0, mat, "blunt")
+			for y in range(handle + 5, top + 1, 2):
+				set_voxel(d, -2, y, 0, mat, "point")
+				set_voxel(d, 2, y, 0, mat, "point")
+			box(d, -1, 1, top, top, 0, 0, mat, "edge")
+		"plunger":
+			# A haft with a cup of rubber at its top, the mouth of the cup upward (`width` is the cup's radius).
+			var pc := clampi(width, 2, 4)
+			box(d, 0, 0, handle + 1, top - 3, 0, 0, hm, "blunt")
+			for x in range(-pc, pc + 1):
+				for z in range(-pc, pc + 1):
+					var q := x * x + z * z
+					if q <= (pc - 1) * (pc - 1) + 1:
+						set_voxel(d, x, top - 2, z, mat, "blunt")
+					if q <= pc * pc + 1:
+						set_voxel(d, x, top - 1, z, mat, "blunt")
+						if q > (pc - 1) * (pc - 1) + 1:
+							set_voxel(d, x, top, z, mat, "blunt")
+		"duck":
+			# A rubber duck on a stick: a round body, a smaller head to the one side with a beak and an eye, and a tail.
+			var dk := clampi(width, 2, 4)
+			top = mini(GRID.maxY, handle + maxi(blade, 2 * dk + 3))
+			var by := top - dk
+			var hr := maxi(1, dk - 1)
+			var hx := dk - 1
+			var hy := by + dk
+			box(d, 0, 0, handle + 1, by - dk, 0, 0, hm, "blunt")
+			for x in range(-dk, dk + 1):
+				for y in range(-dk, dk + 1):
+					for z in range(-dk, dk + 1):
+						if x * x + y * y + z * z <= dk * dk + 1:
+							set_voxel(d, x, by + y, z, mat, "blunt")
+			for x in range(-hr, hr + 1):
+				for y in range(-hr, hr + 1):
+					for z in range(-hr, hr + 1):
+						if x * x + y * y + z * z <= hr * hr + 1:
+							set_voxel(d, hx + x, hy + y, z, mat, "blunt")
+			box(d, hx + hr + 1, hx + hr + 2, hy, hy, 0, 0, "gold", "blunt")
+			set_voxel(d, hx + hr + 3, hy, 0, "gold", "point")
+			set_voxel(d, hx + 1, hy + 1, 0, "lead", "blunt")
+			if hr >= 2:
+				set_voxel(d, hx + 1, hy + 1, 1, "lead", "blunt")
+				set_voxel(d, hx + 1, hy + 1, -1, "lead", "blunt")
+			set_voxel(d, -dk - 1, by + 1, 0, mat, "blunt")
+			set_voxel(d, -dk - 2, by + 2, 0, mat, "blunt")
+		"banana":
+			# A big banana, bent: its stem is the grip, its body a thick curve ending in a point.
+			var bl := maxi(8, blade)
+			top = mini(GRID.maxY, handle + bl)
+			var bw := maxi(1, width - 1)
+			var bx := 0
+			for i in range(1, bl + 1):
+				bx = mini(bx + 1, mini(GRID.maxX - 1 - bw, int(float(i * i) / (float(bl) * 1.5))))
+				box(d, bx, bx + bw, handle + i, handle + i, 0, 0, mat, "point" if i == bl else "blunt")
+		"bat":
+			# A bat: thin at the grip, the barrel thickening toward its top (`width` is the barrel's radius).
+			var br := clampi(width, 1, 3)
+			for y in range(handle + 1, top + 1):
+				var f := float(y - handle) / float(maxi(1, top - handle))
+				var r := 0 if f < 0.3 else (1 if f < 0.6 else br)
+				for x in range(-r, r + 1):
+					for z in range(-r, r + 1):
+						if r == 0 or x * x + z * z <= r * r + 1:
+							set_voxel(d, x, y, z, mat, "blunt")
+			if p.spikes:
+				for y in range(top - 8, top - 1, 3):
+					set_voxel(d, br + 1, y, 0, "steel", "point")
+					set_voxel(d, -br - 1, y, 0, "steel", "point")
+		"racket":
+			# A haft ending in a hoop with a cross of strings, as light as air (`width` sets the hoop's size).
+			var rk := clampi(width + 1, 3, 6)
+			top = mini(GRID.maxY, handle + maxi(blade, 2 * rk + 3))
+			var rcy := top - rk
+			box(d, 0, 0, handle + 1, rcy - rk, 0, 0, hm, "blunt")
+			for x in range(-rk, rk + 1):
+				for y in range(-rk, rk + 1):
+					var dd := sqrt(float(x * x + y * y))
+					if absf(dd - float(rk)) <= 0.7:
+						set_voxel(d, x, rcy + y, 0, mat, "blunt")
+					elif (x == 0 or y == 0) and dd < float(rk):
+						set_voxel(d, x, rcy + y, 0, "leather", "blunt")
+		"anvil":
+			# A smith's anvil on a stick: a broad foot, a narrow waist, a flat face with a horn drawn out to the one side.
+			var aw := clampi(width, 2, 4)
+			top = mini(GRID.maxY, handle + maxi(blade, 9))
+			var ay := top - 7
+			box(d, 0, 0, handle + 1, ay - 1, 0, 0, hm, "blunt")
+			box(d, -aw, aw, ay, ay + 1, -1, 1, mat, "blunt")
+			box(d, -1, 1, ay + 2, ay + 3, -1, 1, mat, "blunt")
+			box(d, -aw - 1, aw + 1, ay + 4, ay + 6, -1, 1, mat, "blunt")
+			box(d, aw + 2, aw + 3, ay + 5, ay + 6, 0, 0, mat, "blunt")
+			box(d, aw + 4, aw + 5, ay + 6, ay + 6, 0, 0, mat, "blunt")
+			set_voxel(d, aw + 6, ay + 6, 0, mat, "point")
 		"crook":
 			# A staff that bends over at the top into a hook with a point: a shepherd's crook, a candy cane (`width` is how far it reaches over).
 			var dr := clampi(int(blade / 5), 2, 5)
@@ -1056,15 +1232,21 @@ static func simple_weapon(o: Dictionary) -> Dictionary:
 ## hammer, a mace, a pan, a noodle) are never lead or gold: they could not be lifted.
 const SILLY_HEADS := ["steel", "iron", "bronze", "wood", "bone", "stone", "ruby", "sapphire", "emerald"]
 const SILLY_HEAVY := ["gold", "lead"]
-const SILLY_BULKY := ["axe", "mace", "hammer", "club", "paddle", "noodle"]
+const SILLY_BULKY := ["axe", "mace", "hammer", "club", "paddle", "noodle", "anvil", "slab", "bat", "chainsaw", "wrench", "pickaxe"]
 const SILLY_SHAFTS := ["wood", "wood", "iron", "gold", "bone", "bronze", "stone"]
-## Which names a shape is given (NOUN); the rest are clubs and maces.
+## The shapes whose stuff is their own: a rubber duck is of rubber, a glow stick of a gem. (A twist that sets the stuff still changes it.)
+const SILLY_OWN_STUFF := {"duck": ["rubber"], "banana": ["rubber"], "plunger": ["rubber"], "glow": ["ruby", "sapphire", "emerald"], "anvil": ["iron", "iron", "steel", "stone", "bronze"]}
+## Which names a shape is given (NOUN); a shape of its own kind has its own, the rest are clubs and maces.
 const SILLY_KIND := {"sword": "blade", "dagger": "blade", "spear": "polearm", "axe": "axe", "fork": "fork", "paddle": "paddle", "noodle": "noodle", "crook": "crook"}
 ## The most a silly weapon weighs, kg: the warhammer's, the heaviest of the smith's wares.
 const SILLY_MAX_MASS := 9.0
+## How often a silly weapon has a joke fastened to it (GAGS), and a Surprise me weapon.
+const SILLY_GAG_CHANCE := 0.5
+const SURPRISE_GAG_CHANCE := 0.35
 
-## A weapon of any shape the dice give (a sword, a spork, a pan, a pool noodle, a bow...), made of any stuff, and now and then (one in
-## three) wild: a shaft far longer and a head far bigger than a sensible one's (simple_weapon stretches the shape's range for it).
+## A weapon of any shape the dice give (a sword, a spork, a pan, a pool noodle, a crowbar, a rubber duck...), made of any stuff, with a joke
+## fastened to it now and then, and one time in three wild: a shaft far longer and a head far bigger than a sensible one's (simple_weapon
+## stretches the shape's range for it).
 static func silly_simple(rng: RandomNumberGenerator) -> Dictionary:
 	var shapes: Array = SIMPLE_SHAPES.keys().filter(func(s): return s != "shield")
 	var shape: String = _pick(shapes, rng)
@@ -1073,21 +1255,29 @@ static func silly_simple(rng: RandomNumberGenerator) -> Dictionary:
 	var b_lo: int = roundi(sh.blade[0] * (0.7 if wild else 1.0))
 	var b_hi: int = roundi(sh.blade[1] * (1.6 if wild else 1.0))
 	var w_hi: int = int(sh.width[1]) + (3 if wild else 0)
-	var heads: Array = SILLY_HEADS if SILLY_BULKY.has(shape) else SILLY_HEADS + SILLY_HEAVY
+	var heads: Array = SILLY_OWN_STUFF.get(shape, SILLY_HEADS if SILLY_BULKY.has(shape) else SILLY_HEADS + SILLY_HEAVY)
 	if shape == "noodle":
 		heads = heads.filter(func(m): return m != "stone")   # (a noodle of stone could not be lifted at any length)
 	var mat: String = _pick(heads, rng)
+	var gag := _gag_roll(rng, SILLY_GAG_CHANCE)
+	var kind := String(SILLY_KIND.get(shape, shape if NOUN.has(shape) else "mace"))
 	return {"shape": shape, "wild": wild, "variant": rng.randi_range(0, 1), "blade": rng.randi_range(b_lo, b_hi), "width": rng.randi_range(sh.width[0], w_hi),
 		"handle": rng.randi_range(3, 12), "mat": mat, "handleMat": mat if rng.randf() < 0.25 else _pick(SILLY_SHAFTS, rng),
 		"pommel": rng.randi_range(0, 3), "spikes": rng.randf() < 0.5, "twoHanded": rng.randf() < 0.3, "throwable": rng.randf() < 0.3,
-		"sharp": roundf(rng.randf() * 20.0) / 20.0, "name": weapon_name(String(SILLY_KIND.get(shape, "mace")), rng)}
+		"sharp": roundf(rng.randf() * 20.0) / 20.0, "gag": gag, "gagGem": _pick(["ruby", "emerald", "sapphire"], rng), "name": weapon_name(kind, rng, gag)}
+
+## The weapon these numbers make, with its joke fastened on.
+static func _silly_made(p: Dictionary) -> Dictionary:
+	var d := simple_weapon(p)
+	add_gag(d, String(p.get("gag", "")), p)
+	return d
 
 ## What the dice made, made fit to lift: one that lost its handle under its own head is made again as a sensible one, one heavier than the
 ## heaviest of the smith's wares is made smaller a step at a time, and one too heavy for one hand takes two.
 static func _fit_silly(p: Dictionary, d: Dictionary) -> Dictionary:
 	if not compute_stats(d).hasGrip:
 		p.wild = false
-		d = simple_weapon(p)
+		d = _silly_made(p)
 	for i in 5:
 		var m: float = compute_stats(d).mass
 		if m <= SILLY_MAX_MASS:
@@ -1099,10 +1289,197 @@ static func _fit_silly(p: Dictionary, d: Dictionary) -> Dictionary:
 			break
 		p.blade = blade
 		p.width = width
-		d = simple_weapon(p)
+		d = _silly_made(p)
 	if not d.twoHanded and compute_stats(d).tooHeavy:
 		d.twoHanded = true
 	return d
+
+# ---------- Jokes fastened to a random weapon ----------
+
+## What the dice may fasten to a weapon they made (Something silly, Surprise me), and the word each puts in its name: a Googly-Eyed Spork.
+const GAGS := {"eyes": "Googly-Eyed", "wings": "Winged", "pompom": "Fluffy", "cherry": "Cherry-Topped", "banner": "Flag-Waving",
+	"bow": "Gift-Wrapped", "bell": "Jingling", "fish": "Smelly", "hat": "Dapper"}
+
+static func _gag_roll(rng: RandomNumberGenerator, chance: float) -> String:
+	if rng.randf() >= chance:
+		return ""
+	return String(_pick(GAGS.keys(), rng))
+
+## The cell of the weapon's top row nearest its axis.
+static func _gag_top(cells: Dictionary, top: int) -> Vector3i:
+	var best := Vector3i(0, top, 0)
+	var bd := 9999
+	for c in cells:
+		var cv: Vector3i = c
+		if cv.y == top and absi(cv.x) + absi(cv.z) < bd:
+			bd = absi(cv.x) + absi(cv.z)
+			best = cv
+	return best
+
+## The row of the weapon nearest `want` between two heights, or -9999 (a small weapon has gaps: a shaft, then a head a row higher).
+static func _gag_row(rows: Dictionary, want: int, from_y: int, to_y: int) -> int:
+	var best := -9999
+	var bd := 9999
+	for y in rows:
+		var yi: int = y
+		if yi >= from_y and yi <= to_y and absi(yi - want) < bd:
+			bd = absi(yi - want)
+			best = yi
+	return best
+
+## The depth of the face of the weapon at (x, y): its greatest z (the front) or its least (the back).
+static func _gag_face(cells: Dictionary, x: int, y: int, front: bool) -> int:
+	var found := false
+	var best := 0
+	for z in range(GRID.minZ, GRID.maxZ + 1):
+		if cells.has(Vector3i(x, y, z)) and (not found or (front and z > best) or (not front and z < best)):
+			best = z
+			found = true
+	return best
+
+## Fastens a joke (a key of GAGS) to the weapon in `d`: googly eyes on its head, wings at its guard, a pom-pom, a cherry, a flag or a hat on
+## its top, a bow on its grip, a bell or a fish hung from its side. Each is a few light voxels of its own stuff (the feather's tickle
+## and the rubber's squeak and the fish's slap are the stuff's own, and work as any weapon's do), put where the weapon is, whatever its
+## shape; one that finds nothing to hold on is dropped. Returns the voxels added.
+static func add_gag(d: Dictionary, key: String, p := {}) -> int:
+	if not GAGS.has(key) or d.voxels.is_empty():
+		return 0
+	var before: int = d.voxels.size()
+	var cells := {}   # (cell -> its place in d.voxels: the index set_voxel keeps while the joke is put on)
+	var row_lo := {}
+	var row_hi := {}
+	var top := -9999
+	var grip_top := -9999
+	for i in d.voxels.size():
+		var v: Array = d.voxels[i]
+		var c := Vector3i(int(v[0]), int(v[1]), int(v[2]))
+		cells[c] = i
+		top = maxi(top, c.y)
+		if String(v[4]) == "grip":
+			grip_top = maxi(grip_top, c.y)
+		row_lo[c.y] = mini(int(row_lo.get(c.y, c.x)), c.x)
+		row_hi[c.y] = maxi(int(row_hi.get(c.y, c.x)), c.x)
+	var gem := String(p.get("gagGem", "ruby"))
+	var tc := _gag_top(cells, top)
+	var side_y := _gag_row(row_hi, top - 3, grip_top + 1, top)   # (where a bell or a fish hangs: a little below the top)
+	d["_ix"] = cells
+	match key:
+		"eyes":
+			# Two round eyes, white with a dark dot standing out of each, on each flat of the head where it is widest; one on a thin blade.
+			var ye := top
+			var widest := -1
+			for y in range(top - 1, grip_top, -1):
+				if row_hi.has(y) and int(row_hi[y]) - int(row_lo[y]) > widest:
+					widest = int(row_hi[y]) - int(row_lo[y])
+					ye = y
+			var xs := []
+			for c in cells:
+				var cv: Vector3i = c
+				if cv.y == ye and not xs.has(cv.x):
+					xs.append(cv.x)
+			xs.sort()
+			if xs.is_empty():
+				d.erase("_ix")
+				return 0
+			var at := []
+			if xs.size() >= 5 and int(xs[xs.size() - 1 - xs.size() / 4]) >= int(xs[xs.size() / 4]) + 3:
+				at = [xs[xs.size() / 4], xs[xs.size() - 1 - xs.size() / 4]]
+			else:
+				at = [xs[xs.size() / 2]]
+			for xe in at:
+				for front in [true, false]:
+					var zf := _gag_face(cells, int(xe), ye, front)
+					var z := zf + (1 if front else -1)
+					for dx in 2:
+						for dy in 2:
+							set_voxel(d, int(xe) + dx, ye + dy, z, "bone", "blunt")
+					set_voxel(d, int(xe) + 1, ye, z + (1 if front else -1), "lead", "blunt")
+		"wings":
+			# A pair of white wings out of the weapon's sides just above the grip, raised, the feathers longer the higher they go.
+			var yw := _gag_row(row_hi, grip_top + 1, grip_top + 1, top)
+			if yw == -9999:
+				d.erase("_ix")
+				return 0
+			for s in [-1, 1]:
+				var x0: int = int(row_hi[yw]) if s > 0 else int(row_lo[yw])
+				var z0 := _gag_face(cells, x0, yw, true)
+				for r in 4:
+					for k in range(1, [2, 3, 4, 5][r] + 1):
+						set_voxel(d, x0 + s * k, yw + r, z0, "feather", "blunt")
+		"pompom":
+			# A fluffy white tuft on the tip.
+			for x in range(-1, 2):
+				for y in range(1, 4):
+					for z in range(-1, 2):
+						if x * x + (y - 2) * (y - 2) + z * z <= 2:
+							set_voxel(d, tc.x + x, top + y, tc.z + z, "feather", "blunt")
+		"cherry":
+			# A cherry on top.
+			for x in 2:
+				for y in range(1, 3):
+					for z in 2:
+						set_voxel(d, tc.x + x, top + y, tc.z + z, "ruby", "blunt")
+			set_voxel(d, tc.x, top + 3, tc.z, "emerald", "blunt")
+			set_voxel(d, tc.x, top + 4, tc.z, "emerald", "blunt")
+			set_voxel(d, tc.x + 1, top + 4, tc.z, "emerald", "blunt")
+		"banner":
+			# A little flag on a pole on the tip, flying to the side with room for it.
+			var fsx := 1 if tc.x + 4 <= GRID.maxX else -1
+			box(d, tc.x, tc.x, top + 1, top + 4, tc.z, tc.z, "wood", "blunt")
+			box(d, mini(tc.x + fsx, tc.x + 4 * fsx), maxi(tc.x + fsx, tc.x + 4 * fsx), top + 2, top + 4, tc.z, tc.z, gem, "blunt")
+		"bow":
+			# A ribbon tied in a bow on the front of the weapon above the grip.
+			var yb := _gag_row(row_hi, grip_top + 2, grip_top + 1, top)
+			if yb == -9999:
+				d.erase("_ix")
+				return 0
+			var ax := 0
+			var near := 9999
+			for c in cells:
+				var cv: Vector3i = c
+				if cv.y == yb and absi(cv.x) < near:
+					near = absi(cv.x)
+					ax = cv.x
+			var zb := _gag_face(cells, ax, yb, true) + 1
+			set_voxel(d, ax, yb, zb, "gold", "blunt")
+			for s in [-1, 1]:
+				for k in range(1, 4):
+					for dy in range(-(k - 1), k):
+						set_voxel(d, ax + s * k, yb + dy, zb, gem, "blunt")
+		"bell":
+			# A bronze bell on a thong from the weapon's side (the side with room for it).
+			if side_y == -9999:
+				d.erase("_ix")
+				return 0
+			var bsx := 1 if int(row_hi[side_y]) + 3 <= GRID.maxX else -1
+			var hx: int = int(row_hi[side_y]) if bsx > 0 else int(row_lo[side_y])
+			var zh := _gag_face(cells, hx, side_y, true)
+			box(d, hx + bsx, hx + bsx, side_y - 1, side_y, zh, zh, "leather", "blunt")
+			box(d, mini(hx + bsx, hx + 2 * bsx), maxi(hx + bsx, hx + 2 * bsx), side_y - 3, side_y - 2, zh, zh + 1, "bronze", "blunt")
+		"fish":
+			# A small fish hung by a thong from the weapon's side (the side with room for it).
+			if side_y == -9999:
+				d.erase("_ix")
+				return 0
+			var fsx2 := 1 if int(row_hi[side_y]) + 5 <= GRID.maxX else -1
+			var fx: int = int(row_hi[side_y]) if fsx2 > 0 else int(row_lo[side_y])
+			var zf2 := _gag_face(cells, fx, side_y, true)
+			# (out from the weapon, up and down: the thong, the fish's head, its body two deep, its tail and the fork of it, its eye)
+			for q in [[1, 0, "leather"], [2, 0, "leather"], [2, -1, "leather"], [2, -2, "fish"], [3, -2, "fish"], [1, -3, "fish"], [2, -3, "fish"], [3, -3, "fish"], [4, -3, "fish"],
+					[1, -4, "fish"], [2, -4, "fish"], [3, -4, "fish"], [4, -4, "fish"], [2, -5, "fish"], [3, -5, "fish"], [1, -6, "fish"], [4, -6, "fish"]]:
+				set_voxel(d, fx + fsx2 * int(q[0]), side_y + int(q[1]), zf2, String(q[2]), "blunt")
+			set_voxel(d, fx + fsx2 * 2, side_y - 3, zf2 + 1, "lead", "blunt")
+		"hat":
+			# A little leather top hat with a band of gems.
+			box(d, tc.x - 2, tc.x + 2, top + 1, top + 1, tc.z - 2, tc.z + 2, "leather", "blunt")
+			box(d, tc.x - 1, tc.x + 1, top + 2, top + 4, tc.z - 1, tc.z + 1, "leather", "blunt")
+			for x in range(-1, 2):
+				for z in range(-1, 2):
+					if x != 0 or z != 0:
+						set_voxel(d, tc.x + x, top + 2, tc.z + z, gem, "blunt")
+	d.erase("_ix")
+	one_piece(d)
+	return d.voxels.size() - before
 
 # ---------- The guided forge: a base card, up to two modifier cards ----------
 
@@ -1259,7 +1636,7 @@ static func build_from_cards(base_key: String, mod_keys: Array, rng: RandomNumbe
 		p = apply_mod(k, p)
 	var label: String = Loc.t(String(base.label)) if base.params != null else str(p.get("name", Loc.t("Thing")))
 	p.name = name if name != "" else cards_name(label, mods)
-	var d := simple_weapon(p)
+	var d := _silly_made(p) if base.params == null else simple_weapon(p)
 	if base.params == null:
 		d = _fit_silly(p, d)
 	if p.get("serrated", false):

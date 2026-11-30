@@ -551,7 +551,16 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   **paddle**, a **noodle** and a **crook**, which only it deals, with the names to go with them: a Pitchfork, a Frying Pan, a Baguette, a Candy Cane), a head of any of the anvil's eleven stuffs
   (bronze, bone and the gems too; the big heads never of lead or gold) and, one time in three, **wild**: a shaft up to 1.6 times longer, a head up to three voxels fatter than the shape's own range. What the
   dice make is made fit to lift (`ForgeLib._fit_silly`): one that lost its handle under its own head is made again as a sensible one, one over 9 kg (the warhammer, the heaviest of the smith's wares)
-  is made smaller a step at a time, and one too heavy for one hand takes two (over 1000 weapons, none was left too heavy for its hand, where one in four was). Building a weapon from numbers keeps an
+  is made smaller a step at a time, and one too heavy for one hand takes two (over 1000 weapons, none was left too heavy for its hand, where one in four was).
+  **Funny and strange things** (the owner: "funny or weird things in the random weapons, and cool references from series and games, without names, so that no one's rights are touched"; #424):
+  fourteen more shapes that only Something silly deals, each a plain thing of its own kind that a player will know from a game or a cartoon without being told which (`ForgeLib.SIMPLE_SHAPES`):
+  a **slab** of a sword with three gems in its foot, a **giant key**, a **glow stick** (a blade of gem), a **wand**, a **crowbar**, a **pickaxe**, a **wrench**, a **chainsaw**, a **plunger**, a
+  **rubber duck**, a **banana**, a **baseball bat**, a **racket** and an **anvil** on a stick. A rubber duck, a banana and a plunger are of rubber (it squeaks), as a glow stick is of a gem (their stuff
+  is their own; a twist that sets the stuff still changes it). And **a joke fastened on** about one weapon in two (`ForgeLib.GAGS`, `add_gag`; one in three for Surprise me): googly eyes, wings, a feather
+  pom-pom (the feather tickles: a man hit by it giggles and drops his guard, `Match._materials`), a cherry, a flag, a bow, a bell, a fish hung by a thong (it slaps) or a top hat on its tip, named for it
+  (a Googly-Eyed Spork, a Winged Slab of Doom, a Smelly Crowbar). A joke is put where the weapon is, whatever its shape and size, and one that finds nothing to hold on to is dropped; the four set-aside
+  tricks stay out. **No names**: nothing the game shows or its source says names a series, a game or a character (`tests/test_forge.gd`, `test_the_new_things_carry_no_names`, looks through the library's
+  words and text for a list of names). Building a weapon from numbers keeps an
   index of its cells while it does (`set_voxel`), so a body of a thousand voxels no longer takes half a second; the ready-made and the simple bases come out voxel for voxel as before. The lobby's forge and the smith's are the one
   class (`scripts/ui/forge.gd`); the flags (`workshop`, `free_build`, `scratch`) change only the price lines and the buttons under them.
 - **A bow is what its blocks make it** (user: the forge's bow was only for looks; `scripts/game/bow_design.gd`, `tests/test_bow_design.gd`). Held against the smith's Hunting Bow (1.0 in all of it, so the bow he sells

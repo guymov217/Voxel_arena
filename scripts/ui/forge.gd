@@ -605,6 +605,10 @@ static func room_side_hidden(side: String, lp: Vector3) -> bool:
 func _show_mode(m: String) -> void:
 	mode = m
 	for c in mode_box.get_children():
+		# Out of the panel at once, not at the frame's end: the old tools beside the new made the
+		# scroll twice as tall for a frame, its bar came and went with the width, and the lines
+		# under it wrapped and unwrapped without end (the layout queue ran over).
+		mode_box.remove_child(c)
 		c.queue_free()
 	for b in mode_row.get_children():
 		b.button_pressed = b.get_meta("mode") == m

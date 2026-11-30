@@ -77,6 +77,7 @@ func test_something_silly_rolls_far_more_than_it_did() -> void:
 	var shapes := {}
 	var heads := {}
 	var recipes := {}
+	var jokes := {}
 	var wild := 0
 	var longest := 0.0
 	var n := 400
@@ -85,18 +86,24 @@ func test_something_silly_rolls_far_more_than_it_did() -> void:
 		var p := ForgeLib.silly_simple(rng)
 		shapes[p.shape] = true
 		heads[p.mat] = true
-		recipes[str([p.shape, p.blade, p.width, p.handle, p.mat, p.handleMat, p.spikes, p.twoHanded, p.throwable, p.sharp])] = true
+		jokes[p.gag] = int(jokes.get(p.gag, 0)) + 1
+		recipes[str([p.shape, p.blade, p.width, p.handle, p.mat, p.handleMat, p.spikes, p.twoHanded, p.throwable, p.sharp, p.gag])] = true
 		if p.wild:
 			wild += 1
-		if p.shape == "spear":
-			longest = maxf(longest, float(p.blade))
 	t.eq(shapes.size(), ForgeLib.SIMPLE_SHAPES.size() - 1, "every shape but the shield comes up (%s)" % str(shapes.keys()))
-	for k in ["fork", "paddle", "noodle", "crook"]:
+	for k in ["fork", "paddle", "noodle", "crook", "slab", "key", "glow", "wand", "crowbar", "pickaxe", "wrench", "chainsaw", "plunger", "duck", "banana", "bat", "racket", "anvil"]:
 		t.check(shapes.has(k), "the new %s comes up" % k)
+	t.eq(jokes.size(), ForgeLib.GAGS.size() + 1, "every joke comes up, and a weapon with none (%s)" % str(jokes))
+	t.check(int(jokes.get("", 0)) > n * 0.35 and int(jokes.get("", 0)) < n * 0.65, "about half of them have a joke fastened to them (%d of %d)" % [n - int(jokes.get("", 0)), n])
 	t.check(heads.size() >= 10, "heads of ten stuffs or more, gems and bone and bronze among them (%d: %s)" % [heads.size(), str(heads.keys())])
 	t.check(heads.has("ruby") and heads.has("bone") and heads.has("bronze"), "the whole anvil, not the stock of six")
 	t.check(recipes.size() >= n - 2, "no two alike (%d of %d)" % [recipes.size(), n])
 	t.check(wild > n / 5 and wild < n / 2, "about one in three runs wild (%d of %d)" % [wild, n])
+	for seed in 3000:
+		rng.seed = seed
+		var q := ForgeLib.silly_simple(rng)
+		if q.shape == "spear" and q.wild:
+			longest = maxf(longest, float(q.blade))
 	t.check(longest > float(ForgeLib.SIMPLE_SHAPES.spear.blade[1]) * 1.3, "a wild spear is far longer than a sensible one's top (%d)" % int(longest))
 
 ## ...and whatever the dice make can be held and lifted: a grip, one piece, on the grid, no heavier than the warhammer (but for the odd one at
@@ -168,6 +175,159 @@ func test_the_new_silly_shapes_are_what_they_are_called() -> void:
 	ForgeLib.set_voxel(d, 0, 0, 0, "wood", "grip")
 	ForgeLib.set_voxel(d, 0, 0, 0, "steel", "blunt")
 	t.check(d.voxels.size() == 1 and d.voxels[0][3] == "steel" and not d.has("_ix"), "a voxel put on a voxel replaces it")
+
+## The fourteen famous things are plain things of their own kind, each what it is called (no names: a nod only, as a crowbar or a key or a pan is).
+func test_the_famous_things_are_what_they_are_called() -> void:
+	var cells_of := func(d: Dictionary) -> Dictionary:
+		var c := {}
+		for v in d.voxels:
+			c[Vector3i(int(v[0]), int(v[1]), int(v[2]))] = [v[3], v[4]]
+		return c
+	var count := func(d: Dictionary, mat: String, type := "") -> int:
+		return d.voxels.filter(func(v): return v[3] == mat and (type == "" or v[4] == type)).size()
+	var base := {"handle": 5, "mat": "steel", "handleMat": "wood", "name": "t"}
+	var make := func(shape: String, over: Dictionary) -> Dictionary:
+		var p := base.duplicate()
+		p.shape = shape
+		p.merge(over, true)
+		return ForgeLib.simple_weapon(p)
+	var slab: Dictionary = make.call("slab", {"blade": 30, "width": 7})
+	var sc: Dictionary = cells_of.call(slab)
+	t.check(sc.has(Vector3i(-1, 8, 1)) and sc[Vector3i(-1, 8, 1)][0] == "ruby" and sc[Vector3i(0, 8, 1)][0] == "emerald" and sc[Vector3i(1, 8, 1)][0] == "sapphire", "a slab has three gems let into its foot")
+	t.check(sc.has(Vector3i(3, 20, 0)) and sc[Vector3i(3, 20, 0)][1] == "edge" and not sc.has(Vector3i(4, 20, 0)), "seven across, edged along its one side")
+	var key: Dictionary = make.call("key", {"blade": 30, "width": 4, "mat": "gold", "handleMat": "iron"})
+	var kc: Dictionary = cells_of.call(key)
+	t.check(not kc.has(Vector3i(0, 32, 0)) and kc.has(Vector3i(3, 32, 0)) and kc[Vector3i(3, 32, 0)][0] == "gold", "a giant key's ring is hollow, in gold")
+	t.eq(key.voxels.filter(func(v): return v[4] == "edge").size(), 4, "and the teeth of its bit are four voxels")
+	var glow: Dictionary = make.call("glow", {"blade": 24, "width": 1, "mat": "emerald"})
+	t.check(count.call(glow, "emerald") >= 60 and count.call(glow, "emerald", "edge") == 40 and count.call(glow, "emerald", "point") == 1, "a glow stick is a gem blade, edged on both sides and pointed")
+	var wand: Dictionary = make.call("wand", {"blade": 12, "width": 1, "mat": "wood"})
+	t.check(wand.voxels.size() < 30 and count.call(wand, "emerald", "point") == 1, "a wand is a stick with a gem for a tip (%d voxels)" % wand.voxels.size())
+	var bar: Dictionary = make.call("crowbar", {"blade": 20, "width": 3, "mat": "iron"})
+	var bc: Dictionary = cells_of.call(bar)
+	t.check(bc.has(Vector3i(4, 25, 0)) and bc[Vector3i(4, 21, 0)][1] == "point" and count.call(bar, "iron", "point") == 1, "a crowbar bends over at the top into a claw that ends in one point")
+	var pick: Dictionary = make.call("pickaxe", {"blade": 24, "width": 5})
+	var pk: Dictionary = cells_of.call(pick)
+	t.check(pk[Vector3i(7, 26, 0)][1] == "point" and pk[Vector3i(-7, 26, 0)][1] == "point" and count.call(pick, "steel", "point") == 2, "a pickaxe's two ends curve down to a point each")
+	var wr: Dictionary = make.call("wrench", {"blade": 24, "width": 4, "mat": "iron"})
+	var wc: Dictionary = cells_of.call(wr)
+	t.check(wc.has(Vector3i(-2, 26, 0)) and not wc.has(Vector3i(2, 26, 0)) and wc.has(Vector3i(2, 28, 0)) and wc.has(Vector3i(2, 24, 0)), "a wrench's jaw is closed behind and open to the side, a lip above and below")
+	var saw: Dictionary = make.call("chainsaw", {"blade": 24, "width": 1})
+	t.check(count.call(saw, "steel", "point") >= 16 and count.call(saw, "iron") >= 20, "a chainsaw has its motor and the teeth of its bar (%d teeth)" % count.call(saw, "steel", "point"))
+	var plunger: Dictionary = make.call("plunger", {"blade": 20, "width": 3, "mat": "rubber"})
+	var pc: Dictionary = cells_of.call(plunger)
+	t.check(count.call(plunger, "rubber") >= 40 and not pc.has(Vector3i(0, 25, 0)) and pc.has(Vector3i(3, 25, 0)) and pc.has(Vector3i(0, 23, 0)), "a plunger's cup is of rubber, a bowl with its mouth up")
+	var duck: Dictionary = make.call("duck", {"blade": 20, "width": 3, "mat": "rubber"})
+	var dcells: Dictionary = cells_of.call(duck)
+	t.check(count.call(duck, "rubber") >= 80 and count.call(duck, "gold") == 3 and dcells.has(Vector3i(3, 26, 0)) and dcells[Vector3i(3, 26, 0)][0] == "lead", "a rubber duck is of rubber, with a gold beak and an eye")
+	var banana: Dictionary = make.call("banana", {"blade": 20, "width": 3, "mat": "rubber"})
+	var bxs: Array = banana.voxels.filter(func(v): return v[3] == "rubber").map(func(v): return int(v[0]))
+	t.check(bxs.max() >= 8 and count.call(banana, "rubber", "point") == 3, "a banana is a curve of rubber that ends in a point (%d across)" % (bxs.max() - bxs.min()))
+	var bat: Dictionary = make.call("bat", {"blade": 24, "width": 2, "mat": "wood"})
+	var batc: Dictionary = cells_of.call(bat)
+	var row := func(y: int) -> int:
+		return batc.keys().filter(func(c): return c.y == y).size()
+	t.check(int(row.call(8)) == 1 and int(row.call(15)) == 9 and int(row.call(25)) == 21, "a bat thickens toward its top (%d, %d, %d)" % [row.call(8), row.call(15), row.call(25)])
+	var racket: Dictionary = make.call("racket", {"blade": 24, "width": 3})
+	var rc: Dictionary = cells_of.call(racket)
+	t.check(rc[Vector3i(4, 25, 0)][0] == "steel" and rc[Vector3i(0, 25, 0)][0] == "leather" and not rc.has(Vector3i(2, 27, 0)), "a racket is a hoop with a cross of strings, light as air")
+	var anvil: Dictionary = make.call("anvil", {"blade": 14, "width": 3, "mat": "iron"})
+	var ac: Dictionary = cells_of.call(anvil)
+	t.check(ac.has(Vector3i(-4, 17, 0)) and ac.has(Vector3i(8, 18, 0)) and ac[Vector3i(9, 18, 0)][1] == "point" and ac.has(Vector3i(1, 14, 0)) and not ac.has(Vector3i(2, 14, 0)), "an anvil: a narrow waist, a broad face and a horn drawn out to a point")
+	for d in [slab, key, glow, wand, bar, pick, wr, saw, plunger, duck, banana, bat, racket, anvil]:
+		t.check(ForgeLib.compute_stats(d).hasGrip and ForgeLib.pieces(cells_of.call(d)).size() == 1 and not d.has("_ix"), "%s: a grip, one piece" % str(d.get("name")))
+
+## A joke holds on every shape the dice deal, big or small, thin or thick: it finds something to hold on, the weapon is still one piece with its grip, and the joke's own
+## stuff is on it (a feather, a gem, a fish...). A feather tickles and a rubber squeaks and a fish slaps as they do on any weapon (the stuff's own, Match._materials).
+func test_every_joke_holds_on_every_shape() -> void:
+	var plain := {"blade": 22, "width": 3, "handle": 5, "mat": "steel", "handleMat": "wood", "pommel": 1, "spikes": false, "twoHanded": false, "throwable": false, "sharp": 0.8, "name": "x", "gagGem": "sapphire"}
+	var want := {"eyes": {"bone": 4}, "wings": {"feather": 10}, "pompom": {"feather": 15}, "cherry": {"ruby": 6, "emerald": 3}, "banner": {"wood": 3, "sapphire": 10},
+		"bow": {"gold": 1, "sapphire": 8}, "bell": {"bronze": 6, "leather": 1}, "fish": {"fish": 10}, "hat": {"leather": 30}}
+	var bad := []
+	var combos := 0
+	for sh in ForgeLib.SIMPLE_SHAPES:
+		if sh == "shield":
+			continue
+		var rg: Dictionary = ForgeLib.SIMPLE_SHAPES[sh]
+		for variant in ["plain", "wild_big", "wild_small"]:
+			var p := plain.duplicate()
+			p.shape = sh
+			if variant != "plain":
+				p.wild = true
+				p.blade = int(rg.blade[1] * 1.6) if variant == "wild_big" else int(rg.blade[0] * 0.7)
+				p.width = int(rg.width[1]) + 3 if variant == "wild_big" else int(rg.width[0])
+			for gag in ForgeLib.GAGS:
+				combos += 1
+				var d := ForgeLib.simple_weapon(p)
+				var before := {}
+				for v in d.voxels:
+					before[v[3]] = int(before.get(v[3], 0)) + 1
+				var added := ForgeLib.add_gag(d, gag, p)
+				var cells := {}
+				var after := {}
+				for v in d.voxels:
+					cells[Vector3i(int(v[0]), int(v[1]), int(v[2]))] = true
+					after[v[3]] = int(after.get(v[3], 0)) + 1
+				var why := ""
+				if added <= 0:
+					why = "found nothing to hold on"
+				elif ForgeLib.pieces(cells).size() != 1 or not ForgeLib.compute_stats(d).hasGrip:
+					why = "broke the weapon"
+				elif d.has("_ix") or not d.voxels.all(func(v): return ForgeLib.in_grid(int(v[0]), int(v[1]), int(v[2]))):
+					why = "left an index or went off the grid"
+				else:
+					for mat in want[gag]:
+						if int(after.get(mat, 0)) - int(before.get(mat, 0)) < int(want[gag][mat]):
+							why = "too little %s (%d)" % [mat, int(after.get(mat, 0)) - int(before.get(mat, 0))]
+				if why != "" and bad.size() < 6:
+					bad.append("%s/%s/%s: %s" % [sh, variant, gag, why])
+	t.check(bad.is_empty(), "%d jokes on shapes, each holds %s" % [combos, bad])
+	t.eq(ForgeLib.add_gag(ForgeLib.simple_weapon(plain), "nonsense"), 0, "a joke that is not one adds nothing")
+
+## And the words and the things have no one's name on them (the owner: references to the series and the games, but no names, so that no one's rights are touched): the labels, the
+## names, the joke words and the library's own text are looked through for the names of what they nod at.
+func test_the_new_things_carry_no_names() -> void:
+	var banned := ["lightsaber", "keyblade", "buster sword", "master sword", "mjolnir", "excalibur", "pokemon", "pikachu", "mario", "zelda", "minecraft", "star wars", "half-life", "gordon freeman",
+		"thanos", "hylian", "triforce", "ganon", "final fantasy", "kingdom hearts", "negan", "lucille", "bat'leth", "narsil", "glamdring", "witcher", "geralt", "simpsons", "spongebob", "disney",
+		"nintendo", "marvel", "tolkien", "gravity gun", "portal gun"]
+	var text := []
+	for k in ForgeLib.SIMPLE_SHAPES:
+		text.append(String(ForgeLib.SIMPLE_SHAPES[k].label))
+	for k in ForgeLib.NOUN:
+		for w in ForgeLib.NOUN[k]:
+			text.append(String(w))
+	for k in ForgeLib.GAGS:
+		text.append(String(ForgeLib.GAGS[k]))
+	text.append(FileAccess.get_file_as_string("res://scripts/game/forge_lib.gd"))
+	var hits := []
+	for chunk in text:
+		var low: String = String(chunk).to_lower()
+		for b in banned:
+			var re := RegEx.create_from_string("(^|[^a-z])" + String(b).replace("-", "\\-").replace("'", "\\'") + "([^a-z]|$)")
+			if re.search(low) != null:
+				hits.append(b)
+	t.check(hits.is_empty(), "no name of any series or game in the library's words or its source %s" % [hits])
+
+## Surprise me carries a joke now and then too (about one weapon in three), and is none the worse for it.
+func test_surprise_me_carries_a_joke_now_and_then() -> void:
+	var rng := RandomNumberGenerator.new()
+	var jokes := 0
+	var n := 400
+	var bad := 0
+	for seed in n:
+		rng.seed = seed
+		var d := ForgeLib.surprise_weapon(rng)
+		for adj in ForgeLib.GAGS.values():
+			if String(d.name).begins_with(String(adj)):
+				jokes += 1
+				break
+		var cells := {}
+		for v in d.voxels:
+			cells[Vector3i(int(v[0]), int(v[1]), int(v[2]))] = true
+		if not ForgeLib.compute_stats(d).hasGrip or ForgeLib.pieces(cells).size() != 1 or d.has("_ix"):
+			bad += 1
+	t.check(jokes > n * 0.25 and jokes < n * 0.45, "about one in three has a joke in its name (%d of %d)" % [jokes, n])
+	t.eq(bad, 0, "and every one of them is a weapon to hold, in one piece")
 
 func test_a_dragged_stroke_builds_many_voxels_with_one_undo() -> void:
 	var f = load("res://scripts/ui/forge.gd").new()
@@ -1309,6 +1469,31 @@ func test_quick_start_offers_the_smiths_wares_as_he_makes_them() -> void:
 		if (c4 as Button).toggle_mode and (c4 as Button).button_pressed and not String(c4.text).contains("  "):
 			lit.append(c4.text)
 	t.check(lit == ["Something silly"], "and it is the one lit (%s)" % str(lit))
+	f.queue_free()
+	await get_tree().process_frame
+
+## The panel rebuilt again and again (a base, a card, Deal again) must not keep its old tools beside the new for the
+## rest of the frame: the scroll saw the height doubled, its bar came and went with the width, and the lines under
+## it wrapped and unwrapped until the layout queue ran over (the lesson's walk, with Something silly lit).
+func test_rebuilding_the_panel_takes_the_old_tools_out_at_once() -> void:
+	var f = load("res://scripts/ui/forge.gd").new()
+	add_child(f)
+	f.free_build = true
+	f.workshop = true
+	f.open(Data.preset("gladius"), 0, func(_d, _c): pass)
+	f._pick_base("silly")
+	await get_tree().process_frame
+	var n: int = f.mode_box.get_child_count()
+	var h: float = f.mode_box.get_combined_minimum_size().y
+	for i in 5:
+		f._show_mode("cards")
+	t.check(f.mode_box.get_child_count() == n, "five rebuilds in one frame leave as many tools as one (%d of %d)" % [f.mode_box.get_child_count(), n])
+	t.check(f.mode_box.get_children().all(func(c): return not c.is_queued_for_deletion()), "none of them is waiting to be thrown out")
+	for i in 40:
+		f._show_mode("cards")
+		await get_tree().process_frame
+	await get_tree().process_frame
+	t.check(f.mode_box.get_child_count() == n and absf(f.mode_box.get_combined_minimum_size().y - h) < 1.0, "forty more, a frame each: the same panel (%d tools, %.0f tall)" % [f.mode_box.get_child_count(), f.mode_box.get_combined_minimum_size().y])
 	f.queue_free()
 	await get_tree().process_frame
 
