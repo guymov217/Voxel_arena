@@ -382,17 +382,18 @@ var two_side := "R"
 var net_two_side := "R"   # a guest's copy (status)
 var feet := {"L": null, "R": null}
 var stance := {"L": Vector2.ZERO, "R": Vector2.ZERO}   # each foot's rest off from under its hip (forward, outward; x S): a guard's lead foot forward
-## How a man stands when he is still (Options > Fighting stance; one level for the whole match, read by Match.setup: a guest only draws what the host simulates). 0 is as he always
-## stood; 1 light, 2 medium, 3 strong set the foot on the shield's side forward and the other back, a little wider, the knees bent (the head lower), the trunk turned on to the foe and
-## leaned in. It comes as he comes to a stop, goes as he walks (all gone at STANCE_GONE m/s) and is not there in a kick, a fall, a faint or a stone, nor on a giant. Each level's
-## `lead` and `rear` foot (m, x S), `wide` (m, each foot out), `twist` (rad), `crouch` (of a full crouch) and `lean` (rad).
+## How a man stands when he is still (Options > Fighting stance; one setting for the whole match, read by Match.setup: a guest only draws what the host simulates). The light stance, the one the
+## owner kept of the three he tried: the foot on the shield's side set forward and the other back, a little wider, the knees bent (the head 4 cm lower), the trunk turned a little on to the foe
+## and leaned in. It comes as he comes to a stop, goes as he walks (all gone at STANCE_GONE m/s) and is not there in a kick, a fall, a faint or a stone, on a giant, or on a man who holds a weapon
+## in both hands: a two-hander's stand is a narrow one (with the stance on, a man with a zweihander or a warhammer was set walking, to his left, at a third of a metre a second with nobody
+## touching him, and a walk once begun goes on, the stance taken away or not: tests/test_stance.gd). `lead` and `rear` foot (m, x S), `wide` (m, each foot out), `twist` (rad), `crouch` (of a
+## full crouch) and `lean` (rad).
 static var stance_level := 0
-const STANCE_NAMES := ["off", "light", "medium", "strong"]   # (as the option is kept)
+static var stance_default_word := "off"   # what the stance is when the player has not said: the game sets "light" (main.gd); the tests and the probes stay as men always stood
+const STANCE_NAMES := ["off", "light"]   # (as the option is kept; "medium" and "strong", tried and let go, read as light)
 const STANCES := [
 	{"lead": 0.0, "rear": 0.0, "wide": 0.0, "twist": 0.0, "crouch": 0.0, "lean": 0.0},
 	{"lead": 0.16, "rear": 0.12, "wide": 0.03, "twist": 0.35, "crouch": 0.12, "lean": 0.04},
-	{"lead": 0.19, "rear": 0.16, "wide": 0.06, "twist": 0.5, "crouch": 0.22, "lean": 0.07},
-	{"lead": 0.22, "rear": 0.2, "wide": 0.08, "twist": 0.7, "crouch": 0.3, "lean": 0.1},
 ]
 const STANCE_GONE := 1.4
 var stance_k := 0.0       # how much of it he has now (0..1)
@@ -401,11 +402,12 @@ var stance_tries := {"L": 0, "R": 0}   # how often each foot has been set toward
 const STANCE_TRIES := 3
 ## The level an option's word stands for (anything else is no stance).
 static func stance_level_of(word) -> int:
-	return maxi(0, STANCE_NAMES.find(str(word)))
+	var w := str(word)
+	return 1 if w == "light" or w == "medium" or w == "strong" else 0
 func _stance_params() -> Dictionary:
 	return STANCES[clampi(stance_level, 0, STANCES.size() - 1)]
 func _stance_target() -> float:
-	if stance_level == 0 or state != "stand" or not alive or petrified or kick_timer > 0.0 or S >= 1.3:
+	if stance_level == 0 or state != "stand" or not alive or petrified or kick_timer > 0.0 or S >= 1.3 or two_handed:
 		return 0.0
 	return clampf(1.0 - Vector2(torso.linear_velocity.x, torso.linear_velocity.z).length() / STANCE_GONE, 0.0, 1.0)
 ## The foot that goes forward: the one on the shield's side (the shield before him), the left otherwise.

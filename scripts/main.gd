@@ -48,6 +48,9 @@ func _ready() -> void:
 	# game's own English.
 	if not args.has("--diag-phase"):
 		Loc.apply()   # (a part of the diagnostic test stays in the game's own English)
+		# The stance (Options, Game) is the light one unless the player has said otherwise: the tests, the probes and the
+		# diagnostic test (its parts too) go on as men always stood, their numbers being compared from one build to the next.
+		Fighter.stance_default_word = "light"
 	# A player's start opens with the boot splash's picture brought to life (scripts/ui/intro.gd). The menu is
 	# built when it has played, behind its last still frame, which hides the stall the build makes; the tests,
 	# the probes (above) and headless runs go straight on.

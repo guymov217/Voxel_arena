@@ -2068,8 +2068,7 @@
 "scripts/ui/menu.gd:1197"
 ],
 "Medium": [
-"scripts/ui/menu.gd:1197",
-"scripts/ui/menu.gd:3701"
+"scripts/ui/menu.gd:1197"
 ],
 "Hard": [
 "scripts/ui/menu.gd:1197"
@@ -2863,13 +2862,10 @@
 "Light": [
 "scripts/ui/menu.gd:3701"
 ],
-"Strong": [
-"scripts/ui/menu.gd:3701"
-],
 "Fighting stance": [
 "scripts/ui/menu.gd:3705"
 ],
-"How a man stands when he is still: the feet apart, one forward, the knees bent, the head low, the shoulders turned on to the foe. It goes as he walks, and it changes how a duel goes. From the next fight; online, the host's choice is everyone's.": [
+"How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": [
 "scripts/ui/menu.gd:3705"
 ],
 "Kill cam: the best kill replayed at the end of a fight (alone and online)": [
@@ -3644,32 +3640,32 @@
 "scripts/fighter/weapon.gd:1034"
 ],
 "Blade arm": [
-"scripts/fighter/fighter.gd:879",
+"scripts/fighter/fighter.gd:887",
 "scripts/game/body.gd:16"
 ],
 "The grip is too short for two hands": [
-"scripts/fighter/fighter.gd:4325"
+"scripts/fighter/fighter.gd:4333"
 ],
 "Your left hand holds the %s: swap hands (J) or throw it (F) first": [
-"scripts/fighter/fighter.gd:4327"
+"scripts/fighter/fighter.gd:4335"
 ],
 "Your right hand holds the %s: swap hands (J) or throw it (F) first": [
-"scripts/fighter/fighter.gd:4327"
+"scripts/fighter/fighter.gd:4335"
 ],
 "Your right arm is broken: the weapon stays in your left hand": [
-"scripts/fighter/fighter.gd:4333"
+"scripts/fighter/fighter.gd:4341"
 ],
 "Your left arm is broken: the weapon stays in your right hand": [
-"scripts/fighter/fighter.gd:4333"
+"scripts/fighter/fighter.gd:4341"
 ],
 "%s is at death's door": [
-"scripts/fighter/fighter.gd:9087"
+"scripts/fighter/fighter.gd:9095"
 ],
 "%s is lifted": [
-"scripts/fighter/fighter.gd:9103"
+"scripts/fighter/fighter.gd:9111"
 ],
 "ribs into the lung": [
-"scripts/fighter/fighter.gd:11312"
+"scripts/fighter/fighter.gd:11320"
 ],
 "Detailed gladiators": [
 "scripts/fighter/physique.gd:28"

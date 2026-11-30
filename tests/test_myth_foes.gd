@@ -447,6 +447,40 @@ func test_each_of_them_is_built_for_his_boss_day() -> void:
 				t.eq(String(spec.mods.get("plug", "")), "shinR", "Talos has his nail")
 	m.queue_free()
 
+## The gate (GateChoice, the gate's cards): a boss's day is one big card with the boss on it alone, for a party of any size and the tougher for each friend, built as the fight
+## brings him (Match.bout_foes); and the two bosses of a stretch come by the run's draw, about half and half, each stretch giving a run both of them (never a stretch's boss twice).
+func test_the_gates_card_shows_each_of_them_alone_and_the_draw_gives_a_stretch_both_its_bosses() -> void:
+	var days := {28: "talos", 36: "nemean", 44: "phoenix", 48: "medusa"}
+	for n in days:
+		var tough_alone := 0.0
+		for pl in [1, 2, 4]:
+			var specs: Array = Match.bout_foes(int(n), pl, int(n), false)
+			t.eq(specs.size(), 1, "bout %d, %d players: one foe on the card" % [n, pl])
+			if specs.is_empty():
+				continue
+			var sp: Dictionary = specs[0].spec
+			t.check(bool(sp.get("boss", false)) and not bool(specs[0].get("late", false)), "bout %d, %d players: a boss, in the first wave" % [n, pl])
+			var kind: String = String(sp.get("beast", "")) if String(sp.kind) == "beast" else String(sp.mods.get("look", ""))
+			t.eq(kind, String(days[n]), "bout %d, %d players: he is %s" % [n, pl, days[n]])
+			var tough: float = float(sp.get("hp_k", 1.0)) * float(sp.get("mods", {}).get("toughness", 1.0))
+			if pl == 1:
+				tough_alone = tough
+			else:
+				t.check(tough > tough_alone, "bout %d: the tougher for %d players (%.2f against %.2f)" % [n, pl, tough, tough_alone])
+	for pair in [[28, 32], [36, 40], [44, 48]]:
+		var got := {}
+		for run_seed in range(1, 201):
+			var o: Array = GateChoice.offers(int(pair[0]), run_seed, [])
+			var other: Array = GateChoice.offers(int(pair[1]), run_seed, [])
+			t.eq(o.size(), 1, "a boss's day is no choice")
+			got[int(o[0].bout)] = int(got.get(int(o[0].bout), 0)) + 1
+			t.check(int(o[0].bout) != int(other[0].bout), "run %d: the stretch's two days bring two different bosses (%d, %d)" % [run_seed, int(o[0].bout), int(other[0].bout)])
+			if int(o[0].bout) == int(other[0].bout):
+				break
+		t.eq(got.keys().size(), 2, "stretch %d to %d: runs get either boss first" % [pair[0] - 3, pair[1]])
+		for b in got:
+			t.check(int(got[b]) > 60 and int(got[b]) < 140, "boss %d comes first in about half the runs (%d of 200)" % [b, int(got[b])])
+
 ## The circus: each has a boss's bout, among the others of a day (the days are seven still), with a line of its own for the board.
 func test_the_circus_has_each_of_them_in_a_day_of_its_own() -> void:
 	t.eq(Circus.days().size(), 7, "seven days")

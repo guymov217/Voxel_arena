@@ -18,8 +18,8 @@ class_name Ladder
 ## The foes of myth (the myth pack: Talos, the Nemean Lion, the Phoenix and Medusa) hold the boss
 ## days of the troll (28), the gorilla (36), the chimera (44) and the mammoth (48): each comes
 ## alone, as a boss does, and brings what it is for (the nail in Talos' heel, the Nemean hide, the
-## Phoenix's ashes, Medusa's stare). The ones they replaced are still in the Training, the endless
-## arena, the hunt and the circus.
+## Phoenix's ashes, Medusa's stare). The ones they replaced are still in the Training and the circus (the Chimera and the Mammoth in the
+## hunt's later waves, the Mammoth in the endless arena's boss waves too). Their grade is measured in tests/bossdays427.gd (README, "The campaign").
 
 const LATE_AFTER := 9.0   # the second gate opens this long into the bout, or when the first wave is down
 

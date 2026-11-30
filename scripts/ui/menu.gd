@@ -3698,11 +3698,11 @@ func _options_game(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "The Emperor's decrees", dsel, "Odd rules the Emperor lays on an arena duel.")
 	var ssel := OptionButton.new()
 	ssel.name = "StanceChoice"
-	for o in ["Neutral, as before", "Light", "Medium", "Strong"]:
+	for o in ["Neutral, as before", "Light"]:
 		ssel.add_item(o)
-	ssel.select(Fighter.stance_level_of(st.get("stance", "off")))
+	ssel.select(Fighter.stance_level_of(st.get("stance", Fighter.stance_default_word)))
 	ssel.item_selected.connect(func(i): _set_opt("stance", Fighter.STANCE_NAMES[i]))
-	_opt_row(v, "Fighting stance", ssel, "How a man stands when he is still: the feet apart, one forward, the knees bent, the head low, the shoulders turned on to the foe. It goes as he walks, and it changes how a duel goes. From the next fight; online, the host's choice is everyone's.")
+	_opt_row(v, "Fighting stance", ssel, "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.")
 	v.add_child(_check("Kill cam: the best kill replayed at the end of a fight (alone and online)", bool(st.get("killcam", true)), func(on): _set_opt("killcam", on)))
 	v.add_child(_check("Blurred, doubled view after a blow to the head (from the next fight)", bool(st.get("headBlur", false)), func(on): _set_opt("headBlur", on)))
 	v.add_child(_check("Blows in sight: the camera sits a little further out over your shoulder while a foe is in reach (from the next fight)", bool(st.get("camSight", true)), func(on): _set_opt("camSight", on)))

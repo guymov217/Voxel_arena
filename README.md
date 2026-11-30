@@ -335,6 +335,16 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   quarter more than its list (`Match.PAY_RAISE`, `Match.paid`; a tenth at first, then raised again:
   the money hardly paid for the physician and a better weapon both); what is counted in the list's
   pay, the physician's prices, stays where it was (`Body.price_unit`).
+  The foes of myth (the owner's #427: are they in the campaign sensibly, and graded right?) are the boss days of the 28th, 36th, 44th and 48th bouts: Talos shares his stretch of
+  eight with the Minotaur, the Nemean Lion with the Titan, the Phoenix with Medusa, and the run draws which of each pair comes first (`GateChoice.offers`, half and half); each is
+  one big card at the gate for a party of any size, the tougher for every friend (tests/test_myth_foes.gd). Measured with `tests/bossdays427.gd` (the campaign's own bout, a man on
+  the autopilot with a steel sword and shield and the stage's armour, 18 runs a boss; it ranks the bouts and is no player: it does not step out of a stare's line, tread the
+  Phoenix's ashes or look for Talos' nail) against the Troll, the Gorilla, the Chimera and the Mammoth whose places they took. Won of 18 / what was left of the foe / the man's life
+  gone at the worst / seconds: Talos 14 / 12% / 32% / 25 against the Troll 15 / 16% / 27% / 30; the Lion 5 / 43% / 62% / 33 against the Gorilla 0 / 94% / 84% / 10; the Phoenix
+  0 / 53% / 67% / 33 (its first life only: the bot never reached the ashes) against the Chimera 6 / 42% / 68% / 25; Medusa 3 / 53% / 53% / 16 (6 of the 18 turned to stone) against the
+  Mammoth 0 / 97% / 93% / 13. So the four rise in order (12, 43, 53, 53% of the foe left) and so do the stretches (the two bosses of each: 21, 32, 53%); the middle of the ladder is
+  softer than it was, the Gorilla and the Mammoth having been walls. Medusa is her stare: with it never laid the same man won 12 of 12, in 22 s. (By this measure the whole ladder is no line: the same man beats the Big Lion 4 of 4, the Hydra 4 of 4
+  and the Dragon 3 of 4, and the Elephant, Polyphemus and the Cerberus none, so it is used to set the four beside what they replaced, not to order the sixteen.)
 - **The fight chosen at the gate** (`scripts/game/gate_choice.gd`): before every bout the boards
   by the yard's gate offer two or three bouts of the stretch of eight the run has reached, none
   won yet this time round: the ladder's own, the crowd's fight (that bout with one more of its
@@ -450,16 +460,24 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   told him by the host's `hit` fx, `Match.my_hit`, for the camera.) Measured in bot duels with the view kept on the foe (about 100 blows a try): the blows in plain sight went from 43% to 55%; a stance of 0.1, 0.2, 0.3,
   0.4 rad gave 47, 53, 53, 58%, a lift with it won one point in a hundred, and going back across the other way lost ten (33%), so the camera has the one place and no more. Settings, "Blows in sight", turns the
   camera's place off (`camSight`).
-- **Fighting stance** (Settings, Game, "Fighting stance"; the owner's #414: men stood in a neutral stand, and he asked for them to stand like fighters, then to have the three he was shown as an option to try): how a man
-  stands when he is still. Neutral as before is the default; light, medium and strong (`Fighter.STANCES`, kept as `stance` in the settings: `off`, `light`, `medium`, `strong`) set the foot on the shield's side forward and the
-  other back, a little wider, the knees bent, and the trunk turned on to the foe and leaned in. Once the feet have settled, against the neutral stand: the head 4, 7 and 9 cm lower, the trunk 16, 25 and 38 degrees off the
-  way he faces (4 now), the feet 27, 34 and 28 cm one before the other and 5, 11 and 9 cm wider apart (the legs reach only so far, so the feet do not keep growing with the level: the twist and the knees do). It comes as he comes
-  to a stop (`Fighter.stance_k`, whole in a third of a second) and goes as he walks (all gone at 1.4 m/s); it is not there in a kick, on the ground, dead, as a stone, or on a giant (`_stance_target`). A man who has stopped sets
-  his feet in it, each at most `STANCE_TRIES` (3) times: a mark the leg cannot reach was stepped at for ever, the foot shuffling in place (tests/test_stance.gd fails without the cap). One level for the whole match, bots
-  included, read by `Match.setup` from the settings of the machine that simulates it: online, the host's choice is everyone's (a guest only draws what the host simulates, so his own setting does nothing there). With none
-  nothing of it runs: the replay fingerprints (`tools/replay_check.sh`) are the same line for line (the 33 that repeat from run to run; the mixed run's last seven do not repeat even with no change at all). Measured in
-  bot duels, sword and shield each, 48 a level (a fight stopped at 20 s): the median time to a kill 10.2 s neutral, 10.5, 11.8 and 12.2 s light, medium, strong; blows landed 1967, 1963, 2030, 2126; fights ended in a kill
-  47, 45, 46, 45 of 48. A light stance changes nothing a duel can show; the medium and the strong make a fight about a sixth longer.
+- **Fighting stance** (Settings, Game, "Fighting stance"; the owner's #414, then #425: men stood in a neutral stand, he asked for them to stand like fighters, tried the three he was shown and kept the light one): how a man
+  stands when he is still. Light is the game's own default (`Fighter.stance_default_word`, set by `main.gd` for a played game only; the tests, the probes and the diagnostic test stay as men always stood); "Neutral, as
+  before" is the one other choice (`Fighter.STANCES`, kept as `stance` in the settings: `off`, `light`; the words `medium` and `strong` that the three-level build kept read as light). It sets the foot on the shield's side
+  forward and the other back, a little wider, the knees bent, and the trunk turned on to the foe and leaned in. Once the feet have settled, against the neutral stand: the head 4 cm lower, the trunk 16 degrees off the way he
+  faces (4 now), the feet 27 cm one before the other and 5 cm wider apart. It comes as he comes to a stop (`Fighter.stance_k`, whole in a third of a second) and goes as he walks (all gone at 1.4 m/s); it is not there in
+  a kick, on the ground, dead, as a stone, on a giant, or with both hands on a weapon (`_stance_target`). A man who has stopped sets his feet in it, each at most `STANCE_TRIES` (3) times (a mark the leg cannot reach was
+  stepped at for ever, the foot shuffling in place). One setting for the whole match, bots included, read by `Match.setup` from the settings of the machine that simulates it: online, the host's choice is everyone's (a guest
+  only draws what the host simulates, so his own setting does nothing there). With none nothing of it runs: the replay fingerprints (`tools/replay_check.sh`) are the same line for line (the 33 that repeat from run to
+  run; the mixed run's last seven do not repeat even with no change at all). Measured in bot duels, sword and shield each, 48 a try (a fight stopped at 20 s): the median time to a kill 10.2 s neutral, 10.5 s light; blows
+  landed 1967, 1963; fights ended in a kill 47, 45 of 48: a light stance changes nothing a duel can show.
+  *The drift (the owner's #426: "at the start of every round the player begins to walk to the left with nobody touching him")*: the stance, given to a man with a zweihander, a warhammer or any weapon held in both hands
+  (every weapon with no shield in the default kits: spear, falx, trident, longsword, executioner's axe...), set him walking to his own left at a third of a metre a second (two metres in six seconds, in training, a duel,
+  the campaign and a best of three alike); the brute, the flailman and the retiarius of the campaign did the same. Cause: in `Fighter.control` a man whose speed is over 0.25 m/s is a man who walks, and a walker's feet
+  are put ahead along his velocity, which keeps him walking; a heavy two-hander idles at 0.15 to 0.21 m/s even with no stance, so any small lean or turn of the trunk tips him over into a walk that never stops (taking
+  the stance away afterwards does not stop it). So a man with both hands on a weapon (`two_handed`: a two-hander's design with the off hand empty, or H) has no stance, and stands as men always stood. The gait itself is
+  untouched (it is mirrored in the C++ core and decides every fight): the fragility of a heavy two-hander near that 0.25 m/s line is old, and the stance was the first thing to push him over it. `tests/test_stance.gd`
+  stands every kit with the stance on and asks that none go anywhere (0.2 m and 0.25 m/s in five seconds): the 18 weapons each with no shield, a round shield and a scutum, in armour, two weapons or none, the 21 kinds of the campaign's
+  men that are not giants, the player in four modes with five kits and no key down, a man who has walked and stopped, a man shoved, and a man who takes his weapon in both hands.
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board
