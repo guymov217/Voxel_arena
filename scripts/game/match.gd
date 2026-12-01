@@ -1634,6 +1634,7 @@ func _physics_process(dt: float) -> void:
 				f.target = tb.f if tb else null
 				if e.get("training", "fights") != "fights":
 					f.target = null   # a beast told not to fight stands its ground
+					f.watch = tb.f if tb else null   # (and looks at whoever stands by it: Beast.watch)
 				# A beast on the hunt gives voice now and then, between its strikes.
 				elif f.target and f.alive and time - float(f.get_meta("voice_t", -9.0)) > float(f.get_meta("voice_gap", 6.0)):
 					f.set_meta("voice_t", time)
@@ -5692,6 +5693,9 @@ func guest_vox(m: Dictionary) -> void:
 				if ci is int or ci is float:
 					p.stone_chips.append(int(ci))   # (grit: it comes back with the flesh, here as on the host)
 		p.remove_voxels(m.idx, false)
+		# (A part left with almost nothing of its flesh loses its armour as it does on the host: Fighter.shed_armor.)
+		if p != e.f.torso and not p.missing and p.integrity < Fighter.SHED_BELOW:
+			e.f.shed_armor(p, Vector3.DOWN)
 
 ## A broken-off piece the host describes, taken only as voxels of known stuff and a grip on one
 ## of them (nothing else of it is trusted).

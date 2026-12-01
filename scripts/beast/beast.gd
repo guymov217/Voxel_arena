@@ -49,6 +49,9 @@ var ground_y := 0.0      # the sand under the body, for where the feet go
 var ground_ok := false
 var ai := {}
 var target: Node3D = null
+## A beast with no prey (training's sparring partner told not to fight: Match gives it none) still looks at the nearest man, and a many-headed one weaves its necks about; it was a statue (user, the hydra: "it does not
+## look natural at all": five necks straight up like the fingers of a hand, not stirring while it was cut at).
+var watch: Node3D = null
 var height := 0.8
 var ride_adj := 0.0   # how far the body is let down so the feet stand on the sand
 var want_y := 0.0     # where the trunk should ride (world y): the legs are driven to hold it there
@@ -109,6 +112,13 @@ var breath_t := 0.0                  # the mouth held wide while fire or venom p
 var collapsed_now := false           # down on its belly this step (legs gone or bled out)
 var breath_pitch := 0.0              # the head tipped so the jaws point at the breath mark
 const NECK_DIP := 2.0
+## How a many-headed beast with no prey idles (rad, rad/s): a neck swings about its base (yaw) by WEAVE_NECK.x on one beat (WEAVE_NECK_W.x) and WEAVE_NECK.y on another, and nods by WEAVE_NECK.z; a head turns on it
+## by WEAVE_HEAD.x and nods by WEAVE_HEAD.y; all of them lean a little forward (WEAVE_NOD). It had a swing of 0.08 and 0.06 and stood like the fingers of a hand.
+const WEAVE_NECK := Vector3(0.2, 0.09, 0.1)
+const WEAVE_NECK_W := Vector3(0.5, 0.83, 0.37)
+const WEAVE_HEAD := Vector2(0.18, 0.12)
+const WEAVE_HEAD_W := Vector2(0.71, 0.57)
+const WEAVE_NOD := 0.06
 const ROLE_LIM := {"tail": 0.7, "coil": 0.9, "neck": 0.55, "head": 0.6, "wing": 1.1, "trunk": 0.8, "arm": 0.6, "claw": 0.5}
 const ROLE_WN := {"tail": 16.0, "coil": 14.0, "neck": 24.0, "head": 26.0, "wing": 20.0, "trunk": 14.0, "arm": 22.0, "claw": 26.0}
 
@@ -2895,6 +2905,16 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 	if dist < INF:
 		var dy := atan2(to.x, to.z) - cur
 		track = clampf(atan2(sin(dy), cos(dy)), -0.9, 0.9)
+	# (No prey: a many-headed beast looks at the man by it, and weaves, as it would idling at its ease: WEAVE_*.)
+	var weave: bool = target == null and sp.get("multiHead", false) and alive
+	if weave and dist == INF and watch != null and is_instance_valid(watch) and watch.get("alive") and watch.get("torso") != null:
+		var wv: Vector3 = (watch.torso as Node3D).global_position - torso.global_position
+		wv.y = 0.0
+		if wv.length() > 0.2:
+			dist = wv.length()
+			to = wv.normalized()
+			var wdy := atan2(to.x, to.z) - cur
+			track = clampf(atan2(sin(wdy), cos(wdy)), -0.9, 0.9)
 	var wf := wing_fns()
 	var life := species == "dragon"
 	if float(ai.get("gust", 0.0)) > 0.0:
@@ -2928,6 +2948,10 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 			"neck":
 				off.y = track * 0.45 + sin(time * 0.9 + i * 1.7) * 0.08 + yaw_rate * 0.08 + clampf(breath_yaw * 0.8, -0.6, 0.6)
 				off.x = -0.04 * breath + (0.25 if ai.mode == "aim" else 0.0) + float(a.lean) + _lunge_dip() + _breath_aim("neck")
+				if weave:
+					# (Each neck its own slow swing, two beats that never line up with the others': swaying like grass, not in step.)
+					off.y += sin(time * WEAVE_NECK_W.x + i * 2.1) * WEAVE_NECK.x + sin(time * WEAVE_NECK_W.y + i * 4.3) * WEAVE_NECK.y
+					off.x += sin(time * WEAVE_NECK_W.z + i * 1.7) * WEAVE_NECK.z + WEAVE_NOD
 			"head":
 				off.y = track * (0.4 if p.parent_part == torso else 0.25) + sin(time * 0.7 + i * 2.1) * 0.06
 				if p == breath_part():
@@ -2938,6 +2962,9 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 				elif _stomping():
 					off.x -= 0.35 if float(ai.stomp) > STOMP_DOWN else -0.2   # the head thrown up, then down
 				off.x -= 0.45 * _lunge_dip()
+				if weave:
+					off.y += sin(time * WEAVE_HEAD_W.x + i * 3.1) * WEAVE_HEAD.x
+					off.x += sin(time * WEAVE_HEAD_W.y + i * 2.3) * WEAVE_HEAD.y + WEAVE_NOD
 				if p == breath_part():
 					off.x += _breath_aim("head")   # the jaws turned onto the mark
 			"wing":

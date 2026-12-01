@@ -523,6 +523,27 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   warhammer (6), the trident and the telescopic spear (5 to 6) tilts to ITS right on the trunk, which is not a left lean, and which the straightening of the
   trunk shows where the lean to the left had hidden a part of it (the spear's 4.3 then); and a man with a haft in both hands walking has the hips 3 cm to his left, the weight
   going from foot to foot (not held while the feet step).
+  *The giant who dropped his weapon (the owner's #436: "why do the giants get stuck when their weapon falls? look how he turns round himself")*: a hand takes a weapon off the sand when it is within
+  0.75 m of it (`Fighter.takeable`, a man's hand's breadth), and a titan's hand hangs a metre and more off the line his chest goes along, so for him the take never began: the bot's `_wrestle` faced the grip, crouched and
+  went over the weapon and round it. Measured with Atlas the Lesser (a warhammer and a scutum, S 3.2) dropping his hammer at five spots in front of him (`tests/test_giant_pickup.gd`): in hand after 4.0 to 5.3 s,
+  once not in 6 (5.4 to 7.4 turns about himself meanwhile, 1.6 to 3.6 of them the same way); now after 1.3 to 2.2 s, 0.7 to 1.1 turns (0.5 to 0.8 the same way). The reach is 0.75 m in the size of whoever has the
+  hand (`0.75 * maxf(1, S)`); a man's is as it was (the test holds that too: a weapon 0.5 m off his hand is taken, 1 m is not). Not done: the half turn he still makes to face the weapon under him.
+  *The helmet that stayed (the owner's #437: "I threw an anvil on an enemy's head: his head fell, and the helmet stayed floating where it had been")*: measured with a real throw (`Throwables.throw_type`) at a bot in a helmet:
+  the crush took all 1200 voxels of the head (the flesh falls as a piece of its own), the head's body was cut off with nothing in it, and 86 of the helmet's 90 plates were still on it, drawn round nothing; and
+  that body, with no voxels and so no collision shape, went down through the sand with them (-3.9 m at 1.5 s, -179 m at 8 s). A part a blow has left with under a fifth of its voxels now loses every plate still on it
+  at once (`Fighter.shed_armor`, `SHED_BELOW` 0.2: after a blow, in `_check_joints` for what fire or acid ate, and on a guest's puppet when the host's loss of voxels reaches it), the lot as one piece that falls
+  (`_knock_plate`, with `into`); a head cut off whole keeps its helmet on it (`tests/test_shed_armor.gd`, the first of its three fails without the call). **Not verified**: a helmet that hangs in the air for good (what was
+  seen here is the helmet going with the empty head, then down through the sand), and the guests' side over a real network.
+  *The hydra that did not stir (the owner's #435: "something about the hydra does not look natural at all")*: in the video its five necks stand straight up like the fingers of a hand, the same in every frame for
+  forty seconds, while the man cuts its belly. In training a beast told not to fight has no prey (`Match`: `target` null), and its necks and heads were driven to their rest with a swing of 0.08 and 0.06 rad. A
+  many-headed beast (the hydra, the cerberus, the chimera) with no prey now weaves (each neck on two beats of its own and a nod, `Beast.WEAVE_*`) and watches the nearest man (`Beast.watch`, set by `Match`), its
+  necks and heads turned to him as he goes round. Measured over 10 s (`tests/test_beast_idle.gd`): every head ranges 0.57 to 1.08 m (0.25 to 0.29), and they lean toward him by 0.4 m (0.02 to 0.08). A beast that
+  fights is driven as it was.
+  *The neck that looked hollow (the owner's #438: "the trapezius area looks hollow, from the inside, on gladiators")*: not seen on a whole gladiator (the trunk is 16 by 22 by 10 voxels, solid to its top row,
+  the spine, ribs and organs in it). Seen where the head leaves with every voxel it has, knocked off whole or pulped by an anvil: the skin of the trapezius and of the base of the neck stands 4 to 9 cm above the
+  trunk's top row (`FineBody`, `SHELL_OUT`), with no flesh in it, and with the head gone it is a bowl of clean skin ten centimetres deep (a cut across the neck leaves the stump of it, `leave_on_stump`, and looks right).
+  The loss of the head now soaks the flesh and the skin round the base of the neck with its blood (`Fighter.NECK_SOAK`, 4.5 voxels, a man's head only), so it is a wound to look into (`tests/test_shed_armor.gd`;
+  fails without the call). **Not done**: filling the bowl with flesh (voxels under the sculpt of the trapezius: a change to the trunk's grid, its organs and its weight).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board

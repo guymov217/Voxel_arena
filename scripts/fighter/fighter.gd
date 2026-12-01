@@ -1465,7 +1465,7 @@ func _tuck_end() -> void:
 
 ## A plate knocked off: gone from him, it flies off the way the blow drove it, a piece of its
 ## own (what is left of him is uncovered there).
-func _knock_plate(part: VoxelPart, ad: Dictionary, ci: int, dir: Vector3, force: float, fly := true) -> void:
+func _knock_plate(part: VoxelPart, ad: Dictionary, ci: int, dir: Vector3, force: float, fly := true, into = null) -> void:
 	ad.on[ci] = 0
 	part.remove_meta("armor_box")
 	ad.alive -= 1
@@ -1515,7 +1515,32 @@ func _knock_plate(part: VoxelPart, ad: Dictionary, ci: int, dir: Vector3, force:
 		voxels[0]["cm"] = FineArmor.cell_mesh()
 	var out := (part.global_transform.basis * at).normalized()
 	var d: Vector3 = dir.normalized() if dir.length_squared() > 1e-6 else out
+	# (`into`: shed with the rest of what is on the part, which falls as one piece: shed_armor.)
+	if into != null:
+		(into as Array).append_array(voxels)
+		return
 	Chunk.spawn(part, voxels, (d * 0.6 + out * 0.4 + Vector3.UP * 0.25).normalized() * clampf(force / 40.0, 0.6, 2.0))
+
+## Armour does not hang where it was with no flesh under it (user: an anvil thrown on a helmeted man's head, and his head fell and the helmet stayed in the air where it had been; with the head's whole
+## body gone it went down through the sand with it). A part a blow has left with under SHED_BELOW of its voxels loses every plate still on it at once, the lot as one piece that falls (the
+## plates one by one are _knock_plate's), and he is uncovered there. On a guest's puppet (told of the voxels lost) the plates only come off.
+const SHED_BELOW := 0.2
+func shed_armor(part: VoxelPart, dir: Vector3) -> void:
+	var armor: Array = part.get_meta("armor", [])
+	if armor.is_empty():
+		return
+	var voxels := []
+	var gone := 0
+	_tuck_hold += 1
+	for ad in armor:
+		for ci in (ad.on as PackedByteArray).size():
+			if ad.on[ci] == 1:
+				_knock_plate(part, ad, ci, dir, 40.0, true, voxels)
+				gone += 1
+	_tuck_end()
+	if gone > 0 and not voxels.is_empty():
+		var d: Vector3 = dir.normalized() if dir.length_squared() > 1e-6 else Vector3.DOWN
+		Chunk.spawn(part, voxels, (d * 0.5 + Vector3.UP * 0.3).normalized())
 
 ## The plates a piece came in without (Armory wear: {id: {part: [cell index]}}): off him from
 ## the start, quietly (nothing flies).
@@ -2592,7 +2617,10 @@ func takeable(list: Array, side: String, held_ok := false) -> Weapon:
 		return null
 	var hand := hand_world(side)
 	var best: Weapon = null
-	var bd := 0.75
+	# (A man's hand's breadth, 0.75 m, in the size of whoever has the hand: the rest of the take is in his size already (CLOSE_R, the step to it). A giant's hand hangs a metre and more off
+	# the line his chest goes along, so it was never within 0.75 m of a weapon he stood over: no reach began and he went over it and round it for as long as ten seconds, user's video:
+	# "the giants get stuck when their weapon falls, he turns round himself".)
+	var bd := 0.75 * maxf(1.0, S)
 	for w in list:
 		if not is_instance_valid(w) or w.holder != null or w.alive_count() == 0:
 			continue
@@ -9778,6 +9806,8 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			_check_eye()
 			_pop_eyes(lp, J, res)
 		break_loose(part, res, hit.dir, detached)
+		if part != torso and part.integrity < SHED_BELOW:
+			shed_armor(part, hit.dir)
 		_cut_left = 1.0
 		_check_flaps(res)
 		if part == torso and not detached and type != "blunt":
@@ -10318,6 +10348,9 @@ func _check_joints(dt: float) -> void:
 			# (A jaw eaten away by acid or burnt off falls as one cut off does.)
 			if p.jaw_pivot != null and not p.jaw_off:
 				p.drop_jaw(Vector3.DOWN)
+		# (And what is worn on a part that fire or acid has eaten to almost nothing falls off it: shed_armor.)
+		if is_instance_valid(p) and not p.missing and p != torso and p.integrity < SHED_BELOW:
+			shed_armor(p, Vector3.DOWN)
 
 ## A half: a lump of the torso cut clean away with the limbs rooted in it. The lump becomes a
 ## body of its own and the limbs are jointed onto it, so a man cut through at the waist leaves
@@ -10531,6 +10564,9 @@ func sever(part: VoxelPart, res: Dictionary, keep: PackedInt32Array, bloodless :
 		part.remove_meta("stump_end")
 	detach_limb(part, res, bloodless)
 
+## How far round the base of a man's neck the loss of his head soaks it with blood (voxels): a head that goes with every voxel it has, or is pulped, leaves the neck an empty tube of clean skin.
+const NECK_SOAK := 4.5
+
 ## `bloodless`: a limb of stone snapped off (Stone.hit): no stump to bleed.
 func detach_limb(part: VoxelPart, res: Dictionary, bloodless := false) -> void:
 	var pieces := []
@@ -10571,6 +10607,9 @@ func detach_limb(part: VoxelPart, res: Dictionary, bloodless := false) -> void:
 		part.parent_part.add_drip(at)
 		part.parent_part.add_stream(at)
 		part.parent_part.stump_t = 0.0
+		# (A head that left with all it had, or pulped, leaves his neck an empty tube of clean skin; the blood from it soaks the flesh and the skin round the base of it: NECK_SOAK.)
+		if part == head and get("kind") != "beast":
+			part.parent_part.wound(at, NECK_SOAK * V * S, "blood", false)
 	for side in arm:
 		if pieces.has(arm[side].fore) and weapons[side]:
 			release(side)
