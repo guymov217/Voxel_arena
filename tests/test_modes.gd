@@ -200,6 +200,47 @@ func test_a_friend_who_fell_in_the_hunt_stands_up_again_as_the_wave_is_beaten() 
 	t.eq(m.humans().size(), 2, "the party is the two of them")
 	m.queue_free()
 
+## Every wave of the hunt comes onto a clean sand (user, #431: "in every round of Monster Hunt and Endless clear away all the corpses of the opponents, but not the players'"): the monsters the last wave
+## left lying are carried off as the next comes in, a player's own body (a friend's, here) stays where it fell, and the live are not touched.
+func test_every_wave_of_the_hunt_begins_on_a_clean_sand_and_a_players_body_stays() -> void:
+	var m := _match("hunt", {"peers": [{"id": 7, "name": "Friend0", "loadout": {"main": "gladius", "off": ""}, "kit": {}}]})
+	m.modes.wait_t = 0.0
+	var beasts: Array = m.entities.filter(func(x): return x.kind == "beast")
+	t.check(beasts.size() >= 2, "a wave of several monsters (%d)" % beasts.size())
+	var ids: Array = beasts.map(func(e): return int(e.id))
+	var friend: Dictionary = m.entities.filter(func(e): return e.kind == "remote")[0]
+	var friend_id: int = friend.id
+	# Two monsters fall, the rest stand, and a friend is dead beside them: only the monsters are carried off, and only the dead.
+	beasts[0].f.die("wounds")
+	beasts[1].f.die("wounds")
+	friend.f.die("decap")
+	var n: int = m.clear_foe_corpses()
+	t.eq(n, 2, "the two fallen monsters are carried off")
+	t.check(m.entity_by_id(ids[0]) == null and m.entity_by_id(ids[1]) == null, "and gone from the sand")
+	t.check(beasts.size() < 3 or m.entity_by_id(ids[2]) != null, "a monster still on his feet is not touched")
+	t.check(m.entity_by_id(friend_id) != null and not friend.f.alive, "a friend's own body stays where it fell")
+	t.check(m.entity_by_id(m.me.id) != null, "so does the player's man")
+	t.eq(m.clear_foe_corpses(), 0, "and a second time there is nothing to carry off")
+	m.queue_free()
+
+## And as the hunt goes on: the wave beaten, every monster of it fallen, the next wave comes in with none of them lying there.
+func test_the_next_wave_of_the_hunt_comes_in_with_the_last_ones_dead_gone() -> void:
+	var m := _match("hunt")
+	m.modes.wait_t = 0.0
+	var first: Array = m.entities.filter(func(x): return x.kind == "beast")
+	var ids: Array = first.map(func(e): return int(e.id))
+	t.check(ids.size() >= 1, "the first wave is on the sand")
+	for e in first:
+		e.f.die("wounds")
+	await _steps(4)
+	t.eq(m.modes.wave, 2, "the wave is beaten and the next comes")
+	for id in ids:
+		t.check(m.entity_by_id(id) == null, "monster %d of the first wave is not lying there" % id)
+	var fallen: Array = m.enemies().filter(func(e): return not e.f.alive)
+	t.check(fallen.is_empty(), "no fallen foe is on the sand (%d)" % fallen.size())
+	t.check(m.enemies().size() >= 1 and m.me.f.alive, "the second wave is in and the player's own man stands")
+	m.queue_free()
+
 func test_a_fallen_player_looks_on_where_the_fallen_do_not_stand_up_again() -> void:
 	var m := _match("ffa", {"time_n": 0})
 	m.modes.wait_t = 0.0

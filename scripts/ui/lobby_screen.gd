@@ -232,6 +232,9 @@ func _ready() -> void:
 	_plan.name = "LobbyPlan"
 	_plan.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(_plan)
+	var number_row := _number_row()
+	if number_row != null:
+		add_child(number_row)
 	# The eight places.
 	_grid = GridContainer.new()
 	_grid.columns = 4
@@ -261,6 +264,51 @@ func _ready() -> void:
 	_fit.call_deferred()
 	if first != null:
 		first.grab_focus.call_deferred()   # (Enter, Space or the pad's A does the one thing to do)
+
+## The room's number (a Steam room has one), for whoever is in it to give a friend, and its password beside it for its host if it has one: what a friend types to come in, with the password
+## (user, #432: "a player who opens a room gets a number that the other player types, and a password if there is one"). A button copies the number.
+func _number_row() -> Control:
+	var n := Net.room_number()
+	if n <= 0:
+		return null
+	var row := HBoxContainer.new()
+	row.name = "LobbyNumberRow"
+	row.add_theme_constant_override("separation", 12)
+	row.add_child(_row_word("Room number", "LobbyNumberWord"))
+	row.add_child(_row_figure(Net.number_text(n), "LobbyNumber", 22))
+	if Net.is_host() and Net.room_password != "":
+		row.add_child(_row_word("Password", "LobbyPasswordWord"))
+		row.add_child(_row_figure(Net.room_password, "LobbyPassword", 18))
+	var copy := UIStyle.button("Copy", func(): pass)
+	copy.name = "LobbyNumberCopy"
+	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	copy.pressed.connect(func():
+		DisplayServer.clipboard_set(str(n))
+		copy.text = Loc.t("Copied")
+		get_tree().create_timer(1.6).timeout.connect(func():
+			if is_instance_valid(copy):
+				copy.text = Loc.t("Copy")))
+	row.add_child(copy)
+	return row
+
+## A word of the number's row (it may not wrap: a label that may asks its row for no width at all).
+func _row_word(text: String, node_name: String) -> Label:
+	var l := UIStyle.label(text, 15, UIStyle.MUTED)
+	l.name = node_name
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
+
+## The number, or the password, of the number's row, in gold.
+func _row_figure(text: String, node_name: String, size: int) -> Label:
+	var l := Label.new()
+	l.name = node_name
+	l.text = text
+	l.add_theme_font_override("font", UIStyle.serif(2, 700))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", UIStyle.GOLD)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
 
 ## Whether the cards are the small ones: the places are eight (an Arena room), not four.
 static func small_cards() -> bool:

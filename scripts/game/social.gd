@@ -613,6 +613,15 @@ func flying_hits(dt: float) -> void:
 static func landing_blow(drop: float) -> float:
 	return clampf(drop * 2.6, 8.0, 52.0)
 
+## Where a landing meets the man: the face of the part that took it, on the side the blow came in at (`dir`: the way it went into him), and not the middle of the part. A landing dug into the middle of the
+## trunk took the liver, the stomach, the lungs and the spine out with it (a crater as wide as a mace's, with the organs it reached bleeding as a stab through them does), and a man hurled or thrown down
+## bled to death inside a few seconds of a fall that had cut nothing (user, #433: "the Hand of Jupiter makes enemies bleed to death within a second although they were not cut or bleeding at all"). At the
+## face the blow does what a club or a boot does there: it breaks the flesh a little, and bruises what lies under it (Fighter._bruise_organs), the ribs and the breath.
+static func landing_point(part: VoxelPart, dir: Vector3) -> Vector3:
+	var tf := part.global_transform
+	var ld := (tf.basis.inverse() * dir).normalized()
+	return tf * (-ld * part.leave_box(Vector3.ZERO, -ld))
+
 ## The landing of a man thrown: a blunt blow on the trunk and the skull by how hard he was
 ## stopped (as the Hand of Jupiter's, _mind_land), charged to whoever threw him.
 func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
@@ -624,7 +633,7 @@ func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
 		var part: VoxelPart = pk[0]
 		if part == null or part.severed or not t.alive:
 			continue
-		var point := part.global_position
+		var point := landing_point(part, dir)
 		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": dir})
 		m.report_hit({"kind": "hit", "p": point, "dir": dir, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": by, "res": res, "killed": was_alive and not t.alive, "landing": true})
 	if by != null:
@@ -1294,7 +1303,7 @@ func _mind_land(mnd: Dictionary) -> void:
 		var part: VoxelPart = pk[0]
 		if part == null or part.severed:
 			continue
-		var point := part.global_position
+		var point := landing_point(part, dir)
 		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": dir})
 		m.report_hit({"kind": "hit", "p": point, "dir": dir, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": c, "res": res, "killed": was_alive and not t.alive, "landing": true})
 	t.last_attacker = c

@@ -436,7 +436,7 @@ func test_a_room_of_another_build_is_refused_and_left() -> void:
 
 func test_a_lobby_without_a_build_tag_is_another_version_too() -> void:
 	var fake := _steam()
-	fake.data[2003] = {}
+	fake.data[2003] = {"game": Net.LOBBY_KEY}   # (an older build of this game: its lobby has the game's key and no build)
 	fake.owner[2003] = 9009
 	var told := []
 	var on_fail := func(why): told.append(why)
@@ -603,4 +603,74 @@ func test_the_live_room_test_fails_a_room_that_does_not_open_or_a_call_that_answ
 	Net.steam_peer_factory = func(): return PeerReturnsNothing.new()
 	text = "\n".join(await Net.steam_selftest(100))
 	t.check(text.contains("not an Error") and text.contains("FAILED"), "a call that answers nothing where the game reads an Error is a FAILED: %s" % text)
+	_done(fake)
+
+# ---------- A room's number (user, #432: "remove the IP example in the multiplayer: a player who opens a private or a public room gets a number that the other types, and a password if there is one") ----------
+
+func test_a_rooms_number_is_what_tells_its_lobby_from_the_others() -> void:
+	var lobby: int = Net.LOBBY_BASE | 536472811
+	t.eq(Net.room_number_of(lobby), 536472811, "a Steam lobby's number is its low 32 bits")
+	t.eq(Net.lobby_of_number(536472811), lobby, "and the lobby is read back from it")
+	for n in [100000, 99999999, 2791043817, 4294967295]:
+		t.eq(Net.room_number_of(Net.lobby_of_number(n)), n, "%d: the number of the lobby of a number is the number" % n)
+	var stand_in := 1500000000123
+	t.eq(Net.room_number_of(stand_in), stand_in, "an id of any other make is its own number")
+	t.eq(Net.lobby_of_number(stand_in), stand_in, "and a number past 32 bits is an id")
+	t.eq(Net.number_text(536472811), "536 472 811", "read out in threes")
+	t.eq(Net.number_text(2791043817), "2 791 043 817", "ten digits too")
+	t.eq(Net.number_text(12345), "12 345", "and short ones")
+	for n in [536472811, 2791043817, 12345, stand_in]:
+		t.eq(Net.parse_room_number(Net.number_text(n)), n, "%d: what is read out is read back" % n)
+	t.eq(Net.parse_room_number("536472811"), 536472811, "typed with no spaces")
+	t.eq(Net.parse_room_number("  536-472-811 "), 536472811, "or with dashes")
+	t.eq(Net.parse_room_number("536 472 811"), 536472811, "or the spaces pasted from a page")
+	for notnum in ["192.168.1.20", "10.0.0.5:7777", "play.example.com", "abc", "", "   ", "12", "1234", "536 472 811 x", "12345678901234567890"]:
+		t.eq(Net.parse_room_number(notnum), 0, "'%s' is not a room's number" % notnum)
+
+func test_the_multiplayer_screen_shows_no_address_to_copy_with_steam_or_without() -> void:
+	var ipv4 := RegEx.create_from_string("\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}")
+	for with_steam in [true, false]:
+		var fake: FakeSteam = null
+		if with_steam:
+			fake = _steam()
+		else:
+			Net.leave()
+		var menu := _menu_over_steam()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		menu.show_screen("mp")
+		await get_tree().process_frame
+		var shown := []
+		for e in menu.find_children("*", "LineEdit", true, false):
+			shown.append(String((e as LineEdit).placeholder_text))
+			shown.append(String((e as LineEdit).text))
+		for l in menu.find_children("*", "Label", true, false):
+			shown.append(String((l as Label).text))
+		for b in menu.find_children("*", "Button", true, false):
+			shown.append(String((b as Button).text))
+		var bad := shown.filter(func(s): return ipv4.search(String(s)) != null)
+		t.check(bad.is_empty(), "%s: no address is shown as an example (%s)" % ["with Steam" if with_steam else "without it", str(bad)])
+		var edit: LineEdit = menu.find_child("RoomNumber", true, false)
+		t.check(edit != null, "the box to join by is there")
+		if edit != null:
+			t.eq(String(edit.placeholder_text), "Room number" if with_steam else "Host address", "and asks for what it is for")
+		t.check(menu.find_child("JoinPassword", true, false) is LineEdit, "with the password beside it")
+		t.check(menu.find_child("JoinHow", true, false) != null, "and a line that says where the number is")
+		menu.queue_free()
+		if fake != null:
+			_done(fake)
+		await get_tree().process_frame
+
+## What is typed: a number goes to Steam, an address to the host's port, nothing at all is told.
+func test_what_is_typed_to_join_by_is_a_number_or_an_address() -> void:
+	var fake := _steam()
+	var menu := _menu_over_steam()
+	await get_tree().process_frame
+	menu.show_screen("mp")
+	await get_tree().process_frame
+	fake.calls.clear()
+	menu._join_typed("536 472 811")
+	t.check(_called(fake, ["joinLobby", Net.LOBBY_BASE | 536472811]), "a number joins the lobby of that number (%s)" % str(fake.calls.slice(-2)))
+	t.check(Net.join_password == "", "with no password if none was typed")
+	menu.queue_free()
 	_done(fake)

@@ -467,6 +467,28 @@ var stroke_dir := {"R": null, "L": null}   # a bot's stroke: which way it is goi
 var stroke_idle := {"R": 0.0, "L": 0.0}
 const TWO_HAND_TWIST := 0.22   # how far the shoulders turn with a two-handed stroke, per unit of the pane across
 const TWO_HAND_TRUNK := 1.8   # how much harder the trunk holds upright with both hands on a haft
+## A player's trunk holds itself where it is told as a spring does, and stands off that place by what leans on it (the weight of the weapon, a haft held out to one side): the greatsword's man ran
+## rolled four degrees to his left and the sword-and-shield man stood five degrees over to his right (user, #430: "the players still lean a little to the left when standing, and lean to the left when
+## moving"). What the trunk has been standing off by about the way he faces, the roll, is held and asked for as well, UPRIGHT_KI of it a second, let go again at UPRIGHT_LEAK a second and never more
+## than UPRIGHT_MAX rad, so that what it stands off by is a twentieth of what it was. It is one angle about the way he faces as he faces it, so it turns with him.
+## Learnt only while the trunk is quiet (UPRIGHT_CALM rad/s and below, in proportion) and nearly where it is told (UPRIGHT_NEAR rad off in the roll), on its feet and going where he asks: a blow, a shove,
+## a fall, a stroke, a wall or a body he walks against is not a lean to be corrected (pressed to the arena's wall for five seconds it had learnt all it was let, and the man rolled 21 degrees the other way
+## when he came off it). A player's man only (`player`; a bot's and a beast's fights are as they were). The turn of the shoulders about the vertical is NOT held: the dozen degrees a haft turns them to his
+## left are what the drawn guard arm bends its wrist against (`_swivel_drawing`: held square, the forearm lay along the haft in 23 of 64 poses, with the turn in 11).
+const UPRIGHT_KI := 6.0
+const UPRIGHT_LEAK := 0.3
+const UPRIGHT_MAX := 0.2
+const UPRIGHT_NEAR := 0.2
+const UPRIGHT_CALM := 1.0
+var upright_roll := 0.0   # (rad) the roll the trunk is asked for besides what it is told (see UPRIGHT_KI)
+## And the hips, a player's: drawn over the middle of the feet as a spring is, they stand off it by what pushes them (a haft held out to his right and his other hand across to it: 8 cm to his left with
+## the greatsword, the spear, the warhammer), the head with them. What they have stood off by sideways is held and asked for as well (CENTER_KI a second, let go at CENTER_LEAK, never more than
+## CENTER_MAX m; learnt on the same terms as the roll's, and while the hips are within CENTER_NEAR m of the middle).
+const CENTER_KI := 2.0
+const CENTER_LEAK := 0.3
+const CENTER_MAX := 0.15
+const CENTER_NEAR := 0.15
+var center_i := 0.0   # (m, to his left of the feet's middle in the yaw frame's x) what the hips are asked to stand over besides the middle
 const JUMP_V := 4.3   # m/s: the push of a jump, his whole weight behind it (sound legs)
 const HELD_STILL := 0.6   # the hand's mark moving slower than this (pane a second): held, not swung
 const STROKE_REACH := 0.97   # of the arm's length the back hand may be asked to reach in a stroke
@@ -4647,9 +4669,18 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		if planted == 2 and feet.L and feet.R:
 			var mid: Vector3 = ((feet.L.anchor as Vector3) + (feet.R.anchor as Vector3)) * 0.5
 			var off := Vector3(mid.x - t_pos.x, 0, mid.z - t_pos.z)
+			var side_w := yaw_q * Vector3(1, 0, 0)
 			if move_local.length_squared() > 0.01:
-				var side_w := yaw_q * Vector3(1, 0, 0)
 				off = side_w * off.dot(side_w)
+			if player:
+				# (A player's man: the sideways part of what the hips stand off the feet's middle by is held and asked for as well, see CENTER_KI.)
+				var off_x := off.dot(side_w)
+				var asked_c: float = move_local.length() * speed * dir_f
+				if not rising and stagger < 0.05 and shove_t <= 0.0 and not is_instance_valid(grabbed_by) and absf(off_x) < CENTER_NEAR and absf(lv.dot(side_w)) < 0.1 and not (asked_c > 0.5 and Vector2(v_smooth.x, v_smooth.z).length() < 0.4 * asked_c):
+					center_i = clampf((center_i + off_x * (CENTER_KI * dt)) * exp(-CENTER_LEAK * dt), -CENTER_MAX, CENTER_MAX)
+				else:
+					center_i *= exp(-3.0 * dt)
+				off += side_w * center_i
 			move_world += PD.clamp_len(off * CENTER_K, 1.0)
 	on_ground = grounded
 	# The trunk goes no farther than a long stride past the foremost foot: feet caught on what lies
@@ -4756,6 +4787,16 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		if rising and rise_q0 != null:
 			desired_q = (rise_q0 as Quaternion).normalized().slerp(desired_q.normalized(), e1)
 		var err := PD.rot_error(desired_q, t_rot)
+		if player:
+			var fwd_ax := yaw_q * Vector3(0, 0, 1)
+			var e_roll := err.dot(fwd_ax)
+			var asked: float = move_local.length() * speed * dir_f   # (what he asks of his feet, m/s; and he is held back if he goes at under two fifths of it)
+			if not rising and grounded and stagger < 0.05 and shove_t <= 0.0 and not is_instance_valid(grabbed_by) and absf(e_roll) < UPRIGHT_NEAR and not (asked > 0.5 and h_speed < 0.4 * asked):
+				var calm := clampf(1.0 - torso.angular_velocity.length() / UPRIGHT_CALM, 0.0, 1.0)
+				upright_roll = clampf((upright_roll + e_roll * (UPRIGHT_KI * calm * dt)) * exp(-UPRIGHT_LEAK * dt), -UPRIGHT_MAX, UPRIGHT_MAX)
+			else:
+				upright_roll *= exp(-3.0 * dt)
+			err += fwd_ax * upright_roll
 		var I := 4.0 * MS * S * S
 		# Both hands on a heavy haft, the trunk holds itself up against it harder: swung with the
 		# arms alone it bent him over sideways and back like a bow.

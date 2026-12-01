@@ -55,7 +55,7 @@ export NET_PORT=$((NET_PORT + 1))
 timeout 120 "$G" --headless --path . -- --probe net_steam_host > /tmp/va_netsteam_host.log 2>&1 &
 hp=$!
 sleep 2
-timeout 110 "$G" --headless --path . -- --probe net_steam_guest > /tmp/va_netsteam_guest.log 2>&1
+BY_NUMBER=1 timeout 110 "$G" --headless --path . -- --probe net_steam_guest > /tmp/va_netsteam_guest.log 2>&1   # (the guest comes in by the room's number, as a friend types it)
 gs=$?
 wait $hp
 hs=$?

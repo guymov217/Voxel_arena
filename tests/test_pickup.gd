@@ -103,7 +103,9 @@ func test_a_thrown_frozen_or_stuck_weapon_is_as_good_as_new_in_the_hand() -> voi
 				v.erase("bot")
 				v.drive = func(_e): return {}
 				await _steps(30)
-				w.global_position = f.hand_world("R") + Vector3(0.2, 0, 0.3)
+				# (The grip a hand's breadth inside what his arm reaches: 0.2 and 0.3 off was the very edge of it, where the fingers close or hover a few centimetres short for a step or two more or
+				# less of waiting before, with the trunk held as it was and as it is alike: two of four waits failed either way. Tried at 16 waits and places, 12 of 12 come out from here.)
+				w.global_position = f.hand_world("R") + Vector3(0.15, 0, 0.25)
 				w.impale(v.f, v.f.torso, w.global_position)
 				await _steps(20)
 		if kind != "stuck":

@@ -443,6 +443,48 @@ static func _addr_rank(a: String) -> int:
 static func lobby_type_of(vis: String) -> int:
 	return 2 if vis == VIS_PUBLIC else (1 if vis == VIS_FRIENDS else 0)
 
+## A room's NUMBER, what a friend types to come into it, the room's password with it if it has one (user, #432: "a player who opens a private or a public room gets a number that the other
+## player types, and a password if there is one, to come in"; no address is shown to be copied from). A Steam lobby's id has the same top sixteen bits in every game (the universe, the kind of
+## id, the lobby's flags: 0x0186) and what tells one room from another is the 32 bits at the bottom, nine or ten digits: that is the number. An id of any other make (a stand-in's, a test
+## universe's) is its own number whole, and a number typed that is bigger than 32 bits is an id.
+const LOBBY_BASE := 0x0186000000000000
+const NUMBER_FEWEST := 5   # (digits: shorter than that is not a room's number)
+static func room_number_of(lobby: int) -> int:
+	return (lobby & 0xFFFFFFFF) if (lobby & ~0xFFFFFFFF) == LOBBY_BASE else lobby
+
+static func lobby_of_number(n: int) -> int:
+	return (LOBBY_BASE | n) if n > 0 and n <= 0xFFFFFFFF else n
+
+## A number as it is read out, in threes from the right: "536 472 811".
+static func number_text(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	for i in s.length():
+		if i > 0 and (s.length() - i) % 3 == 0:
+			out += " "
+		out += s[i]
+	return out
+
+## What was typed as a room's number: the number, or 0 when it is not one (an address has dots and letters in it; the groups of a number may be parted by spaces and dashes).
+static func parse_room_number(text: String) -> int:
+	var digits := ""
+	for ch in text.strip_edges():
+		if ch >= "0" and ch <= "9":
+			digits += ch
+		elif ch != " " and ch != "-" and ch != " " and ch != " ":
+			return 0
+	if digits.length() < NUMBER_FEWEST or digits.length() > 18:
+		return 0
+	return int(digits)
+
+## This room's number: 0 when it has none (a room joined by an address has its host's address).
+func room_number() -> int:
+	return room_number_of(lobby_id) if transport == "steam" and lobby_id != 0 else 0
+
+## Into the room that has this number (with its password if it has one): the same as from the list.
+func join_room_number(n: int, pw := "") -> void:
+	join_steam(lobby_of_number(n), pw)
+
 ## The host changes who can find the room while it is open: false where there is nothing to change (not a Steam room, not the host, not a kind of finding).
 func set_room_visibility(vis: String) -> bool:
 	if not (steam_ready and lobby_id != 0 and is_host() and transport == "steam"):
@@ -537,12 +579,27 @@ func join_steam(id: int, pw := "", again := false) -> void:
 
 func _on_lobby_joined(id: int, _perm: int, _locked: bool, response: int) -> void:
 	if response != 1:
-		_fail(Loc.t("Could not join that lobby (%d)") % response)
+		# (EChatRoomEnterResponse: 2 there is no such lobby, 3 not allowed, 4 full. A number typed may be a room that is gone, or one that is for the invited only.)
+		match response:
+			2:
+				_fail(Loc.t("There is no room with that number"))
+			3:
+				_fail(Loc.t("That room is only for those its host invites: ask the host to invite you"))
+			4:
+				_fail(Loc.t("That room is full"))
+			_:
+				_fail(Loc.t("Could not join that lobby (%d)") % response)
 		return
 	lobby_id = id
 	var owner := int(steam.call("getLobbyOwner", id))
 	if owner == steam_user:
 		return # our own lobby
+	# A number typed may be the number of anything on Steam: nothing of this game's on the lobby (not its key, not its build) and it is not a room of ours.
+	if str(steam.call("getLobbyData", id, "game")) != LOBBY_KEY and str(steam.call("getLobbyData", id, "ver")) == "":
+		steam.call("leaveLobby", id)
+		lobby_id = 0
+		_fail(Loc.t("There is no room with that number"))
+		return
 	# The host's build must be this one (a friend's invite brings a player to a room that the list's filter never vetted).
 	var theirs := str(steam.call("getLobbyData", id, "ver"))
 	if theirs != build_tag():

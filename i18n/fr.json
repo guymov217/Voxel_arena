@@ -3260,5 +3260,14 @@
  "Fighting stance": "Posture de combat",
  "Neutral, as before": "Neutre, comme avant",
  "Light": "Léger",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "La façon dont un homme se tient quand il est immobile : les pieds écartés, l'un en avant, les genoux fléchis, les épaules un peu tournées vers l'adversaire. Elle disparaît dès qu'il marche, et celui qui tient une arme à deux mains se tient comme avant. Dès le prochain combat ; en ligne, le choix de l'hôte vaut pour tous."
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "La façon dont un homme se tient quand il est immobile : les pieds écartés, l'un en avant, les genoux fléchis, les épaules un peu tournées vers l'adversaire. Elle disparaît dès qu'il marche, et celui qui tient une arme à deux mains se tient comme avant. Dès le prochain combat ; en ligne, le choix de l'hôte vaut pour tous.",
+ "There is no room with that number": "Aucun salon n'a ce numéro",
+ "That room is only for those its host invites: ask the host to invite you": "Ce salon est réservé aux personnes que son hôte invite : demandez à l'hôte de vous inviter",
+ "That room is full": "Ce salon est plein",
+ "Room number": "Numéro du salon",
+ "Host address": "Adresse de l'hôte",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "Le numéro du salon s'affiche en haut du salon de l'hôte. Saisissez-le ici, avec le mot de passe au-dessus si le salon en a un.",
+ "Type the address the host's room shows.": "Saisissez l'adresse qu'affiche le salon de l'hôte.",
+ "Room numbers come with Steam: without it, type the host's address": "Les numéros de salon viennent avec Steam : sans lui, saisissez l'adresse de l'hôte",
+ "Type the number of the room you are joining": "Saisissez le numéro du salon que vous rejoignez"
 }

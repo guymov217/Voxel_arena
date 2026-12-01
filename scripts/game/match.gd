@@ -4940,6 +4940,17 @@ func remove_corpse(e: Dictionary) -> void:
 	if role == "host":
 		Net.send_all("despawn", {"id": e.id})
 
+## Every fallen foe carried off the sand, of whatever wave (each as `remove_corpse` does it: a guest is told and drops the one he has): what every round of the monster hunt and of the endless arena begins with
+## (user, #431: "in every round of Monster Hunt and Endless clear away all the corpses of the opponents, but not the players'"). A player's own body, a friend's too, stays where it fell. The number carried off.
+func clear_foe_corpses() -> int:
+	var n := 0
+	for e in enemies():
+		if e.kind == "local" or e.kind == "remote" or not is_instance_valid(e.f) or e.f.alive:
+			continue
+		remove_corpse(e)
+		n += 1
+	return n
+
 ## The men whose last blow came from `f`.
 func _struck_by(f) -> Array:
 	var out := []

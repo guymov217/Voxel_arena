@@ -143,8 +143,15 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   seizes the foe under the crosshair, up to 12 m off (a man or a beast; not a giant, not the great monsters of myth), for three seconds.
   A try that finds nobody costs nothing (nothing is drawn on a foe before the grip: user, the gold bracket on whoever was looked at was taken out);
   the wheel draws him nearer or further (1.3 to 6 m); a tap on F hurls him at 19 m/s and F held for half a second slams him into the sand.
-  The landing is judged at the impact, by his speed (`Social.MIND_LAND_K`: a hurl is about 36, nearly half a standing man's blood, a slam
-  about 43, and the men within 3.2 m of a slam are thrown down), and a hard blow on the captor (16 and more) or his death breaks the grip.
+  The landing is judged at the impact, by his speed (`Social.MIND_LAND_K`: a hurl is about 36, a slam about 43, and the men within 3.2 m of a slam
+  are thrown down), and a hard blow on the captor (16 and more) or his death breaks the grip. *The landing's wound (user, #433: "the Hand of Jupiter
+  makes enemies bleed to death within a second although they were not cut or bleeding at all")*: the landing's blow (the same law for a man thrown by
+  a giant and one an ape beats on the sand, `Social.landing_blow`) was dealt at the MIDDLE of his trunk, where the liver, the stomach, the lungs and the
+  spine are, and the crater a blunt blow leaves dug them out (liver 39 of 90 voxels, stomach 19 of 48, both lungs, the spine) and the organs bled as a
+  stab through them does: the trunk bled at 28 to 38, a plain unwounded man was dead 5 s after a hurl (he bled from 100 to 4 in 8 s; a foe bleeds
+  faster than a player, so the sooner for most), and an ape's beating killed him. It is dealt at the face of the part that meets the sand now
+  (`Social.landing_point`, in `_mind_land`, `_throw_land` and `Beast._rag_land`): flesh is broken there, what lies under is bruised, and the trunk
+  bleeds at 2, he has 87 of his blood left after 8 s and gets up. `tests/test_landing.gd`.
   Every screen in the room sees it (`scripts/game/jupiter_fx.gd`, drawn from `Match.mind_links`, which a guest reads from the host's `mind`
   messages and the host's `fx` ones; nothing in it touches the fight): a great golden hand comes down out of a shaft of light and closes
   on him, a glow round him with motes rising, a sigil turning on the sand, lightning from the captor's glove (and a ring on the sand
@@ -493,6 +500,29 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   and 1 cm; nobody fell), a hosted yard of eight with the owner's kits (24 men, three seeds, both stances) and the player at the start of every round in every mode stand where they are put. What is left is a sway, not a
   drift: a scepter or a spork with a shield, and a ram with its hands out, rock the trunk to a peak of 0.3 m/s for an instant, the same before the change, and go nowhere. `tests/test_stance.gd` has the shoves (24 men), the
   hands (30), every preset in a player's hands, and the rule itself (a player's alone, waits for the keys, does not freeze a shoved man).
+  *The lean (the owner's #430: "the players still lean a little to the left when standing, and lean to the left when moving")*: a trunk held by a
+  spring stands off its place by what leans on it, and the weight of a haft held out to one side leans on it for good. Measured (a standing and a
+  walking man in every one of 84 kits, the 42 presets alone and with a round shield, the light stance: `tests/test_lean.gd` is the permanent half of
+  it), a man standing was rolled more than 2 degrees off upright in 63 of 84 (the ram 9.3, the warhammer's 3.9 to his left, the javelins, the golden spork, the scepter
+  and the swiss spear with a shield 3.4 to 3.8 and the sword and shield 2.8, the most of them to his right), the hips of every kit with both hands on a haft stood **7 to 10 cm to his left** of the
+  middle of his feet (the greatsword's 7.9, the warhammer's 10.2), the head over them, and walking the greatsword's man ran rolled 2.5 to his left (4 running,
+  the ram 10 to his right). Not the haft drive's reaction on the trunk (switched off, the turn only went from 11.9 to 10.6 degrees), not the two-handed twist's
+  own target (1.3 degrees), not the stance (none for two hands).
+  A player's trunk now keeps the roll it has been standing off by and asks for it as well (`Fighter.UPRIGHT_KI` 6 a second, `UPRIGHT_LEAK` 0.3, `UPRIGHT_MAX` 0.2 rad),
+  and so do his hips sideways over his feet (`CENTER_KI` 2 a second, `CENTER_LEAK` 0.3, `CENTER_MAX` 0.15 m). Learnt only while he is quiet, on his feet and near
+  where he is told to be, going where he asks (never from a blow, a shove, a fall, a grab, a stroke, nor while a wall or a body holds him back: pressed to the
+  arena's wall for five seconds the first version had learnt all it was let and threw him 21 to 25 degrees the other way when he came off it,
+  `test_a_man_pressed_to_the_wall_does_not_learn_it_as_a_lean`). After, over the same 84: standing, the mean roll is 1.4 degrees (2.6), the worst 2.4 (9.3, the ram),
+  none over 3 (29), one over 2 (63), none to his left by more than a degree (6); the hips of the hafts are 1 cm off the middle of the feet (7 to 10), none of the 84 more than
+  1.2, the head within 3 cm of it; walking, the worst roll 3.2 (10.4), one over 2 (11), the hips 3.5 cm at the most (5.9); to one side and to the other he leans alike. A player's man only
+  (`Fighter.player`): a bot's and a beast's trunk is as it was. The replay fingerprints (every body of 16, and of 24, fighting, each second) are the same line for line
+  but for the 7 that were never steady, when the idle player's man in them is not counted a player and the landing of a man thrown (#433, in the paragraph on the Hand of Jupiter) is put back as it was;
+  as it is they differ from the 4th second, by that man's own trunk and by what the landings dig. **What is not held**: the turn of the shoulders about the vertical (the greatsword's 12 degrees to his left, the
+  one-handed man's stance 15 to his right): the first version held that too, and the drawn guard arm (`_swivel_drawing`) then lay along the haft in 23 of 64 poses
+  instead of 11, its wrist bend having found the turn's help; left as it was, 13 of 64. What is still seen: the head of the spear (12 degrees), the swiss spear (7), the
+  warhammer (6), the trident and the telescopic spear (5 to 6) tilts to ITS right on the trunk, which is not a left lean, and which the straightening of the
+  trunk shows where the lean to the left had hidden a part of it (the spear's 4.3 then); and a man with a haft in both hands walking has the hips 3 cm to his left, the weight
+  going from foot to foot (not held while the feet step).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board
@@ -676,7 +706,15 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   the C++ core), and shows as itself in the shade of the wound too (`bare_glow` in the body's
   shader, set on a beast's wound: `FineBody._wound_mm`). `tests/test_beast_look.gd` goes over every
   beast: no organ in its drawn skin, none lost, and a club's blow on the boar's flank bares red
-  flesh, no organ and no rib.
+  flesh, no organ and no rib. *Every creature, in numbers* (user, #434: "the gorilla is completely hollow: make sure no creature is hollow, each has
+  organs, muscles and a skeleton"): `tests/test_creatures_solid.gd` takes every one of the 27 beasts and the 27 kinds of foe that are men, giants
+  and men of myth apart as the game builds them: the trunk is flesh all through (at least 45% of a beast's voxels, 40% of a man's have all six
+  neighbours, 49 to 81% in fact), with a skeleton in it (a spine and ribs, a bone down each long limb and each wing: the gorilla's is 252 voxels in
+  the trunk and 168 to 336 in each limb), the heart, the lungs, the liver and the guts in it (the gorilla's 34, 660, 314 and 880 voxels) and the
+  brain in the head, the body each is drawn with has a voxel under every cell of it, and no organ lies in its drawn skin or outside it. None
+  was hollow: the gorilla's trunk is 76% solid, 65% of all its voxels. What had dug the insides out of a man or a beast, and the way a landing
+  did it in the middle of the body, is `Social.landing_point` above (#433). A wing (the dragon's, the manticore's) is a membrane two voxels thick
+  over its bones, as a bat's, and is asked for its bones, not its thickness.
 - **Achievements** (`scripts/game/achievements.gd`): fifteen, kept in the save and set on Steam
   when it runs (the list is in docs/DEMO.md).
 - **Interface**: a title screen with a live fight behind it and a champion who wears your look.
@@ -1000,7 +1038,20 @@ for him to it, lets one line in 0.6 s through from each, keeps the last sixty an
 twelve lines are given to a guest as he comes in. A friend who is muted is not shown. *Password, invite only, finding a room:* a room may have a
 password (`Net.room_password`, 32 letters; a guest brings it in his hello, a wrong one is turned away with "Wrong password"), a Steam room may
 be **Invite only** (a private lobby), the room list is narrowed by kind, by a place free and by no password (`LobbyFilter`, the fullest
-first, a room says in the list that it has a password) and **Quick play** joins the fullest open Arena room that has a place.
+first, a room says in the list that it has a password) and **Quick play** joins the fullest open Arena room that has a place. *A room's number*
+(user, #432: "remove the IP example in the multiplayer: a player who opens a private or a public room gets a number that the other types, and a
+password if there is one"): the Multiplayer screen showed `Host address, e.g. 192.168.1.20` in the box to join by and no example is shown now. A Steam
+room has a **number**, the low 32 bits of its lobby's id (nine or ten digits, every Steam lobby's id having the same top sixteen bits, `Net.LOBBY_BASE`;
+any other id is its own number whole): it is on the top of the waiting room of everyone in it, in threes ("536 472 811", `Net.number_text`), with
+a **Copy** button, and the host also sees the room's password beside it (`LobbyScreen._number_row`). A friend types the number in the box
+under JOIN A ROOM (`Net.parse_room_number`: the groups may be parted by spaces or dashes; an address has dots or letters in it, and goes to the
+host's port as before), the password in the box above if the room has one, and presses Join (`Menu._join_typed`, `Net.join_room_number`). A
+number that is no room of this game's, a room that is gone, an invite-only room (Steam lets in only those invited) and a full one are each
+told ("There is no room with that number", "That room is only for those its host invites", "That room is full"). Without Steam there are no
+numbers and the box asks for the host's address, which the host's waiting room shows as before. `tests/test_net_steam.gd`, `tests/test_lobby.gd`, and
+the Steam probe's guest comes in by the number (`net_steam_guest.gd`, BY_NUMBER). *Not verified here:* Steam's own answer to a typed number for each
+kind of room (the stand-in joins any lobby that is joinable): a public room and a friends-only room of a friend should come in; an invite-only one
+is not expected to.
 *Coming back after a disconnect* (`scripts/net/seats.gd`, `Net._begin_reconnect`): a guest's game keeps what it needs to come back (the
 address or the Steam lobby, the word he made up as his own, `my_token`, sent in every hello and never shown, and the password). When his line
 drops (he did not leave, the host did not turn him out and did not close the room) a "Connection lost" screen counts the time left, the game
@@ -1113,7 +1164,11 @@ The sand keeps no heap of the dead (`Endless._sweep`, `Match.remove_corpse`): a 
 little longer while a player stands within 2.5 m of him), on the host's sand and every guest's (the `despawn` message), and still
 counts as slain; a player's own body stays where it fell. The arms the dead dropped stay, the newest dozen (`_clear_old`). Before, the
 dead of the last two waves lay where they fell (up to sixteen bodies at the eight foes a wave of a full party) and the game crawled
-with them (user: a room of four hung late in a run).
+with them (user: a room of four hung late in a run). *Every round begins on a clean sand* (user, #431: "in every round of Monster Hunt and
+Endless clear away all the corpses of the opponents, but not the players'"): as each wave comes in, `Match.clear_foe_corpses` carries off every
+fallen foe still lying, of whatever wave (the one the sweep had not reached, the one a player stood over), here and on every guest's screen; a
+player's body, a friend's too, is never touched. The hunt had no sweep at all: the dead monsters of every wave stayed (`Modes.spawn_hunt_wave`
+calls it first). `tests/test_endless_party.gd`, `tests/test_modes.gd`.
 
 Alone:
 

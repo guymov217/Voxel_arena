@@ -331,12 +331,11 @@ func _player_near(f) -> bool:
 			return true
 	return false
 
-## The fallen of two waves back are carried off (those the sweep left), and the oldest weapons lying about cleared (a
-## run is long: the sand was a heap of bodies and blades and the game crawled).
+## Every round begins on a clean sand: all the fallen foes still lying are carried off (those the sweep left: the last wave's, which fell in its last seconds, and any a player stood over), a player's own body
+## excepted (user, #431: "in every round clear away all the corpses of the opponents, but not the players'"), and the oldest weapons lying about cleared (a run is long: the sand was a heap of bodies
+## and blades and the game crawled).
 func _clear_old() -> void:
-	for e in m.entities.duplicate():
-		if int(e.get("endless_wave", 0)) > 0 and int(e.endless_wave) <= wave - 2 and not e.f.alive:
-			m.remove_corpse(e)
+	m.clear_foe_corpses()
 	var loose: Array = m.combat.loose_weapons.filter(func(w): return is_instance_valid(w) and w.holder == null)
 	while loose.size() > KEEP_LOOSE:
 		var w = loose.pop_front()

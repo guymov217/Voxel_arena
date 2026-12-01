@@ -1986,7 +1986,7 @@ func _rag_land(tgt, drop: float, first: bool) -> void:
 		var part: VoxelPart = pk[0]
 		if part == null or part.severed or not tgt.alive:
 			continue
-		var at: Vector3 = part.global_position
+		var at: Vector3 = Social.landing_point(part, Vector3.DOWN)
 		var res: Dictionary = tgt.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": at, "dir": Vector3.DOWN})
 		tgt.last_attacker = self
 		if Combat.current:

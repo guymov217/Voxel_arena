@@ -3260,5 +3260,14 @@
  "Fighting stance": "战斗姿态",
  "Neutral, as before": "自然站姿(与以前相同)",
  "Light": "轻微",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "站立不动时的姿势:双脚分开、一前一后,膝盖弯曲,肩膀略微转向对手。行走时会消失,双手持武器的人仍和从前一样站立。从下一场战斗开始生效;联机时以主机的选择为准。"
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "站立不动时的姿势:双脚分开、一前一后,膝盖弯曲,肩膀略微转向对手。行走时会消失,双手持武器的人仍和从前一样站立。从下一场战斗开始生效;联机时以主机的选择为准。",
+ "There is no room with that number": "没有这个号码的房间",
+ "That room is only for those its host invites: ask the host to invite you": "该房间只限房主邀请的人进入：请让房主邀请你",
+ "That room is full": "该房间已满",
+ "Room number": "房间号",
+ "Host address": "房主地址",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "房间号显示在房主房间的顶部。请在此输入，如果房间有密码，请在上方输入密码。",
+ "Type the address the host's room shows.": "请输入房主房间显示的地址。",
+ "Room numbers come with Steam: without it, type the host's address": "房间号需要 Steam：没有 Steam 时，请输入房主的地址",
+ "Type the number of the room you are joining": "请输入要加入的房间号"
 }

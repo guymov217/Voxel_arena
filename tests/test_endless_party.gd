@@ -160,6 +160,35 @@ func test_the_fallen_foes_are_carried_off_and_a_players_body_stays() -> void:
 	t.eq(en.slain, foes.size(), "all of its foes slain, those carried off too (%d of %d)" % [en.slain, foes.size()])
 	m.queue_free()
 
+## Every round begins on a clean sand (user, #431: "in every round of Monster Hunt and Endless clear away all the corpses of the opponents, but not the players'"): the sweep carries a foe off some seconds after
+## he falls, and the next wave carries off all that are still lying (the ones that fell last, the one a player stood over), a friend's own body excepted.
+func test_every_wave_begins_on_a_clean_sand_and_a_players_body_stays() -> void:
+	var m := _party()
+	var en: Endless = m.modes.endless
+	en.corpse_linger = 1000.0   # (so that the sweep carries none of them off by itself: it is the next wave that does)
+	en.wave = 11
+	en.update(Endless.START_DELAY + 0.1)
+	var foes := m.enemies()
+	t.check(foes.size() >= 3, "a wave of several foes (%d)" % foes.size())
+	var ids := foes.map(func(e): return int(e.id))
+	var friend = en.entity_of(7)
+	var friend_id: int = int(friend.id)
+	for e in foes:
+		e.f.die("wounds")
+	friend.f.die("decap")
+	m.me.f.teleport(foes[0].f.torso.global_position + Vector3(1.0, 0.1, 0.0))   # (a player stands over one: the sweep would let him lie longer yet)
+	t.check(ids.all(func(id): return m.entity_by_id(id) != null), "they lie where they fell")
+	en.phase = "next"
+	en.next_t = 0.0
+	en.update(0.1)
+	t.eq(en.wave, 13, "the next wave comes (the thirteenth)")
+	for id in ids:
+		t.check(m.entity_by_id(id) == null, "foe %d of the last wave is carried off" % id)
+	t.check(m.enemies().all(func(e): return e.f.alive), "no fallen foe lies on the sand of the new wave")
+	t.check(m.entity_by_id(friend_id) != null and not friend.f.alive, "a friend's own body stays where it fell")
+	t.check(m.entity_by_id(m.me.id) != null, "and the player's man too")
+	m.queue_free()
+
 func test_one_at_deaths_door_is_up_for_the_rest() -> void:
 	var m := _party()
 	var en: Endless = m.modes.endless

@@ -3260,5 +3260,14 @@
  "Fighting stance": "Postura de combate",
  "Neutral, as before": "Neutro, como antes",
  "Light": "Ligero",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Cómo se planta un hombre cuando está quieto: los pies separados, uno adelantado, las rodillas flexionadas, los hombros un poco vueltos hacia el rival. Desaparece al caminar, y quien lleva un arma en las dos manos se queda como siempre. Desde el próximo combate; en línea, vale la elección del anfitrión para todos."
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Cómo se planta un hombre cuando está quieto: los pies separados, uno adelantado, las rodillas flexionadas, los hombros un poco vueltos hacia el rival. Desaparece al caminar, y quien lleva un arma en las dos manos se queda como siempre. Desde el próximo combate; en línea, vale la elección del anfitrión para todos.",
+ "There is no room with that number": "No hay ninguna sala con ese número",
+ "That room is only for those its host invites: ask the host to invite you": "Esa sala es solo para quienes invita su anfitrión: pídele al anfitrión que te invite",
+ "That room is full": "Esa sala está llena",
+ "Room number": "Número de sala",
+ "Host address": "Dirección del anfitrión",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "El número de la sala aparece arriba, en la sala del anfitrión. Escríbelo aquí, y arriba la contraseña si la sala tiene una.",
+ "Type the address the host's room shows.": "Escribe la dirección que muestra la sala del anfitrión.",
+ "Room numbers come with Steam: without it, type the host's address": "Los números de sala vienen con Steam: sin él, escribe la dirección del anfitrión",
+ "Type the number of the room you are joining": "Escribe el número de la sala a la que vas a entrar"
 }

@@ -3260,5 +3260,14 @@
  "Fighting stance": "ท่ายืนต่อสู้",
  "Neutral, as before": "ปกติ เหมือนเดิม",
  "Light": "เบา",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "ท่ายืนของนักสู้เมื่ออยู่นิ่ง: เท้าแยกกัน เท้าหนึ่งอยู่ข้างหน้า เข่างอ ไหล่หันเข้าหาคู่ต่อสู้เล็กน้อย ท่านี้จะหายไปเมื่อเดิน และคนที่ถืออาวุธสองมือจะยืนเหมือนเดิม มีผลตั้งแต่การต่อสู้ครั้งถัดไป ในโหมดออนไลน์ ใช้ตัวเลือกของโฮสต์กับทุกคน"
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "ท่ายืนของนักสู้เมื่ออยู่นิ่ง: เท้าแยกกัน เท้าหนึ่งอยู่ข้างหน้า เข่างอ ไหล่หันเข้าหาคู่ต่อสู้เล็กน้อย ท่านี้จะหายไปเมื่อเดิน และคนที่ถืออาวุธสองมือจะยืนเหมือนเดิม มีผลตั้งแต่การต่อสู้ครั้งถัดไป ในโหมดออนไลน์ ใช้ตัวเลือกของโฮสต์กับทุกคน",
+ "There is no room with that number": "ไม่มีห้องที่มีหมายเลขนั้น",
+ "That room is only for those its host invites: ask the host to invite you": "ห้องนั้นเปิดเฉพาะผู้ที่เจ้าของห้องเชิญ: ขอให้เจ้าของห้องเชิญคุณ",
+ "That room is full": "ห้องนั้นเต็มแล้ว",
+ "Room number": "หมายเลขห้อง",
+ "Host address": "ที่อยู่ของเจ้าของห้อง",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "หมายเลขห้องจะแสดงที่ด้านบนของห้องของเจ้าของห้อง พิมพ์ที่นี่ และพิมพ์รหัสผ่านด้านบนหากห้องมีรหัสผ่าน",
+ "Type the address the host's room shows.": "พิมพ์ที่อยู่ที่ห้องของเจ้าของห้องแสดงไว้",
+ "Room numbers come with Steam: without it, type the host's address": "หมายเลขห้องใช้ได้กับ Steam: หากไม่มี Steam ให้พิมพ์ที่อยู่ของเจ้าของห้อง",
+ "Type the number of the room you are joining": "พิมพ์หมายเลขของห้องที่คุณจะเข้าร่วม"
 }

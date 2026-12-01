@@ -3260,5 +3260,14 @@
  "Fighting stance": "Dövüş duruşu",
  "Neutral, as before": "Nötr, eskisi gibi",
  "Light": "Hafif",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Bir adamın hareketsizken nasıl durduğu: ayaklar açık, biri önde, dizler bükük, omuzlar rakibe biraz dönük. Yürüdüğünde kaybolur; silahı iki elle tutan ise eskisi gibi durur. Sonraki dövüşten itibaren geçerli; çevrimiçi oyunda sunucunun seçimi herkes için geçerlidir."
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Bir adamın hareketsizken nasıl durduğu: ayaklar açık, biri önde, dizler bükük, omuzlar rakibe biraz dönük. Yürüdüğünde kaybolur; silahı iki elle tutan ise eskisi gibi durur. Sonraki dövüşten itibaren geçerli; çevrimiçi oyunda sunucunun seçimi herkes için geçerlidir.",
+ "There is no room with that number": "Bu numaraya sahip bir oda yok",
+ "That room is only for those its host invites: ask the host to invite you": "Bu oda yalnızca oda sahibinin davet ettiği kişiler içindir: oda sahibinden seni davet etmesini iste",
+ "That room is full": "Bu oda dolu",
+ "Room number": "Oda numarası",
+ "Host address": "Oda sahibinin adresi",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "Oda numarası oda sahibinin odasının üstünde görünür. Buraya yaz, odanın şifresi varsa şifreyi yukarıya yaz.",
+ "Type the address the host's room shows.": "Oda sahibinin odasının gösterdiği adresi yaz.",
+ "Room numbers come with Steam: without it, type the host's address": "Oda numaraları Steam ile gelir: Steam yoksa oda sahibinin adresini yaz",
+ "Type the number of the room you are joining": "Katıldığın odanın numarasını yaz"
 }

@@ -254,6 +254,8 @@ func hunt_wave(n: int) -> Array:
 	return [{"beast": bosses[m.rng.randi_range(0, bosses.size() - 1)], "n": 1, "boss": true, "scaleMul": grow}, {"beast": escorts[m.rng.randi_range(0, escorts.size() - 1)], "n": 2 + int((n - table.size()) / 3)}]
 
 func spawn_hunt_wave() -> void:
+	# (Every wave comes onto a clean sand: the monsters the last one left lying are carried off, a player's own body excepted; user, #431.)
+	m.clear_foe_corpses()
 	var groups := hunt_wave(wave)
 	var players := maxi(1, maxi(m.humans().size(), m.players_count))   # (the party's size: a friend's man may be on his way in)
 	var total := 0

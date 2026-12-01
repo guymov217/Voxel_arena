@@ -787,3 +787,60 @@ func test_a_room_of_four_has_large_cards_and_a_room_of_eight_small_ones() -> voi
 	t.check(LobbyScreen.CARD_SMALL.y < LobbyScreen.CARD.y, "the small card is shorter")
 	big.free()
 	small.free()
+
+## A Steam room has a number, on the top of its waiting room for whoever is in it to read out, and the host's own password beside it (user, #432: "a player who opens a room gets a number that the other types, and a
+## password if there is one"). A room by address has none, and a guest is not shown the password.
+func test_a_steam_room_shows_its_number_and_its_hosts_password() -> void:
+	var pair := _room_menu(Net.KIND_ARENA)
+	var menu: Node = pair[0]
+	menu.match_ = null
+	Net.transport = "steam"
+	Net.lobby_id = Net.LOBBY_BASE | 536472811
+	Net.room_password = "tiger"
+	_fill_eight(true)
+	menu.show_screen("room")
+	await _steps(8)
+	var row: Node = _named(menu, "LobbyNumberRow")
+	t.check(row != null, "the room has its number row")
+	if row != null:
+		t.eq(String((_named(menu, "LobbyNumber") as Label).text), "536 472 811", "the number, in threes")
+		t.eq(String((_named(menu, "LobbyPassword") as Label).text), "tiger", "and the host's password beside it")
+		var copy: Button = _named(menu, "LobbyNumberCopy")
+		t.check(copy != null, "a button to copy it")
+		if copy != null:
+			copy.pressed.emit()
+			t.eq(String(copy.text), Loc.t("Copied"), "pressed, it says it copied it (a headless window has no clipboard to read back: the number is copied as plain digits, `str(n)`)")
+		_sits(menu, "the room with its number")
+	_clear_eight()
+	menu.match_ = pair[1]
+	_leave_room_menu(pair)
+	# (A room by address: no number. A room with no password: no password shown.)
+	pair = _room_menu(Net.KIND_ARENA)
+	menu = pair[0]
+	menu.match_ = null
+	Net.transport = "enet"
+	Net.lobby_id = 0
+	_fill_eight(true)
+	menu.show_screen("room")
+	await _steps(8)
+	t.check(_named(menu, "LobbyNumberRow") == null, "a room by address has no number to read out")
+	_clear_eight()
+	menu.match_ = pair[1]
+	_leave_room_menu(pair)
+	pair = _room_menu(Net.KIND_ARENA)
+	menu = pair[0]
+	menu.match_ = null
+	Net.transport = "steam"
+	Net.lobby_id = Net.LOBBY_BASE | 2791043817
+	Net.room_password = ""
+	_fill_eight(true)
+	menu.show_screen("room")
+	await _steps(8)
+	t.check(_named(menu, "LobbyNumberRow") != null and _named(menu, "LobbyPassword") == null, "a room with no password shows the number alone")
+	t.eq(String((_named(menu, "LobbyNumber") as Label).text), "2 791 043 817", "ten digits too")
+	_clear_eight()
+	menu.match_ = pair[1]
+	_leave_room_menu(pair)
+	Net.lobby_id = 0
+	Net.room_password = ""
+

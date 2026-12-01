@@ -176,7 +176,8 @@ func test_the_hand_of_jupiter_holds_and_hurls_a_man() -> void:
 	t.check(v.torso.linear_velocity.z > 14.0, "the way his captor looks, and hard (vz %.1f)" % v.torso.linear_velocity.z)
 	await _steps(200)
 	t.check(m.social.minds.is_empty(), "the grip is done with him")
-	t.check(blood_before - v.blood > 15.0, "his landing hurt him, as a fall at 19 m/s does (blood %.0f → %.0f)" % [blood_before, v.blood])
+	t.check(_lost(v) > 20, "his landing hurt him, as a fall at 19 m/s does: the sand took flesh off him (%d voxels)" % _lost(v))
+	t.check(v.alive and blood_before - v.blood < 25.0, "and he does not bleed to death of it, nothing was cut and no organ dug out of him (blood %.0f → %.0f; tests/test_landing.gd)" % [blood_before, v.blood])
 	t.check(m.social.mind_wait(me) > 10.0, "and the glove recharges (%.0f s)" % m.social.mind_wait(me))
 	t.eq(int(me.inventory.telekinesis), 1, "still in the bag")
 	var packed := PlayerInput.pack({"aimAt": Vector3(1, 2, 3), "aimFrom": Vector3(0, 1, 0), "wheel": -2.0, "look": {"yaw": 0.0, "pitch": 0.0}})
@@ -294,7 +295,7 @@ func test_a_slam_drives_him_into_the_sand_and_throws_down_the_men_round_him() ->
 	ph.charge = 0.0
 	await _steps(5)
 	await _steps(200)
-	t.check(blood0 - v.blood > 25.0, "and bleeds for it (blood %.0f → %.0f)" % [blood0, v.blood])
+	t.check(v.alive and blood0 - v.blood > 1.0 and blood0 - v.blood < 40.0, "and bleeds for it as a blow to the belly does, not out of him (blood %.0f → %.0f; tests/test_landing.gd)" % [blood0, v.blood])
 	t.check(m.social.mind_wait(me) > 10.0 and bool(me.get("mind_f_block", false)) == false, "the glove recharges, and the F let go of is no throw")
 	m.queue_free()
 

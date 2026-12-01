@@ -3260,5 +3260,14 @@
  "Fighting stance": "Бойова стійка",
  "Neutral, as before": "Нейтрально, як раніше",
  "Light": "Слабко",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Як чоловік стоїть, коли не рухається: ноги розставлені, одна попереду, коліна зігнуті, плечі трохи повернуті до супротивника. Коли він іде, стійка зникає, а той, хто тримає зброю обома руками, стоїть як і раніше. З наступного бою; в мережевій грі вибір хоста діє для всіх."
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Як чоловік стоїть, коли не рухається: ноги розставлені, одна попереду, коліна зігнуті, плечі трохи повернуті до супротивника. Коли він іде, стійка зникає, а той, хто тримає зброю обома руками, стоїть як і раніше. З наступного бою; в мережевій грі вибір хоста діє для всіх.",
+ "There is no room with that number": "Кімнати з таким номером немає",
+ "That room is only for those its host invites: ask the host to invite you": "Ця кімната лише для тих, кого запросив господар кімнати: попросіть господаря кімнати запросити вас",
+ "That room is full": "Ця кімната заповнена",
+ "Room number": "Номер кімнати",
+ "Host address": "Адреса господаря кімнати",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "Номер кімнати показано вгорі кімнати господаря. Введіть його тут, а пароль вище, якщо в кімнати він є.",
+ "Type the address the host's room shows.": "Введіть адресу, яку показує кімната господаря.",
+ "Room numbers come with Steam: without it, type the host's address": "Номери кімнат працюють через Steam: без нього введіть адресу господаря кімнати",
+ "Type the number of the room you are joining": "Введіть номер кімнати, до якої ви приєднуєтеся"
 }

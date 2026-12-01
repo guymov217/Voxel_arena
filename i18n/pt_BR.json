@@ -3260,5 +3260,14 @@
  "Fighting stance": "Postura de combate",
  "Neutral, as before": "Neutro, como antes",
  "Light": "Leve",
- "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Como um homem fica parado: os pés afastados, um à frente, os joelhos dobrados, os ombros um pouco voltados para o adversário. Some quando ele anda, e quem segura uma arma com as duas mãos fica como sempre. A partir da próxima luta; online, vale a escolha do anfitrião para todos."
+ "How a man stands when he is still: the feet apart, one forward, the knees bent, the shoulders turned a little on to the foe. It goes as he walks, and a man with a weapon in both hands stands as he always did. From the next fight; online, the host's choice is everyone's.": "Como um homem fica parado: os pés afastados, um à frente, os joelhos dobrados, os ombros um pouco voltados para o adversário. Some quando ele anda, e quem segura uma arma com as duas mãos fica como sempre. A partir da próxima luta; online, vale a escolha do anfitrião para todos.",
+ "There is no room with that number": "Não há nenhuma sala com esse número",
+ "That room is only for those its host invites: ask the host to invite you": "Essa sala é só para quem o anfitrião convida: peça ao anfitrião que convide você",
+ "That room is full": "Essa sala está cheia",
+ "Room number": "Número da sala",
+ "Host address": "Endereço do anfitrião",
+ "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "O número da sala aparece no topo da sala do anfitrião. Digite-o aqui, e a senha acima se a sala tiver uma.",
+ "Type the address the host's room shows.": "Digite o endereço que a sala do anfitrião mostra.",
+ "Room numbers come with Steam: without it, type the host's address": "Os números das salas vêm com a Steam: sem ela, digite o endereço do anfitrião",
+ "Type the number of the room you are joining": "Digite o número da sala em que você vai entrar"
 }

@@ -3362,11 +3362,16 @@ func _mp(v: VBoxContainer) -> void:
 		Net.list_steam_lobbies()
 	else:
 		body.add_child(join_pw_edit)
+	# (The number of a room, which its host reads off the top of his waiting room, and the password above if it has one; without Steam there are no numbers, and the host's address is typed. No address is shown as an example.)
 	var addr := LineEdit.new()
-	addr.placeholder_text = "Host address, e.g. 192.168.1.20"
+	addr.name = "RoomNumber"
+	addr.placeholder_text = Loc.t("Room number") if Net.steam_available() else Loc.t("Host address")
 	addr.custom_minimum_size = Vector2(300, 0)
-	addr.text_submitted.connect(func(_t): _join_address(addr.text))
-	_row(body, [addr, UIStyle.button("Join", func(): _join_address(addr.text))])
+	addr.text_submitted.connect(func(_t): _join_typed(addr.text))
+	_row(body, [addr, UIStyle.button("Join", func(): _join_typed(addr.text))])
+	var how := UIStyle.label("The room number is shown at the top of the host's room. Type it here, and the password above if the room has one." if Net.steam_available() else "Type the address the host's room shows.", 13, UIStyle.MUTED)
+	how.name = "JoinHow"
+	body.add_child(how)
 	v.add_child(UIStyle.button("Back", func(): show_screen("main")))
 
 const ROOMS_REFRESH_S := 10.0   # (the public rooms' list asks again this often while the Multiplayer screen is open)
@@ -3425,6 +3430,20 @@ func _join_address(text: String, port := Net.PORT) -> void:
 	var err := Net.join_enet(text.strip_edges() if text.strip_edges() != "" else "127.0.0.1", port, join_pw)
 	if err != OK:
 		show_screen("mp", "Could not connect")
+
+## What was typed to join by: the number of a room (digits, the groups of it parted by spaces), or the address of a host (dots and letters in it, or nothing at all for the other window of this computer).
+func _join_typed(text: String) -> void:
+	var n := Net.parse_room_number(text)
+	if n > 0:
+		if not Net.steam_available():
+			show_screen("mp", Loc.t("Room numbers come with Steam: without it, type the host's address"))
+			return
+		Net.join_room_number(n, join_pw)
+		return
+	if text.strip_edges() == "" and Net.steam_available():
+		show_screen("mp", Loc.t("Type the number of the room you are joining"))
+		return
+	_join_address(text)
 
 ## The screen of a guest whose line dropped: the room is tried for again, his place is kept, and how long it is kept is counted down.
 func _reconnect(v: VBoxContainer) -> void:
