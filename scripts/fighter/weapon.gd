@@ -1363,6 +1363,8 @@ func impale(c, part: VoxelPart, point: Vector3) -> bool:
 	var sp := linear_velocity.length()
 	if sp > 0.5:
 		global_position += linear_velocity * (0.1 * float(c.S) / sp)
+	# A point that flew point first goes on in along its shaft, into the flesh on its line (of the part it struck or, where it stopped short of it, the part it is in front of).
+	part = _bury(c, part, 0.2 * reach)
 	linear_velocity = part.linear_velocity
 	angular_velocity = part.angular_velocity
 	_carve_wound(c)
@@ -1377,6 +1379,70 @@ func impale(c, part: VoxelPart, point: Vector3) -> bool:
 	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "lp": part.global_transform.affine_inverse() * point}
 	c.stuck_load += mass
 	return true
+
+## Drives a point that flew point first in along its shaft as it sets in the man it struck (impale), so that its tip is BURY_SHARE of the way through him on its line, at most `cap` metres in.
+## It was stopped by the box round a part, at his skin or short of it (a bull's head box stands a hand's breadth off its flesh), and set a hand's width on from there along whatever way it
+## went after the knock: 0 to 8 cm of its head in a man a quarter of a metre deep, the rest of the head standing on him, or none of it in the beast, hanging in the air (user, #441: the
+## spear is not really stuck in him at the point he was hit, a little in the air). Returns the part it is in: the part it struck, but where the line meets another part of him nearer than that
+## one, that part, and it is joined to it. The wound is cut where it sits then: its own shape in the flesh (_carve_wound). Not that kind of weapon, or none of him on its line within BURY_REACH
+## of its tip: it stays where it is, in the part it struck.
+const BURY_REACH := 0.25   # (metres of his size)
+const BURY_SHARE := 0.6
+func _bury(c, part: VoxelPart, cap: float) -> VoxelPart:
+	if not point_first():
+		return part
+	var ax := (global_transform.basis * Vector3(0, 1, 0)).normalized()
+	var tip := tip_world()
+	var reach_in := BURY_REACH * float(c.S)
+	var best := part
+	var best_on := _on_line(part, tip, ax, reach_in)
+	if best_on.x > 0.0:
+		for p in c.parts:
+			if p == part or not is_instance_valid(p) or p.severed or p.alive_count <= 0 or p.global_position.distance_to(tip) > p.half_ext.length() + reach_in:
+				continue
+			var on := _on_line(p, tip, ax, reach_in)
+			if on.x < best_on.x:
+				best = p
+				best_on = on
+	if best_on.x == INF:
+		return part
+	var go := best_on.x + minf(BURY_SHARE * (best_on.y - best_on.x), cap)
+	if go > 0.0:
+		global_position += ax * go
+	return best
+
+## Where the line from `tip` along `ax` goes through `part`, as how far along it, from the tip (negative: behind it), it enters and leaves: the voxels of the part, those cut out of it too, that lie within
+## a voxel of the line. (INF, -INF) where it does not within `reach_in` ahead of the tip, or the part is behind it.
+func _on_line(part: VoxelPart, tip: Vector3, ax: Vector3, reach_in: float) -> Vector2:
+	var inv := part.global_transform.affine_inverse()
+	var o := inv * tip
+	var d := (inv.basis * ax).normalized()
+	var r := 0.87 * part.vf * part.part_scale
+	var lps := part.local_positions()
+	var lo := INF
+	var hi := -INF
+	for i in lps.size():
+		var rel := lps[i] - o
+		var u := rel.dot(d)
+		if (rel - d * u).length_squared() <= r * r:
+			lo = minf(lo, u)
+			hi = maxf(hi, u)
+	if lo > reach_in or hi < 0.0:
+		return Vector2(INF, -INF)
+	return Vector2(lo, hi)
+
+## The end of it that goes first, in the world: the living voxel furthest along its length (the point of a spear, a javelin).
+func tip_world() -> Vector3:
+	var best := -INF
+	var at := Vector3.ZERO
+	for i in vox.size():
+		if alive.size() > i and alive[i] == 0:
+			continue
+		var v: Array = vox[i]
+		if float(v[1]) > best:
+			best = float(v[1])
+			at = Vector3(v[0], v[1], v[2]) * vs
+	return global_transform * at
 
 ## A heavy blade driven hard into a body stays in the wound, still in the hand that struck
 ## (Combat.lodge_chance): it goes on into the flesh it opened for a step, as it would, then holds
