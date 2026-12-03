@@ -2156,15 +2156,16 @@ def gorilla(sp, g):
         sh2 = sh2 + np.array([x * 0.1, 0.0, 0.0])
         S.add(cap(g, sh2, el2, r * 1.0, r * 0.76), 0.2)
         S.add(ell(g, (x * 1.08, (sh2[1] + el2[1]) * 0.5 + 0.05, el2[2] + 0.02), (r * 0.92, r * 1.35, r * 1.0)), 0.12)
-        S.add(cap(g, el2, wr, r * 0.86, r * 0.6), 0.12)
+        # (The forearm and the fist as thick as the voxels they are hit by: they were 39% outside the drawn skin, a forearm 21 cm across at the wrist for a hit body 41 cm: user, #439.)
+        S.add(cap(g, el2, wr, r * 1.0, r * 1.0), 0.12)
         S.add(ell(g, (x * 1.06, el2[1] - 0.28, el2[2] - 0.01), (r * 0.95, r * 1.15, r * 0.95)), 0.1)
         fist_c = np.array([x * 1.02, ground + 0.15, wr[2] + 0.1])
-        sub = _around(g, [fist_c - 0.35, fist_c + 0.35], 0.05)
-        fist = ell(sub, fist_c, (r * 0.78, r * 0.48, r * 0.76))
+        sub = _around(g, [fist_c - 0.5, fist_c + 0.5], 0.05)
+        fist = ell(sub, fist_c, (r * 1.1, r * 0.7, r * 1.08))
         for i in range(4):
-            kc = np.array([x * 1.02 + (i - 1.5) * r * 0.36, ground + 0.07, fist_c[2] + r * 0.52])
-            fist = smin(fist, ell(sub, kc, (r * 0.2, r * 0.2, r * 0.22)), 0.03)
-        th = cap(sub, fist_c + np.array([-sx * r * 0.55, 0.04, r * 0.2]), fist_c + np.array([-sx * r * 0.62, -0.06, r * 0.5]), r * 0.17, r * 0.13)
+            kc = np.array([x * 1.02 + (i - 1.5) * r * 0.5, ground + 0.07, fist_c[2] + r * 0.84])
+            fist = smin(fist, ell(sub, kc, (r * 0.27, r * 0.27, r * 0.3)), 0.03)
+        th = cap(sub, fist_c + np.array([-sx * r * 0.8, 0.04, r * 0.3]), fist_c + np.array([-sx * r * 0.9, -0.06, r * 0.7]), r * 0.22, r * 0.17)
         fist = smin(fist, th, 0.03)
         S.add(fist, 0.1, sub)
         S.mark("hand", fist, sub)
@@ -2180,14 +2181,15 @@ def gorilla(sp, g):
         r = float(K[up_n][2][0]) * 0.86
         S.add(cap(g, hip + np.array([x * 0.1, 0.08, -0.05]), kn + np.array([x * 0.12, 0, 0]), r * 1.0, r * 0.74), 0.22)
         S.add(ell(g, (hip + kn) * 0.5 + np.array([x * 0.1, 0.04, 0.0]), (r * 0.95, r * 0.8, r * 1.1)), 0.15)
-        S.add(cap(g, kn + np.array([x * 0.12, 0, 0]), an + np.array([x * 0.06, 0.12, 0.02]), r * 0.72, r * 0.5), 0.15)
-        # The foot: a broad flat pad on the foot of the shin's own box, its toes forward, drawn in the box's own frame (W). Set on the ground of the world at rest, where this shin lies
-        # tilted (58 degrees, as modelled), it stood off the leg when the beast stood on its legs upright, a leaf on edge behind it (user, #439: the gorilla's model is not whole and has
-        # parts it should not).
         Rs, ps, hs = info[lo_n][0], info[lo_n][1], info[lo_n][2]
 
         def W(a, b, c, Rs=Rs, ps=ps):
             return ps + Rs @ np.array([a, b, c], float)
+        # (The shin as thick as the voxels it is hit by, down to a fifth of its box above its foot: a rounded end of this thickness at the ankle hung 19 cm under the foot.)
+        S.add(cap(g, kn + np.array([x * 0.12, 0, 0]), W(sx * 0.03, -hs[1] * 0.5, 0.0), r * 0.9, r * 0.8), 0.15)
+        # The foot: a broad flat pad on the foot of the shin's own box, its toes forward, drawn in the box's own frame (W). Set on the ground of the world at rest, where this shin lies
+        # tilted (58 degrees, as modelled), it stood off the leg when the beast stood on its legs upright, a leaf on edge behind it (user, #439: the gorilla's model is not whole and has
+        # parts it should not).
         foot_c = W(0.0, -hs[1] * 0.74, hs[2] * 0.06)
         sub = _around(g, [W(sa * hs[0] * 1.1, hs[1] * sb, hs[2] * sc) for sa in (-1, 1) for sb in (-1.3, -0.1) for sc in (-1.1, 1.6)], 0.14)
         ft = ell_o(sub, foot_c, Rs, (hs[0] * 0.88, hs[1] * 0.36, hs[2] * 1.0))

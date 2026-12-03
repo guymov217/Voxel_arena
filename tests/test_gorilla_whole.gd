@@ -113,3 +113,18 @@ func test_each_hind_foot_stands_under_its_leg() -> void:
 		t.check(low.size() >= 40, "%s has a foot: %d cells of sole" % [shin, low.size()])
 		t.check(absf(c.x) < 0.25 * half and absf(c.z) < 0.35 * half, "%s: the sole is under the leg, not off it (%.2f, %.2f from its axis)" % [shin, c.x, c.z])
 		t.check(lowest <= -half * 1.02 and lowest >= -half - 0.2, "%s: and on the foot of its box (%.2f of %.2f)" % [shin, lowest, -half])
+
+func test_the_limbs_are_drawn_as_thick_as_they_are_hit() -> void:
+	# (What a blow lands on is the voxels. One with none of its eight half cells inside the drawn skin is a hit on air: the forearms had 39% of them, the shins 26%, up to 38 cm off the arm
+	# you can see; the owner chose to draw them as thick as they are hit, #439.)
+	for part in ["legFLLo", "legFRLo", "legBLLo", "legBRLo"]:
+		var d := _def(part)
+		var sub: PackedInt32Array = FineBody.beast_data(SPECIES, part).get("sub", PackedInt32Array())
+		var g: Array = d.grid
+		var out := 0
+		for v in d.voxels:
+			if sub[(int(v[0]) * int(g[1]) + int(v[1])) * int(g[2]) + int(v[2])] == 0:
+				out += 1
+		var share := float(out) / float(d.voxels.size())
+		print("   %-9s %d of %d voxels lie outside the skin it is drawn with (%.1f%%)" % [part, out, d.voxels.size(), share * 100.0])
+		t.check(share <= 0.2, "%s: no more than a fifth of the voxels it is hit by lie outside its drawn skin (%.0f%%; it was 26 to 39%%)" % [part, share * 100.0])

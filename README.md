@@ -571,6 +571,16 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   fail: loose pieces of 120 and 72 cells, 35 cells off the box, the sole 0.73 m off its leg). **Not verified**: that this is all the owner saw (the red loincloth and the gold belt of the gorilla's voxel model, `tools/gen_gorilla.py`,
   are drawn only in the classic block look, not in the sculpt's; and its coat is so dark, 0.04 linear, that in the arena's shade it is one black shape: left as it is), the same pieces on other
   beasts (spiders', the chimera's goat's head, the dragon's spines have loose pieces by design or not: not looked at), and a long fight on a guest's screen.
+  *What was left of #439, the owner's answers ("yes" to the coat, "yes" to the arms drawn as thick as they are hit, "no" to the loincloth)*: (a) the arms. A blow lands on the voxels, and 39% of a forearm's (755 of 1932),
+  up to 38 cm from the arm that was drawn, and 26% of a shin's lay outside its drawn skin (a hit on air); a forearm was drawn 0.31 m in radius at the elbow and 0.21 at the wrist, and hit as one of 0.36 to 0.48. The sculpt's forearm,
+  fist and shin are as thick as the voxels now (the forearm 0.355 m in radius at both ends, the fist 0.39 (it was 0.28), the shin 0.32 to 0.28 down to a fifth of its box above the foot), the knuckles and the thumb moved out with the fist:
+  forearm 39.1% -> 15.7%, shin 25.9% -> 11.2%, upper arm 5.8% -> 3.3% outside (24 322 cells of skin, 23 265 before). The hit body is as it was: this is the drawing taken up to it, the other way (shrinking the voxels, a
+  balance change) was not asked for. `test_the_limbs_are_drawn_as_thick_as_they_are_hit` (at most a fifth outside). (b) the coat. The gorilla's, the bull's and Cerberus's painted fur is 0.04, 0.04 and 0.03 of the
+  light (a lion's 0.31) and the arena's tone and grade crush all under a hundredth to black: a gorilla's chest stood at 2 of 255 in the shade and 12 in the sun. `voxel_body.gdshader` lifts a fur (kind 8) darker than
+  `fur_dark_hi` (0.1): its colour times 1 + `dark_fur_gain` (1.6) as dark as it is, and `dark_fur_sky` (3.0) of that colour as light of its own, the tops more than the sides: the chest at 12 in the shade and 43 in the sun. The
+  gorilla, the bull and Cerberus come out 2.5 times lighter (0.041 -> 0.102, 0.043 -> 0.106, 0.027 -> 0.071), the boar and the rat a third (x1.3), the bear a tenth, every other fur as it was (`tests/test_dark_fur.gd`
+  reads the shader's own numbers). Two numbers to turn it up or down. **Not verified**: the look of the bull and Cerberus in a real fight (only standing and walking were looked at), the gorilla's face, which is bare
+  skin (kind 2) and stays black in the shade, and the other creatures' dark parts (hair, leather).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board
