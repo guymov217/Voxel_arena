@@ -1356,15 +1356,19 @@ func _physics_process(dt: float) -> void:
 ## or the part comes off.
 var stuck = null   # {char, part, joint, mass}
 
-func impale(c, part: VoxelPart, point: Vector3) -> bool:
+func impale(c, part: VoxelPart, point: Vector3, dir := Vector3.ZERO, J := BURY_J_FULL, keen := BURY_KEEN_FULL) -> bool:
 	if stuck != null or holder != null or not chain_links.is_empty() or part == null or part.severed or not is_inside_tree():
 		return false
-	# Drive it a hand's width in along its flight before it sets: it sits in the wound.
-	var sp := linear_velocity.length()
-	if sp > 0.5:
-		global_position += linear_velocity * (0.1 * float(c.S) / sp)
-	# A point that flew point first goes on in along its shaft, into the flesh on its line (of the part it struck or, where it stopped short of it, the part it is in front of).
-	part = _bury(c, part, 0.2 * reach)
+	# Where it sits in him: its keen end driven in along the way it came, as far as how hard it came and how keen it is take it (_bury), into the flesh of the part it struck or, where it was
+	# stopped short of that, the part it is in front of.
+	var at := _bury(c, part, point, dir, J, keen)
+	if at != null:
+		part = at
+	else:
+		# (None of him on its line, or no way in known: a hand's width on along its flight, as it always was.)
+		var sp := linear_velocity.length()
+		if sp > 0.5:
+			global_position += linear_velocity * (0.1 * float(c.S) / sp)
 	linear_velocity = part.linear_velocity
 	angular_velocity = part.angular_velocity
 	_carve_wound(c)
@@ -1380,42 +1384,62 @@ func impale(c, part: VoxelPart, point: Vector3) -> bool:
 	c.stuck_load += mass
 	return true
 
-## Drives a point that flew point first in along its shaft as it sets in the man it struck (impale), so that its tip is BURY_SHARE of the way through him on its line, at most `cap` metres in.
-## It was stopped by the box round a part, at his skin or short of it (a bull's head box stands a hand's breadth off its flesh), and set a hand's width on from there along whatever way it
-## went after the knock: 0 to 8 cm of its head in a man a quarter of a metre deep, the rest of the head standing on him, or none of it in the beast, hanging in the air (user, #441: the
-## spear is not really stuck in him at the point he was hit, a little in the air). Returns the part it is in: the part it struck, but where the line meets another part of him nearer than that
-## one, that part, and it is joined to it. The wound is cut where it sits then: its own shape in the flesh (_carve_wound). Not that kind of weapon, or none of him on its line within BURY_REACH
-## of its tip: it stays where it is, in the part it struck.
-const BURY_REACH := 0.25   # (metres of his size)
+## How deep a thrown point or edge goes into the man it struck, as a share of the way through him on its line: BURY_SHARE of it for a blow of BURY_J_FULL (a full throw of a spear, 35; the weakest
+## that sticks at all is 9: a quarter of that) with an edge of BURY_KEEN_FULL (hardness times sharpness, an iron spear's 0.8; 0.4 and under does not stick at all: two fifths of it). The
+## spear, javelin and trident go to 60% of him, no deeper: at 70% they cut his spine (a belly throw, the legs at 80%). A dagger, a lighter blow, goes less far than a spear, a flint-edged
+## spear less than an iron one.
 const BURY_SHARE := 0.6
-func _bury(c, part: VoxelPart, cap: float) -> VoxelPart:
-	if not point_first():
-		return part
-	var ax := (global_transform.basis * Vector3(0, 1, 0)).normalized()
-	var tip := tip_world()
-	var reach_in := BURY_REACH * float(c.S)
+const BURY_J_FULL := 35.0
+const BURY_KEEN_FULL := 0.8
+const BURY_MIN := 0.03     # (metres) the least that is in him, for it to be seen to be
+static func bury_share(J: float, keen: float) -> float:
+	var pk := clampf((J - 9.0) / (BURY_J_FULL - 9.0), 0.0, 1.0)
+	var sk := clampf((keen - 0.4) / (BURY_KEEN_FULL - 0.4), 0.0, 1.0)
+	return BURY_SHARE * (0.25 + 0.75 * pk) * (0.4 + 0.6 * sk)
+
+## Drives what was thrown into the man it struck (impale), so that its keen end is `bury_share(J, keen)` of the way through him on its line, at most as far as its keen part is long: a spear's
+## point first, along its shaft; an axe's or a sword's edge or point, whichever touched him, along the way the blow came. It was stopped by the box round a part, at his skin or short of it
+## (a bull's head box stands a hand's breadth off its flesh), and set a hand's width on from there along whatever way it went after the knock, however hard it came: 0 to 8 cm of a spear's head
+## in a man a quarter of a metre deep, the rest of the head standing on him, a dagger's, sword's and axe's keen part 13 to 27 cm in the air before a bull, with no wound cut at all (user, #441:
+## the spear is not really stuck in him at the point he was hit, a little in the air; then: every weapon is to go in by how hard it was thrown and how keen it is, and look more real).
+## Returns the part it is in: the part it struck, but where the line meets another part of him nearer than that one, that part, and it is joined to it. The wound is cut where it sits then:
+## its own shape in the flesh (_carve_wound). null: no keen end of it is known, or none of him is on its line within VoxelPart.BURY_REACH of it: it stays where the physics left it.
+func _bury(c, part: VoxelPart, point: Vector3, dir: Vector3, J: float, keen: float) -> VoxelPart:
+	var ax: Vector3
+	var lead: Vector3
+	if point_first():
+		ax = (global_transform.basis * Vector3(0, 1, 0)).normalized()
+		lead = tip_world()
+	else:
+		if dir.length_squared() < 0.25:
+			return null
+		ax = dir.normalized()
+		var at := _keen_near(point)
+		if at.x == INF:
+			return null
+		lead = at
+	var reach_in := VoxelPart.BURY_REACH * float(c.S)
 	var best := part
-	var best_on := _on_line(part, tip, ax, reach_in)
+	var best_on := _on_line(part, lead, ax, reach_in)
 	if best_on.x > 0.0:
 		for p in c.parts:
-			if p == part or not is_instance_valid(p) or p.severed or p.alive_count <= 0 or p.global_position.distance_to(tip) > p.half_ext.length() + reach_in:
+			if p == part or not is_instance_valid(p) or p.severed or p.alive_count <= 0 or p.global_position.distance_to(lead) > p.half_ext.length() + reach_in:
 				continue
-			var on := _on_line(p, tip, ax, reach_in)
+			var on := _on_line(p, lead, ax, reach_in)
 			if on.x < best_on.x:
 				best = p
 				best_on = on
 	if best_on.x == INF:
-		return part
-	var go := best_on.x + minf(BURY_SHARE * (best_on.y - best_on.x), cap)
-	if go > 0.0:
-		global_position += ax * go
+		return null
+	var depth := clampf(bury_share(J, keen) * (best_on.y - best_on.x), BURY_MIN, maxf(BURY_MIN, _keen_extent(lead, ax)))
+	global_position += ax * maxf(-0.3, best_on.x + depth)
 	return best
 
-## Where the line from `tip` along `ax` goes through `part`, as how far along it, from the tip (negative: behind it), it enters and leaves: the voxels of the part, those cut out of it too, that lie within
-## a voxel of the line. (INF, -INF) where it does not within `reach_in` ahead of the tip, or the part is behind it.
-func _on_line(part: VoxelPart, tip: Vector3, ax: Vector3, reach_in: float) -> Vector2:
+## Where the line from `lead` along `ax` goes through `part`, as how far along it, from `lead` (negative: behind it), it enters and leaves: the voxels of the part, those cut out of it too, that
+## lie within a voxel of the line. (INF, -INF) where it does not within `reach_in` ahead of `lead`, or the part is behind it.
+func _on_line(part: VoxelPart, lead: Vector3, ax: Vector3, reach_in: float) -> Vector2:
 	var inv := part.global_transform.affine_inverse()
-	var o := inv * tip
+	var o := inv * lead
 	var d := (inv.basis * ax).normalized()
 	var r := 0.87 * part.vf * part.part_scale
 	var lps := part.local_positions()
@@ -1443,6 +1467,39 @@ func tip_world() -> Vector3:
 			best = float(v[1])
 			at = Vector3(v[0], v[1], v[2]) * vs
 	return global_transform * at
+
+## Its keen voxel (edge or point) nearest `point`, in the world; (INF, 0, 0) where it has none.
+func _keen_near(point: Vector3) -> Vector3:
+	var best := INF
+	var at := Vector3(INF, 0.0, 0.0)
+	var gt := global_transform
+	for i in vox.size():
+		if alive.size() > i and alive[i] == 0:
+			continue
+		var v: Array = vox[i]
+		if v[4] != "edge" and v[4] != "point":
+			continue
+		var w: Vector3 = gt * (Vector3(v[0], v[1], v[2]) * vs)
+		var d := w.distance_to(point)
+		if d < best:
+			best = d
+			at = w
+	return at
+
+## How far its keen part reaches along `ax` from `lead` back (metres, a voxel's own length with it): all it can have in him before the guard, the eye of the head or the haft stops it.
+func _keen_extent(lead: Vector3, ax: Vector3) -> float:
+	var lo := 0.0
+	var gt := global_transform
+	for i in vox.size():
+		if alive.size() > i and alive[i] == 0:
+			continue
+		var v: Array = vox[i]
+		if v[4] != "edge" and v[4] != "point":
+			continue
+		var rel: Vector3 = gt * (Vector3(v[0], v[1], v[2]) * vs) - lead
+		if rel.length() < 0.4:
+			lo = minf(lo, rel.dot(ax))
+	return -lo + vs
 
 ## A heavy blade driven hard into a body stays in the wound, still in the hand that struck
 ## (Combat.lodge_chance): it goes on into the flesh it opened for a step, as it would, then holds

@@ -969,7 +969,7 @@ func _blow(g: Dictionary) -> Dictionary:
 	# enough stays in the wound (combat.js).
 	if thrown and is_weapon and not vic.severed and J > 9.0:
 		var keen: float = hardness * sharpness
-		if keen > 0.4 and not res.has("glance") and not res.get("stopped", false) and (g.type == "point" or (g.type == "edge" and not res.get("slid", false))) and att.has_method("impale") and att.impale(vic_char, vic, p):
+		if keen > 0.4 and not res.has("glance") and not res.get("stopped", false) and (g.type == "point" or (g.type == "edge" and not res.get("slid", false))) and att.has_method("impale") and att.impale(vic_char, vic, p, dir, J, keen):
 			res.impaled = true
 	# A heavy blade driven home stays in the wound, in the hand that struck: an axe in a shoulder,
 	# a cleaver in a thigh (not every time: the harder it lands and the more weight out at its

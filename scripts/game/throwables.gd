@@ -1200,7 +1200,8 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 	if arrow:
 		part.bleed += (0.5 + 1.0 * clampf(power, 0.0, 1.6)) / maxf(1.0, c.S * 0.6)
 		# (A bodkin stays in him through and through if its channel went out of his far side: its point stands out of it.)
-		part.stick(type, p, hdir, _arrow_pierced and bool(through_res.get("through", false)))
+		# (As deep as it was driven: a full draw as it always went in, a quarter draw less than half as far, VoxelPart.stick.)
+		part.stick(type, p, hdir, _arrow_pierced and bool(through_res.get("through", false)), 0.25 + 0.75 * clampf(power, 0.0, 1.0))
 	if type == "pot_arrow_barb":
 		part.bleed += 2.0   # (barbs that hold in the flesh: it bleeds on)
 	if type == "pot_arrow_fire":

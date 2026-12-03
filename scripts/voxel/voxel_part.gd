@@ -4169,8 +4169,38 @@ func set_poison(on: bool) -> void:
 				break
 
 const ARROW_TIP := 0.46     # an arrow model's point, from its origin (a bodkin's head ends there)
+const BURY_REACH := 0.45    # (metres of his size) how far off his flesh the box round a part can stand: a bull's head's does by a hand's breadth or more (Weapon._bury)
 const THROUGH_OUT := 0.1    # how far a bodkin that went through stands out of the far side
 const THROUGH_MAX := 0.5    # the thickest a part can be for a bodkin to go right through it (the arrow is 0.72 m long)
+
+## Whether the part has, or had before a blow took it, a voxel at that point (in its own frame): the shape it was made in, wounds and all (a crater is in it, the box's empty corners and the air
+## beside a horn are not).
+var _hull := PackedByteArray()
+func in_hull(lp: Vector3) -> bool:
+	if _hull.is_empty():
+		_hull.resize(grid.x * grid.y * grid.z)
+		for i in fx.size():
+			if fx[i] >= 0 and fy[i] >= 0 and fz[i] >= 0 and fx[i] < grid.x and fy[i] < grid.y and fz[i] < grid.z:
+				_hull[(fx[i] * grid.y + fy[i]) * grid.z + fz[i]] = 1
+	var s := vf * part_scale
+	if s <= 0.0:
+		return false
+	var x := roundi(lp.x / s + (grid.x - 1) * 0.5)
+	var y := roundi(lp.y / s + (grid.y - 1) * 0.5)
+	var z := roundi(lp.z / s + (grid.z - 1) * 0.5)
+	if x < 0 or y < 0 or z < 0 or x >= grid.x or y >= grid.y or z >= grid.z:
+		return false
+	return _hull[(x * grid.y + y) * grid.z + z] == 1
+
+## How far a model's point is from its origin, along +z: what its meshes reach to.
+func _model_tip(vis: Node3D) -> float:
+	var far := 0.0
+	for mi in vis.find_children("*", "MeshInstance3D", true, false):
+		var aabb: AABB = (mi as MeshInstance3D).get_aabb()
+		var t: Transform3D = vis.global_transform.affine_inverse() * (mi as Node3D).global_transform
+		for k in 8:
+			far = maxf(far, (t * aabb.get_endpoint(k)).z)
+	return far if far > 0.05 else ARROW_TIP
 
 ## How far along `ld` from `lp` (both in the part's own frame) the line leaves the part's box.
 func leave_box(lp: Vector3, ld: Vector3) -> float:
@@ -4190,8 +4220,8 @@ func chord(lp: Vector3, ld: Vector3) -> float:
 ## Something sharp left in the part where it went in, along the way it was going: an arrow
 ## stands well out of the wound, a nail is driven in up to its head. `through`: the arrow has
 ## gone right through the part (a bodkin's channel came out of its far side): its point stands
-## out of that side, its fletching out of the side it went in.
-func stick(type: String, world_p: Vector3, dir: Vector3, through := false) -> void:
+## out of that side, its fletching out of the side it went in. `drive`: how hard it went in, 1 as it always did, less (a weaker draw of the bow) and its point stands less far in him.
+func stick(type: String, world_p: Vector3, dir: Vector3, through := false, drive := 1.0) -> void:
 	var nail := type == "nail"
 	if stuck.size() >= (40 if nail else 12):
 		return
@@ -4218,9 +4248,25 @@ func stick(type: String, world_p: Vector3, dir: Vector3, through := false) -> vo
 	while went + step <= back and voxels_within(entry, step * 0.9, 1).is_empty():
 		entry += ld * step
 		went += step
+	# Still short of the flesh where it struck, in the box's air (a bull's head box stands a hand's breadth or more off its flesh: an arrow's point hung there): on along its line to
+	# the flesh, if there is some within reach, and in at that.
+	var shot := type.begins_with("pot_arrow") or type == "pot_bolt"
+	if shot and not in_hull(entry):
+		var reach_in := BURY_REACH * (float(fighter.S) if fighter != null and "S" in fighter else 1.0)
+		var on := entry
+		var more := 0.0
+		while more + step <= reach_in and not in_hull(on):
+			on += ld * step
+			more += step
+		if in_hull(on):
+			entry = on
 	# The models' points are at +z: laid along the way it flew (in the part's own frame), point
 	# first into the wound, the head, fletching or butt standing out.
 	var out := 0.025 if nail else (0.24 if type.begins_with("pot_arrow") else (0.1 if type == "pot_bolt" else 0.12))
+	if shot and drive < 1.0:
+		# (A weaker shot goes in less far: how far its point stands below the skin is what it was, times how hard it was driven.)
+		var tip_off := _model_tip(vis)
+		out = tip_off - (tip_off - out) * clampf(drive, 0.0, 1.0)
 	var up := Vector3.UP if absf(ld.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
 	if through and type.begins_with("pot_arrow") and chord(lp, ld) <= THROUGH_MAX:
 		# (The arrow's model has its point ARROW_TIP from its origin: out of the far side by THROUGH_OUT.)

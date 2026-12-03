@@ -125,8 +125,8 @@ func test_it_stays_where_it_went_in() -> void:
 		t.check(d[0] >= 0.10, "and as deep as it was (%.0f cm)" % (d[0] * 100.0))
 	(r.world as Node).queue_free()
 
-func test_what_does_not_fly_point_first_goes_in_as_it_did() -> void:
-	# (A sword or an axe turns end over end: it sets a hand's width on along the way it was going, as before.)
+func test_with_no_way_in_known_it_stays_where_the_physics_left_it() -> void:
+	# (A sword or an axe turns end over end and has no shaft to go in along: the way the blow came is what it goes in by; without that, nothing is added to the hand's width it always went in.)
 	for kind in ["gladius", "axe"]:
 		var w := _world()
 		var a := w.fighter(Vector3(0, 0, 0), 0.0, {"main": kind}, {"name": "A", "slot": 0})
@@ -135,7 +135,7 @@ func test_what_does_not_fly_point_first_goes_in_as_it_did() -> void:
 		var wp: Weapon = a.throw_weapon("R", b.torso.global_position, 1.0)
 		t.check(not wp.point_first(), "%s does not fly point first" % kind)
 		var at := wp.global_position
-		t.check(wp._bury(b, b.torso, 0.2 * wp.reach) == b.torso and wp.global_position == at, "%s: it is not driven on, and stays in the part it struck" % kind)
+		t.check(wp._bury(b, b.torso, b.torso.global_position, Vector3.ZERO, 35.0, 0.8) == null and wp.global_position == at, "%s: with no way in known it is not driven on" % kind)
 		w.queue_free()
 
 func test_a_thrown_spear_is_in_the_flesh_of_a_bull_not_in_the_air_before_it() -> void:
