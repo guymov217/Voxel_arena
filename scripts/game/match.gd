@@ -4567,6 +4567,9 @@ func _on_voxels_lost(f: Fighter, part_index: int, indices: Array, _voxels: Array
 	var e = entity_of(f)
 	if e:
 		var msg := {"id": e.id, "part": part_index, "idx": indices}
+		# (A crushing blow's: the plates over the hole it made fall on the guests' screens too, Fighter.shed_unsupported.)
+		if f.crushing:
+			msg.m = true
 		# (What of a limb cut through stays on him: the guests draw it on his stump as the host does.)
 		if part_index >= 0 and part_index < f.parts.size() and f.parts[part_index].get_meta("stump_end", false):
 			msg.end = true
@@ -5696,6 +5699,8 @@ func guest_vox(m: Dictionary) -> void:
 		# (A part left with almost nothing of its flesh loses its armour as it does on the host: Fighter.shed_armor.)
 		if p != e.f.torso and not p.missing and p.integrity < Fighter.SHED_BELOW:
 			e.f.shed_armor(p, Vector3.DOWN)
+		elif m.get("m", false) == true and not p.missing:
+			e.f.shed_unsupported(p, Vector3.DOWN)   # (and, from a crushing blow, those over the hole it made)
 
 ## A broken-off piece the host describes, taken only as voxels of known stuff and a grip on one
 ## of them (nothing else of it is trusted).

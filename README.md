@@ -544,6 +544,21 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   trunk's top row (`FineBody`, `SHELL_OUT`), with no flesh in it, and with the head gone it is a bowl of clean skin ten centimetres deep (a cut across the neck leaves the stump of it, `leave_on_stump`, and looks right).
   The loss of the head now soaks the flesh and the skin round the base of the neck with its blood (`Fighter.NECK_SOAK`, 4.5 voxels, a man's head only), so it is a wound to look into (`tests/test_shed_armor.gd`;
   fails without the call). **Not done**: filling the bowl with flesh (voxels under the sculpt of the trapezius: a change to the trunk's grid, its organs and its weight).
+  *The man the anvil left hollow (the owner's #440: "when the anvil hits an enemy, a strange sight: the man it hit is hollow inside")*: measured with a real throw (`Throwables.throw_type`) at a man's chest: the
+  crush (`mangle`: up to 0.4 m, at most 1920 voxels) took 1896 of the trunk's 3520, the front six of its ten layers across the whole width, and 138 voxels more of the three layers behind them (holes through the skin of
+  his back: the far three layers 1056 -> 942); and it takes nothing of the armour but the few plates within 4.7 cm of the blow (a lorica: 222 plates -> 220), so the cuirass stood whole round the emptied trunk. Three
+  changes. (1) A crushing blow on a trunk leaves the far `CRUSH_KEEP` (0.4) of its thickness along the blow standing, measured on each line of the blow through the trunk's box (`Fighter._crush_spare`, from `apply_hit`'s
+  crush): a floor to the crater, so from the side and from above he is a man with a scoop out of him and not a shell; the spine is crushed wherever it lies, as it always was (the cord cut: legs 0.00, arms 0.35 in the
+  real throw, as before). The number of voxels is as it was, the cap of 1920 that a `mangle` blow asks for binds before and after (the real throw 1896 gone, the level strike of the test 1513 and from above 1493, on HEAD too);
+  the level strike's crater was a ball that reached the second layer from the back (layers 1 to 3 lost 237 voxels), it is a scoop with a flat floor at the fourth. (2) The plates left with no flesh of his within
+  `HELD_BY` (2 cells; a plate stands a cell, at the most two, off what it covers: measured for every piece of the armoury, the armour, most hats, hair and beards 1.0 to 1.5, a few 2, a monster's horns and snakes 3
+  to 4) fall with the flesh, as one piece (`Fighter.shed_unsupported`, after a
+  `mangle` blow; on a guest's puppet when the host tells it the loss of voxels was a crushing one: `Fighter.crushing`, the `m` of the `vox` message, `Match.guest_vox`): lorica 222 -> 149 plates (front 100 -> 27, the
+  ones round the rim of the hole that still have flesh under them; back 100 -> 100). (3) A man's wound that bares 150 voxels or more (a crater) lights what it bares as a beast's wound always does (`FineBody.CRATER_VOXELS`,
+  `CRATER_GLOW` 0.35 of its own colour in the shade: the floor of a crater facing away from the sun was a black hole to look into); cuts and stabs bare a few dozen and are as they were. `tests/test_anvil_hollow.gd`
+  (five tests: the far side stands from the front and from above, the plates fall and no plate hangs over nothing, the guests' cuirass falls as the host's, a blow that is no anvil's leaves the cuirass; each fails
+  without its part but the one from above, whose ball never reached the floor: it guards the direction's sign). **Not verified**: the owner's exact sight (a see-through shell was not seen on HEAD: the three above are what a real throw shows), the guests' side over a real network, an anvil on a giant's or a
+  beast's trunk (the rule is in the part's own frame; only a man's was looked at).
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board

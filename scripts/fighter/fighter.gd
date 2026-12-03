@@ -1526,21 +1526,60 @@ func _knock_plate(part: VoxelPart, ad: Dictionary, ci: int, dir: Vector3, force:
 ## plates one by one are _knock_plate's), and he is uncovered there. On a guest's puppet (told of the voxels lost) the plates only come off.
 const SHED_BELOW := 0.2
 func shed_armor(part: VoxelPart, dir: Vector3) -> void:
+	_shed_plates(part, dir, false)
+
+## Nor over a hole a crushing blow left in him (user, the anvil: "when it hits him he looks hollow inside": his cuirass stood whole round a trunk with the flesh gone out of it). The plates on a part
+## that have no flesh of it within HELD_BY unit cells of them (a plate stands a cell, at the most two, off what it covers) fall with the flesh that was under them, as one piece; those over what
+## is left of him stay. (The host's anvil, and the guests, told it was one: `crushing`, Match.)
+const HELD_BY := 2.0
+func shed_unsupported(part: VoxelPart, dir: Vector3) -> void:
+	if not part.missing:
+		_shed_plates(part, dir, true)
+
+func _shed_plates(part: VoxelPart, dir: Vector3, unsupported_only: bool) -> void:
 	var armor: Array = part.get_meta("armor", [])
 	if armor.is_empty():
 		return
+	var held := V * S * HELD_BY
 	var voxels := []
 	var gone := 0
 	_tuck_hold += 1
 	for ad in armor:
 		for ci in (ad.on as PackedByteArray).size():
-			if ad.on[ci] == 1:
+			if ad.on[ci] == 1 and (not unsupported_only or part.voxels_within(ad.pts[ci], held, 1).is_empty()):
 				_knock_plate(part, ad, ci, dir, 40.0, true, voxels)
 				gone += 1
 	_tuck_end()
 	if gone > 0 and not voxels.is_empty():
 		var d: Vector3 = dir.normalized() if dir.length_squared() > 1e-6 else Vector3.DOWN
 		Chunk.spawn(part, voxels, (d * 0.5 + Vector3.UP * 0.3).normalized())
+
+## The share of a trunk's thickness (along the blow) a crushing blow leaves on the far side of it, whole.
+const CRUSH_KEEP := 0.4
+## Of the voxels `idx` a crushing blow, going `ld` (the part's own frame), would take, those that lie in the first part of the line it runs along through the part's box: not in the last CRUSH_KEEP
+## of that line's length (the line through the voxel, along the blow, from where it comes into the box to where it goes out); and the spine, wherever it lies.
+static func _crush_spare(part: VoxelPart, idx: PackedInt32Array, ld: Vector3) -> PackedInt32Array:
+	var h := part.half_ext
+	var lps := part.local_positions()
+	var out := PackedInt32Array()
+	# (How far it is from a point to the box's wall, going on with the blow or back against it, along each axis: (h -/+ p) over |ld|; an axis it does not run along is a wall at infinity.)
+	var ix := 1.0 / maxf(absf(ld.x), 1e-4)
+	var iy := 1.0 / maxf(absf(ld.y), 1e-4)
+	var iz := 1.0 / maxf(absf(ld.z), 1e-4)
+	var sx := 1.0 if ld.x > 0.0 else -1.0
+	var sy := 1.0 if ld.y > 0.0 else -1.0
+	var sz := 1.0 if ld.z > 0.0 else -1.0
+	for i in idx:
+		var p := lps[i]
+		var ahead := minf(minf((h.x - sx * p.x) * ix, (h.y - sy * p.y) * iy), (h.z - sz * p.z) * iz)
+		var behind := minf(minf((h.x + sx * p.x) * ix, (h.y + sy * p.y) * iy), (h.z + sz * p.z) * iz)
+		# (The cord of his back is broken all the same, as it always was by the anvil: a groove two voxels wide in the floor, and he is down with his legs gone.)
+		if behind * CRUSH_KEEP <= ahead * (1.0 - CRUSH_KEEP) or part.organ[i] == Anatomy.SPINE:
+			out.append(i)
+	return out
+
+## True while a crushing blow (the anvil's `mangle`) is taking its voxels: the host tells the guests so (Match._on_voxels_lost), and the plates over the hole fall on their screens too.
+var crushing := false
 
 ## The plates a piece came in without (Armory wear: {id: {part: [cell index]}}): off him from
 ## the start, quietly (nothing flies).
@@ -9638,7 +9677,12 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			crush *= float(hit.get("pull", 1.0))
 		# From the nearest point of the part (a heavy thing's middle may be outside it).
 		var cp := lp.clamp(-part.half_ext, part.half_ext)
-		for i in part.voxels_within(cp, crush):
+		var crushed := part.voxels_within(cp, crush)
+		# A falling anvil flattens the front of a trunk; it does not scoop him out through to the skin of his back (user: "when the anvil
+		# hits him he looks hollow inside"): the far CRUSH_KEEP of the trunk's thickness along the blow stays, a floor to the crater.
+		if part == torso and not detached and hit.get("mangle", false):
+			crushed = _crush_spare(part, crushed, ld)
+		for i in crushed:
 			remove.append(i)
 		part.bleed += J * 0.03
 	# The bone standing out of an open break is voxels like all the rest (user: everything breaks):
@@ -9780,7 +9824,9 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			if cut_artery:
 				res.artery = true
 			part.open_wound(lp.clamp(-part.half_ext, part.half_ext), -ld, cut_artery, ARTERY_CORE if part == head or part == torso or part.part_name == "neck" else ARTERY_LIMB)
+		crushing = mangle
 		var voxels := part.remove_voxels(remove)
+		crushing = false
 		if not nail.is_empty():
 			# What the nail held pours from the heel: a great vessel's flow, that does not close in the time he has left.
 			var hole := Vector3.ZERO
@@ -9808,6 +9854,8 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		break_loose(part, res, hit.dir, detached)
 		if part != torso and part.integrity < SHED_BELOW:
 			shed_armor(part, hit.dir)
+		elif mangle and not detached:
+			shed_unsupported(part, hit.dir)
 		_cut_left = 1.0
 		_check_flaps(res)
 		if part == torso and not detached and type != "blunt":

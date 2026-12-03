@@ -33,6 +33,10 @@ const WET_BONE := 0.45
 const WET_SMEAR := 0.6
 const BONE := Color(0.93, 0.89, 0.8)
 const BARE_GLOW := 0.22   # how much of its own colour a beast's bared flesh gives off in the shade of its wound
+## A man's wound that bares this many voxels is a crater (an anvil's, a giant's blow), and what it bares gives off CRATER_GLOW of its own colour in the shade of it, as a beast's wound does all the
+## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
+const CRATER_VOXELS := 150
+const CRATER_GLOW := 0.35
 ## Blood as the new look draws it, over the skin and in a cut: a brighter red than the body's own
 ## mark (VoxelPart.SMEAR), which the fine voxels' shading took down to a brown that read as shadow
 ## on the new men's muscles (user: the damage did not show on the new gladiators as it had).
@@ -1440,6 +1444,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			elif wounds.has(i):
 				_cover(p, i)
 		_wounds(p, bare, 0)
+		_crater_glow(p)
 		return
 	var of: Dictionary = fine.of
 	var mm: MultiMesh = fine.get("mm")
@@ -1469,6 +1474,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			_expose(p, i)
 		elif fine.wound.has(i):
 			_cover(p, i)
+	_crater_glow(p)
 
 ## A cell as a MultiMesh holds it (its place, its colour, its data: 20 numbers), onto `buf`.
 static func put_cell(buf: PackedFloat32Array, t: Transform3D, col: Color, cu: Color) -> void:
@@ -1557,6 +1563,17 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 			cu.b = g.y
 			put_cell(buf, Transform3D(Basis.from_scale(Vector3(kk, 1.0, kk)), Vector3(at.x * kk, at.y, at.z * kk)), wound_color(p, i, k, cc), cu)
 	return {"buf": buf, "mesh": _box(fsz)} if not buf.is_empty() else {}
+
+## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow, as a beast's always are.
+static func _crater_glow(p: VoxelPart) -> void:
+	var fine: Dictionary = p.fine
+	if fine.get("beast", false) or (fine.wound as Dictionary).size() < CRATER_VOXELS:
+		return
+	var mi = fine.get("wmi")
+	if mi == null or not is_instance_valid(mi) or fine.get("crater") == mi:
+		return
+	fine.crater = mi   # (the wound's drawing it was set on: a drawing made anew is lit anew)
+	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW)
 
 ## An alive voxel with a dead one of the part beside it (a face open on the wound).
 static func _open(p: VoxelPart, i: int) -> bool:
