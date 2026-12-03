@@ -403,6 +403,134 @@ JOINT_OVERLAP = 3    # fine cells a part's skin reaches on past where its neighb
 NECKS_SIDE_BY_SIDE = {"hydra": (6, 10)}
 
 
+# What is left of a part's skin in pieces of its own, of fewer cells than this (26 neighbours), apart from the biggest, is not drawn (the strands the gorilla's hind legs' joint
+# overlap left standing on the sand near its feet where the rump they lay on was given to the body, #439). 0: all of it.
+DROP_LOOSE = {"gorilla": 60}
+_drop_loose = 0
+
+
+def drop_loose(skin, limit):
+    """`skin` (a mask on a part's lattice) less its pieces apart from the biggest that are of fewer cells than `limit`."""
+    cells = {tuple(c) for c in np.argwhere(skin)}
+    seen = set()
+    comps = []
+    for c in cells:
+        if c in seen:
+            continue
+        comp = [c]
+        seen.add(c)
+        stack = [c]
+        while stack:
+            a = stack.pop()
+            for o in N26:
+                t = (a[0] + o[0], a[1] + o[1], a[2] + o[2])
+                if t in cells and t not in seen:
+                    seen.add(t)
+                    comp.append(t)
+                    stack.append(t)
+        comps.append(comp)
+    if len(comps) < 2:
+        return skin
+    comps.sort(key=len, reverse=True)
+    out = skin.copy()
+    for comp in comps[1:]:
+        if len(comp) < limit:
+            for c in comp:
+                out[c] = False
+    return out
+
+
+# A beast's skin that lies on a part which its own voxels are far from, in a piece of its own (the gorilla's: the underside of its rump, a thin shell beyond the body's voxels, was
+# nearest to the voxels of the hind legs' shins, and rode on them as a leaf standing on edge behind the beast as it stands on its legs: user, #439, the gorilla's model is not
+# whole and has parts it should not): a piece of a part's skin not joined to the rest of that part's (26 neighbours) and of fewer cells than this goes with the part named (the
+# gorilla's body: its rump and its belly are the body's, the pieces that came loose were nearer to a leg's voxels).
+ADOPT_ISLANDS = {"gorilla": (200, "beastBody", {"legBLLo": 0.17, "legBRLo": 0.17})}
+
+
+def adopt_islands(sp, g, d, own, vid, limit, to_name, far=None):
+    """`own` and `vid` of the grid with each part's small loose pieces (but the part `to_name`'s own) given to the part `to_name`, and, of the parts in `far`, what lies further than
+    the distance given (metres) from all of the part's own voxels (what its skin was laid on by the nearest voxels, with none of its own near)."""
+    inside = d < 0
+    parts = sp["parts"]
+    vox = []
+    for p in parts:
+        gp = np.array(p["grid"], int)
+        v = 0.0275 * float(p["scale"])
+        R = BS.quat_m(p["rot"])
+        pos = np.array(p["pos"], float)
+        q = np.array([[x, y, z] for x, y, z, *_ in p["voxels"]], float)
+        vox.append((q, pos + ((q + 0.5 - gp * 0.5) * v) @ R.T))
+    own = own.copy()
+    vid = vid.copy()
+    moved = []
+    to = [q["name"] for q in parts].index(to_name)
+    for pi in range(len(parts)):
+        mine = inside & (own == pi)
+        cells = {tuple(c) for c in np.argwhere(mine)}
+        seen = set()
+        comps = []
+        for c in cells:
+            if c in seen:
+                continue
+            comp = [c]
+            seen.add(c)
+            stack = [c]
+            while stack:
+                a = stack.pop()
+                for o in N26:
+                    t = (a[0] + o[0], a[1] + o[1], a[2] + o[2])
+                    if t in cells and t not in seen:
+                        seen.add(t)
+                        comp.append(t)
+                        stack.append(t)
+            comps.append(comp)
+        if len(comps) < 2:
+            continue
+        comps.sort(key=len, reverse=True)
+        for comp in comps[1:]:
+            if len(comp) >= limit:
+                continue
+            if to == pi:
+                continue
+            idx = np.array(comp)
+            w = g.lo + (idx + 0.5) * g.cell
+            gp = np.array(parts[to]["grid"], int)
+            q, qw = vox[to]
+            best = np.zeros(len(idx), int)
+            for lo in range(0, len(idx), 512):
+                dd = ((w[lo:lo + 512, None, :] - qw[None, :, :]) ** 2).sum(-1)
+                best[lo:lo + 512] = dd.argmin(1)
+            near = q[best].astype(int)
+            own[idx[:, 0], idx[:, 1], idx[:, 2]] = to
+            vid[idx[:, 0], idx[:, 1], idx[:, 2]] = (near[:, 0] * gp[1] + near[:, 1]) * gp[2] + near[:, 2]
+            moved.append((parts[pi]["name"], parts[to]["name"], len(comp)))
+    for pi, p in enumerate(parts):
+        if not far or p["name"] not in far or pi == to:
+            continue
+        idx = np.argwhere(inside & (own == pi))
+        if not len(idx):
+            continue
+        w = g.lo + (idx + 0.5) * g.cell
+        dist = np.zeros(len(idx))
+        for lo in range(0, len(idx), 512):
+            dist[lo:lo + 512] = np.sqrt(((w[lo:lo + 512, None, :] - vox[pi][1][None, :, :]) ** 2).sum(-1).min(1))
+        sel = dist > far[p["name"]]
+        if not sel.any():
+            continue
+        idx = idx[sel]
+        w = w[sel]
+        gp = np.array(parts[to]["grid"], int)
+        q, qw = vox[to]
+        best = np.zeros(len(idx), int)
+        for lo in range(0, len(idx), 512):
+            best[lo:lo + 512] = ((w[lo:lo + 512, None, :] - qw[None, :, :]) ** 2).sum(-1).argmin(1)
+        near = q[best].astype(int)
+        own[idx[:, 0], idx[:, 1], idx[:, 2]] = to
+        vid[idx[:, 0], idx[:, 1], idx[:, 2]] = (near[:, 0] * gp[1] + near[:, 1]) * gp[2] + near[:, 2]
+        moved.append((p["name"], parts[to]["name"], int(sel.sum())))
+    return own, vid, moved
+
+
 def part_cells(pi, p, g, d, col, kind, own, vid, kin):
     """`kin`: the parts it is jointed to, each with how many fine cells its skin reaches on into
     theirs."""
@@ -446,6 +574,8 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin):
             dv[ax] = dl
             out_n |= ~_shift(inside, (-dv[0], -dv[1], -dv[2]), False)
     skin = (mine | over) & out_n
+    if _drop_loose:
+        skin = drop_loose(skin, _drop_loose)
     wide = _blur(inside.astype(float), 2)
     shade = np.clip(200 - (wide - 0.5) * 70, 165, 215).astype(np.int64)
     ao = np.zeros(inside.shape, np.int64)
@@ -607,6 +737,7 @@ def _shift3(a, o):
 
 
 def main(out_dir, only):
+    global _drop_loose
     beasts = json.load(open("data/beasts.json"))
     # The kinds of myth that have a body of their own (data/beasts_myth.json: the Phoenix); the others wear another's.
     for name, e in json.load(open("data/beasts_myth.json")).items():
@@ -627,6 +758,10 @@ def main(out_dir, only):
             d, col, kind = made[:3]
             # (What else a sculpt may say: the parts whose joints are not drawn as one skin, "stiff".)
             extra = made[3] if len(made) > 3 else {}
+        if name in ADOPT_ISLANDS:
+            own, vid, moved = adopt_islands(sp, g, d, own, vid, *ADOPT_ISLANDS[name])
+            print(name, "loose pieces given to their neighbours:", moved, flush=True)
+        _drop_loose = DROP_LOOSE.get(name, 0)
         names = [p["name"] for p in sp["parts"]]
         parts = {}
         total = 0

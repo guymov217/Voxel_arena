@@ -2169,6 +2169,7 @@ def gorilla(sp, g):
         S.add(fist, 0.1, sub)
         S.mark("hand", fist, sub)
     # The legs: short, bowed, folded under the rump; broad flat feet.
+    sole_low = np.zeros(g.shape, bool)
     for side in ("L", "R"):
         up_n, lo_n = "legB%s" % side, "legB%sLo" % side
         hip = info[up_n][3]
@@ -2180,16 +2181,24 @@ def gorilla(sp, g):
         S.add(cap(g, hip + np.array([x * 0.1, 0.08, -0.05]), kn + np.array([x * 0.12, 0, 0]), r * 1.0, r * 0.74), 0.22)
         S.add(ell(g, (hip + kn) * 0.5 + np.array([x * 0.1, 0.04, 0.0]), (r * 0.95, r * 0.8, r * 1.1)), 0.15)
         S.add(cap(g, kn + np.array([x * 0.12, 0, 0]), an + np.array([x * 0.06, 0.12, 0.02]), r * 0.72, r * 0.5), 0.15)
-        foot_c = np.array([float(an[0]) * 1.08, ground + 0.08, float(an[2]) + 0.24])
-        sub = _around(g, [foot_c - 0.45, foot_c + 0.45], 0.05)
-        ft = ell(sub, foot_c, (r * 0.55, r * 0.24, r * 0.95))
+        # The foot: a broad flat pad on the foot of the shin's own box, its toes forward, drawn in the box's own frame (W). Set on the ground of the world at rest, where this shin lies
+        # tilted (58 degrees, as modelled), it stood off the leg when the beast stood on its legs upright, a leaf on edge behind it (user, #439: the gorilla's model is not whole and has
+        # parts it should not).
+        Rs, ps, hs = info[lo_n][0], info[lo_n][1], info[lo_n][2]
+
+        def W(a, b, c, Rs=Rs, ps=ps):
+            return ps + Rs @ np.array([a, b, c], float)
+        foot_c = W(0.0, -hs[1] * 0.74, hs[2] * 0.06)
+        sub = _around(g, [W(sa * hs[0] * 1.1, hs[1] * sb, hs[2] * sc) for sa in (-1, 1) for sb in (-1.3, -0.1) for sc in (-1.1, 1.6)], 0.14)
+        ft = ell_o(sub, foot_c, Rs, (hs[0] * 0.88, hs[1] * 0.36, hs[2] * 1.0))
         for i in range(4):
-            tc = np.array([foot_c[0] + sx * (i - 1.0) * r * 0.2, ground + 0.05, foot_c[2] + r * 0.88])
-            ft = smin(ft, ell(sub, tc, (r * 0.12, r * 0.12, r * 0.16)), 0.02)
-        bt = cap(sub, foot_c + np.array([-sx * r * 0.4, 0.0, r * 0.4]), foot_c + np.array([-sx * r * 0.62, -0.02, r * 0.8]), r * 0.16, r * 0.13)
-        ft = smin(ft, bt, 0.03)
+            tc = W((i - 1.5) * hs[0] * 0.38, -hs[1] * 0.8, hs[2] * 1.05)
+            ft = smin(ft, ell_o(sub, tc, Rs, (hs[0] * 0.18, hs[1] * 0.16, hs[2] * 0.21)), 0.03)
+        bt = cap(sub, W(-sx * hs[0] * 0.5, -hs[1] * 0.78, hs[2] * 0.7), W(-sx * hs[0] * 0.66, -hs[1] * 0.8, hs[2] * 1.28), hs[0] * 0.21, hs[0] * 0.17)
+        ft = smin(ft, bt, 0.04)
         S.add(ft, 0.12, sub)
         S.mark("sole", ft, sub)
+        sole_low = sole_low | (((g.X - ps[0]) * Rs[0, 1] + (g.Y - ps[1]) * Rs[1, 1] + (g.Z - ps[2]) * Rs[2, 1]) < -hs[1] * 0.96)
     # The fur: in clumps over all of it (long on the arms and the back), not on the face.
     clump = vnoise(np.abs(g.X), g.Y, g.Z, 0.09, 17)
     S.d = S.d - 0.022 * (clump - 0.45)
@@ -2251,7 +2260,7 @@ def gorilla(sp, g):
     face = (np.abs(g.X - hp[0]) < 0.42 * h) & (g.Y < hp[1] + 0.24 * h) & (g.Y > hp[1] - 0.86 * h) & (g.Z > hp[2] + 0.5 * h) & (np.abs(g.X - hp[0]) < 0.42 * h - np.clip(hp[1] - 0.5 * h - g.Y, 0, None) * 0.4)
     pecs = np.minimum(ell(g, (-0.24 * sxw, top - 0.52, float(jL[2]) + 0.18), (0.3 * sxw, 0.17, 0.3)), ell(g, (0.24 * sxw, top - 0.52, float(jL[2]) + 0.18), (0.3 * sxw, 0.17, 0.3)))
     chest = (trunk < 0.6 * g.cell) & (pecs < 0.0) & (g.Z > float(jL[2]) - 0.1)
-    bare = (face | chest | S.on("hand", thr_c) & (g.Y < ground + 0.16) | S.on("sole", thr_c) & (g.Y < ground + 0.06)) & occ
+    bare = (face | chest | S.on("hand", thr_c) & (g.Y < ground + 0.16) | S.on("sole", thr_c) & sole_low) & occ
     col[bare] = skin * (0.9 + 0.2 * fine[bare])[:, None]
     col[chest & occ] = col[chest & occ] * 0.8
     kind[bare] = NOSE

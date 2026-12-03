@@ -559,6 +559,18 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   (five tests: the far side stands from the front and from above, the plates fall and no plate hangs over nothing, the guests' cuirass falls as the host's, a blow that is no anvil's leaves the cuirass; each fails
   without its part but the one from above, whose ball never reached the floor: it guards the direction's sign). **Not verified**: the owner's exact sight (a see-through shell was not seen on HEAD: the three above are what a real throw shows), the guests' side over a real network, an anvil on a giant's or a
   beast's trunk (the rule is in the part's own frame; only a man's was looked at).
+  *The gorilla that was not whole (the owner's #439: "its model is not whole and has parts it should not")*: its look is a sculpt (`tools/beast_sculpts.py`, `data/fine_beasts/gorilla.json`) whose skin cells ride on the part
+  whose voxels are nearest them, and the gorilla is the one beast modelled so that this went wrong: its body is lean (its voxels end at z -0.58, the rump the sculpt gives it reaches about -1.0) and its hind legs are folded
+  (the data's rest: thigh -48.7 degrees, shin +58.7; it stands, measured walking for 40 s, with the thigh at -75 and the shin upright at 2.5; fighting it swings from -6 to +89), 56 degrees off the pose the sculpt was made
+  in. So (1) the underside of its rump, a thin shell beyond the body's voxels, was nearest the shins' voxels and rode on them: 120 cells on each, two leaves standing on edge on the sand behind the legs, the body open
+  under the rump, and strands of joint skin at the feet (72 cells more on each forearm); and (2) its feet, laid on the ground of the world at rest, were carried by a shin 56 degrees off their pose and stood off the legs.
+  Now (a) the sculpt lays each foot in the shin's own frame, on the foot of its box (a broad pad, four toes and a big toe forward: 64 cells of sole, 9 cm under the box as a paw is), (b) `tools/gen_fine_beasts.py` gives
+  a part's skin that is not joined to the rest of it, under 200 cells, to the body (`ADOPT_ISLANDS`: the rump's 157 volume cells from each shin, then 28 of the shins' lying 17 cm and more from their voxels, 93 from each forearm),
+  and draws no piece of under 60 cells apart from a part's main skin (`DROP_LOOSE`), so that the skin of each of the ten parts is one piece (22 342 cells before, 23 265 now). The voxels, the hits, the bones and the organs
+  are as they were (drawing only). `tests/test_gorilla_whole.gd` (three tests: one piece of skin to a part, the rump's underside the body's and no shin skin 25 cm off its box, each foot under its leg; on the old data all
+  fail: loose pieces of 120 and 72 cells, 35 cells off the box, the sole 0.73 m off its leg). **Not verified**: that this is all the owner saw (the red loincloth and the gold belt of the gorilla's voxel model, `tools/gen_gorilla.py`,
+  are drawn only in the classic block look, not in the sculpt's; and its coat is so dark, 0.04 linear, that in the arena's shade it is one black shape: left as it is), the same pieces on other
+  beasts (spiders', the chimera's goat's head, the dragon's spines have loose pieces by design or not: not looked at), and a long fight on a guest's screen.
 - **The Ludus yard**: a walkable hub (`scripts/game/yard.gd`, `yard_play.gd`). It has stations
   (the arena gate, the smith, the market and the mission board; press G at one), two training
   dummies that never fall, three throwing boards that score a throw, and by the gate a board
