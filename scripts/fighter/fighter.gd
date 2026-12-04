@@ -2095,7 +2095,7 @@ func _unground(side: String) -> void:
 ## A giant's feet do not meet the sand of themselves (his legs have no collision with it: the gait plants his soles, and pushes the sole's own mark up out of it, in `_leg_end`), and when he strode fast
 ## or stooped to strike, the heel or the toe of a shin went into it: 14 to 23 cm at a man's size, with nobody touching him, in one sample in a hundred of a bout past 12 cm and in one in thirty past 8 (a man's,
 ## 11 at the most, one in a hundred past 8; user, #443: "the giants' legs sometimes go through the floor in a fight"). The lowest corners of a shin's flesh are lifted out of the sand, from FOOT_SINK_OK of a man's size
-## in, by half of what is beyond it each step (a leg's own motors pull it down again, so a push left it in: a nudge of its place, as a weapon's blade is turned up out of the sand, `_lift_off_sand`).
+## in, by all that is beyond it each step, 0.3 of a man's size at the most (a leg's own motors pull it down again, so a push left it in: a nudge of its place, as a weapon's blade is turned up out of the sand, `_lift_off_sand`).
 ## A giant of myth only: a man's gait is as it was.
 const FOOT_SINK_OK := 0.08
 static var unground_feet_on := true   # (probes: off, to see what it changes)
@@ -8301,9 +8301,10 @@ func _free_wedged(side: String, w: Weapon, dt: float) -> void:
 		held[b] = float(held.get(b, 0.0)) + dt
 		if float(held[b]) >= WEDGE_T:
 			held.erase(b)
-			# Only a blade that is in the part's flesh is wedged in it. One pressed against its skin (a spear aimed at a boar that comes on at it, the hand pushed off its mark and the mark behind
+			# Only a blade that is in a creature's flesh is wedged in it. One pressed against its skin (a spear aimed at a boar that comes on at it, the hand pushed off its mark and the mark behind
 			# the hand for half a second) is merely held off, and was let through the creature's body to its hilt (user: the spear passed through the boar and the basilisk, aimed and no more).
-			if not _blade_in_flesh(w, b):
+			# A man's release is as it was (the owner's report is of creatures): the same flaw lets a weapon pressed on a man through him, and holding it off there changes how every melee of men goes: the owner's to say.
+			if (b as VoxelPart).fighter is Beast and not _blade_in_flesh(w, b):
 				continue
 			w.add_collision_exception_with(b)
 			unwedge.append([w, b, now + 0.35, now + 1.5])

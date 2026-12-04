@@ -1,8 +1,8 @@
 extends Node
 ## A spear aimed at a creature is held off by its body, not let through it (user, #443: "the spear went through the wild boar", and through the basilisk "even if I only aim the spear at it").
 ## The release that frees a blade stuck in a head (Fighter._free_wedged: it was pressed on a part for half a second while the hand's mark lay behind the hand) took a creature's push on the aimed
-## spear for a blade stuck in it, and gave the spear a way through the creature's body to its hilt. It lets a weapon through a part only while the weapon is in the part's flesh now
-## (Fighter._blade_in_flesh). Two halves: where a spear is, against what the rule says (a spear through a boar's body, one lying beside it, one with its point at the skin), and a man who holds a
+## spear for a blade stuck in it, and gave the spear a way through the creature's body to its hilt. It lets a weapon through a creature's part only while the weapon is in the part's flesh now
+## (Fighter._blade_in_flesh; a man's, and a giant's, release is as it was, the owner's to say). Two halves: where a spear is, against what the rule says (a spear through a boar's body, one lying beside it, one with its point at the skin), and a man who holds a
 ## spear level and keeps facing a creature that comes on at him (no thrust, no swing): the spear may be let through a part only when some of it is in that part.
 
 var t
