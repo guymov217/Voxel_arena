@@ -2109,9 +2109,10 @@ def _neck_index(g, a, b):
 
 
 def hydra(sp, g):
-    """A swamp hydra, remade: a low heavy body in a coat of scales, each a shield standing a cell proud, the legs sprawled to webbed feet with a spur at every joint, a sail of violet
-    fins down its back and tail and down the back of each of its five necks, the throats banded in pale plates; at the ends of the necks the heads of vipers with a crown of horns, a hood
-    of spikes, a brow heavy over a glowing slit eye, long fangs and a forked tongue. Deep green above, lime along the flanks, cream under."""
+    """A swamp hydra, remade: a low heavy body in the crocodile's hide, a dry coat of scales standing a cell proud in staggered rows (_hide_scales), rows of square keeled plates down the
+    back and the tail (_croc_plate), the legs sprawled to webbed feet with a spur at every joint, a sail of violet fins down its back and tail and down the back of each of its five necks,
+    two rows of little horns up each neck, the throats banded in pale plates; at the ends of the necks the heads of vipers with a crown of horns, a hood of spikes, a brow heavy over a
+    glowing slit eye, long fangs and a forked tongue. Deep green above, lime along the flanks, cream under."""
     info = _part_info(sp)
     K = parts_of(sp)
     _, body, bh = K["beastBody"]
@@ -2181,6 +2182,53 @@ def hydra(sp, g):
     tpts = [ta - tu * 0.5, ta + (tb - ta) * 0.35 + np.array([0, 0.03, 0]), ta + (tb - ta) * 0.75 - np.array([0, 0.05, 0]), tb - tu * 0.04 - np.array([0, 0.06, 0])]
     trad = [rt * 1.05, rt * 0.8, rt * 0.5, rt * 0.08]
     S.add(_chain(g, tpts, trad), 0.25)
+    # The scales, a cell proud and as the crocodile's (blocks in rows each shifted a chance of its own; big on the body, small on the necks, the legs and the heads), and the bands of plates under the belly and along each throat.
+    belly = (trunk < 0.6 * cell) & (g.Y < cy - 0.25 * H) & (np.abs(g.X) < 0.55 * W)
+    under_tail = (g.Z < zc - 0.8 * Lz) & (g.Y < float(ta[1]) - 0.18) & (np.abs(g.X) < 0.3)
+    throats = np.zeros(g.shape, bool)
+    idx_n = np.zeros(g.shape, np.int64)
+    for nk, a, b, u, thr, ln, rn, nd in necks:
+        thm = _throat_mask(g, a, b, thr, nd, rn)
+        throats |= thm
+        idx_n = np.where(thm, _neck_index(g, a, b), idx_n)
+    bel_geo = belly | under_tail | throats
+    excl = np.zeros(g.shape, bool)
+    for kf in ("tooth", "spike", "horn", "claw", "eye", "mouth", "nostril", "tongue"):
+        fd = S.feat.get(kf)
+        if fd is not None:
+            excl |= fd < 0.1
+
+    def zone(name, pad):
+        Rz_, pz_, hz_ = K[name]
+        lx = (g.X - pz_[0]) * Rz_[0, 0] + (g.Y - pz_[1]) * Rz_[1, 0] + (g.Z - pz_[2]) * Rz_[2, 0]
+        ly = (g.X - pz_[0]) * Rz_[0, 1] + (g.Y - pz_[1]) * Rz_[1, 1] + (g.Z - pz_[2]) * Rz_[2, 1]
+        lz = (g.X - pz_[0]) * Rz_[0, 2] + (g.Y - pz_[1]) * Rz_[1, 2] + (g.Z - pz_[2]) * Rz_[2, 2]
+        return (np.abs(lx) < hz_[0] + pad) & (np.abs(ly) < hz_[1] + pad) & (np.abs(lz) < hz_[2] + pad)
+    small = np.zeros(g.shape, bool)
+    for hd in heads:
+        small |= zone(hd, 0.06)
+    for nk, *_r in necks:
+        small |= zone(nk, 0.02)
+    for n in K:
+        if n.startswith("leg"):
+            small |= zone(n, 0.02)
+    free = ~excl & (g.Y > ground + 0.06)
+    d = S.d
+    d, blk_s, tone_s = _hide_scales(g, d, free & small & ~bel_geo, flank=(3, 3, 2, 2), back=(3, 3, 2, 2), end=(3, 3, 2, 2), seed=51)
+    d, blk_b, tone_b = _hide_scales(g, d, free & ~small & ~bel_geo, flank=(4, 3, 3, 2), back=(4, 4, 3, 3), end=(4, 3, 3, 2), seed=61)
+    idx_z = np.floor((g.Z - g.lo[2]) / cell).astype(np.int64)
+    d, blk_p = _bands(g, d, bel_geo & ~excl, np.where(throats, idx_n, idx_z), pitch=4, wid=3)
+    S.d = d
+    # The armour of the back, as the crocodile's: rows of square plates from the shoulders to the tail's end, eight across, a keel to each; a row of them along each side of the back.
+    top_at = lambda x, z: _top_line(S, g, z, x)
+    for ri, z in enumerate(np.arange(zc + 0.52 * Lz, float(tb[2]) + 0.15, -0.17)):
+        for xk, k in ((0.085, 1.0), (0.255, 0.96), (0.425, 0.9), (0.595, 0.8)):
+            for s_ in (-1, 1):
+                y = top_at(s_ * xk, float(z))
+                if y is None:
+                    continue
+                kk = k * (1.0 if ri % 2 == 0 else 0.94)
+                _croc_plate(S, g, np.array([s_ * xk, y - 0.006, float(z)]), 0.05 * kk, 0.024 * kk, 0.058 * kk, 0.036 * kk)
     # The sail: fins standing up down the back to the tail's end, high over the shoulders, and down the back of each neck.
     pts, ups, backs, hs = [], [], [], []
     zs = np.linspace(zc + 0.55 * Lz, float(tb[2]) + 0.2, 16)
@@ -2202,44 +2250,28 @@ def hydra(sp, g):
             backs.append(-u)
             hs.append(0.15 * (1.0 - 0.35 * t))
     _spine_row(S, g, pts, ups, backs, hs, 0.035)
-    # The scales, a cell proud (shields, big on the body, small on the necks, the legs and the heads), and the bands of plates under the belly and along each throat.
-    belly = (trunk < 0.6 * cell) & (g.Y < cy - 0.25 * H) & (np.abs(g.X) < 0.55 * W)
-    under_tail = (g.Z < zc - 0.8 * Lz) & (g.Y < float(ta[1]) - 0.18) & (np.abs(g.X) < 0.3)
-    throats = np.zeros(g.shape, bool)
-    idx_n = np.zeros(g.shape, np.int64)
+    # Two rows of little horns down the back of each neck, raked toward the shoulders, and a ring of four round it twice along it.
     for nk, a, b, u, thr, ln, rn, nd in necks:
-        thm = _throat_mask(g, a, b, thr, nd, rn)
-        throats |= thm
-        idx_n = np.where(thm, _neck_index(g, a, b), idx_n)
-    bel_geo = belly | under_tail | throats
-    excl = np.zeros(g.shape, bool)
-    for kf in ("tooth", "spike", "spine", "horn", "claw", "eye", "mouth", "nostril", "tongue"):
-        fd = S.feat.get(kf)
-        if fd is not None:
-            excl |= fd < 0.12
-
-    def zone(name, pad):
-        Rz_, pz_, hz_ = K[name]
-        lx = (g.X - pz_[0]) * Rz_[0, 0] + (g.Y - pz_[1]) * Rz_[1, 0] + (g.Z - pz_[2]) * Rz_[2, 0]
-        ly = (g.X - pz_[0]) * Rz_[0, 1] + (g.Y - pz_[1]) * Rz_[1, 1] + (g.Z - pz_[2]) * Rz_[2, 1]
-        lz = (g.X - pz_[0]) * Rz_[0, 2] + (g.Y - pz_[1]) * Rz_[1, 2] + (g.Z - pz_[2]) * Rz_[2, 2]
-        return (np.abs(lx) < hz_[0] + pad) & (np.abs(ly) < hz_[1] + pad) & (np.abs(lz) < hz_[2] + pad)
-    small = np.zeros(g.shape, bool)
-    for hd in heads:
-        small |= zone(hd, 0.06)
-    for nk, *_r in necks:
-        small |= zone(nk, 0.02)
-    for n in K:
-        if n.startswith("leg"):
-            small |= zone(n, 0.02)
-    free = ~excl & (g.Y > ground + 0.06)
+        p2 = np.cross(u, thr)
+        p2 = p2 / max(float(np.linalg.norm(p2)), 1e-9)
+        nrad = [rn * 1.45, rn * 1.0, rn * 0.92, rn * 0.9]
+        for t in np.linspace(0.14, 0.88, 7):
+            q = a + u * t * ln - thr * (0.1 * math.sin(t * math.pi))
+            r_t = float(np.interp(t, [0.0, 0.33, 0.68, 1.0], nrad))
+            for s_ in (-1, 1):
+                n_ = -thr * 0.93 + p2 * (s_ * 0.38)
+                n_ = n_ / float(np.linalg.norm(n_))
+                base = q + n_ * r_t * 0.92
+                _spike(S, g, base, base + n_ * 0.12 - u * 0.07, 0.036, key="nspike")
+        for t in (0.34, 0.68):
+            q = a + u * t * ln - thr * (0.1 * math.sin(t * math.pi))
+            r_t = float(np.interp(t, [0.0, 0.33, 0.68, 1.0], nrad))
+            for ang in (90.0, 150.0, 210.0, 270.0):
+                n_ = thr * math.cos(math.radians(ang)) + p2 * math.sin(math.radians(ang))
+                base = q + n_ * r_t * 0.92
+                _spike(S, g, base, base + n_ * 0.1 - u * 0.05, 0.03, key="nspike")
+    occ = S.d < 0
     d = S.d
-    d, blk_s, tone_s = _hide_scales(g, d, free & small & ~bel_geo, flank=(3, 3, 2, 2, 1, True), back=(3, 3, 2, 2, 1, True), end=(3, 3, 2, 2, 1, True), seed=51)
-    d, blk_b, tone_b = _hide_scales(g, d, free & ~small & ~bel_geo, flank=(4, 3, 3, 2, 2, True), back=(4, 3, 3, 2, 2, True), end=(4, 3, 3, 2, 2, True), seed=61)
-    idx_z = np.floor((g.Z - g.lo[2]) / cell).astype(np.int64)
-    d, blk_p = _bands(g, d, bel_geo & ~excl, np.where(throats, idx_n, idx_z), pitch=4, wid=3)
-    S.d = d
-    occ = d < 0
     thr_c = 0.4 * cell
     blk = blk_s | blk_b
     tone = np.where(small, tone_s, tone_b)
@@ -2277,11 +2309,18 @@ def hydra(sp, g):
     col = np.where(in_head[..., None], head_green * (0.7 + 0.5 * mask_noise)[..., None], col)
     mott = vnoise(np.abs(g.X), g.Y, g.Z, 0.3, 19)
     col = col * (0.88 + 0.24 * mott[..., None])
-    kind = np.full(g.shape, SCALE_KIND, np.uint8)
+    kind = np.full(g.shape, 8, np.uint8)   # (a dry hide, as the crocodile's)
     scaled = free & ~bel_geo
-    col = np.where(scaled[..., None], col * np.where(blk, 0.9 + 0.22 * tone, 0.78)[..., None], col)
+    col = np.where(scaled[..., None], col * np.where(blk, 0.9 + 0.2 * tone, 0.84)[..., None], col)
     bel = (bel_geo | blk_p) & occ
     col[bel] = cream * np.where(blk_p[bel], 1.0, 0.66)[:, None]
+    sc = S.on("scute", thr_c)
+    col[sc] = np.array([0.24, 0.27, 0.12]) * (0.85 + 0.3 * mott[sc])[:, None]
+    kl = S.on("keel", thr_c)
+    col[kl] = np.array([0.66, 0.68, 0.4])
+    ns_k = S.on("nspike", thr_c)
+    col[ns_k] = np.array([0.5, 0.52, 0.3])
+    kind[ns_k] = BONE
     sp_k = S.on("spine", thr_c)
     col[sp_k] = np.array([0.46, 0.12, 0.4])
     kind[sp_k] = 2
