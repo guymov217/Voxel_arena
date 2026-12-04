@@ -185,8 +185,9 @@ func test_a_bare_handed_giant_brings_his_fists_down_on_a_man() -> void:
 		await get_tree().physics_frame
 		fell = fell or g.state != "stand"
 		bent = maxf(bent, g.grab_bend)
-		if fists.size() >= 2:
+		if fists.size() >= 6:
 			break
+	# (the first six: how a bout begins is chance, and the first two alone have been both on an arm)
 	t.check(fists.size() >= 2, "his fists land on the man (%s)" % str(fists))
 	t.check(fists.any(func(p): return p in ["head", "torso"]), "on his head or his body, not only his arms")
 	t.check(bent > 0.3, "stooping to him to do it (%.2f)" % bent)
