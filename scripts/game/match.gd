@@ -1676,7 +1676,7 @@ func _physics_process(dt: float) -> void:
 					e.erase("inp_skipped")
 			e.input = inp
 			if ((tick + int(e.get("id", 0))) & 3) == 0:
-				f.idle_ok = (e.kind == "local" or e.kind == "remote") and not e.has("bot") and not _foe_within(e, f.torso.global_position, Fighter.IDLE_FOE)   # (Fighter.IDLE_AFTER: a human's man, no foe near; not an autopilot's)
+				f.idle_ok = (((e.kind == "local" or e.kind == "remote") and not e.has("bot")) or Physique.giant_of(f) != "") and not _foe_within(e, f.torso.global_position, Fighter.IDLE_FOE)   # (Fighter.IDLE_AFTER: a human's man, or a giant of myth, bot or not, no foe near; not an autopilot's)
 			inp = social.before(e, inp, cdt)
 			f.arm_lod_ok = player_like and mode == "yard" and role != "guest"   # (the yard's men's arms at rest are seen to every other step: Fighter.arm_lod_ok)
 			if control_threads and not control_half and _threadable(f, inp):
