@@ -57,7 +57,6 @@ func test_fire_breath_is_a_stream_a_wall_stops() -> void:
 	b.sp = b.sp.duplicate(); b.sp.speed = 0.0; b.sp.lunge = 0.0; b.sp.flies = false
 	b.target = null
 	var open_man := _man(m, Vector3(0.0, 0.1, 6.0))
-	var hid := _man(m, Vector3(3.5, 0.1, 6.0))
 	var wall := StaticBody3D.new()
 	wall.collision_layer = VoxelPart.LAYER_WORLD
 	var cs := CollisionShape3D.new()
@@ -65,8 +64,13 @@ func test_fire_breath_is_a_stream_a_wall_stops() -> void:
 	bx.size = Vector3(4.0, 5.0, 0.3)   # wide and high enough that the long neck cannot look round it
 	cs.shape = bx
 	wall.add_child(cs)
-	m.add_child(wall)
 	await _steps(90)
+	# (The man behind the wall, and the wall, are put up now, on the side of the dragon the neck is not swung to: which way the long neck is left swinging when the dragon has settled is the
+	# physics' own, and changes with any change to a beast's collision boxes; the wall used to be added at the arena's middle, on the dragon, and what its shoving left the neck doing is
+	# what the test turned on, the head coming at the man in the open round the wall's end, or into it.)
+	var side := 1.0 if b.breath_part().global_position.x >= b.torso.global_position.x else -1.0
+	var hid := _man(m, Vector3(-3.5 * side, 0.1, 6.0))
+	m.add_child(wall)
 	# (The wall stands in front of the man it hides, between him and the dragon: grown, and its
 	# long neck out in front of it, the dragon's head swung round where a wall halfway to its jaws
 	# stood, and the wall held the head off the man in the open.)

@@ -162,7 +162,7 @@ func _boxes_wanted(p: VoxelPart) -> Array:
 		if total[c] > 0 and solid[c] == 0:
 			holes += 1
 		any += solid[c]
-	if holes == 0:
+	if holes == 0 and not p.tight:
 		return []
 	if any == 0:
 		for c in n:
@@ -220,8 +220,13 @@ func test_collision_boxes_follow_the_flesh_cut_after_cut() -> void:
 			if not part.alive[i]:
 				all.append(i)
 		part.restore_voxels(all)
-		if part.split or not part.boxes.is_empty():
-			bad.append("whole again, %d boxes left" % part.boxes.size())
+		# (A beast's boxes are laid to its flesh from the start, VoxelPart.tight: whole again, they are the ones it was built with, and what the scratch fit makes of it; a man's, the one box.)
+		var whole := _boxes_wanted(part)
+		if whole.is_empty():
+			if part.split or not part.boxes.is_empty():
+				bad.append("whole again, %d boxes left" % part.boxes.size())
+		elif part.boxes.size() != whole.size() or not part.split:
+			bad.append("whole again, %d boxes, %d wanted" % [part.boxes.size(), whole.size()])
 	t.check(bad.is_empty(), "the boxes after each cut are those worked out from scratch (%s): %s" % [str(counts), "; ".join(bad)])
 	t.check(counts.size() >= 6 and counts.any(func(c): return c > 10), "the cuts holed the trunks (boxes %s)" % str(counts))
 	m.queue_free()

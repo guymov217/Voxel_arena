@@ -942,6 +942,14 @@ func _blow(g: Dictionary) -> Dictionary:
 	# One thrust is one blow: a point that touches him and drives on in the same lunge (a spear's long
 	# shaft, a touch that grows into the stab) lands with what the first contact left of it, not whole
 	# on top of it (a spear's one thrust was two and three blows, 80 of a man's 100).
+	# A thrown weapon is stopped by the part's collider, which stands off a beast's flesh by a body voxel at most (a hand's breadth and more, before the colliders were laid to the flesh): the blow
+	# lands where the line it came by meets the flesh, and takes the voxels there (user: the spear went in, and no voxel was destroyed where it struck). A man's boxes are his flesh, and the
+	# skin drawn out of them is struck in the skin (FineBody shells): his blows are as they were.
+	if thrown and is_weapon and vic is VoxelPart and vic_char is Beast:
+		var reach := VoxelPart.BURY_REACH * (float(vic_char.S) if "S" in vic_char else 1.0)
+		var on: Vector2 = (vic as VoxelPart).line_in(p, dir, reach)
+		if on.x != INF and on.x > 0.5 * vic.vf * vic.part_scale:
+			p += dir * on.x
 	var prior := 0.0
 	var dealt_key := "dealt:%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
 	var dealt = cool.get(dealt_key)

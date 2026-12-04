@@ -242,6 +242,11 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 			return
 	torso = by_name.beastBody
 	head = by_name.beastHead
+	# The colliders are laid to the flesh from the start, as they were after a part's first wound: a head drawn round stood in one box, and a spear stopped in the air at its
+	# corner (user: the manticore's spear hung above its head and wounded it all the same).
+	for p in parts:
+		p.tight = true
+		p.fit_collider()
 	_count_organs()
 	for a in parts:
 		for b in parts:

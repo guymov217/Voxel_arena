@@ -1420,12 +1420,12 @@ func _bury(c, part: VoxelPart, point: Vector3, dir: Vector3, J: float, keen: flo
 		lead = at
 	var reach_in := VoxelPart.BURY_REACH * float(c.S)
 	var best := part
-	var best_on := _on_line(part, lead, ax, reach_in)
+	var best_on: Vector2 = part.line_in(lead, ax, reach_in)
 	if best_on.x > 0.0:
 		for p in c.parts:
 			if p == part or not is_instance_valid(p) or p.severed or p.alive_count <= 0 or p.global_position.distance_to(lead) > p.half_ext.length() + reach_in:
 				continue
-			var on := _on_line(p, lead, ax, reach_in)
+			var on: Vector2 = p.line_in(lead, ax, reach_in)
 			if on.x < best_on.x:
 				best = p
 				best_on = on
@@ -1434,26 +1434,6 @@ func _bury(c, part: VoxelPart, point: Vector3, dir: Vector3, J: float, keen: flo
 	var depth := clampf(bury_share(J, keen) * (best_on.y - best_on.x), BURY_MIN, maxf(BURY_MIN, _keen_extent(lead, ax)))
 	global_position += ax * maxf(-0.3, best_on.x + depth)
 	return best
-
-## Where the line from `lead` along `ax` goes through `part`, as how far along it, from `lead` (negative: behind it), it enters and leaves: the voxels of the part, those cut out of it too, that
-## lie within a voxel of the line. (INF, -INF) where it does not within `reach_in` ahead of `lead`, or the part is behind it.
-func _on_line(part: VoxelPart, lead: Vector3, ax: Vector3, reach_in: float) -> Vector2:
-	var inv := part.global_transform.affine_inverse()
-	var o := inv * lead
-	var d := (inv.basis * ax).normalized()
-	var r := 0.87 * part.vf * part.part_scale
-	var lps := part.local_positions()
-	var lo := INF
-	var hi := -INF
-	for i in lps.size():
-		var rel := lps[i] - o
-		var u := rel.dot(d)
-		if (rel - d * u).length_squared() <= r * r:
-			lo = minf(lo, u)
-			hi = maxf(hi, u)
-	if lo > reach_in or hi < 0.0:
-		return Vector2(INF, -INF)
-	return Vector2(lo, hi)
 
 ## The end of it that goes first, in the world: the living voxel furthest along its length (the point of a spear, a javelin).
 func tip_world() -> Vector3:

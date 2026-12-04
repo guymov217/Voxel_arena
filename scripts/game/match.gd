@@ -1850,7 +1850,7 @@ func _stands_idle(e: Dictionary, f, dt: float) -> bool:
 				b.stands_idle = false
 		return false
 	# (Where he stands: his trunk all but still. Struck or shoved, he is seen to until he is.)
-	var still: bool = not near and f.state == "stand" and f.torso.linear_velocity.length_squared() < 0.04
+	var still: bool = not near and f.state == "stand" and f.torso.linear_velocity.length_squared() < 0.04 and f.heart_t < 0.0 and f.blood > 99.0   # (unhurt: one whose heart is torn or who bleeds is seen to, as he dies)
 	if still:
 		for p in f.parts:
 			if not p.severed and not p.spots.is_empty():

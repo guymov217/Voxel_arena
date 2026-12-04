@@ -1150,6 +1150,11 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 	var hdir: Vector3 = dir if dir != null else ((p - owner_.torso.global_position).normalized() if owner_ else Vector3(0, 0, 1))
 	var was_alive: bool = c.alive
 	var arrow := type.begins_with("pot_arrow")
+	# (It was stopped by the part's collider, a body voxel off a beast's flesh at most: it strikes where the line it came by meets the flesh, as a thrown weapon does, Combat._blow.)
+	if (arrow or type == "pot_bolt") and c is Beast:
+		var on: Vector2 = part.line_in(p, hdir.normalized(), VoxelPart.BURY_REACH * float(c.S))
+		if on.x != INF and on.x > 0.5 * part.vf * part.part_scale:
+			p += hdir.normalized() * on.x
 	var headshot: bool = part == c.head and (arrow or type == "pot_bolt")
 	# An arrow strikes as hard as the bow was drawn (a half draw stings, a full one goes deep);
 	# a crossbow's bolt always has the whole of the prod behind it.

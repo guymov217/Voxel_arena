@@ -1120,6 +1120,10 @@ var half_ext := Vector3.ONE
 ## him (user). The weight, the inertia and the joints stay the box's.
 var fit_slabs: Array = []
 
+## The collider is laid to the flesh the part is made of from the start, as it is after the first wound: boxes along the cells that have flesh, not the one box of the whole grid. (A
+## beast's head, drawn round in its box, was hit in the air at the box's corners, user.)
+var tight := false
+
 func fit_to(slabs: Array) -> void:
 	fit_slabs = slabs
 	if main_shape != null:
@@ -2834,6 +2838,10 @@ func remove_voxels(indices: Array, smear := true, notify := true) -> Array:
 		centre /= out.size()
 		wound(centre, vf * part_scale * (2.2 + pow(out.size(), 1.0 / 3.0) * 0.8), "blood")
 	fit_collider()
+	# A wound wakes the part: it was the new shapes that did it, once, and a wound inside (a torn heart) leaves the cover as it was (a creature that stands idle, Match._stands_idle, goes
+	# on bleeding and dying, as it did).
+	if sleeping:
+		sleeping = false
 	if notify and fighter and fighter.has_method("on_part_voxels_lost"):
 		fighter.on_part_voxels_lost(self, done, out)
 	return out
@@ -3643,7 +3651,7 @@ func fit_collider() -> void:
 		if total[c] > 0 and solid[c] == 0:
 			holes += 1
 		any += solid[c]
-	if holes == 0:
+	if holes == 0 and not tight:
 		if not fit_slabs.is_empty():
 			_set_boxes(fit_slabs)   # (whole: as it is drawn)
 		elif split:
@@ -4191,6 +4199,27 @@ func in_hull(lp: Vector3) -> bool:
 	if x < 0 or y < 0 or z < 0 or x >= grid.x or y >= grid.y or z >= grid.z:
 		return false
 	return _hull[(x * grid.y + y) * grid.z + z] == 1
+
+## Where the line from world point `from` along unit `dir` goes through the part, as how far along it, from `from` (negative: behind it), it enters and leaves: the voxels of the part, those cut out
+## of it too, that lie within a voxel of the line. (INF, -INF) where it does not within `reach_in` ahead of `from`, or the part is behind it. (A thrown weapon or an arrow is stopped by the
+## part's collider, a body voxel off the flesh at most: where it would have met the flesh is on along the line it came by.)
+func line_in(from: Vector3, dir: Vector3, reach_in: float) -> Vector2:
+	var inv := global_transform.affine_inverse()
+	var o := inv * from
+	var d := (inv.basis * dir).normalized()
+	var r := 0.87 * vf * part_scale
+	var lps := local_positions()
+	var lo := INF
+	var hi := -INF
+	for i in lps.size():
+		var rel := lps[i] - o
+		var u := rel.dot(d)
+		if (rel - d * u).length_squared() <= r * r:
+			lo = minf(lo, u)
+			hi = maxf(hi, u)
+	if lo > reach_in or hi < 0.0:
+		return Vector2(INF, -INF)
+	return Vector2(lo, hi)
 
 ## How far a model's point is from its origin, along +z: what its meshes reach to.
 func _model_tip(vis: Node3D) -> float:
