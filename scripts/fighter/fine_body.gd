@@ -32,14 +32,16 @@ const WET_BONE := 0.45
 ## Fresh blood on the skin: as glossy as there is blood on it.
 const WET_SMEAR := 0.6
 const BONE := Color(0.93, 0.89, 0.8)
-const BARE_GLOW := 0.22   # how much of its own colour a beast's bared flesh gives off in the shade of its wound
+const BARE_GLOW := 0.5    # how much of its own colour a beast's bared flesh gives off in the shade of its wound (it was 0.22: the muscle, the bone and the organs of a deep cut were there, and dark in the shade
+                          # of its rim, a black cavity to the eye: user, the gorilla and the boar look hollow, not full of bone, muscle and organs)
 ## A man's wound that bares this many voxels is a crater (an anvil's, a giant's blow), and what it bares gives off CRATER_GLOW of its own colour in the shade of it, as a beast's wound does all the
 ## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
 const CRATER_VOXELS := 150
 const CRATER_GLOW := 0.35
 ## A beast's wound that has grown to a crater (the anvil's, a blast's, a dozen heavy blows') gives off more than its small wounds do, as a man's does (user: the gorilla looks hollow after a hit in the
 ## shoulder: the far wall of a deep cavity in the shade of its own rim was black).
-const CRATER_GLOW_BEAST := 0.4
+const CRATER_GLOW_BEAST := 0.8
+const CRATER_VOXELS_BEAST := 60   # (a beast's: a zweihander's three blows are that, and its cavity is as deep as a crater's)
 ## Blood as the new look draws it, over the skin and in a cut: a brighter red than the body's own
 ## mark (VoxelPart.SMEAR), which the fine voxels' shading took down to a brown that read as shadow
 ## on the new men's muscles (user: the damage did not show on the new gladiators as it had).
@@ -1570,7 +1572,7 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 ## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow (a beast's always are, a little: BARE_GLOW; more in a crater).
 static func _crater_glow(p: VoxelPart) -> void:
 	var fine: Dictionary = p.fine
-	if (fine.wound as Dictionary).size() < CRATER_VOXELS:
+	if (fine.wound as Dictionary).size() < (CRATER_VOXELS_BEAST if fine.get("beast", false) else CRATER_VOXELS):
 		return
 	var mi = fine.get("wmi")
 	if mi == null or not is_instance_valid(mi) or fine.get("crater") == mi:
