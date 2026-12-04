@@ -37,6 +37,9 @@ const BARE_GLOW := 0.22   # how much of its own colour a beast's bared flesh giv
 ## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
 const CRATER_VOXELS := 150
 const CRATER_GLOW := 0.35
+## A beast's wound that has grown to a crater (the anvil's, a blast's, a dozen heavy blows') gives off more than its small wounds do, as a man's does (user: the gorilla looks hollow after a hit in the
+## shoulder: the far wall of a deep cavity in the shade of its own rim was black).
+const CRATER_GLOW_BEAST := 0.4
 ## Blood as the new look draws it, over the skin and in a cut: a brighter red than the body's own
 ## mark (VoxelPart.SMEAR), which the fine voxels' shading took down to a brown that read as shadow
 ## on the new men's muscles (user: the damage did not show on the new gladiators as it had).
@@ -1564,16 +1567,16 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 			put_cell(buf, Transform3D(Basis.from_scale(Vector3(kk, 1.0, kk)), Vector3(at.x * kk, at.y, at.z * kk)), wound_color(p, i, k, cc), cu)
 	return {"buf": buf, "mesh": _box(fsz)} if not buf.is_empty() else {}
 
-## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow, as a beast's always are.
+## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow (a beast's always are, a little: BARE_GLOW; more in a crater).
 static func _crater_glow(p: VoxelPart) -> void:
 	var fine: Dictionary = p.fine
-	if fine.get("beast", false) or (fine.wound as Dictionary).size() < CRATER_VOXELS:
+	if (fine.wound as Dictionary).size() < CRATER_VOXELS:
 		return
 	var mi = fine.get("wmi")
 	if mi == null or not is_instance_valid(mi) or fine.get("crater") == mi:
 		return
 	fine.crater = mi   # (the wound's drawing it was set on: a drawing made anew is lit anew)
-	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW)
+	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW_BEAST if fine.get("beast", false) else CRATER_GLOW)
 
 ## An alive voxel with a dead one of the part beside it (a face open on the wound).
 static func _open(p: VoxelPart, i: int) -> bool:
