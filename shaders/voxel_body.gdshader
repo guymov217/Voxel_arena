@@ -59,13 +59,6 @@ uniform float sky_hold : hint_range(0.0, 1.0) = 0.0;     // ARMOUR_LIGHT: how fa
 instance uniform float held_item = 0.0;   // a weapon (Weapon._build_mesh): its leather grip is stitched
 instance uniform float sweat = 0.0;       // the sheen of sweat on the skin, 0..1 (Physique.live)
 instance uniform float bare_glow = 0.0;   // a beast's wound (FineBody._wound_mm): what it bares shows as itself in the shade too
-// A fur this dark (the gorilla's, the bull's, Cerberus's) was one black shape in the arena's shade, with no body in it (user: the gorilla's model is not whole):
-// the darker it is (below fur_dark_hi, linear luminance), the more it is lifted: its colour times 1 + dark_fur_gain, and it gives off dark_fur_sky of that colour, the
-// tops of it more than the sides (it is the sky over it), the shade too. A fur above fur_dark_hi (the lion's, the wolf's, the bear's) is as it was.
-uniform float dark_fur_gain : hint_range(0.0, 4.0) = 1.6;
-uniform float dark_fur_sky : hint_range(0.0, 8.0) = 3.0;
-uniform float fur_dark_lo : hint_range(0.0, 0.2) = 0.03;
-uniform float fur_dark_hi : hint_range(0.0, 0.3) = 0.1;
 // A knee or an elbow under the smooth skin (Fighter._bend_drawing): the two parts that meet there
 // are drawn as one skin bent round the joint, not as two stiff pieces turned on one another. All
 // that is drawn with the part within bend_at.w of the joint along its length is turned about the
@@ -379,11 +372,6 @@ vec3 to_linear(vec3 c) {
 void fragment() {
 	int k = int(clamp(kind_f, 0.0, 13.0));
 	vec3 c = to_linear(COLOR.rgb) * tint.rgb;
-	float fur_dark = 0.0;
-	if (k == 8) {
-		fur_dark = 1.0 - smoothstep(fur_dark_lo, fur_dark_hi, dot(c, vec3(0.2126, 0.7152, 0.0722)));
-		c *= 1.0 + dark_fur_gain * fur_dark;
-	}
 	c *= 1.0 + GRAIN[k] * grain_k * (seed - 0.5) * 2.0;
 	// Distance to the nearest edge of this face of the box, 0 at the edge, 1 in the middle.
 	vec3 a = abs(box_pos);
@@ -479,10 +467,6 @@ void fragment() {
 	}
 	if (k == 12) {
 		EMISSION += c * (2.2 + 0.4 * sin(TIME * 2.0 + seed * 6.0));
-	}
-	if (fur_dark > 0.0) {
-		vec3 up_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		EMISSION += c * dark_fur_sky * fur_dark * (0.5 + 0.5 * up_n.y);
 	}
 	if (bare_glow > 0.0 && (k == 9 || k == 6)) {
 		// The flesh and the bone a beast's wound bares are never a black hole: in the shade of the
