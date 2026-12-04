@@ -1092,6 +1092,7 @@ for _name, _P in QUADS.items():
 # texture of what it is over them: scales in plates, a shell in segments, fur in clumps.
 
 KIT = {}
+REMAKES = {}   # (a look put aside and not used: tools/gen_fine_beasts.py makes it only when asked, `name:remake`)
 SCALE_KIND, CHITIN_KIND, GLOW_KIND = 10, 11, 12
 
 
@@ -1661,18 +1662,36 @@ def _wyrm_head(S, g, R, pos, half, P):
     S.mark("mouth", mouth, sub)
     # Teeth: down from the snout's edges, up from the jaw's; the fangs longest. Real ones, pegs of whole cells (_peg), the fangs as long as six cells and the rest three: before they
     # were capsules thinner than a cell, sampled to dots, and the paint round them lay on the lips as white parts (user: the white round the dragon's mouth that is not clear what it is).
+    # (`legacy_teeth`: the capsules as they were, for the hydra that is kept as it was.)
     nt = int(P.get("teeth", 7))
-    for s in (-1, 1):
-        for i in range(nt):
-            t = i / (nt - 1)
-            zz = -0.18 + 0.96 * t
-            fang = i == nt - 2
-            lt = max((0.18 + (0.14 if fang else 0.0)) * hy, (6.0 if fang else 3.0) * g.cell)
-            a0 = L(s * (0.36 - 0.17 * t), -0.12 - 0.06 * t, zz)
-            _peg(S, g, sub, a0 + up * 0.05 * hy, a0 - up * lt + f * 0.03 * hz, max((0.07 if fang else 0.05) * m, 0.95 * g.cell), 0.3 * g.cell, sk_fl)
-            if i % 2 == 0 or fang:
-                b0 = L(s * (0.33 - 0.22 * t), -0.36 - gape * (0.4 + 0.6 * t), zz - 0.05)
-                _peg(S, g, sub, b0 - up * 0.05 * hy, b0 + up * (lt * 0.85) + f * 0.03 * hz, max(0.045 * m, 0.8 * g.cell), 0.3 * g.cell, sk_fl)
+    if P.get("legacy_teeth"):
+        for s in (-1, 1):
+            for i in range(nt):
+                t = i / (nt - 1)
+                zz = -0.18 + 0.96 * t
+                fang = i == nt - 2
+                lt = (0.18 + (0.14 if fang else 0.0)) * hy
+                a0 = L(s * (0.36 - 0.17 * t), -0.12 - 0.06 * t, zz)
+                tooth = cap(sub, a0, a0 - up * lt + f * 0.02 * hz, max((0.07 if fang else 0.05) * m, (1.0 if fang else 0.75) * g.cell), 0.006)
+                S.add(tooth, 0, sub)
+                S.mark("tooth", tooth, sub)
+                if i % 2 == 0 or fang:
+                    b0 = L(s * (0.33 - 0.22 * t), -0.36 - gape * (0.4 + 0.6 * t), zz - 0.05)
+                    tooth = cap(sub, b0, b0 + up * lt * 0.8 + f * 0.02 * hz, max(0.045 * m, 0.7 * g.cell), 0.006)
+                    S.add(tooth, 0, sub)
+                    S.mark("tooth", tooth, sub)
+    else:
+        for s in (-1, 1):
+            for i in range(nt):
+                t = i / (nt - 1)
+                zz = -0.18 + 0.96 * t
+                fang = i == nt - 2
+                lt = max((0.18 + (0.14 if fang else 0.0)) * hy, (6.0 if fang else 3.0) * g.cell)
+                a0 = L(s * (0.36 - 0.17 * t), -0.12 - 0.06 * t, zz)
+                _peg(S, g, sub, a0 + up * 0.05 * hy, a0 - up * lt + f * 0.03 * hz, max((0.07 if fang else 0.05) * m, 0.95 * g.cell), 0.3 * g.cell, sk_fl)
+                if i % 2 == 0 or fang:
+                    b0 = L(s * (0.33 - 0.22 * t), -0.36 - gape * (0.4 + 0.6 * t), zz - 0.05)
+                    _peg(S, g, sub, b0 - up * 0.05 * hy, b0 + up * (lt * 0.85) + f * 0.03 * hz, max(0.045 * m, 0.8 * g.cell), 0.3 * g.cell, sk_fl)
     if P.get("tongue"):
         # A forked tongue out between the jaws: a peg of whole cells from the floor of the mouth to past the chin, and a prong each way at its end.
         t0 = L(0, -0.3 - 0.4 * gape, -0.1)
@@ -2108,8 +2127,158 @@ def _neck_index(g, a, b):
     return np.floor(tt * ln / g.cell).astype(np.int64) + 4000
 
 
+def _belly_plates(g, col, mask, gold, dark_k=0.72, step=0.12):
+    """Plates across the belly (and the throat): pale gold, the seams between them darker."""
+    plates = np.abs(((g.Z + 0.6 * g.Y) / step) % 1.0 - 0.5) > 0.42
+    col[mask] = gold * np.where(plates[mask], dark_k, 1.0)[:, None]
+
+
 def hydra(sp, g):
-    """A swamp hydra, remade: a low heavy body in the crocodile's hide, a dry coat of scales standing a cell proud in staggered rows (_hide_scales), rows of square keeled plates down the
+    info = _part_info(sp)
+    K = parts_of(sp)
+    _, body, bh = K["beastBody"]
+    W, H, Lz = (float(v) for v in bh)
+    cy, zc = float(body[1]), float(body[2])
+    ground = min(float(K[n][1][1] - K[n][2][1]) for n in K if n.startswith("leg") and n.endswith("Lo"))
+    S = _Shape(g)
+    # The trunk: low and heavy, broadest at the shoulders where the necks come out of it, the hips
+    # narrower, the belly slung low.
+    S.add(ell(g, (0, cy - 0.08 * H, zc - 0.05 * Lz), (0.84 * W, 0.86 * H, 0.92 * Lz)))
+    S.add(ell(g, (0, cy + 0.05 * H, zc + 0.48 * Lz), (0.92 * W, 0.84 * H, 0.52 * Lz)), 0.25)
+    S.add(ell(g, (0, cy + 0.02 * H, zc - 0.62 * Lz), (0.72 * W, 0.78 * H, 0.44 * Lz)), 0.25)
+    trunk = np.array(S.d, copy=True)
+    # The legs: a crocodile's, sprawled out from the sides to clawed feet.
+    for fb in ("F", "B"):
+        for side in ("L", "R"):
+            up_n, lo_n = "leg%s%s" % (fb, side), "leg%s%sLo" % (fb, side)
+            if up_n not in info or lo_n not in info:
+                continue
+            ja = info[up_n][3]
+            x, zj = float(ja[0]), float(ja[2])
+            sx = 1.0 if x > 0 else -1.0
+            r = float(min(K[up_n][2][0], K[up_n][2][2])) * 0.9
+            sh_ = np.array([x * 0.85, cy - 0.15 * H, zj])
+            # (Sprawled no further out than the legs' own boxes: a blade through an elbow drawn
+            # out past them met nothing.)
+            el = np.array([x * 1.2, ground + 0.48, zj + 0.04])
+            wr = np.array([x * 1.14, ground + 0.2, zj + 0.12])
+            ft = np.array([x * 1.14, ground, zj + 0.16])
+            big = 1.15 if fb == "B" else 1.0
+            S.add(ell(g, (x * 1.0, cy - 0.3 * H, zj), (r * 1.3 * big, r * 1.2 * big, r * 1.35 * big)), 0.16)
+            S.add(cap(g, sh_, el, r * 1.0 * big, r * 0.78), 0.14)
+            S.add(cap(g, el, wr, r * 0.78, r * 0.6), 0.1)
+            _clawed_foot(S, g, ft, np.array([sx * 0.25, 0.0, 1.0]), r * 0.5, tuple(sx * a for a in (-0.75, -0.28, 0.2, 0.66)) + (math.pi - sx * 0.6,), 1.15)
+    # The necks: thick at their roots in the shoulders, arched, up to the heads.
+    necks = []
+    for nk in sorted(n for n in K if n.startswith("neck")):
+        a, b = _limb_ends(info, nk)
+        Rn = K[nk][0]
+        u = (b - a) / np.linalg.norm(b - a)
+        thr = Rn[:, 2]
+        ln = float(np.linalg.norm(b - a))
+        rn = float(K[nk][2][0])
+        npts = [a - u * 0.3, a + u * 0.33 * ln - thr * 0.08, a + u * 0.68 * ln - thr * 0.1, b + u * 0.02]
+        # (No thicker than the neck's own box over its length, broad only at the root in the
+        # shoulders: drawn wider, a blade went through the drawing of a neck and met nothing, and
+        # its heads could not be cut off, user.)
+        nrad = [rn * 1.45, rn * 1.0, rn * 0.92, rn * 0.9]
+        nd = _chain(g, npts, nrad)
+        S.add(nd, 0.2)
+        necks.append((nk, a, b, u, thr, ln, rn, nd))
+    # The heads, each at the end of its neck.
+    eyes = []
+    for nk, a, b, u, thr, ln, rn, nd in necks:
+        hd = info[nk][6][0] if info[nk][6] else None
+        if hd is None:
+            continue
+        Rh, hp, hh = K[hd]
+        for e in _wyrm_head(S, g, Rh, hp, hh, {"gape": 0.36, "teeth": 7, "horn_k": 0.75, "join": 0.08, "legacy_teeth": True}):
+            eyes.append((e, Rh, hh))
+    # The tail: thick from the hips, tapering to a point.
+    ta, tb = _limb_ends(info, "tail")
+    tu = (tb - ta) / np.linalg.norm(tb - ta)
+    rt = float(K["tail"][2][0])
+    tpts = [ta - tu * 0.5, ta + (tb - ta) * 0.35 + np.array([0, 0.03, 0]), ta + (tb - ta) * 0.75 - np.array([0, 0.05, 0]), tb - tu * 0.04 - np.array([0, 0.06, 0])]
+    trad = [rt * 1.05, rt * 0.8, rt * 0.5, rt * 0.08]
+    S.add(_chain(g, tpts, trad), 0.25)
+    # Spines: a ridge of them down the back to the tail's end, and down the back of each neck.
+    pts, ups, backs, hs = [], [], [], []
+    zs = np.linspace(zc + 0.55 * Lz, float(tb[2]) + 0.2, 14)
+    for i, z in enumerate(zs):
+        y = _top_line(S, g, z, below=cy + H + 0.2)
+        if y is None:
+            continue
+        t = i / (len(zs) - 1)
+        pts.append(np.array([0.0, y - 0.04, z]))
+        ups.append(np.array([0.0, 1.0, 0.0]))
+        backs.append(np.array([0.0, 0.0, -1.0]))
+        hs.append(0.2 * (1.0 - 0.6 * t) * (0.7 if i == 0 else 1.0))
+    for nk, a, b, u, thr, ln, rn, nd in necks:
+        for t in np.linspace(0.22, 0.86, 5):
+            q = a + u * t * ln - thr * (0.1 * math.sin(t * math.pi))
+            r_here = rn * (1.6 - 0.65 * t)
+            pts.append(q - thr * r_here * 0.85)
+            ups.append(-thr)
+            backs.append(-u)
+            hs.append(0.09 * (1.0 - 0.3 * t))
+    _spine_row(S, g, pts, ups, backs, hs, 0.035)
+    d = S.d
+    occ = d < 0
+    thr_c = 0.4 * g.cell
+    # Colours: a deep green in scales, darker over the back with dark bands across it; the belly and
+    # the throats pale in plates; bone, horn, claws, teeth; the eyes glowing.
+    green = np.array([0.14, 0.33, 0.17])
+    dark = np.array([0.05, 0.14, 0.07])
+    gold = np.array([0.82, 0.76, 0.46])
+    col = np.zeros(g.shape + (3,))
+    col[:] = green
+    hi = np.clip((g.Y - (cy + 0.1 * H)) / (1.0 * H), 0, 1)
+    col = col * (1 - hi[..., None] * 0.6) + dark * (hi[..., None] * 0.6)
+    bands = (np.sin(g.Z * 7.0 + vnoise(np.abs(g.X), g.Y, g.Z, 0.25, 9) * 3.0) > 0.55) & (g.Y > cy) & (trunk < 0.3)
+    col[bands] = col[bands] * 0.55
+    col = _scales(g, col, 0.07, 5)
+    kind = np.full(g.shape, SCALE_KIND, np.uint8)
+    belly = (trunk < 0.6 * g.cell) & (g.Y < cy - 0.25 * H) & (np.abs(g.X) < 0.55 * W)
+    under_tail = (g.Z < zc - 0.8 * Lz) & (g.Y < float(ta[1]) - 0.18) & occ & (np.abs(g.X) < 0.3)
+    bel = belly | under_tail
+    for nk, a, b, u, thr, ln, rn, nd in necks:
+        bel |= _throat_mask(g, a, b, thr, nd, rn)
+    bel &= occ
+    _belly_plates(g, col, bel, gold, 0.75, 0.1)
+    sp_k = S.on("spine", thr_c)
+    col[sp_k] = np.array([0.07, 0.12, 0.06])
+    sk_k = S.on("spike", thr_c)
+    col[sk_k] = np.array([0.1, 0.14, 0.08])
+    hk = S.on("horn", thr_c)
+    col[hk] = np.array([0.5, 0.47, 0.36])
+    kind[hk] = BONE
+    ck = S.on("claw", thr_c)
+    col[ck] = np.array([0.06, 0.05, 0.05])
+    kind[ck] = BONE
+    th_k = S.on("tooth", thr_c)
+    col[th_k] = np.array([0.93, 0.9, 0.8])
+    kind[th_k] = BONE
+    mo = S.on("mouth", thr_c) & ~th_k
+    col[mo] = np.array([0.42, 0.05, 0.06])
+    kind[mo] = MOIST
+    ns = (S.feat.get("nostril", np.full(g.shape, INF)) < thr_c * 1.5) & occ & ~th_k
+    col[ns] = np.array([0.03, 0.06, 0.03])
+    kind[ns] = NOSE
+    ey = S.on("eye", thr_c)
+    col[ey] = np.array([1.0, 0.86, 0.15])
+    kind[ey] = GLOW_KIND
+    for e, Rh, hh in eyes:
+        S.feat["_eyes"] = [e]
+        _slits(S, g, ey, Rh, hh, col)
+    return d, np.clip(col, 0, 1), kind
+
+
+SCULPTS["hydra"] = hydra
+
+
+def hydra_remake(sp, g):
+    """(Put aside at the owner's word, 'bring back the old hydra and do not use the new one': it is not what data/fine_beasts/hydra.json is made of, and tools/gen_fine_beasts.py makes it only when asked, as
+    `hydra:remake`.) A swamp hydra, remade: a low heavy body in the crocodile's hide, a dry coat of scales standing a cell proud in staggered rows (_hide_scales), rows of square keeled plates down the
     back and the tail (_croc_plate), the legs sprawled to webbed feet with a spur at every joint, a sail of violet fins down its back and tail and down the back of each of its five necks,
     two rows of little horns up each neck, the throats banded in pale plates; at the ends of the necks the heads of vipers with a crown of horns, a hood of spikes, a brow heavy over a
     glowing slit eye, long fangs and a forked tongue. Deep green above, lime along the flanks, cream under."""
@@ -2354,7 +2523,7 @@ def hydra(sp, g):
     return d, np.clip(col, 0, 1), kind
 
 
-SCULPTS["hydra"] = hydra
+REMAKES["hydra"] = hydra_remake
 
 
 def gorilla(sp, g):
@@ -2479,14 +2648,19 @@ def gorilla(sp, g):
     for sx in (-1, 1):
         hd = smax(hd, -ell(sub, P(sx * 0.12, -0.17, 0.99), (0.08 * h, 0.065 * h, 0.08 * h)), 0.01)   # the nostrils
     hd = smax(hd, -ell(sub, P(0, -0.52, 1.0), (0.3 * h, 0.028 * h + 0.3 * g.cell, 0.1 * h)), 0.005)   # the mouth, shut
+    # (The eyes, to be seen (the owner: make sure the gorilla's face is seen and clear): the ball bigger, the socket shallower and not deeper than the ball's front, so the brow's shade
+    # does not bury it; a ridge of lid under and over it.)
     eyes = []
     for sx in (-1, 1):
         ec = P(sx * 0.25, 0.05, 0.66)
-        hd = smax(hd, -ell(sub, ec, (0.13 * h, 0.1 * h, 0.12 * h)), 0.01)
-        eye = ell(sub, ec - np.array([0, 0, 0.03 * h]), (0.075 * h, 0.065 * h, 0.07 * h))
+        hd = smax(hd, -ell(sub, ec + np.array([0, 0, 0.05 * h]), (0.14 * h, 0.11 * h, 0.11 * h)), 0.01)
+        eye = ell(sub, ec - np.array([0, 0, 0.0 * h]), (0.105 * h, 0.088 * h, 0.09 * h))
         hd = np.minimum(hd, eye)
         S.mark("eye", eye, sub)
         eyes.append(ec)
+        hd = smin(hd, cap(sub, P(sx * 0.12, -0.06, 0.74), P(sx * 0.39, -0.04, 0.7), 0.034 * h, 0.03 * h), 0.02 * h)   # the lower lid
+    # the lips round the shut mouth, a ridge that stands out a little
+    hd = smin(hd, cap(sub, P(-0.27, -0.5, 0.96), P(0.27, -0.5, 0.96), 0.055 * h, 0.055 * h), 0.03 * h)
     S.add(hd, 0.22 * h, sub)
     d = S.d
     occ = d < 0
@@ -2519,21 +2693,37 @@ def gorilla(sp, g):
     col[bare] = skin * (0.9 + 0.2 * fine[bare])[:, None]
     col[chest & occ] = col[chest & occ] * 0.8
     kind[bare] = NOSE
+    # (The face lighter than the coat round it, a warm leather grey-brown: black on a black coat in the arena's light it was a smudge with no features: the owner: make sure the gorilla's
+    # face is seen and clear.)
+    face_skin = np.array([0.46, 0.4, 0.38])
+    col[face & occ] = face_skin * (0.88 + 0.24 * fine[face & occ])[:, None]
     # (Its face's own lines: the nostrils and the shut mouth dark, the brow's shelf darker than
     # the cheeks under it.)
     fk = face & occ
+    # (The lips a shade redder than the face, the line of the shut mouth between them dark; the nose's wings a little paler, the nostrils dark; the brow's shelf darker than the cheeks under it.)
+    my = hp[1] - 0.52 * h
+    lips = (np.abs(g.Y - my) < 0.1 * h) & (np.abs(g.X - hp[0]) < 0.3 * h) & (g.Z > hp[2] + 0.72 * h)
+    col[lips & fk] = np.array([0.43, 0.3, 0.29]) * (0.9 + 0.2 * fine[lips & fk])[:, None]
+    mouth = (np.abs(g.Y - my) < 0.6 * g.cell) & (np.abs(g.X - hp[0]) < 0.3 * h) & (g.Z > hp[2] + 0.7 * h)
+    col[mouth & fk] = np.array([0.1, 0.07, 0.07])
+    nose = (np.abs(g.Y - (hp[1] - 0.14 * h)) < 0.16 * h) & (np.abs(g.X - hp[0]) < 0.34 * h) & (g.Z > hp[2] + 0.82 * h)
+    col[nose & fk] = col[nose & fk] * 1.12
     for sx in (-1, 1):
         nst = ell(g, P(sx * 0.12, -0.17, 0.97), (0.09 * h, 0.075 * h, 0.1 * h)) < 0.0
-        col[nst & fk] = np.array([0.07, 0.06, 0.06])
-    mouth = (np.abs(g.Y - (hp[1] - 0.52 * h)) < 0.6 * g.cell) & (np.abs(g.X - hp[0]) < 0.3 * h) & (g.Z > hp[2] + 0.7 * h)
-    col[mouth & fk] = np.array([0.1, 0.085, 0.085])
+        col[nst & fk] = np.array([0.06, 0.05, 0.05])
     browk = fk & (g.Y > hp[1] + 0.1 * h)
-    col[browk] = col[browk] * 0.72
+    col[browk] = col[browk] * 0.75
     ey = S.on("eye", thr_c)
-    col[ey] = np.array([0.5, 0.3, 0.12])
+    col[ey] = np.array([0.7, 0.55, 0.32])   # (the white of a gorilla's eye is a brownish cream: the ball seen against the darker skin and the shade of the brow)
+    kind[ey] = NOSE
     for ec in eyes:
-        pupil = ey & (np.abs(g.X - ec[0]) < 0.03 * h + 0.3 * g.cell) & (np.abs(g.Y - ec[1]) < 0.03 * h + 0.3 * g.cell)
-        col[pupil] = np.array([0.02, 0.01, 0.01])
+        # the iris a dark amber on the front of the ball, the pupil in it, and a catchlight above it to the side
+        front = ey & (g.Z > ec[2] + 0.02 * h)
+        r2 = ((g.X - ec[0]) / (0.105 * h)) ** 2 + ((g.Y - ec[1]) / (0.088 * h)) ** 2
+        col[front & (r2 < 0.5)] = np.array([0.3, 0.17, 0.07])
+        col[front & (r2 < 0.14)] = np.array([0.03, 0.02, 0.02])
+        spark = front & (np.abs(g.X - (ec[0] + 0.04 * h * (1 if ec[0] > hp[0] else -1))) < 0.3 * g.cell) & (np.abs(g.Y - (ec[1] + 0.045 * h)) < 0.3 * g.cell)
+        col[spark] = np.array([0.95, 0.92, 0.82])
     return d, np.clip(col, 0, 1), kind
 
 
@@ -2631,17 +2821,21 @@ def _croc_head(S, g, R, pos, half):
     for zz, wx in ((-0.5, 0.8), (-0.05, 0.68), (0.4, 0.52), (0.78, 0.44)):
         sk = smin(sk, _rbox(sub, L(0, -0.5, zz), axes, (wx * hx, 0.3 * hy, 0.24 * hz), 0.1 * hy), 0.02 * hz)
     S.mark("throat", _rbox(sub, L(0, -0.55, -0.3), axes, (0.7 * hx, 0.3 * hy, 0.6 * hz), 0.1 * hy), sub)
-    # The eyes: the ball sunk in a ridge of bone on the roof of the skull, the ridge rising before and behind it; a second ridge over each, running back, and the cheek's row of bosses.
+    # The eyes, as a crocodile's stand (the owner: they do not stand out as a real crocodile's do): the ball up out of the roof on a mound of bone, a dome seen from every side (it was a
+    # knob no higher than the ridge it sat in), with a heavy brow over its front and top running back along the skull, and the cheek's row of bosses. They sit on the raised bar of the head's
+    # voxels (the top row, over the skull's back), a little to each side.
     eyes = []
     for s in (-1, 1):
-        sk = smin(sk, _rbox(sub, L(s * 0.5, 0.62, -0.42), axes, (0.2 * hx, 0.2 * hy, 0.18 * hz), 0.1 * hy), 0.025 * hz)
-        ec = L(s * 0.5, 0.74, -0.4)
-        er = 0.11 * m
-        eye = ell_o(sub, ec + up * 0.02 * hy, R, (er * 1.05, er * 0.85, er * 1.15))
+        sk = smin(sk, ell_o(sub, L(s * 0.52, 0.78, -0.52), R, (0.3 * hx, 0.19 * hy, 0.22 * hz)), 0.03 * hz)
+        ec = L(s * 0.52, 0.95, -0.52)
+        er = 0.25 * m
+        eye = ell_o(sub, ec, R, (er, er * 1.02, er * 1.08))
         sk = np.minimum(sk, eye)
         S.mark("eye", eye, sub)
+        S.feat["_eye_r"] = er
         eyes.append(ec)
-        sk = smin(sk, cap(sub, L(s * 0.3, 0.64, -0.2), L(s * 0.62, 0.7, -0.74), 0.07 * hy, 0.06 * hy), 0.015)
+        sk = smin(sk, cap(sub, L(s * 0.36, 0.9, -0.2), L(s * 0.56, 1.04, -0.46), 0.05 * hy, 0.06 * hy), 0.012)
+        sk = smin(sk, cap(sub, L(s * 0.56, 1.04, -0.46), L(s * 0.72, 0.8, -0.82), 0.06 * hy, 0.045 * hy), 0.012)
         for zz in (-0.9, -0.66, -0.42, -0.18):
             sk = smin(sk, ell_o(sub, L(s * 0.9, -0.05, zz), R, (0.1 * hx, 0.12 * hy, 0.1 * hz)), 0.012)
     # (the bone of the roof: cross ridges and pits)
@@ -2702,6 +2896,74 @@ def _croc_tail(g, cy):
     return tail, sub, yc
 
 
+def _croc_leg(S, g, sx, z0, front, ground):
+    """A crocodile's leg (the owner: the legs look terrible; invest in drawing them): the thigh a rounded mass that stands out of the flank's lower side, the elbow (a front leg's, pointing back
+    and out) or the knee (a hind leg's, forward and out) a knob, the forearm a tapered limb down and in to the wrist, the foot a broad flat pad with its toes splayed forward, each toe a peg of whole
+    cells (`_peg`: one cell across at the least, whichever way it goes: the toes of capsules thinner than a cell were dots) and a dark claw to each of the three inner ones, a web of one cell's thickness
+    between them; a fringe of horny scales down the back edge of the limb. `sx` the side (+1 the right), `z0` where the limb joins the body, `front` the forelimb. Returns the limb's distance (the
+    thigh, the elbow, the forearm, the pad: what is the leg's own colour); the toes are marked "toe", the claws "claw", the web "web", the fringe "fringe"."""
+    cell = g.cell
+    o = float(sx)
+    fz = 1.0
+    # (where it joins, bends and ends: the thigh over the voxels of the upper leg and the flank's lower side, the forearm and the foot over the voxels of the lower leg: the thigh is
+    # inside the body's own voxels (x up to 0.47 m), the forearm and the foot in the box of the lower leg, x 0.21 to 0.38)
+    thigh_c = np.array([o * 0.42, 0.445, z0 + (0.0 if front else -0.01)])
+    thigh_r = np.array([0.092, 0.125, 0.135]) * (1.0 if front else 1.1)
+    elbow = np.array([o * 0.53, 0.29, z0 + (-0.085 if front else 0.09)])
+    wrist = np.array([o * 0.4, 0.17, z0 + (0.1 if front else 0.065)])
+    foot_c = np.array([o * 0.4, ground + 0.03, z0 + (0.19 if front else 0.165)])
+    sub = _around(g, [thigh_c + thigh_r * 1.1, thigh_c - thigh_r * 1.1, elbow, wrist, foot_c + np.array([o * 0.2, 0.0, 0.28]), foot_c - np.array([o * 0.2, 0.0, 0.1])], 0.08)
+    thigh = ell(sub, thigh_c, tuple(thigh_r))
+    # the thigh's muscle bulging forward and down, and the arm's top shouldered
+    thigh = smin(thigh, ell(sub, thigh_c + np.array([o * 0.02, -0.07, 0.04 * (1.0 if front else -1.0)]), (0.1, 0.1, 0.11)), 0.04)
+    arm = smin(thigh, cap(sub, thigh_c + np.array([o * 0.02, -0.04, 0.0]), elbow, 0.082, 0.07), 0.04)
+    arm = smin(arm, ell(sub, elbow + np.array([o * 0.012, 0.0, 0.0]), (0.075, 0.07, 0.075)), 0.025)   # the elbow, the knee, standing out
+    fore = cap(sub, elbow, wrist, 0.07, 0.05)
+    limb = smin(arm, fore, 0.03)
+    pad = ell(sub, foot_c, (0.1, 0.036, 0.115))
+    limb = smin(limb, pad, 0.03)
+    limb = smin(limb, cap(sub, wrist, foot_c + np.array([0.0, 0.02, -0.02]), 0.05, 0.046), 0.03)   # the ankle into the pad
+    S.add(limb, 0.04, sub)
+    S.mark("leg", limb, sub)
+    S.mark("legtop", np.where(sub.Y > 0.33, limb, 1e3), sub)
+    # the toes: five on a front foot, four on a hind one, splayed in a fan, the inner ones the longer; the inner three clawed
+    angs = (-12.0, 15.0, 42.0, 68.0, 90.0) if front else (-8.0, 22.0, 52.0, 80.0)
+    lens = (0.18, 0.19, 0.17, 0.14, 0.1) if front else (0.17, 0.19, 0.17, 0.13)
+    toe_tips = []
+    for i, (a, L) in enumerate(zip(angs, lens)):
+        ar = math.radians(a)
+        d_ = np.array([o * math.sin(ar) * 0.85, 0.0, math.cos(ar) * 0.95 + (0.0 if a < 80 else 0.0)])
+        d_ = d_ / np.linalg.norm(d_)
+        base = foot_c + d_ * 0.07 + np.array([0.0, 0.0, 0.0])
+        tip = foot_c + d_ * (0.07 + L)
+        base[1] = ground + 0.03
+        tip[1] = ground + 0.024
+        _peg(S, g, sub, base, tip, 0.046, 0.034, None, key="toe")
+        toe_tips.append((tip, d_))
+        if i < 3:
+            c0 = tip + d_ * 0.005
+            c1 = tip + d_ * 0.065 + np.array([0.0, -0.012, 0.0])
+            c0[1] = ground + 0.03
+            _peg(S, g, sub, c0, c1, 0.03, 0.014, None, key="claw")
+    # the web: a single cell's thickness over the ground between the toes, three-fifths of the way out along them
+    dx = sub.X - foot_c[0]
+    dz = sub.Z - foot_c[2]
+    rr = np.sqrt(dx * dx + dz * dz)
+    ang = np.degrees(np.arctan2(o * dx, dz))
+    web = (rr > 0.03) & (rr < 0.16) & (ang > -20.0) & (ang < 95.0) & (sub.Y < ground + 0.9 * cell) & (sub.Y > ground - 0.2 * cell)
+    S.add(np.where(web, -0.5 * cell, 1e3), 0, sub)
+    S.mark("web", np.where(web, -0.5 * cell, 1e3), sub)
+    # the fringe: horny scales standing from the back edge of the limb (a hind leg's the longer), the elbow's two pointing back
+    nfr = 5 if front else 6
+    for k in range(nfr):
+        t = k / max(1, nfr - 1)
+        q = elbow + (thigh_c + np.array([o * 0.0, 0.07, 0.0]) - elbow) * (0.15 + 0.65 * t) * (1.0 if k < 3 else 0.0) + (wrist - elbow) * (t if k >= 3 else 0.0)
+        out_dir = np.array([o * 0.55, 0.15, -0.8 if front else 0.8])
+        out_dir = out_dir / np.linalg.norm(out_dir)
+        _spike(S, g, q + out_dir * 0.03, q + out_dir * (0.085 - 0.015 * t), 0.024, key="fringe")
+    return limb
+
+
 def crocodile(sp, g):
     """A great crocodile, low on its legs: the body a loaf, its flanks upright, its belly flat, its back broad and flat-topped between shoulders that slope away, armoured in rows of square
     plates with a keel to each (a cluster of big ones on the nape, a row of larger along each shoulder), the hide of the flanks, the legs and the tail in scales that stand out, a cell
@@ -2717,54 +2979,41 @@ def crocodile(sp, g):
     cell = g.cell
     S = _Shape(g)
     axes = (np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0]))
-    # The trunk, a loaf of the voxels' own outline: upright flanks, a flat belly with its corners cut, the back's shoulders sloping to a flat top, its ends rounded a little.
-    sec = [(-0.94 * W, cy - H), (0.94 * W, cy - H), (W, cy - 0.78 * H), (W, cy + 0.4 * H), (0.9 * W, cy + 0.6 * H), (0.7 * W, cy + 0.8 * H), (0.5 * W, cy + H),
-           (-0.5 * W, cy + H), (-0.7 * W, cy + 0.8 * H), (-0.9 * W, cy + 0.6 * H), (-W, cy + 0.4 * H), (-W, cy - 0.78 * H)]
+    # The trunk, a loaf: the back broad and flat between shoulders that slope away, the flanks fullest above the legs and drawn in under them to a belly much narrower than the back, its ends
+    # rounded a little (the owner: the legs are not seen at all: the legs' voxels stand under the flanks, inside the width of a slab as broad at the belly as at the back, and the thighs
+    # and the elbows were drawn inside its shade; now the legs stand out of the lower flanks).
+    sec = [(-0.6 * W, cy - H), (0.6 * W, cy - H), (0.71 * W, cy - 0.78 * H), (0.83 * W, cy - 0.45 * H), (0.93 * W, cy - 0.1 * H), (W, cy + 0.4 * H), (0.9 * W, cy + 0.6 * H),
+           (0.7 * W, cy + 0.8 * H), (0.5 * W, cy + H), (-0.5 * W, cy + H), (-0.7 * W, cy + 0.8 * H), (-0.9 * W, cy + 0.6 * H), (-W, cy + 0.4 * H), (-0.93 * W, cy - 0.1 * H),
+           (-0.83 * W, cy - 0.45 * H), (-0.71 * W, cy - 0.78 * H)]
     trunk = smax(_poly2(g.X, g.Y, sec), np.abs(g.Z - (zc - 0.02 * Lz)) - 0.93 * Lz, 0.3 * H)
     S.add(trunk)
     # The shoulders and the hips, a swell of the flank where the legs go in.
     for sx in (-1, 1):
-        S.add(ell(g, (sx * 0.78 * W, cy - 0.12 * H, zc + 0.58 * Lz), (0.26 * W, 0.62 * H, 0.2 * Lz)), 0.05)
-        S.add(ell(g, (sx * 0.78 * W, cy - 0.1 * H, zc - 0.6 * Lz), (0.3 * W, 0.7 * H, 0.24 * Lz)), 0.05)
+        S.add(ell(g, (sx * 0.72 * W, cy + 0.15 * H, zc + 0.58 * Lz), (0.18 * W, 0.5 * H, 0.18 * Lz)), 0.05)
+        S.add(ell(g, (sx * 0.72 * W, cy + 0.15 * H, zc - 0.6 * Lz), (0.2 * W, 0.55 * H, 0.2 * Lz)), 0.05)
     # The neck, thick and short, into the back of the head.
     Rh, hp, hh = K["beastHead"]
     jh = info["beastHead"][3]
     S.add(_rbox(g, (0, cy + 0.08 * H, zc + 0.86 * Lz), axes, (0.6 * W, 0.7 * H, 0.2 * Lz), 0.3 * H), 0.05)
     S.add(cap(g, (0, cy + 0.08 * H, zc + 0.8 * Lz), jh + Rh[:, 2] * 0.12, 0.54 * H, 0.74 * float(hh[1])), 0.06)
-    # The legs: short and thick, the knee and the elbow out, the feet flat and broad, the toes splayed and webbed, a claw on each of the inner ones.
-    d_legs = np.full(g.shape, INF)
+    # The legs (_croc_leg): the thigh a mass out of the flank's lower side, the elbow or the knee out clear of the belly, the forearm down and in, the foot flat and broad with its toes
+    # splayed, webbed, clawed; over the voxels of the legs and of the body's lower flank, as they are.
     for fb in ("F", "B"):
         for side in ("L", "R"):
             up_n, lo_n = "leg%s%s" % (fb, side), "leg%s%sLo" % (fb, side)
             if up_n not in info or lo_n not in info:
                 continue
-            j0, j1 = _limb_ends(info, up_n)
-            _, j2 = _limb_ends(info, lo_n)
-            sx = 1.0 if j0[0] > 0 else -1.0
-            r = float(K[up_n][2][1]) * (1.3 if fb == "B" else 1.15)
-            # (out at the flank, not under the belly: the limb stands out of the body's side, the elbow or the knee further out, the shin down to the foot; its voxels are the same ones, a
-            # hand's breadth in from it)
-            sh_ = np.array([j0[0] + sx * 0.04, j0[1] - 0.06, j0[2]])
-            el = np.array([j1[0] + sx * 0.17, j1[1] - 0.02, j1[2] + (0.04 if fb == "F" else -0.06)])
-            ft = np.array([j2[0] + sx * 0.09, ground, j2[2] + 0.06])
-            limb = smin(cap(g, sh_, el, r * 1.1, r * 0.8), ell(g, el + np.array([sx * 0.015, 0.0, 0.0]), (r * 0.62, r * 0.6, r * 0.62)), 0.03)   # (the elbow, the knee)
-            limb = smin(limb, cap(g, el, ft + np.array([0, r * 0.5, 0]), r * 0.74, r * 0.56), 0.04)
-            S.add(limb, 0.05)
-            d_legs = np.minimum(d_legs, limb)
-            toes = tuple(sx * a for a in ((-0.75, -0.35, 0.05, 0.45, 0.85) if fb == "F" else (-0.6, -0.15, 0.3, 0.75)))
-            _clawed_foot(S, g, ft, np.array([sx * 0.25, 0.0, 1.0]), r * 0.42, toes, 0.8, 0.7)
-            # (the web between the toes, a thin sheet)
-            fwd = np.array([sx * 0.25, 0.0, 1.0])
-            fwd = fwd / np.linalg.norm(fwd)
-            sub = _around(g, [ft, ft + fwd * r * 2.2], r * 2.2)
-            S.add(ell(sub, ft + fwd * r * 1.25 + np.array([0, r * 0.18, 0]), (r * 1.9, r * 0.12, r * 1.35)), 0.01, sub)
-            S.mark("leg", np.minimum(limb, ell(g, ft + fwd * r * 1.0 + np.array([0, r * 0.3, 0]), (r * 1.7, r * 0.6, r * 1.8))))
+            j0, _ = _limb_ends(info, up_n)
+            _croc_leg(S, g, 1.0 if j0[0] > 0 else -1.0, float(j0[2]), fb == "F", ground)
     # The tail.
     tail, tsub, _ = _croc_tail(g, cy)
     S.add(tail, 0.06, tsub)
     # The hide's scales over all of it but the head and the feet, a cell proud.
-    where = (g.Z < zc + 0.7 * Lz) & (g.Y > ground + 0.075)
-    S.d, blk, tone = _hide_scales(g, S.d, where)
+    where = (g.Z < zc + 0.7 * Lz) & (g.Y > ground + 0.07)
+    legzone = S.feat["leg"] < 0.01
+    S.d, blk, tone = _hide_scales(g, S.d, where & ~legzone)
+    # (the legs' scales bigger: blocks of four cells by three in rows, the plates of a limb)
+    S.d, blk_l, tone_l = _hide_scales(g, S.d, where & legzone, flank=(5, 4, 4, 3), back=(5, 4, 4, 3), end=(5, 4, 4, 3), seed=71)
     # The armour of the back: rows of square plates from the nape to the tail's root, six across, a keel to each; a cluster of the big ones on the nape; a row of larger along each shoulder;
     # the tail's plates in two rows, and a crest of upright ones.
     top_at = lambda x, z: _top_line(S, g, z, x)
@@ -2838,11 +3087,23 @@ def crocodile(sp, g):
     blot = vnoise(np.abs(g.X), g.Y, g.Z, 0.08, 31) > 0.6
     col[blot] = col[blot] * 0.72 + dark * 0.28
     side = np.clip((cy + 0.45 * H - g.Y) / (1.4 * H), 0, 1)
-    col = col * (1 - 0.55 * side[..., None]) + tan * (0.55 * side[..., None])
+    col = col * (1 - 0.3 * side[..., None]) + tan * (0.3 * side[..., None])
+    # (the legs a green-olive of their own, darker than the flank's tan so that they stand out of it, banded across at the elbow and the wrist)
     leg = S.on("leg", 0.5 * cell)
-    col[leg] = col[leg] * 0.2 + np.array([0.2, 0.19, 0.1]) * 0.8
+    leg_olive = np.array([0.56, 0.53, 0.31])
+    lmott = vnoise(np.abs(g.X), g.Y, g.Z, 0.05, 57)
+    col[leg] = leg_olive * (0.96 + 0.08 * lmott[leg])[:, None]
+    # (the armpit and the groin: the leg where it joins the body, in shade, and its inner side darker than its outer; the forearm's front with a lighter band of scutes)
+    join = leg & (trunk < 0.03)
+    col[join] = col[join] * 0.66
+    inner = leg & (np.abs(g.X) < 0.36)
+    col[inner] = col[inner] * 0.86
     sc_tone = (0.9 + 0.2 * tone)
-    col = np.where(where[..., None], col * np.where(blk, sc_tone, 0.84)[..., None], col)
+    col = np.where((where & ~legzone)[..., None], col * np.where(blk, sc_tone, 0.84)[..., None], col)
+    # (the legs' scales: big blocks, one tone each within a narrow range, the grooves a little darker; across the forearm and the foot's pad a band of darker scutes every few cells, as a crocodile's
+    # limb is banded, so that it reads as a limb at a glance and not as mottle)
+    lband = ((g.Y - ground) / (3.0 * cell)) % 1.0 < 0.34
+    col = np.where((where & legzone)[..., None], col * np.where(blk_l, 0.97 + 0.12 * tone_l, 0.8)[..., None] * np.where(lband & (g.Y < 0.33), 0.84, 1.0)[..., None], col)
     col = np.where((head_zone & ~near)[..., None], col * np.where(blk_h, 0.92 + 0.16 * tone_h, 0.8)[..., None], col)
     belly = (g.Y < cy - 0.5 * H) & occ & (np.abs(g.X) < 0.8 * W) & (g.Z < zc + 0.8 * Lz)
     plates = (np.abs((g.Z / 0.06) % 1.0 - 0.5) > 0.4) | (np.abs((np.abs(g.X) / 0.06) % 1.0 - 0.5) > 0.4)
@@ -2854,8 +3115,15 @@ def crocodile(sp, g):
     cr = S.on("crest", thr_c)
     col[cr] = brown * 0.85
     kind = np.full(g.shape, 8, np.uint8)
+    toe_k = S.on("toe", thr_c)
+    col[toe_k] = np.array([0.52, 0.49, 0.3]) * (0.85 + 0.3 * lmott[toe_k])[:, None]
+    web_k = S.on("web", thr_c)
+    col[web_k] = np.array([0.26, 0.28, 0.14])
+    fr_k = S.on("fringe", thr_c)
+    col[fr_k] = np.array([0.5, 0.45, 0.28])
+    kind[fr_k] = BONE
     ck = S.on("claw", thr_c)
-    col[ck] = np.array([0.16, 0.13, 0.1])
+    col[ck] = np.array([0.13, 0.1, 0.08])
     kind[ck] = BONE
     thr_k = S.on("throat", thr_c) & occ
     col[thr_k] = pale * 0.95
@@ -2867,13 +3135,18 @@ def crocodile(sp, g):
     ns = (S.feat.get("nostril", np.full(g.shape, INF)) < thr_c * 1.5) & occ & ~th_k
     col[ns] = np.array([0.05, 0.04, 0.03])
     ey = S.on("eye", thr_c)
-    col[ey] = np.array([0.82, 0.7, 0.14])
+    col[ey] = np.array([0.8, 0.68, 0.14])
     kind[ey] = NOSE
     f = Rh[:, 2]
+    er = float(S.feat.get("_eye_r", 0.04))
     for c in S.feat.get("_eyes", []):
+        # (the pupil: a slit, up and down, on the side of the ball that looks outward: a stripe seen from the side, a mark on the dome's flank from above; one cell wide or two)
         dz = (g.X - c[0]) * f[0] + (g.Y - c[1]) * f[1] + (g.Z - c[2]) * f[2]
-        slit = ey & (np.abs(dz) < 0.3 * cell + 0.008)
-        col[slit] = np.array([0.04, 0.03, 0.02])
+        out = (g.X - c[0]) * (1.0 if c[0] > 0 else -1.0)
+        side_ball = ey & (out > 0.25 * er)
+        if side_ball.any():
+            m0 = float(np.abs(dz[side_ball]).min())
+            col[side_ball & (np.abs(dz) < m0 + 0.35 * cell)] = np.array([0.04, 0.03, 0.02])
     return d, np.clip(col, 0, 1), kind
 
 

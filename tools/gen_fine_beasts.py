@@ -744,8 +744,10 @@ def main(out_dir, only):
         if "parts" in e:
             beasts[name] = e
     os.makedirs(out_dir, exist_ok=True)
+    remade = {o.split(":")[0] for o in only if o.endswith(":remake")}   # (`hydra:remake`: the look put aside, BS.REMAKES, made as the species' own)
+    only = [o.split(":")[0] for o in only]
     for name, sp in beasts.items():
-        if (name not in BS.SCULPTS and name not in BS.KIT) or (only and name not in only):
+        if (name not in BS.SCULPTS and name not in BS.KIT and name not in remade) or (only and name not in only):
             continue
         g = world_grid(sp)
         own, vid = labels(sp, g)
@@ -754,7 +756,7 @@ def main(out_dir, only):
             vc, vk = voxel_paint(sp, g, name)
             d, col, kind = BS.KIT[name](sp, g, vc, vk)
         else:
-            made = BS.SCULPTS[name](sp, g)
+            made = (BS.REMAKES[name] if name in remade else BS.SCULPTS[name])(sp, g)
             d, col, kind = made[:3]
             # (What else a sculpt may say: the parts whose joints are not drawn as one skin, "stiff".)
             extra = made[3] if len(made) > 3 else {}
