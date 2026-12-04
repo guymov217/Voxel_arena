@@ -540,10 +540,11 @@ func _off_drawing(p: VoxelPart, bn: String) -> Array:
 						n += 1
 	return [sum / maxf(1.0, n), most]
 
+## (The part's own boxes: the skin shells over what is drawn out of them, which only the new look has, as a man's, are shapes of their own: test_giant_belly.)
 func _shapes_of(p: VoxelPart) -> Array:
 	var out := []
 	for c in p.get_children():
-		if c is CollisionShape3D and not (c as CollisionShape3D).disabled:
+		if c is CollisionShape3D and not (c as CollisionShape3D).disabled and not p.skin_shapes.has(c):
 			out.append([(c as CollisionShape3D).position.snapped(Vector3.ONE * 0.0001), ((c as CollisionShape3D).shape as BoxShape3D).size.snapped(Vector3.ONE * 0.0001)])
 	return out
 

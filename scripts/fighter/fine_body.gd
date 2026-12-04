@@ -715,7 +715,7 @@ static func _shell_map(a: VoxelPart) -> Dictionary:
 ## A man's part drawn: its shells laid over the skin it draws out of his colliders.
 static func shells_make(p: VoxelPart) -> void:
 	var fa: Dictionary = p.fine
-	if not BUILDS.has(String(fa.get("build", ""))):
+	if not BUILDS.has(String(fa.get("build", ""))) and not GIANTS.has(String(fa.get("build", ""))):
 		return
 	var m := _shell_map(p)
 	if (m.get("at", []) as Array).is_empty():
