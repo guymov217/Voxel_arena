@@ -2092,6 +2092,60 @@ func _unground(side: String) -> void:
 	if up_v > 0.0:
 		w.apply_impulse(Vector3.UP * up_v * w.mass * 0.5, at - w.global_position)
 
+## A giant's feet do not meet the sand of themselves (his legs have no collision with it: the gait plants his soles, and pushes the sole's own mark up out of it, in `_leg_end`), and when he strode fast
+## or stooped to strike, the heel or the toe of a shin went into it: 14 to 23 cm at a man's size, with nobody touching him, in one sample in a hundred of a bout past 12 cm and in one in thirty past 8 (a man's,
+## 11 at the most, one in a hundred past 8; user, #443: "the giants' legs sometimes go through the floor in a fight"). The lowest corners of a shin's flesh are lifted out of the sand, from FOOT_SINK_OK of a man's size
+## in, by half of what is beyond it each step (a leg's own motors pull it down again, so a push left it in: a nudge of its place, as a weapon's blade is turned up out of the sand, `_lift_off_sand`).
+## A giant of myth only: a man's gait is as it was.
+const FOOT_SINK_OK := 0.08
+static var unground_feet_on := true   # (probes: off, to see what it changes)
+var _foot_pts := {}      # shin -> the lowest corners of its flesh (the shin's own frame), worked out once
+var _giant_myth := -1    # -1 not asked, 0 no, 1 a giant of myth (Physique.GIANTS)
+func _unground_feet() -> void:
+	if not unground_feet_on or state == "dead":
+		return
+	if _giant_myth < 0:
+		_giant_myth = 1 if Physique.giant_of(self) != "" else 0
+	if _giant_myth == 0:
+		return
+	for side in ["L", "R"]:
+		var shin: VoxelPart = by_name.get("shin" + side)
+		if shin == null or shin.severed or shin.hanging or shin.missing:
+			continue
+		var pts: Array = _foot_pts.get(shin, [])
+		if pts.is_empty():
+			pts = _foot_corners(shin)
+			_foot_pts[shin] = pts
+		var xf: Transform3D = shin.global_transform
+		var worst := 0.0
+		for q: Vector3 in pts:
+			worst = maxf(worst, ground_level - (xf * q).y - FOOT_SINK_OK * S)
+		if worst <= 0.0:
+			continue
+		shin.global_position += Vector3(0.0, minf(worst, 0.3 * S) * 1.0, 0.0)
+		if shin.linear_velocity.y < 0.0:
+			shin.linear_velocity.y *= 0.3
+
+## The corners of the lowest two rows of a shin's voxels (their centres, in its own frame): the toe and the heel on each side.
+func _foot_corners(shin: VoxelPart) -> Array:
+	var lps := shin.local_positions()
+	var ylo := INF
+	for i in lps.size():
+		if shin.alive[i] == 1:
+			ylo = minf(ylo, lps[i].y)
+	var s := shin.vf * shin.part_scale
+	var lo := Vector3(INF, ylo, INF)
+	var hi := Vector3(-INF, ylo, -INF)
+	for i in lps.size():
+		if shin.alive[i] == 1 and lps[i].y < ylo + 1.5 * s:
+			lo.x = minf(lo.x, lps[i].x)
+			lo.z = minf(lo.z, lps[i].z)
+			hi.x = maxf(hi.x, lps[i].x)
+			hi.z = maxf(hi.z, lps[i].z)
+	if lo.x == INF:
+		return []
+	return [Vector3(lo.x, ylo, lo.z), Vector3(lo.x, ylo, hi.z), Vector3(hi.x, ylo, lo.z), Vector3(hi.x, ylo, hi.z)]
+
 ## A weapon in your hands does not collide with your own body or your other weapon.
 func _exempt(w: Weapon) -> void:
 	for b in w.bodies():
@@ -4390,6 +4444,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	_no_fling()
 	_unground("R")
 	_unground("L")
+	_unground_feet()
 	for p in parts:
 		if p.flinch_t > 0.0:
 			p.flinch_t -= dt
@@ -8246,8 +8301,33 @@ func _free_wedged(side: String, w: Weapon, dt: float) -> void:
 		held[b] = float(held.get(b, 0.0)) + dt
 		if float(held[b]) >= WEDGE_T:
 			held.erase(b)
+			# Only a blade that is in the part's flesh is wedged in it. One pressed against its skin (a spear aimed at a boar that comes on at it, the hand pushed off its mark and the mark behind
+			# the hand for half a second) is merely held off, and was let through the creature's body to its hilt (user: the spear passed through the boar and the basilisk, aimed and no more).
+			if not _blade_in_flesh(w, b):
+				continue
 			w.add_collision_exception_with(b)
 			unwedge.append([w, b, now + 0.35, now + 1.5])
+
+## Whether the weapon is in the flesh of the part, not on it: WEDGE_IN of its points, one every WEDGE_STEP m from the grip to the tip, lie in what the part was made of (a wound's channel as well,
+## VoxelPart.in_hull) with that on every side of them, WEDGE_ROUND of a voxel out. The box round the part is no answer (a big beast's stands a hand's breadth off its flesh). Measured on 18 creatures
+## that came on at an aimed spear: in 20 of the 21 moments the release was about to be asked the spear was not in the part's flesh at all (it was held off at the skin); the one that was had a spear through a neck.
+const WEDGE_STEP := 0.04
+const WEDGE_IN := 2
+const WEDGE_ROUND := 0.25
+static func _blade_in_flesh(w: Weapon, b: VoxelPart) -> bool:
+	var a := w.grip_world()
+	var tip := w.global_position + PD.quat_of(w) * Vector3(0, w.reach, 0)
+	var inv := b.global_transform.affine_inverse()
+	var o := WEDGE_ROUND * b.vf * b.part_scale
+	var n := maxi(2, int(ceil((tip - a).length() / WEDGE_STEP)))
+	var got := 0
+	for i in n + 1:
+		var lp: Vector3 = inv * a.lerp(tip, float(i) / n)
+		if b.in_hull(lp) and b.in_hull(lp + Vector3(o, 0, 0)) and b.in_hull(lp - Vector3(o, 0, 0)) and b.in_hull(lp + Vector3(0, o, 0)) and b.in_hull(lp - Vector3(0, o, 0)) and b.in_hull(lp + Vector3(0, 0, o)) and b.in_hull(lp - Vector3(0, 0, o)):
+			got += 1
+			if got >= WEDGE_IN:
+				return true
+	return false
 
 ## Whether the blade still runs into the part: the part's box, grown a little, crosses the line
 ## from the grip to the tip.
