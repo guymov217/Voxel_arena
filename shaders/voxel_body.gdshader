@@ -100,6 +100,8 @@ const float ROUGH[14] = float[](0.58, 0.97, 0.72, 0.34, 0.38, 0.8, 0.62, 0.1, 0.
 const float METAL[14] = float[](0.0, 0.0, 0.0, 0.85, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12);
 const float SPEC[14] = float[](0.38, 0.16, 0.3, 0.5, 0.5, 0.28, 0.4, 0.75, 0.2, 0.6, 0.55, 0.7, 0.5, 0.2);
 const float GRAIN[14] = float[](0.035, 0.035, 0.06, 0.06, 0.04, 0.09, 0.05, 0.03, 0.08, 0.08, 0.06, 0.04, 0.0, 0.08);
+// The least colour (linear) what a wound bares gives off, whatever it is painted: a dark organ is a deep red in the shade of a cavity, not black (bare_glow).
+const vec3 BARE_FLOOR = vec3(0.55, 0.05, 0.04);
 
 varying vec3 box_pos;
 varying flat float kind_f;
@@ -468,10 +470,16 @@ void fragment() {
 	if (k == 12) {
 		EMISSION += c * (2.2 + 0.4 * sin(TIME * 2.0 + seed * 6.0));
 	}
-	if (bare_glow > 0.0 && (k == 9 || k == 6)) {
-		// The flesh and the bone a beast's wound bares are never a black hole: in the shade of the
-		// wound they still show as themselves, red or ivory (user: the boar looks hollow).
-		EMISSION += c * bare_glow * (k == 9 ? 1.0 : 0.55);
+	if (bare_glow > 0.0 && k != 12) {
+		// What a wound bares is never a black hole: in the shade of the wound the flesh, the organs and
+		// the bone still show as themselves, red or ivory (user: the boar, the gorilla, the giant under
+		// the anvil look hollow). Every kind a wound's drawing holds: the flesh (9), the muscle it bares
+		// under a hide, a scale or a shell (8, 10, 11: the colour a wound gives them is the muscle's, the
+		// kind is the voxel's own), the bone (6), and the torn edge of the skin (0: the clotted lips of a
+		// crater were a third of a giant's, and the darkest). No organ nor clot is darker than BARE_FLOOR
+		// (the liver's 0.37, 0.10, 0.07 is black in a cavity's shade at any glow).
+		vec3 bared = k == 6 ? c * 0.55 : max(c, BARE_FLOOR * (k == 0 ? 0.5 : 1.0));
+		EMISSION += bared * bare_glow;
 	}
 	if (k == 0) {
 		// Skin: light through the thin edges, warm.

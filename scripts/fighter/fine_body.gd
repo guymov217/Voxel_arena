@@ -34,14 +34,14 @@ const WET_SMEAR := 0.6
 const BONE := Color(0.93, 0.89, 0.8)
 const BARE_GLOW := 0.5    # how much of its own colour a beast's bared flesh gives off in the shade of its wound (it was 0.22: the muscle, the bone and the organs of a deep cut were there, and dark in the shade
                           # of its rim, a black cavity to the eye: user, the gorilla and the boar look hollow, not full of bone, muscle and organs)
-## A man's wound that bares this many voxels is a crater (an anvil's, a giant's blow), and what it bares gives off CRATER_GLOW of its own colour in the shade of it, as a beast's wound does all the
-## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
-const CRATER_VOXELS := 150
-const CRATER_GLOW := 0.35
-## A beast's wound that has grown to a crater (the anvil's, a blast's, a dozen heavy blows') gives off more than its small wounds do, as a man's does (user: the gorilla looks hollow after a hit in the
-## shoulder: the far wall of a deep cavity in the shade of its own rim was black).
-const CRATER_GLOW_BEAST := 0.8
-const CRATER_VOXELS_BEAST := 60   # (a beast's: a zweihander's three blows are that, and its cavity is as deep as a crater's)
+## A wound that bares this many voxels is a crater (an anvil's, a giant's blow, a zweihander's three, a dozen of a sword's), and what it bares gives off CRATER_GLOW of its own colour, and at the least
+## the shader's BARE_FLOOR of one, in the shade of it (a beast's wound gives off BARE_GLOW from its first voxel): the floor of a crater that faces away from the sun was a black hole to look into
+## (user, the anvil: "he looks hollow inside"; the gorilla hit in the shoulder; the giant under the anvil again, with the sun behind him). 0.35 of his own colours was not enough: the arena's tone
+## mapping (ACES, exposure 0.8) takes an emission of 0.24 to 44 of 255, a liver is 0.37, 0.10, 0.07, the clotted lips of the cut were a third of the cells of his crater and the darkest, and every
+## kind but flesh and bone (a hide's muscle, the skin's torn edge) was lit by nothing. Measured on the pixels of the wound itself (tests/test_nothing_hollow.gd; README, "Nothing hollow"). The same
+## for a man, a giant and a beast. Cuts and stabs, which bare a few dozen of a man, are as they were.
+const CRATER_VOXELS := 60
+const CRATER_GLOW := 1.0
 ## Blood as the new look draws it, over the skin and in a cut: a brighter red than the body's own
 ## mark (VoxelPart.SMEAR), which the fine voxels' shading took down to a brown that read as shadow
 ## on the new men's muscles (user: the damage did not show on the new gladiators as it had).
@@ -1739,13 +1739,13 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 ## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow (a beast's always are, a little: BARE_GLOW; more in a crater).
 static func _crater_glow(p: VoxelPart) -> void:
 	var fine: Dictionary = p.fine
-	if (fine.wound as Dictionary).size() < (CRATER_VOXELS_BEAST if fine.get("beast", false) else CRATER_VOXELS):
+	if (fine.wound as Dictionary).size() < CRATER_VOXELS:
 		return
 	var mi = fine.get("wmi")
 	if mi == null or not is_instance_valid(mi) or fine.get("crater") == mi:
 		return
 	fine.crater = mi   # (the wound's drawing it was set on: a drawing made anew is lit anew)
-	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW_BEAST if fine.get("beast", false) else CRATER_GLOW)
+	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW)
 
 ## An alive voxel with a dead one of the part beside it (a face open on the wound).
 static func _open(p: VoxelPart, i: int) -> bool:

@@ -142,6 +142,32 @@ func test_limb_roots_are_where_a_full_scan_puts_them() -> void:
 		if e:
 			m.entities.erase(e); m.combat.fighters.erase(f); f.queue_free()
 			await get_tree().physics_frame
+	# The creatures' flesh is grown to their drawing (tools/grow_beasts.py) and no limb of any of them is rooted in the air in the data any more (the arms of the gorilla were, on the rounded corners of its
+	# chest). The case the rule is for is made here: the first limb of a gorilla's trunk jointed on each corner of the trunk's box in turn, the corners of a rounded body where there is no flesh, and the
+	# root must come to the flesh where the scan puts it.
+	var gm = m.spawn_beast({"beast": "gorilla", "team": 1, "pos": Vector3(0, 0.1, 0), "yaw": 0.0})
+	var gt: VoxelPart = gm.f.torso
+	var ch0: VoxelPart = gt.child_parts[0]
+	var keep: Vector3 = ch0.pa
+	var hx0: Vector3 = gt.half_ext / 0.95
+	for sx in [-1.0, 1.0]:
+		for sy in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				ch0.pa = Vector3(sx * hx0.x, sy * hx0.y, sz * hx0.z)
+				var want_c := _scanned_anchor(gt, ch0)
+				gt._anchors.erase(ch0)
+				var got_c: Vector3 = gt.anchor_point(ch0)
+				n += 1
+				if not want_c.is_equal_approx(ch0.pa):
+					moved += 1
+				if got_c != want_c:
+					bad.append("corner %s: %s vs %s" % [str(ch0.pa), str(got_c), str(want_c)])
+	ch0.pa = keep
+	gt._anchors.erase(ch0)
+	m.entities.erase(gm)
+	m.combat.fighters.erase(gm.f)
+	gm.f.queue_free()
+	await get_tree().physics_frame
 	t.check(bad.is_empty(), "every one of %d limb roots (%d moved onto the flesh) where the scan puts it (%s)" % [n, moved, "; ".join(bad.slice(0, 4))])
 	t.check(moved > 0, "some roots lie in the air and are moved onto the flesh (%d)" % moved)
 	t.check(t_new * 3 < t_scan, "found in a third of the scan's time or less (%.1f ms against %.1f)" % [t_new / 1000.0, t_scan / 1000.0])
