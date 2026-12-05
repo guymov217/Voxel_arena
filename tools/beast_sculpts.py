@@ -3837,13 +3837,11 @@ def _hound_head(S, g, R, pos, half, gape=0.3, key="hound"):
     nose = ell_o(sub, L(0, 0.02, 0.9), R, (0.18 * hx, 0.13 * hy, 0.1 * hz))
     sk = smin(sk, nose, 0.02)
     S.mark(key + "_nose", nose, sub)
-    # the lower jaw hung open, the mouth between
+    # the lower jaw hung open, the mouth between: ONE jaw, a broad bar from the throat to the chin (it was two rods splayed apart and an ellipsoid between them, and a head read as having three
+    # jaws: user, the Cerberus)
     chin = L(0, -0.52 - gape, 0.66)
-    jaw = None
-    for s in (-1, 1):
-        j = cap(sub, L(s * 0.36, -0.3, -0.3), chin + ax * (s * 0.12 * hx), 0.2 * m, 0.13 * m)
-        jaw = j if jaw is None else smin(jaw, j, 0.08 * m)
-    jaw = smin(jaw, ell_o(sub, L(0, -0.48 - 0.5 * gape, 0.22), R, (0.28 * hx, 0.12 * hy, 0.46 * hz)), 0.05 * m)
+    jaw = cap(sub, L(0, -0.32, -0.3), chin, 0.28 * m, 0.2 * m)
+    jaw = smin(jaw, ell_o(sub, L(0, -0.46 - 0.5 * gape, 0.22), R, (0.3 * hx, 0.13 * hy, 0.5 * hz)), 0.05 * m)
     sk = smin(sk, jaw, 0.05 * m)
     mouth = ell_o(sub, L(0, -0.3 - 0.5 * gape, 0.3), R, (0.3 * hx, 0.1 * hy + 0.3 * gape * hy, 0.56 * hz))
     sk = smax(sk, -mouth, 0.02)
@@ -3959,18 +3957,25 @@ def cerberus(sp, g):
     eyes = []
     for Rh, hp, hh in heads:
         eyes += _hound_head(S, g, Rh, hp, hh, 0.32)
-    # The collar: a band of iron round the roots of the three necks, spiked.
+    # The collar: a band of iron round the roots of the three necks, spiked. It lies ON the chest, as a hound's collar lies on the neck it is put round (it was a hoop a third of a metre and more in
+    # front of the chest, right under the three heads' jaws: it read as a third jaw to each, user, the Cerberus, "three jaws"): the chest's own outline at the collar's height, a little proud of it.
     Rc, cpos, chalf = K["collar"]
-    sub = _around(g, [cpos - chalf * 1.6, cpos + chalf * 1.6 + np.array([0, 0.2, 0.2])], 0.1)
-    band = smax(np.abs(ell(sub, cpos + np.array([0, 0.04, -0.12]), (chalf[0] * 1.05, chalf[1] * 1.6, chalf[2] * 4.2))) - 0.04, np.abs(sub.Y - cpos[1] - 0.04) - chalf[1] * 0.55, 0.02)
+    cy0 = float(cpos[1]) + 0.04
+    chc = np.array([0.0, cy - 0.04 * H, zc + 0.45 * Lz])        # (the middle of the chest the trunk's ellipsoid is laid on, above)
+    sq = math.sqrt(max(0.0, 1.0 - ((cy0 - chc[1]) / (0.92 * H)) ** 2))
+    rx, rz = 0.84 * W * sq + 0.035, 0.56 * Lz * sq + 0.035
+    cc = np.array([0.0, cy0, chc[2]])
+    sub = _around(g, [cc - np.array([rx + 0.2, 0.3, rz + 0.2]), cc + np.array([rx + 0.2, 0.3, rz + 0.2])], 0.1)
+    band = smax(np.abs(ell(sub, cc, (rx, 0.34, rz))) - 0.03, np.abs(sub.Y - cy0) - chalf[1] * 0.55, 0.02)
     S.add(band, 0.0, sub)
     S.mark("collar", band, sub)
     for i in range(9):
         a = -1.25 + 2.5 * i / 8
-        dirv = np.array([math.sin(a), 0.0, math.cos(a)])
-        p0 = cpos + np.array([0, 0.04, -0.12]) + np.array([chalf[0] * 1.05 * math.sin(a), 0.0, chalf[2] * 4.2 * math.cos(a)])
-        sub2 = _around(g, [p0, p0 + dirv * 0.12], 0.08)
-        spk = cap(sub2, p0 - dirv * 0.02, p0 + dirv * 0.12, 0.045, 0.008)
+        nrm = np.array([math.sin(a) / rx, 0.0, math.cos(a) / rz])
+        nrm = nrm / np.linalg.norm(nrm)
+        p0 = cc + np.array([rx * math.sin(a), 0.0, rz * math.cos(a)])
+        sub2 = _around(g, [p0, p0 + nrm * 0.12], 0.08)
+        spk = cap(sub2, p0 - nrm * 0.02, p0 + nrm * 0.09, 0.04, 0.008)
         S.add(spk, 0.0, sub2)
         S.mark("spike", spk, sub2)
     # The ridge of bristles down the back from the withers, in tufts.
