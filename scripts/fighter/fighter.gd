@@ -757,8 +757,9 @@ func build(spawn: Vector3, yaw_: float, loadout: Dictionary, opts := {}) -> void
 			return
 	else:
 		Physique.dress(self)
-	# A giant of myth is struck where he is drawn, in any look (FineBody.fit_giant).
+	# A giant of myth is struck where he is drawn, in any look (FineBody.fit_giant), and a man as his build is sculpted (fit_man).
 	FineBody.fit_giant(self)
+	FineBody.fit_man(self)
 	var main = loadout.get("main")
 	var off = loadout.get("off")
 	# A blade arm carries its own blade; a hook carries nothing.
@@ -8303,7 +8304,9 @@ func _free_wedged(side: String, w: Weapon, dt: float) -> void:
 			held.erase(b)
 			# Only a blade that is in a creature's flesh is wedged in it. One pressed against its skin (a spear aimed at a boar that comes on at it, the hand pushed off its mark and the mark behind
 			# the hand for half a second) is merely held off, and was let through the creature's body to its hilt (user: the spear passed through the boar and the basilisk, aimed and no more).
-			# A man's release is as it was (the owner's report is of creatures): the same flaw lets a weapon pressed on a man through him, and holding it off there changes how every melee of men goes: the owner's to say.
+			# A man's release is as it was (the owner's report is of creatures): the same flaw lets a weapon pressed on a man through him, and holding it off there changes how a melee of men goes (tried
+			# for a man's and a giant's, #444: an axe pressed on a head ends against his arm and trunk instead of on the head, tests/test_arms; the lead axe's hand goes at 0.88 of the wooden one's where
+			# 0.85 is asked, tests/test_heft): the owner's to say.
 			if (b as VoxelPart).fighter is Beast and not _blade_in_flesh(w, b):
 				continue
 			w.add_collision_exception_with(b)
@@ -8324,7 +8327,7 @@ static func _blade_in_flesh(w: Weapon, b: VoxelPart) -> bool:
 	var got := 0
 	for i in n + 1:
 		var lp: Vector3 = inv * a.lerp(tip, float(i) / n)
-		if b.in_hull(lp) and b.in_hull(lp + Vector3(o, 0, 0)) and b.in_hull(lp - Vector3(o, 0, 0)) and b.in_hull(lp + Vector3(0, o, 0)) and b.in_hull(lp - Vector3(0, o, 0)) and b.in_hull(lp + Vector3(0, 0, o)) and b.in_hull(lp - Vector3(0, 0, o)):
+		if b.drawn_at(lp) and b.in_hull(lp) and b.in_hull(lp + Vector3(o, 0, 0)) and b.in_hull(lp - Vector3(o, 0, 0)) and b.in_hull(lp + Vector3(0, o, 0)) and b.in_hull(lp - Vector3(0, o, 0)) and b.in_hull(lp + Vector3(0, 0, o)) and b.in_hull(lp - Vector3(0, 0, o)):
 			got += 1
 			if got >= WEDGE_IN:
 				return true

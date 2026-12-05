@@ -52,7 +52,10 @@ func test_every_blow_on_a_beast_shows() -> void:
 
 ## What a beast may do beside a man who stands there, by kind: [the fewest strikes in 25 s, the longest it may stand by him without one (s)]. The lion and the boar charge and back off in rounds, and with the dice
 ## each fight draws they stood by him anywhere from 3 to 11 s (the lion) and from 5 to 15 s (the boar) over ten seeds: the limits lie above that, where a beast that stands idle by him (none in 25 s) still fails them.
-const STAND_BY := {"wolf": [4, 8.0], "lion": [4, 12.0], "boar": [3, 16.0]}
+## The wolf's head is cut to the sculpt it is drawn as (#444: its box stood out of the drawn head, 55% of the blows on it struck air, and the bite reached through that), and it bites a little less
+## often for it: over thirty seeds, 4 to 12 strikes in 25 s and its longest wait by him 2.9 to 5.7 s with the box, 4 to 10 strikes (7.5 on average, 8.5 before) and 3 to 10.9 s (4.8 on average, 3.6 before;
+## two seeds in thirty past 8 s) with the head as it is drawn; with only its head left as it was, as the box: 8.5 and 3.7 as before, so it is the head's, and the limit lies above that.
+const STAND_BY := {"wolf": [3, 14.0], "lion": [4, 12.0], "boar": [3, 16.0]}
 
 func test_a_beast_close_to_a_man_keeps_going_for_him() -> void:
 	for sp in ["wolf", "lion", "boar"]:

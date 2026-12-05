@@ -280,21 +280,27 @@ func test_the_physician_between_rounds_rebuilds_the_man() -> void:
 	m.queue_free()
 
 func test_an_elephant_stomp_crushes_what_it_lands_on() -> void:
-	var m := _match()
-	var e = m.spawn_fighter({"kind": "bot", "name": "V", "loadout": {}, "team": 0, "pos": Vector3(0, 0, 2.6), "yaw": PI})
-	e.erase("bot")
-	e.drive = func(_e): return {}
-	var v: Fighter = e.f
-	m.me.f.teleport(Vector3(0, 0, -12))
-	var be = m.spawn_beast({"beast": "elephant", "team": Match.ENEMY_TEAM, "pos": Vector3(0, 0.1, 0), "yaw": 0.0, "harmless": true})
-	await _steps(60)
-	var before: int = v.parts.reduce(func(a, p): return a + p.alive_count, 0)
-	m._stomp(be.f)
-	await _steps(5)
-	var after: int = v.parts.reduce(func(a, p): return a + p.alive_count, 0)
-	t.check(before - after >= 20, "a crater crushed into him (%d voxels)" % (before - after))
-	t.check(v.state != "stand", "and he is knocked off his feet")
-	m.queue_free()
+	# (What the foot comes down on is what of him the beast's body touches, and that is his trunk, his head or a forearm hanging before it, by a hair of how the beast is drawn and how he
+	# stands: in twenty stomps (#444), a man 2.2 to 3 m before it with the beast's hull and his shins cut to what they are drawn as, or either of them not, the crater was 13 to 26 voxels (23 to
+	# 26 in his trunk and his head, 13 to 25 in a forearm) and he was knocked down in every one. One man 2.6 m off, and 20 voxels asked, was a trunk's crater: with the hull cut to the sculpt
+	# the elephant touches a forearm there. So three distances, and what the least part gives is asked.)
+	for zd in [2.2, 2.6, 3.0]:
+		var m := _match()
+		var e = m.spawn_fighter({"kind": "bot", "name": "V", "loadout": {}, "team": 0, "pos": Vector3(0, 0, zd), "yaw": PI})
+		e.erase("bot")
+		e.drive = func(_e): return {}
+		var v: Fighter = e.f
+		m.me.f.teleport(Vector3(0, 0, -12))
+		var be = m.spawn_beast({"beast": "elephant", "team": Match.ENEMY_TEAM, "pos": Vector3(0, 0.1, 0), "yaw": 0.0, "harmless": true})
+		await _steps(60)
+		var before: int = v.parts.reduce(func(a, p): return a + p.alive_count, 0)
+		m._stomp(be.f)
+		await _steps(5)
+		var after: int = v.parts.reduce(func(a, p): return a + p.alive_count, 0)
+		t.check(before - after >= 10, "%.1f m off: a crater crushed into him (%d voxels)" % [zd, before - after])
+		t.check(v.state != "stand", "%.1f m off: and he is knocked off his feet" % zd)
+		m.queue_free()
+		await get_tree().process_frame
 
 func test_on_one_leg_he_hops() -> void:
 	var m := _match()

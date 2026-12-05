@@ -1124,10 +1124,47 @@ var fit_slabs: Array = []
 ## beast's head, drawn round in its box, was hit in the air at the box's corners, user.)
 var tight := false
 
-func fit_to(slabs: Array) -> void:
+## And, for a part of a beast, which cells of its collider (dims) its sculpt draws in (one byte each): a cell of its collider is not solid where the sculpt draws nothing, whatever flesh the hull has
+## there (FineBody.mask_of); where it draws, the collider is the flesh's as ever (and the cell of margin beside it). Skin drawn with no flesh under it (a mane, a plume, a hump past its voxels) is
+## not struck: a blow on it would take flesh far from where it landed. Empty: the flesh alone.
+var fit_mask := PackedByteArray()
+
+func fit_to(slabs: Array, mask := PackedByteArray()) -> void:
 	fit_slabs = slabs
+	fit_mask = mask
 	if main_shape != null:
 		fit_collider()
+
+## How far a point (own frame) is from the part as it is drawn, for a part fitted to slabs: the least over them (0 inside one). INF where it has none.
+func slab_distance(l: Vector3) -> float:
+	var d := INF
+	for sl: AABB in fit_slabs:
+		var c := sl.get_center()
+		var h := sl.size * 0.5
+		d = minf(d, Vector3(maxf(0.0, absf(l.x - c.x) - h.x), maxf(0.0, absf(l.y - c.y) - h.y), maxf(0.0, absf(l.z - c.z) - h.z)).length())
+	return d
+
+## Whether the point (own frame) lies where the part is drawn: not out of the slabs it is fitted to, nor in a cell of its collider its sculpt draws nothing in. (A part not fitted is drawn
+## everywhere its voxels are.) The hull's flesh that stands out of the drawn body is no place to say a blade is in, nor one a blow lands at.
+func drawn_at(lp: Vector3) -> bool:
+	if not fit_slabs.is_empty():
+		var inside := false
+		for sl: AABB in fit_slabs:
+			if sl.has_point(lp):
+				inside = true
+				break
+		if not inside:
+			return false
+	if not fit_mask.is_empty():
+		var k := half_ext * 2.0 / Vector3(dims)
+		var cx := floori((lp.x + half_ext.x) / k.x)
+		var cy := floori((lp.y + half_ext.y) / k.y)
+		var cz := floori((lp.z + half_ext.z) / k.z)
+		if cx < 0 or cy < 0 or cz < 0 or cx >= dims.x or cy >= dims.y or cz >= dims.z:
+			return false
+		if fit_mask[cx + dims.x * (cy + dims.y * cz)] == 0:
+			return false
+	return true
 
 ## Boxes laid over the skin a man is drawn with where none of his colliders reaches (FineBody
 ## shells: the shoulders and the trapezius of his sculpt stand a hand's breadth out of the boxes his
@@ -3646,10 +3683,13 @@ func fit_collider() -> void:
 	var any := 0
 	# A cell stops a blade until most of it is gone (a quarter left): at half, a cell that still
 	# looked whole (a few fine voxels out of its eight) let a blade in through an unbroken face.
+	var masked := fit_mask.size() == n
 	for c in n:
 		solid[c] = 1 if (total[c] > 0 and live[c] * 4 >= total[c]) else 0
 		if total[c] > 0 and solid[c] == 0:
 			holes += 1
+		if masked and fit_mask[c] == 0:
+			solid[c] = 0   # (the sculpt draws nothing there: no flesh of the hull's is struck in the air)
 		any += solid[c]
 	if holes == 0 and not tight:
 		if not fit_slabs.is_empty():
@@ -3666,7 +3706,7 @@ func fit_collider() -> void:
 		_index_air(w, h, d)
 	var fleshy := solid.duplicate()
 	for j in _air_of.size():
-		if fleshy[_air_by[j]] != 0:
+		if fleshy[_air_by[j]] != 0 and (not masked or fit_mask[_air_of[j]] != 0):
 			solid[_air_of[j]] = 1
 	var k := half_ext * 2.0 / Vector3(w, h, d)
 	var bl: Array = Greedy.boxes(w, h, d, solid)
@@ -4211,10 +4251,13 @@ func line_in(from: Vector3, dir: Vector3, reach_in: float) -> Vector2:
 	var lps := local_positions()
 	var lo := INF
 	var hi := -INF
+	var fitted := not fit_slabs.is_empty() or not fit_mask.is_empty()
 	for i in lps.size():
 		var rel := lps[i] - o
 		var u := rel.dot(d)
 		if (rel - d * u).length_squared() <= r * r:
+			if fitted and not drawn_at(lps[i]):
+				continue   # (flesh of the hull's that stands out of the body as it is drawn: nothing was struck there)
 			lo = minf(lo, u)
 			hi = maxf(hi, u)
 	if lo > reach_in or hi < 0.0:

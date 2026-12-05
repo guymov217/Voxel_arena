@@ -46,6 +46,8 @@ static func box_distance(part: VoxelPart, p: Vector3) -> float:
 	var l: Vector3 = part.global_transform.affine_inverse() * p
 	var he: Vector3 = part.half_ext
 	var d := Vector3(maxf(0.0, absf(l.x) - he.x), maxf(0.0, absf(l.y) - he.y), maxf(0.0, absf(l.z) - he.z)).length()
+	if not part.fit_slabs.is_empty():
+		d = part.slab_distance(l)   # (a part fitted to the body his build draws: the boxes of that, not the box he is made in)
 	if d > 0.0 and not part.skin_shapes.is_empty():
 		d = minf(d, float(part.skin_near(p)[0]))
 	return d
@@ -56,6 +58,8 @@ static func box_reaches(part: VoxelPart, p: Vector3, r: float) -> bool:
 	var l: Vector3 = part.global_transform.affine_inverse() * p
 	var he: Vector3 = part.half_ext
 	var d := Vector3(maxf(0.0, absf(l.x) - he.x), maxf(0.0, absf(l.y) - he.y), maxf(0.0, absf(l.z) - he.z)).length()
+	if not part.fit_slabs.is_empty():
+		d = part.slab_distance(l)
 	var far := r > 0.17
 	if d <= 0.0 or (far and d < r):
 		return true
@@ -187,10 +191,20 @@ func _grip_close(hold: Dictionary, dt: float) -> void:
 	if k >= 1.0:
 		hold.erase("close")
 
-## The point of `part`'s box nearest `p`.
+## The point of `part`'s box nearest `p`; of the boxes it is drawn with where it is fitted to them (a man's shin, a giant's limbs: box_distance reads the same).
 static func box_point(part: VoxelPart, p: Vector3) -> Vector3:
 	var xf := part.global_transform
 	var l: Vector3 = xf.affine_inverse() * p
+	if not part.fit_slabs.is_empty():
+		var best := INF
+		var at := Vector3.ZERO
+		for sl: AABB in part.fit_slabs:
+			var q := Vector3(clampf(l.x, sl.position.x, sl.end.x), clampf(l.y, sl.position.y, sl.end.y), clampf(l.z, sl.position.z, sl.end.z))
+			var d := q.distance_squared_to(l)
+			if d < best:
+				best = d
+				at = q
+		return xf * at
 	var he: Vector3 = part.half_ext
 	return xf * Vector3(clampf(l.x, -he.x, he.x), clampf(l.y, -he.y, he.y), clampf(l.z, -he.z, he.z))
 

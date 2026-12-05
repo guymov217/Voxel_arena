@@ -888,10 +888,177 @@ static func fit_giant(f) -> void:
 		var kept := slabs_kept(p, d.get("fit", PackedInt32Array()), vox)
 		p.fit_to(kept if not kept.is_empty() else slabs(p, _layout(p, d, bn + "|" + String(p.part_name) + "|" + str(snappedf(vox, 0.00001)), false)))
 
+## A man's shins are cut to what his build draws, as a giant's limbs are (user, #444: "do for every character the check you do for the giant: that the hits on the enemies match where they are
+## drawn"): the new look's men are drawn slimmer than the blocks they are made of, a calf most (a shin's box a hand wider than the calf on screen: 49% and 51% of the blows on a recruit's shins
+## were struck where nothing was drawn, one in eight of all the blows on a man). Read off the build's sculpt, not off what is drawn, as the fight reads his outline (Fighter._outline): the same in
+## every look, with a screen or without. The weight, the inertia and the joints stay the box's. A giant has his own fit (fit_giant), a beast its own (fit_beast). What is left alone is left for
+## what a fight does with it, each measured by the suites that read it (the failing ones run again with the shin cut to every drawn inch, the foot too, and with the forearms cut as well):
+##   - the foot (the lowest layer of the shin) keeps the block's width and depth: cut to the drawn foot (9.6 cm of the block's 21), kicks did 17 of harm each where 12 is the limit, a push
+##     kick landed at none of four distances on a boar, the spikes of a trap hit none of his feet, a colossus took no hold of a man lying, a warhammer missed a man lying on the sand and a
+##     lean was not learnt (tests/test_materials, test_push_kick, test_spectacle, test_stoop, test_fight, test_lean);
+##   - his forearms, drawn slimmer than their blocks too (4 to 7% of the blows on them in the air), are not cut: with them cut a push kick landed on his thigh and not his belly, and kicks did
+##     15 to 16 of harm each (tests/test_push_kick, test_materials);
+##   - the thighs, the trunk, the head and the upper arms are drawn as they are made (nine tenths of their blocks), and the boxes stay.
+const FIT_MAN_PARTS := ["shinL", "shinR"]
+static func fit_man(f) -> void:
+	if f is Beast or Physique.giant_of(f) != "" or not fit_on:
+		return
+	var bn := Physique.build_of(f)
+	if not BUILDS.has(bn):
+		return
+	for p: VoxelPart in f.parts:
+		if p.missing or p.prosthetic != "" or not FIT_MAN_PARTS.has(String(p.part_name)):
+			continue
+		var d := part_data(bn, String(p.part_name))
+		if d.is_empty() or (d.sub as PackedInt32Array).size() != p.grid.x * p.grid.y * p.grid.z:
+			continue
+		var slabs := _keep_foot(p, slabs_of(p, d, SLAB_SAME_FIT))
+		var vol := 0.0
+		for sl: AABB in slabs:
+			vol += sl.size.x * sl.size.y * sl.size.z
+		if vol >= FIT_MAN_BELOW * p.half_ext.x * p.half_ext.y * p.half_ext.z * 8.0:
+			continue   # (a build whose shin is drawn near its block keeps the block)
+		p.fit_to(slabs)
+
+## The slabs of a shin with its foot layer (the lowest along its line) at the block's width and depth.
+static func _keep_foot(p: VoxelPart, slabs: Array) -> Array:
+	var ax: int = p._root_axis()[0]
+	var he := p.half_ext
+	var out := slabs.duplicate()
+	if out.is_empty():
+		return out
+	var low := 0
+	for i in out.size():
+		if (out[i] as AABB).position[ax] < (out[low] as AABB).position[ax]:
+			low = i
+	var sl: AABB = out[low]
+	var pos := sl.position
+	var size := sl.size
+	for a in 3:
+		if a != ax:
+			pos[a] = -he[a]
+			size[a] = he[a] * 2.0
+	out[low] = AABB(pos, size)
+	return out
+
+## A beast's colliders are kept to the body its sculpt draws (user, #444): its hull stands out of its drawn body by a third in a boar, a bear, an elephant, and a third of the blows on
+## the boar struck where nothing was drawn. A cell of a part's collider is solid where its sculpt draws and the flesh there is whole, or where it draws with no flesh under it
+## (VoxelPart.fit_mask); only a part whose collider is not the body it draws is fitted, the others keep their boxes (a box costs a step). Read off the sculpt whichever look is drawn, as
+## Beast._fit_insides reads it. Skin standing proud of the hide (fur, plates, plumes, a crest) is not struck: only the body is. The tail of one that flies is left whole: a dragon whose tail is
+## cut to its sculpt does not take off to come at a man (0 of 8 starts closed 4 m of 10 in nine seconds, 4 of 8 with it whole: tests/test_gait), where every other part of it, and of all the
+## others (four starts of each of the 27: the distance they closed within a metre of what they closed before, but for one start of a manticore's, which does not come at him in the same two of twelve
+## starts with the fits and without), is as it was.
+static func fit_beast(b) -> void:
+	if not fit_on:
+		return
+	var species_ := String(b.species)
+	var flies: bool = bool((Data.beasts.get(species_, {}) as Dictionary).get("flies", false))
+	for p: VoxelPart in b.parts:
+		if p.missing or p.prosthetic != "" or (flies and String(p.part_name).begins_with("tail")):
+			continue
+		var d := beast_data(species_, String(p.part_name))
+		if d.is_empty() or not d.has("sub") or (d.sub as PackedInt32Array).size() != p.grid.x * p.grid.y * p.grid.z:
+			continue
+		var mask := mask_of(p, d)
+		if differ(p, mask) >= FIT_DIFFER:
+			p.fit_to([], mask)
+
+static var fit_on := true   # (probes: off, to see what the colliders were)
+## Two layers of a part's slabs are one box when their edges lie within this much of one another (m at a man's size): a giant's, as he was made; a man's, which are many more, a little
+## coarser (49 boxes became 13 of them: the boxes cost a step each, and 2 cm lies within the cells a man is drawn in).
+const SLAB_SAME := 0.012
+const SLAB_SAME_FIT := 0.02
+## A man's part is fitted when its slabs hold less than this share of its box.
+const FIT_MAN_BELOW := 0.7
+## A beast's part is fitted when this share of the cells of its collider lies where its sculpt draws nothing.
+const FIT_DIFFER := 0.1
+
+## The cells of a part's collider (VoxelPart.dims, as fit_collider indexes them) that its sculpt draws in: any voxel the sculpt draws something over (skin cells, or a voxel drawn whole), and any
+## fine cell it lays, even past the part's own voxels.
+static func mask_of(p: VoxelPart, d: Dictionary) -> PackedByteArray:
+	var dims := p.dims
+	var mask := PackedByteArray()
+	mask.resize(dims.x * dims.y * dims.z)
+	var res := Data.body_res
+	var g := p.grid
+	var sub: PackedInt32Array = d.sub
+	for x in g.x:
+		for y in g.y:
+			for z in g.z:
+				if sub[(x * g.y + y) * g.z + z] != 0:
+					var c := x / res + dims.x * (y / res + dims.y * (z / res))
+					if c >= 0 and c < mask.size():
+						mask[c] = 1
+	var cells: PackedInt32Array = d.cells
+	var fr := 2 * res   # (a fine cell is half a voxel: four to a cell of the collider)
+	for s in cells.size() / CELL:
+		var o := s * CELL
+		var cx := floori(float(cells[o]) / fr)
+		var cy := floori(float(cells[o + 1]) / fr)
+		var cz := floori(float(cells[o + 2]) / fr)
+		if cx < 0 or cy < 0 or cz < 0 or cx >= dims.x or cy >= dims.y or cz >= dims.z:
+			continue
+		mask[cx + dims.x * (cy + dims.y * cz)] = 1
+	return mask
+
+## How much of a part's collider lies where its sculpt draws nothing: the cells of the collider that the sculpt does not draw in, over the cells of the collider (0 none, 1 all).
+static func differ(p: VoxelPart, mask: PackedByteArray) -> float:
+	var dims := p.dims
+	var he := p.half_ext
+	var sz := he * 2.0 / Vector3(dims)
+	var boxes: Array = []
+	if p.split:
+		for cs in p.boxes:
+			var bs: BoxShape3D = (cs as CollisionShape3D).shape
+			boxes.append(AABB((cs as CollisionShape3D).position - bs.size * 0.5, bs.size))
+	else:
+		boxes.append(AABB(-he, he * 2.0))
+	var cover := 0
+	var air := 0
+	for z in dims.z:
+		for y in dims.y:
+			for x in dims.x:
+				var c := Vector3(x + 0.5, y + 0.5, z + 0.5) * sz - he
+				for b: AABB in boxes:
+					if b.has_point(c):
+						cover += 1
+						if mask[x + dims.x * (y + dims.y * z)] == 0:
+							air += 1
+						break
+	return float(air) / float(maxi(1, cover))
+
+## The slabs of a part (as `slabs`) straight from its sculpt's data, no layout built: each fine voxel's place is the corner it was sculpted at, and it counts where it lies over a voxel of the part.
+static func slabs_of(p: VoxelPart, d: Dictionary, same := SLAB_SAME) -> Array:
+	var ax: int = p._root_axis()[0]
+	var n: int = p.dims[ax]
+	var he := p.half_ext
+	var cell: float = he[ax] * 2.0 / float(n)
+	var vox := p.vf * p.part_scale
+	var fsz := vox / 2.0
+	var lo_p := -Vector3(p.grid) * vox * 0.5
+	var cells: PackedInt32Array = d.cells
+	var lo := []
+	var hi := []
+	for k in n:
+		lo.append(Vector3.INF)
+		hi.append(-Vector3.INF)
+	var h := Vector3.ONE * fsz * 0.5
+	for s in cells.size() / CELL:
+		var o := s * CELL
+		if p._cell(cells[o + 3], cells[o + 4], cells[o + 5]) < 0:
+			continue
+		var c := lo_p + (Vector3(cells[o], cells[o + 1], cells[o + 2]) + Vector3(0.5, 0.5, 0.5)) * fsz
+		if absf(c[ax]) > he[ax]:
+			continue   # (over the joint, on the part beside it)
+		var k := clampi(int(floor((c[ax] + he[ax]) / cell)), 0, n - 1)
+		lo[k] = (lo[k] as Vector3).min(c - h)
+		hi[k] = (hi[k] as Vector3).max(c + h)
+	return _slab_boxes(p, lo, hi, same)
+
 ## What is drawn of a part (its fine voxels that lie over a voxel of it), as boxes laid along it
 ## (own frame): one to each layer of its box along the line it hangs by, round what is drawn in
 ## that layer and never past the box, layers alike taken as one.
-static func slabs(p: VoxelPart, L: Dictionary) -> Array:
+static func slabs(p: VoxelPart, L: Dictionary, same := SLAB_SAME) -> Array:
 	var ax: int = p._root_axis()[0]
 	var n: int = p.dims[ax]
 	var he := p.half_ext
@@ -913,7 +1080,7 @@ static func slabs(p: VoxelPart, L: Dictionary) -> Array:
 		var k := clampi(int(floor((c[ax] + he[ax]) / cell)), 0, n - 1)
 		lo[k] = (lo[k] as Vector3).min(c - h)
 		hi[k] = (hi[k] as Vector3).max(c + h)
-	return _slab_boxes(p, lo, hi)
+	return _slab_boxes(p, lo, hi, same)
 
 ## The same boxes from a build's kept fit (`fit`: the axis of the part's line, then for each row
 ## of fine voxels along it its place and the least and the greatest places, the other two ways,
@@ -955,7 +1122,7 @@ static func slabs_kept(p: VoxelPart, fit: PackedInt32Array, vox: float) -> Array
 		hi[k] = (hi[k] as Vector3).max(c1 + h)
 	return _slab_boxes(p, lo, hi)
 
-static func _slab_boxes(p: VoxelPart, lo: Array, hi: Array) -> Array:
+static func _slab_boxes(p: VoxelPart, lo: Array, hi: Array, same_within := SLAB_SAME) -> Array:
 	var ax: int = p._root_axis()[0]
 	var n: int = p.dims[ax]
 	var he := p.half_ext
@@ -978,7 +1145,7 @@ static func _slab_boxes(p: VoxelPart, lo: Array, hi: Array) -> Array:
 			var last: AABB = out[out.size() - 1]
 			var same := true
 			for a in 3:
-				if a != ax and (absf(last.position[a] - b.position[a]) > 0.012 * p.part_scale or absf(last.end[a] - b.end[a]) > 0.012 * p.part_scale):
+				if a != ax and (absf(last.position[a] - b.position[a]) > same_within * p.part_scale or absf(last.end[a] - b.end[a]) > same_within * p.part_scale):
 					same = false
 			if same:
 				out[out.size() - 1] = last.merge(b)

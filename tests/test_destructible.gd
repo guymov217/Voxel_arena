@@ -157,13 +157,20 @@ func _boxes_wanted(p: VoxelPart) -> Array:
 	var solid := PackedByteArray(); solid.resize(n)
 	var holes := 0
 	var any := 0
+	var masked := p.fit_mask.size() == n   # (a beast's part fitted to the cells its sculpt draws in: VoxelPart.fit_mask)
 	for c in n:
 		solid[c] = 1 if (total[c] > 0 and live[c] * 4 >= total[c]) else 0
 		if total[c] > 0 and solid[c] == 0:
 			holes += 1
+		if masked and p.fit_mask[c] == 0:
+			solid[c] = 0
 		any += solid[c]
 	if holes == 0 and not p.tight:
-		return []
+		# (whole: the one box, or the slabs a man's part is fitted to, as his build draws him)
+		var whole := []
+		for sl: AABB in p.fit_slabs:
+			whole.append([sl.size, sl.get_center()])
+		return whole
 	if any == 0:
 		for c in n:
 			solid[c] = 1 if live[c] > 0 else 0
@@ -175,11 +182,23 @@ func _boxes_wanted(p: VoxelPart) -> Array:
 				var c := x + w * (y + h * z)
 				if total[c] > 0:
 					continue
-				solid[c] = 1 if (on.call(x - 1, y, z) or on.call(x + 1, y, z) or on.call(x, y - 1, z) or on.call(x, y + 1, z) or on.call(x, y, z - 1) or on.call(x, y, z + 1)) else 0
+				solid[c] = 1 if ((on.call(x - 1, y, z) or on.call(x + 1, y, z) or on.call(x, y - 1, z) or on.call(x, y + 1, z) or on.call(x, y, z - 1) or on.call(x, y, z + 1)) and (not masked or p.fit_mask[c] != 0)) else 0
 	var k := p.half_ext * 2.0 / Vector3(w, h, d)
 	var out := []
-	for b in Greedy.boxes(w, h, d, solid):
-		out.append([Vector3(b[3] - b[0] + 1, b[4] - b[1] + 1, b[5] - b[2] + 1) * k, Vector3((b[0] + b[3] + 1) * 0.5 - w * 0.5, (b[1] + b[4] + 1) * 0.5 - h * 0.5, (b[2] + b[5] + 1) * 0.5 - d * 0.5) * k])
+	var bl: Array = Greedy.boxes(w, h, d, solid)
+	for b in bl:
+		var box := AABB(Vector3(b[0] - w * 0.5, b[1] - h * 0.5, b[2] - d * 0.5) * k, Vector3(b[3] - b[0] + 1, b[4] - b[1] + 1, b[5] - b[2] + 1) * k)
+		if p.fit_slabs.is_empty():
+			out.append([box.size, box.get_center()])
+			continue
+		for sl: AABB in p.fit_slabs:   # (kept to what is drawn of it, fit_slabs)
+			var cut := box.intersection(sl)
+			if cut.size.x > 0.0001 and cut.size.y > 0.0001 and cut.size.z > 0.0001:
+				out.append([cut.size, cut.get_center()])
+	if out.is_empty():
+		for b in bl:
+			var box := AABB(Vector3(b[0] - w * 0.5, b[1] - h * 0.5, b[2] - d * 0.5) * k, Vector3(b[3] - b[0] + 1, b[4] - b[1] + 1, b[5] - b[2] + 1) * k)
+			out.append([box.size, box.get_center()])
 	return out
 
 ## A holed part's collision boxes are refitted after every cut by moving and resizing the shapes
@@ -220,7 +239,7 @@ func test_collision_boxes_follow_the_flesh_cut_after_cut() -> void:
 			if not part.alive[i]:
 				all.append(i)
 		part.restore_voxels(all)
-		# (A beast's boxes are laid to its flesh from the start, VoxelPart.tight: whole again, they are the ones it was built with, and what the scratch fit makes of it; a man's, the one box.)
+		# (A beast's boxes are laid to its flesh from the start, VoxelPart.tight: whole again, they are the ones it was built with, and what the scratch fit makes of it; a man's, the boxes his build is fitted to.)
 		var whole := _boxes_wanted(part)
 		if whole.is_empty():
 			if part.split or not part.boxes.is_empty():

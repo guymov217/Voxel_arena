@@ -84,14 +84,14 @@ func test_what_is_not_sharp_does_not_stick() -> void:
 		t.check(wp != null and wp.stuck == null, "%s does not stick in him" % kind)
 		w.queue_free()
 
-## A weapon of `kind` thrown at a man four metres off, or a bull six, at its middle: how it sits in him, {stuck, in (its keen voxels that are in the part), gap (metres from its keen
+## A weapon of `kind` thrown at a man four metres off, or a bull six (`dist`: or as far as this), at its middle: how it sits in him, {stuck, in (its keen voxels that are in the part), gap (metres from its keen
 ## voxel nearest to flesh that lives), took (the voxels his parts lost, in the order)}.
-func _throw_kind(kind: String, target: String, seed_ := 7, off := Vector3.ZERO) -> Dictionary:
+func _throw_kind(kind: String, target: String, seed_ := 7, off := Vector3.ZERO, dist := -1.0) -> Dictionary:
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode": "training", "training": {"enemy": "none"}, "decrees": [], "hazards": [], "seed": 3, "loadout": {"main": kind, "off": ""}})
 	var me: Fighter = m.me.f
-	me.teleport(Vector3(0, 0.1, -(4.0 if target == "man" else 6.0)))
+	me.teleport(Vector3(0, 0.1, -(dist if dist > 0.0 else (4.0 if target == "man" else 6.0))))
 	m.me.drive = func(_e): return {}
 	var tf: Fighter
 	if target == "bull":
@@ -147,13 +147,22 @@ func test_every_sharp_weapon_thrown_is_in_the_flesh_of_a_man_and_of_a_bull() -> 
 	for target in ["man", "bull"]:
 		for kind in ["dagger", "gladius", "axe", "falx"]:
 			# (A sword or an axe turns end over end, and stays in him only where its edge or its point lands first, the flat of it or its haft glances off: which it does depends on how far it has
-			# turned when it arrives, and so on where the first of the box round him stands. A few throws, each at a place a little off the last, and it sticks in one of them.)
+			# turned when it arrives, and so on where the first of the box round him stands. A few throws, each at a place a little off the last, and it sticks in one of them.
+			# And the bull's head, cut to the sculpt it is drawn as (#444: 58% of the blows on it struck air), is a narrower mark: a gladius thrown at it from 4 to 6 m stuck in 10 of 33 throws, where it stuck in
+			# every one of the 33 into the box it stood out of (what it touched first was its flat or its guard and not its edge, at 5 m, and by how far it had flown). So at a bull the three throws at the height
+			# of its head are tried too, and three nearer places to throw from.)
 			var r: Dictionary = {}
-			for off in [Vector3.ZERO, Vector3(0, -0.35, 0), Vector3(0.3, 0, 0), Vector3(-0.3, 0, 0), Vector3(0, 0.3, 0), Vector3(0.3, -0.3, 0), Vector3(-0.3, -0.3, 0)]:
-				r = await _throw_kind(kind, target, 7, off)
+			var offs := [Vector3.ZERO, Vector3(0, -0.35, 0), Vector3(0.3, 0, 0), Vector3(-0.3, 0, 0), Vector3(0, 0.3, 0), Vector3(0.3, -0.3, 0), Vector3(-0.3, -0.3, 0)]
+			if target == "bull":
+				offs += [Vector3(0, -0.4, 0), Vector3(-0.2, -0.4, 0), Vector3(0.2, -0.4, 0)]
+			for dist in ([-1.0] if target == "man" else [-1.0, 5.8, 5.2, 4.6]):
+				for off in offs:
+					r = await _throw_kind(kind, target, 7, off, dist)
+					if r.stuck:
+						break
+					(r.m as Node).queue_free()
 				if r.stuck:
 					break
-				(r.m as Node).queue_free()
 			t.check(r.stuck, "%s: the %s sticks in the %s" % [kind, kind, target])
 			if r.stuck:
 				report.append("%s/%s: %d of %d keen voxels in, %.1f cm off living flesh, took %s" % [target, kind, r["in"], r.keen, r.gap * 100.0, str(r.took)])

@@ -247,6 +247,8 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 	for p in parts:
 		p.tight = true
 		p.fit_collider()
+	# And to the body its sculpt draws, whichever look: struck where it is drawn (FineBody.fit_beast).
+	FineBody.fit_beast(self)
 	_count_organs()
 	for a in parts:
 		for b in parts:

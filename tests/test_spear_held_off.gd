@@ -2,8 +2,10 @@ extends Node
 ## A spear aimed at a creature is held off by its body, not let through it (user, #443: "the spear went through the wild boar", and through the basilisk "even if I only aim the spear at it").
 ## The release that frees a blade stuck in a head (Fighter._free_wedged: it was pressed on a part for half a second while the hand's mark lay behind the hand) took a creature's push on the aimed
 ## spear for a blade stuck in it, and gave the spear a way through the creature's body to its hilt. It lets a weapon through a creature's part only while the weapon is in the part's flesh now
-## (Fighter._blade_in_flesh; a man's, and a giant's, release is as it was, the owner's to say). Two halves: where a spear is, against what the rule says (a spear through a boar's body, one lying beside it, one with its point at the skin), and a man who holds a
-## spear level and keeps facing a creature that comes on at him (no thrust, no swing): the spear may be let through a part only when some of it is in that part.
+## (Fighter._blade_in_flesh, the flesh as it is drawn, VoxelPart.drawn_at). A man's, and a giant's, release is as it was: asked for every body (user, #444) it moved an axe pressed on a head onto his
+## arm and trunk (tests/test_arms) and a lead axe's swing nearer a wooden one's (tests/test_heft), a melee of men changed: the owner's to say. Two halves: where a spear is, against what the rule says
+## (a spear through a boar's body, a man's trunk, a giant's, one lying beside it, one with its point at the skin), and a man who holds a spear level and keeps facing a creature that comes on at him
+## (no thrust, no swing): the spear may be let through a part only when some of it is in that part.
 
 var t
 
@@ -82,6 +84,26 @@ func test_a_spear_driven_into_a_mans_head_is_in_it_and_one_beside_it_is_not() ->
 	await _steps(150)
 	var head: VoxelPart = e.f.head
 	_in_a_part(m, e.f, "a man's head, from his right", head.global_transform.basis.x.normalized(), head, 0.09)
+	m.queue_free()
+	await get_tree().process_frame
+
+func test_a_spear_driven_into_a_mans_or_a_giants_trunk_is_in_it_and_one_at_his_skin_is_not() -> void:
+	var m := _setup()
+	var spec = m.enemy_spec({"e": "recruit"}, 0, 1)
+	spec.pos = Vector3(0, 0.1, 6)
+	spec.yaw = PI
+	var man = m.spawn_fighter(spec)
+	var gspec = m.enemy_spec({"e": "giant", "boss": true}, 0, 1)
+	gspec.pos = Vector3(8, 0.1, 6)
+	gspec.yaw = PI
+	var giant = m.spawn_fighter(gspec)
+	for e in [man, giant]:
+		e.erase("bot")
+		e.drive = func(_e): return {}
+	await _steps(150)
+	for e in [["a man's trunk, from his right", man.f, 0.15], ["a giant's trunk, from his right", giant.f, 0.4]]:
+		var body: VoxelPart = e[1].torso
+		_in_a_part(m, e[1], e[0], body.global_transform.basis.x.normalized(), body, float(e[2]))
 	m.queue_free()
 	await get_tree().process_frame
 
