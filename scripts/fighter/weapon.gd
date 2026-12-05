@@ -102,6 +102,7 @@ func setup(d: Dictionary, scale_ := 1.0) -> void:
 	alive.resize(vox.size())
 	alive.fill(1)
 	_box_cache = null
+	_sound_class = ""
 	_mat_n.clear()
 	_crusher = null
 	_durability = -1.0
@@ -411,6 +412,25 @@ func voxel_near(b: Dictionary, p: Vector3) -> int:
 			bd = d
 			best = i
 	return best
+
+var _sound_class := ""
+## What this weapon is as a sound (ClashSound.weapon_class), worked out once.
+func sound_class() -> String:
+	if _sound_class == "":
+		var wood := 0
+		for v in vox:
+			if v[3] == "wood":
+				wood += 1
+		_sound_class = ClashSound.weapon_class("shield" if is_shield else "weapon", stats, float(wood) / maxf(1.0, float(vox.size())), design.get("chain") != null)
+	return _sound_class
+
+## How far along its length a touch of the box `b` near the world point `p` was: 0 at the hilt's end, 1 at the far one (ClashSound.HILT and TIP).
+func contact_zone(b: Dictionary, p: Vector3) -> float:
+	var i := voxel_near(b, p)
+	var bx := local_box()
+	if i < 0 or bx.size.y < 0.001:
+		return 0.5
+	return clampf((float(vox[i][1]) * vs - bx.position.y) / bx.size.y, 0.0, 1.0)
 
 ## The blade a cut was made with, measured where it touched (its voxel `index`, at the world point
 ## `p`): x, how thick it is there across its flat (the voxels through it, side to side); y and z,

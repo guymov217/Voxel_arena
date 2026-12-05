@@ -98,6 +98,11 @@ smoke, bees, the mystery pot's chime, nails, caltrops, chickens, the goat, confe
 has the blast in it) was synthesised for this game, one file each, with no recording and no outside source; same
 licence as the game.
 
+## Clash sounds (`audio/clash/*.ogg`)
+
+The sounds of steel struck on steel (a blade on a blade, a shield, a helmet or a plate; a mace; the smith's hammer on the anvil), three takes each, were synthesised for this game by `tools/make_clashes.py` from a
+model of the steel (the modes of a blade and of a plate, the rattle of two edges, the crack of the touch), with no recording and no outside source; same licence as the game.
+
 ## Music (`audio/music/*.ogg`)
 
 Every piece is played by real instruments, note by note from recorded samples

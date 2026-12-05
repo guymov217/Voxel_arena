@@ -2750,13 +2750,14 @@ func guest_message(type: String, data) -> void:
 							_guest_my_hit(fp, int(clampf(float(data.get("v", -1)), -1.0, 100000.0)))
 						if data.get("sn") is Array:
 							for sn in (data.sn as Array).slice(0, 3):
-								if sn is Array and sn.size() == 2 and HIT_SOUNDS.has(str(sn[0])):
+								if sn is Array and sn.size() == 2 and (HIT_SOUNDS.has(str(sn[0])) or ClashSound.is_kind(str(sn[0]))):
 									sfx(str(sn[0]), fp, clampf(float(sn[1]), 0.0, 1.0))
 					"clang":
 						# (A host that sends no flag threw its sparks always: kept so for it.)
 						if bool(data.get("sp", true)):
 							fx.burst("sparks", fp, int(clampf(float(data.get("J", 5.0)) * 3.0, 6.0, 90.0)))
-						sfx("clang", fp, minf(1.0, clampf(float(data.get("J", 5.0)), 0.0, 80.0) / 8.0))
+						var ck := str(data.get("s", ""))
+						sfx(ClashSound.kind_of(ck) if ClashSound.KEYS.has(ck) else "clang", fp, minf(1.0, clampf(float(data.get("J", 5.0)), 0.0, 80.0) / 8.0))
 					"mland":
 						# (The Hand of Jupiter's man come down: the flash, the ring of shock, the sparks and the dust, the shake.)
 						if jupiter_fx:
@@ -3207,6 +3208,9 @@ static func hit_sounds(h: Dictionary) -> Array:
 	var J := float(h.get("J", 0.0))
 	var g := minf(1.0, J / 30.0)
 	if res.get("glance", 0.0):
+		# Steel skidding off a plate of metal is the "shing" of a blade drawn on a blade; off anything else, a scrape.
+		if _armor_key(h, String(res.get("armor_mat", ""))) != "":
+			return [[ClashSound.kind_of("slide_shing"), clampf(0.3 + J / 40.0, 0.3, 0.8)]]
 		return [["scrape", clampf(0.3 + J / 40.0, 0.3, 0.7)]]
 	if res.get("stone", false):
 		# Stone: it rings, and where it chips or breaks it cracks.
@@ -3242,17 +3246,30 @@ static func hit_sounds(h: Dictionary) -> Array:
 	elif res.get("bone", false):
 		out.append(["crunch", clampf(0.25 + J / 60.0, 0.25, 0.6)])
 	if res.get("armor", false):
-		# Bare flesh on a plate is heard as that: the plate rings louder than under a weapon's
-		# blow, the thud of the knuckles or the heel under it.
-		out.append(["clang", g * (0.6 if h.get("punch", false) or h.get("kick", false) else 0.3)])
+		# A weapon of metal on a plate of metal is a clash of its own kind (a helmet, a breastplate, a bracer or a greave: ClashSound); bare flesh on a plate is heard as that: the plate rings louder
+		# than under a weapon's blow, the thud of the knuckles or the heel under it.
+		var ak := _armor_key(h, String(res.get("armor_mat", "")))
+		if ak != "":
+			out.append([ClashSound.kind_of(ak), clampf(0.3 + g * 0.55, 0.3, 0.85)])
+		else:
+			out.append(["clang", g * (0.6 if h.get("punch", false) or h.get("kick", false) else 0.3)])
 	# The myth pack: a hide that turns a blade rings (the Nemean Lion's), Talos is bronze and every blow on him rings, and the nail going from his heel rings loudest.
 	if res.get("hide", false):
 		out.append(["clang", clampf(0.4 + J / 45.0, 0.4, 0.85)])
 	elif is_bronze(h.get("char")) and J > 5.0:
-		out.append(["clang", clampf(0.35 + J / 50.0, 0.35, 0.8)])
+		var bk := _armor_key(h, "bronze")
+		out.append([ClashSound.kind_of(bk) if bk != "" else "clang", clampf(0.35 + J / 50.0, 0.35, 0.8)])
 	if res.get("plug", false):
 		out.append(["clang", 1.0])
 	return out
+
+## The metal-on-metal sound (ClashSound key) of a blow `h` of a weapon on a plate of `plate_mat`, "" for what is not: no weapon, the weapon's spot not metal, the plate not.
+static func _armor_key(h: Dictionary, plate_mat: String) -> String:
+	var w = h.get("weapon")
+	var part = h.get("part")
+	if not is_instance_valid(w) or not (w is Weapon) or not is_instance_valid(part) or not (part is VoxelPart):
+		return ""
+	return ClashSound.for_armor((w as Weapon).sound_class(), String(h.get("mat", "")), plate_mat, String((part as VoxelPart).part_name))
 
 ## What of a blow the guests must be told for their own drawing of it (the "fx" message's flags): stone struck ("st": sparks and grit, no blood), a blade
 ## turned by the Nemean Lion's hide ("hd": sparks and glints), the nail taken from Talos' heel ("pl": a bolt of gold).
@@ -3292,15 +3309,37 @@ const SPARK_V := 3.0
 static func clang_sparks(J: float, v: float) -> bool:
 	return J >= SPARK_J and v >= SPARK_V
 
+## Two weapons that touch over and over, softly, a few tenths of a second apart are held against each other and drawn along: pair -> [when it last touched (the combat's time), how many soft touches in a row].
+var _clash_runs := {}
+## The key of the last metal-on-metal sound heard here ("" the clang made on the fly): a test looks at it where no sound is played.
+var last_clash := ""
+
+func _held_together(c: Dictionary) -> bool:
+	var pair := String(c.get("pair", ""))
+	if pair == "":
+		return false
+	if _clash_runs.size() > 64:
+		_clash_runs.clear()
+	var run = _clash_runs.get(pair)
+	var n := 1
+	if run != null and combat.time - float(run[0]) <= ClashSound.BIND_GAP and float(c.J) < ClashSound.BIND_J:
+		n = int(run[1]) + 1
+	_clash_runs[pair] = [combat.time, n]
+	return n >= ClashSound.BIND_RUN and n % ClashSound.BIND_RUN == 0
+
 func _on_clang(c: Dictionary) -> void:
+	var key := String(c.get("key", ""))
+	if key != "" and _held_together(c):
+		key = "bind_drag"
+	last_clash = key
 	if Sfx:
-		Sfx.play("clang", c.p, minf(1.0, c.J / 8.0))
+		Sfx.play(ClashSound.kind_of(key) if key != "" else "clang", c.p, minf(1.0, c.J / 8.0))
 	var sparks := clang_sparks(c.J, float(c.get("v", INF)))
 	if sparks:
 		fx.burst("sparks", c.p, int(clampf(c.J * 3.0, 6.0, 90.0)), Vector3.UP, 0.8 + c.J / 30.0)
 	# (The guests hear the clash as the host's ear does, past a touch; they see the sparks only if it threw any.)
 	if c.J > 2.0 and role == "host":
-		Net.send_all("fx", {"k": "clang", "p": [snappedf(c.p.x, 0.01), snappedf(c.p.y, 0.01), snappedf(c.p.z, 0.01)], "J": snappedf(c.J, 0.1), "sp": sparks}, false)
+		Net.send_all("fx", {"k": "clang", "p": [snappedf(c.p.x, 0.01), snappedf(c.p.y, 0.01), snappedf(c.p.z, 0.01)], "J": snappedf(c.J, 0.1), "sp": sparks, "s": key}, false)
 
 ## A blow that did not come through the physics contacts (a slam, a man landing on another).
 func report_hit(h: Dictionary) -> void:

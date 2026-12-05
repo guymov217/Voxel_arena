@@ -625,6 +625,14 @@ func process_contacts(_dt: float) -> Array:
 			out.append(h)
 	return out
 
+## Which metal-on-metal sound (ClashSound) two weapons' touch is: "" where they did not meet at steel (a haft, a board, a grip), or a box is not known.
+static func _clash_key(a: Weapon, b: Weapon, ba: Dictionary, bb: Dictionary, p: Vector3, J: float) -> String:
+	if ba.is_empty() or bb.is_empty():
+		return ""
+	var sa := ClashSound.side(a.sound_class(), String(ba.get("mat", "wood")), a.contact_zone(ba, p), String(ba.get("type", "blunt")))
+	var sb := ClashSound.side(b.sound_class(), String(bb.get("mat", "wood")), b.contact_zone(bb, p), String(bb.get("type", "blunt")))
+	return ClashSound.for_clash(sa, sb, J)
+
 func _clang(g: Dictionary, out: Array) -> void:
 	var a: Weapon = g.a
 	var b: Weapon = g.b
@@ -633,7 +641,9 @@ func _clang(g: Dictionary, out: Array) -> void:
 	var ha: float = Data.material(ba.get("mat", "wood")).get("hardness", 0.5)
 	var hb: float = Data.material(bb.get("mat", "wood")).get("hardness", 0.5)
 	# (How fast the two came together there, as the step before the touch had them: what the sparks are judged by.)
-	clang.emit({"p": g.p, "J": g.J, "metal": ha + hb, "v": (_vel_at(a, g.p) - _vel_at(b, g.p)).length()})
+	var ida := a.get_instance_id()
+	var idb := b.get_instance_id()
+	clang.emit({"p": g.p, "J": g.J, "metal": ha + hb, "v": (_vel_at(a, g.p) - _vel_at(b, g.p)).length(), "key": _clash_key(a, b, ba, bb, g.p, g.J), "pair": "%d:%d" % [mini(ida, idb), maxi(ida, idb)]})
 	if not _cooldown("clang:%d" % a.get_instance_id(), g.J, 0.12):
 		return
 	for pair in [[a, ba, ha, hb], [b, bb, hb, ha]]:

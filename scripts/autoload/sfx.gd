@@ -71,6 +71,10 @@ func _fill_bank() -> void:
 		if _bank_stop:
 			return
 		_pot_stream(key)
+	for key in ClashSound.KEYS:
+		if _bank_stop:
+			return
+		_clash_takes(key)
 
 ## Every rendered voice there is a file of ("<key>_<take>.ogg" in VOICE_DIR; in an exported game
 ## the files are listed by what they were imported to).
@@ -741,6 +745,60 @@ func pot(type: String, at: Vector3, gain := 1.0) -> void:
 			p.play()
 			return
 
+## The metal sounds (art/audio/clash/<key>_<take>.ogg, three takes of each, made by tools/make_clashes.py; which of them a touch is, is ClashSound's to say), loaded once like the voices' are and played
+## as the kind "clash_<key>" by `play`. A key with no file in this build plays the clang made here.
+const CLASH_DIR := "res://art/audio/clash/"
+var _clashes := {}   # key -> its takes
+
+func _clash_takes(key: String) -> Array:
+	_voices_lock.lock()
+	var got = _clashes.get(key)
+	_voices_lock.unlock()
+	if got != null:
+		return got
+	var takes := []
+	for i in range(1, MAX_TAKES + 1):
+		var path := CLASH_DIR + "%s_%d.ogg" % [key, i]
+		var st: AudioStream = null
+		if ResourceLoader.exists(path):
+			st = load(path)
+		elif FileAccess.file_exists(path):
+			st = AudioStreamOggVorbis.load_from_file(path)
+		if st:
+			takes.append(st)
+	_voices_lock.lock()
+	# (Loaded by the other thread meanwhile: its takes are the ones.)
+	if _clashes.has(key):
+		takes = _clashes[key]
+	else:
+		_clashes[key] = takes
+	_voices_lock.unlock()
+	return takes
+
+func _play_clash(key: String, at: Vector3, gain: float) -> void:
+	# (One touch of two weapons came as a run of contacts a few ms apart: one sound, whichever key each was.)
+	var now := Time.get_ticks_msec()
+	var lp = _last_play.get("clash")
+	if lp != null and now - int(lp[0]) < int(REPEAT_S * 1000.0) and (lp[1] as Vector3).distance_to(at) < 1.5:
+		return
+	_last_play["clash"] = [now, at]
+	var takes := _clash_takes(key)
+	if takes.is_empty():
+		play("clang", at, gain)
+		return
+	var i := _vary.randi() % takes.size()
+	if takes.size() > 1 and i == int(_last_take.get("clash:" + key, -1)):
+		i = (i + 1 + _vary.randi() % (takes.size() - 1)) % takes.size()
+	_last_take["clash:" + key] = i
+	for p in _players:
+		if not p.playing:
+			p.stream = takes[i]
+			p.global_position = at
+			p.volume_db = linear_to_db(clampf(gain * volume * backdrop_mul, 0.01, 1.0)) + _vary.randf_range(-1.0, 1.0)
+			p.pitch_scale = _vary.randf_range(0.96, 1.04)
+			p.play()
+			return
+
 ## A character's voice: `pitch` 1.0 for a man, lower for the big (a giant at 0.6, an elephant at
 ## 0.5), higher for the small. `file` names a rendered voice ("lion_call"); without one, or
 ## without the file, the voice is made on the fly from `kind`.
@@ -773,6 +831,9 @@ const REPEAT_S := 0.08
 var _last_play := {}   # kind -> [msec, position]
 func play(kind: String, at: Vector3, gain := 1.0) -> void:
 	if _players.is_empty() or gain < 0.05 or backdrop_mul <= 0.0:
+		return
+	if ClashSound.is_kind(kind):
+		_play_clash(kind.substr(ClashSound.PREFIX.length()), at, gain)
 		return
 	var now := Time.get_ticks_msec()
 	var lp = _last_play.get(kind)

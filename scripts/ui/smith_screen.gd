@@ -535,7 +535,7 @@ func _work(then: Callable, strikes := 3, cost := 0) -> void:
 			stage.bump(0.9)
 			stage.sparks(aim + Vector3(randf_range(-0.04, 0.04), 0.0, 0.0))
 			if Sfx:
-				Sfx.play("clang", Vector3.ZERO, 0.8))
+				Sfx.play(ClashSound.kind_of("anvil"), Vector3.ZERO, 0.8))
 	tw.tween_property(hammer, "rotation:z", HAMMER_UP, 0.2)
 	tw.tween_callback(func():
 		busy = false

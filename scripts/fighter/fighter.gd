@@ -9459,6 +9459,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		armor_f = armour_pass(type, h, float(hit.get("mass", 0.0)), layers, piercing)
 		J *= armor_f
 		res.armor = true
+		res.armor_mat = String(a0.mat)   # (what it is made of: only metal rings, Match.hit_sounds)
 		# A plate over the spot takes the edge or the point (it is worn by it, above, and flies off
 		# when worn through): what goes on into the man is a blunt blow, the plate driven into him,
 		# and it opens nothing. Where it has gone, the gap it left lets the next blade in (the
@@ -10074,7 +10075,7 @@ func _shield_takes(hit: Dictionary) -> bool:
 				Combat.current.chip.emit({"kind": "chip", "weapon": sh, "indices": k.indices, "voxels": k.voxels, "p": p, "broke": k.broke})
 		stagger = minf(1.0, stagger + J / float(mods.get("footing", 1.0)) * 0.004)
 		if Combat.current:
-			Combat.current.clang.emit({"p": p, "J": J, "metal": 1.0, "v": float(hit.get("speed", INF))})
+			Combat.current.clang.emit({"p": p, "J": J, "metal": 1.0, "v": float(hit.get("speed", INF)), "key": ClashSound.for_block(String(sh.vox[best][3]) if best >= 0 else "", String(hit.get("type", "blunt")), float(hit.get("mass", 0.0)), float(hit.get("hardness", 0.5)))})
 		return true
 	return false
 
