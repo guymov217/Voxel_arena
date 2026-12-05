@@ -2192,7 +2192,7 @@ def hydra(sp, g):
         if hd is None:
             continue
         Rh, hp, hh = K[hd]
-        for e in _wyrm_head(S, g, Rh, hp, hh, {"gape": 0.36, "teeth": 7, "horn_k": 0.75, "join": 0.08, "legacy_teeth": True}):
+        for e in _wyrm_head(S, g, Rh, hp, hh, {"gape": 0.36, "teeth": 5, "horn_k": 0.75, "join": 0.08}):
             eyes.append((e, Rh, hh))
     # The tail: thick from the hips, tapering to a point.
     ta, tb = _limb_ends(info, "tail")
