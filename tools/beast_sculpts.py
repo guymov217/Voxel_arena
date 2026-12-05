@@ -2558,9 +2558,12 @@ def gorilla(sp, g):
     S.add(ell(g, (0, float(hipL[1]) + 0.18, zc + 0.12), (0.62, 0.56, 0.62)), 0.3)   # the belly
     S.add(ell(g, (0, top - 0.36, float(jL[2]) - 0.12), (0.76 * sxw, 0.44, 0.42)), 0.3)   # the chest
     S.add(ell(g, (0, float(hipL[1]) + 0.02, float(hipL[2]) - 0.38), (0.6, 0.5, 0.44)), 0.25)   # the rump
+    # (The shoulders' caps a hand lower than they were (the round of the shoulder 12 cm, the neck's muscle 12 and 10 cm, the upper arm's shoulder end 16 cm, below): they stood four and five voxels over the
+    # arms' boxes, where no voxel can lie, a skin over the air: a blow went through it and a wound under it bared a void, from above and from the sides. User, #445: "the gorilla is hollow in many
+    # places, in every direction, from below too". The flesh under the rest of its skin is grown to the drawing, tools/grow_beasts.py.)
     for sx in (-1, 1):
-        S.add(ell(g, (sx * 1.02 * sxw, top - 0.18, float(jL[2]) - 0.04), (0.42, 0.44, 0.42)), 0.22)   # the round of the shoulder
-        S.add(cap(g, (0, float(hp[1]) - 0.2, float(hp[2]) - 0.5), (sx * 0.78 * sxw, top - 0.06, float(jL[2]) - 0.08), 0.34, 0.3), 0.25)   # the neck's muscle down to it
+        S.add(ell(g, (sx * 1.02 * sxw, top - 0.30, float(jL[2]) - 0.04), (0.42, 0.44, 0.42)), 0.22)   # the round of the shoulder
+        S.add(cap(g, (0, float(hp[1]) - 0.3, float(hp[2]) - 0.5), (sx * 0.78 * sxw, top - 0.18, float(jL[2]) - 0.08), 0.34, 0.3), 0.25)   # the neck's muscle down to it
     S.add(ell(g, (0, top - 0.02, float(jL[2]) - 0.42), (0.62 * sxw, 0.34, 0.5)), 0.3)   # the hump behind the head
     trunk = np.array(S.d, copy=True)
     # The arms: from the shoulders down past the elbows to the fists, the forearms as thick as the
@@ -2572,7 +2575,7 @@ def gorilla(sp, g):
         x = float(sh_[0])
         sx = 1.0 if x > 0 else -1.0
         r = float(K[up_n][2][0]) * 0.86
-        sh2 = np.array([x * 0.96, float(sh_[1]) - 0.06, float(sh_[2]) - 0.03])
+        sh2 = np.array([x * 0.96, float(sh_[1]) - 0.22, float(sh_[2]) - 0.03])
         el2 = np.array([x * 1.05, float(el[1]), float(el[2]) + 0.05])
         wr = np.array([x * 1.02, ground + 0.3, float(el[2]) + 0.1])
         sh2 = sh2 + np.array([x * 0.1, 0.0, 0.0])
