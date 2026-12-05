@@ -152,34 +152,26 @@ func test_the_crocodile_grabs_a_limb_and_rolls() -> void:
 ## Not every bite on a limb starts a roll (user: it went into its death roll at every chance):
 ## of the bites that could, most do not.
 func test_the_crocodile_rolls_only_now_and_then() -> void:
-	# (A fight is a run of dice, and what it gives from one start depends on what ran before it in the process: this start gave it 2 bites on his limbs in 24 s in the full suite with the flesh of the
-	# creatures grown to their drawing (tools/grow_beasts.py), and alone, ten starts of each, 3.8 bites on average before it and 3.4 after, a start of 2 once in ten each way. So the next start is
-	# tried when one gave it too few chances, up to four, and what is counted is the bites of those together.)
+	seed(9)
+	var s = await _setup("crocodile", 2.2 * float(Data.beasts.crocodile.get("grow", 1.0)))
 	var chances := [0]
 	var rolls := [0]
-	for sd in [9, 10, 11, 12]:
-		seed(sd)
-		var s = await _setup("crocodile", 2.2 * float(Data.beasts.crocodile.get("grow", 1.0)))
-		var here := [0]
-		s[0].combat.hit.connect(func(h):
-			var b: Beast = s[2]
-			if h.attacker != b or h.char != s[1] or not h.get("bite", false) or h.get("roll", false) or not b.heads.has(h.get("att_part")):
-				return
-			if h.part == s[1].torso or h.part == s[1].head or b.coil_cool > 0.0:
-				return
-			# (The roll the bite began is on by now: the jaws' hold starts as the bite lands.)
-			var began: bool = b.hug != null and b.hug.get("roll", false) and b.hug.part == h.part and int(b.hug.bites) == 0
-			if b.hug == null or began:
-				chances[0] += 1
-				here[0] += 1
-				if began:
-					rolls[0] += 1)
-		await _run(s[0], s[1], s[2], 24.0, func(_i): pass)
-		s[0].queue_free()
-		if here[0] >= 3:
-			break
+	s[0].combat.hit.connect(func(h):
+		var b: Beast = s[2]
+		if h.attacker != b or h.char != s[1] or not h.get("bite", false) or h.get("roll", false) or not b.heads.has(h.get("att_part")):
+			return
+		if h.part == s[1].torso or h.part == s[1].head or b.coil_cool > 0.0:
+			return
+		# (The roll the bite began is on by now: the jaws' hold starts as the bite lands.)
+		var began: bool = b.hug != null and b.hug.get("roll", false) and b.hug.part == h.part and int(b.hug.bites) == 0
+		if b.hug == null or began:
+			chances[0] += 1
+			if began:
+				rolls[0] += 1)
+	await _run(s[0], s[1], s[2], 24.0, func(_i): pass)
 	t.check(chances[0] >= 3, "it bit his limbs, free to roll him (%d bites)" % chances[0])
 	t.check(rolls[0] < chances[0], "and went into its roll on only some of them (%d of %d)" % [rolls[0], chances[0]])
+	s[0].queue_free()
 
 ## A man in its roll fights it: pulling away the whole time prises the jaws open before the
 ## limb is twisted off.
@@ -216,45 +208,32 @@ func test_pulling_away_breaks_the_death_roll() -> void:
 ## it wrecked his arms far too easily, a limb gone at every roll he did not fight off in time).
 ## Only one already torn up when the jaws closed on it is twisted off (the roll's own test).
 func test_a_sound_limb_is_mauled_in_the_roll_not_taken() -> void:
-	# (Its roll needs a bite on a limb within 12 s, and the one start of the full suite did not get one with the flesh of the creatures grown to their drawing, where ten of ten alone did, before and after,
-	# the same fight each: what ran before it in the process is in the dice. So up to three starts, until it rolls: it is what a roll does that is tested, not whether this start gets to one.)
+	seed(9)
+	var s = await _setup("crocodile", 2.2 * float(Data.beasts.crocodile.get("grow", 1.0)))
+	s[2].roll_chance = 1.0
+	var b: Beast = s[2]
 	var wrenches := [0]
 	var torn := [false]
 	var limb := [null]
 	var done := [false]
+	s[0].combat.hit.connect(func(h):
+		if h.attacker == b and h.char == s[1] and h.get("roll", false) and not done[0]:
+			wrenches[0] += 1
+			limb[0] = h.part
+			if h.res.get("rolled", false):
+				torn[0] = true)
 	var rolling := [false]
-	var s = null
-	for sd in [9, 10, 11]:
-		seed(sd)
-		s = await _setup("crocodile", 2.2 * float(Data.beasts.crocodile.get("grow", 1.0)))
-		s[2].roll_chance = 1.0
-		var b: Beast = s[2]
-		wrenches[0] = 0
-		torn[0] = false
-		limb[0] = null
-		done[0] = false
-		rolling[0] = false
-		s[0].combat.hit.connect(func(h):
-			if h.attacker == b and h.char == s[1] and h.get("roll", false) and not done[0]:
-				wrenches[0] += 1
-				limb[0] = h.part
-				if h.res.get("rolled", false):
-					torn[0] = true)
-		await _run(s[0], s[1], b, 12.0, func(_i):
-			var on: bool = b.hug != null and b.hug.get("roll", false)
-			if on:
-				rolling[0] = true
-			elif rolling[0]:
-				done[0] = true)   # (its first roll is over: the next, on a limb now torn up, is not this test's)
-		if rolling[0]:
-			break
-		s[0].queue_free()
+	await _run(s[0], s[1], b, 12.0, func(_i):
+		var on: bool = b.hug != null and b.hug.get("roll", false)
+		if on:
+			rolling[0] = true
+		elif rolling[0]:
+			done[0] = true)   # (its first roll is over: the next, on a limb now torn up, is not this test's)
 	t.check(done[0], "it rolled him, and the roll ended")
 	t.eq(wrenches[0], 3, "three wrenches at the limb")
 	var p: VoxelPart = limb[0]
 	t.check(p != null and not torn[0] and not p.severed, "and the jaws let go of it: the limb is still his")
 	t.check(p != null and p.hp > 0.0 and p.hp < 100.0, "torn up, not dead (%.0f of its hundred)" % (p.hp if p != null else -1.0))
-	s[0].queue_free()
 
 ## A crocodile's jaws bite in its strike, as every beast's do, not at a touch (user: it wrecked
 ## his arms far too easily; its head stands as high as a man's hands, and bit whatever it touched,

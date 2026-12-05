@@ -142,10 +142,6 @@ func _throw_kind(kind: String, target: String, seed_ := 7, off := Vector3.ZERO, 
 			out.gap = minf(out.gap, nearl)
 	return out
 
-## How many of the throws that stick are looked at, and how many are thrown at most for them.
-const STICKS := 3
-const MAX_THROWS := 24
-
 func test_every_sharp_weapon_thrown_is_in_the_flesh_of_a_man_and_of_a_bull() -> void:
 	var report := []
 	for target in ["man", "bull"]:
@@ -155,38 +151,25 @@ func test_every_sharp_weapon_thrown_is_in_the_flesh_of_a_man_and_of_a_bull() -> 
 			# And the bull's head, cut to the sculpt it is drawn as (#444: 58% of the blows on it struck air), is a narrower mark: a gladius thrown at it from 4 to 6 m stuck in 10 of 33 throws, where it stuck in
 			# every one of the 33 into the box it stood out of (what it touched first was its flat or its guard and not its edge, at 5 m, and by how far it had flown). So at a bull the three throws at the height
 			# of its head are tried too, and three nearer places to throw from.)
+			var r: Dictionary = {}
 			var offs := [Vector3.ZERO, Vector3(0, -0.35, 0), Vector3(0.3, 0, 0), Vector3(-0.3, 0, 0), Vector3(0, 0.3, 0), Vector3(0.3, -0.3, 0), Vector3(-0.3, -0.3, 0)]
 			if target == "bull":
 				offs += [Vector3(0, -0.4, 0), Vector3(-0.2, -0.4, 0), Vector3(0.2, -0.4, 0)]
-			# (What is asked is of the first STICKS throws that stick: that one of them is in him, and that the middle one is not in the air before him. Which place a falx lands on first is in the dice of how
-			# far it has turned, and the first to stick was, once in four, with the flesh of the creatures grown to their drawing (tools/grow_beasts.py), at the edge of the bull's head: 2 of 20 keen voxels in, 7 cm
-			# off the flesh. Of 40 throws at the bull, the falx stuck 22 times and 14 of them are in the flesh as asked (before: 23 and 17), the axe 36 of 36, the gladius 11 of 12 (11 of 13), the dagger 21 of 22
-			# (22 of 22), the middle one 3 to 3.5 cm from the flesh whatever the kind.)
-			var sticks: Array = []
-			var tries := 0
 			for dist in ([-1.0] if target == "man" else [-1.0, 5.8, 5.2, 4.6]):
 				for off in offs:
-					if sticks.size() >= STICKS or tries >= MAX_THROWS:
-						break
-					tries += 1
-					var r: Dictionary = await _throw_kind(kind, target, 7, off, dist)
+					r = await _throw_kind(kind, target, 7, off, dist)
 					if r.stuck:
-						sticks.append(r)
+						break
 					(r.m as Node).queue_free()
-			t.check(not sticks.is_empty(), "%s: the %s sticks in the %s" % [kind, kind, target])
-			if not sticks.is_empty():
-				var best: Dictionary = sticks[0]
-				var gaps := []
-				for r in sticks:
-					gaps.append(r.gap)
-					if int(r["in"]) > int(best["in"]) or (int(r["in"]) == int(best["in"]) and float(r.gap) < float(best.gap)):
-						best = r
-				gaps.sort()
-				var mid: float = gaps[gaps.size() / 2]
-				report.append("%s/%s: of %d that stuck the best has %d of %d keen voxels in, %.1f cm off living flesh (the middle one %.1f cm), took %s" % [target, kind, sticks.size(), best["in"], best.keen, best.gap * 100.0, mid * 100.0, str(best.took)])
-				t.check(best["in"] >= 3 and best.gap <= 0.05, "%s in the %s: one of the %d that stuck has its keen part in him (%d of %d voxels, %.1f cm from living flesh)" % [kind, target, sticks.size(), best["in"], best.keen, best.gap * 100.0])
-				t.check(mid <= 0.06, "%s in the %s: and they are not in the air before him (the middle one %.1f cm from living flesh; 13 to 27 cm off the bull before)" % [kind, target, mid * 100.0])
-				t.check(not best.took.is_empty(), "%s in the %s: and it took voxels of him (%s)" % [kind, target, str(best.took)])
+				if r.stuck:
+					break
+			t.check(r.stuck, "%s: the %s sticks in the %s" % [kind, kind, target])
+			if r.stuck:
+				report.append("%s/%s: %d of %d keen voxels in, %.1f cm off living flesh, took %s" % [target, kind, r["in"], r.keen, r.gap * 100.0, str(r.took)])
+				t.check(r["in"] >= 3, "%s in the %s: its keen part is in him (%d of %d voxels)" % [kind, target, r["in"], r.keen])
+				t.check(r.gap <= 0.05, "%s in the %s: and not in the air before him (%.1f cm from living flesh; 13 to 27 cm off the bull before)" % [kind, target, r.gap * 100.0])
+				t.check(not r.took.is_empty(), "%s in the %s: and it took voxels of him (%s)" % [kind, target, str(r.took)])
+			(r.m as Node).queue_free()
 	print("   ", "\n   ".join(report))
 
 ## An arrow or a bolt shot at a part of a man or a bull from three metres, drawn as `power`: how far its point is in the part it stands in (metres), how far from flesh that lives (metres), and

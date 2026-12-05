@@ -99,5 +99,5 @@ func test_the_flesh_a_cut_bares_in_a_beast_is_drawn() -> void:
 
 func test_a_beasts_bared_flesh_shows_in_the_shade() -> void:
 	t.check(FineBody.BARE_GLOW >= 0.45, "what a beast's wound bares gives off at least 0.45 of its own colour in the shade of the wound (%.2f)" % FineBody.BARE_GLOW)
-	t.check(FineBody.CRATER_GLOW >= 0.75, "and a deep cavity at least 0.75 (%.2f), a man's and a giant's as a beast's" % FineBody.CRATER_GLOW)
-	t.check(FineBody.CRATER_VOXELS <= 80, "a wound is a deep cavity from 80 voxels bared at the most (%d), a man's as a beast's" % FineBody.CRATER_VOXELS)
+	t.check(FineBody.CRATER_GLOW_BEAST >= 0.75, "and a deep cavity at least 0.75 (%.2f)" % FineBody.CRATER_GLOW_BEAST)
+	t.check(FineBody.CRATER_VOXELS_BEAST <= 80, "a beast's wound is a deep cavity from 80 voxels bared at the most (%d)" % FineBody.CRATER_VOXELS_BEAST)
