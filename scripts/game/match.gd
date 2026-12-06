@@ -1263,6 +1263,12 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 		mods[k] = g.mods[k]
 	for k in en.get("mods", {}):
 		mods[k] = en.mods[k]
+	# A gladiator of the campaign (a man: not a boss, a giant or a beast) grows with the bout in every ability the trainer teaches: the data gave his toughness and strength, Training.foe_mods
+	# gives the other four. By the bout only: what the man he fights has been taught does not enter into it.
+	if mode == "campaign" and not en.get("boss", false) and float(mods.get("bodyScale", 1.0)) <= 1.3:
+		var grown := Training.foe_mods(stage)
+		for k in grown:
+			mods[k] = float(mods.get(k, 1.0)) * float(grown[k])
 	if lap > 1:
 		mods["toughness"] = float(mods.get("toughness", 1.0)) * (1.0 + LAP_TOUGH * (lap - 1))
 		mods["strength"] = float(mods.get("strength", 1.0)) * (1.0 + 0.1 * (lap - 1))

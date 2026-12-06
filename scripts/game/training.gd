@@ -147,6 +147,20 @@ static func campaign_rules(mode: String, arena_room: bool) -> bool:
 static func mods_for(mode: String, arena_room: bool, stats: Dictionary) -> Dictionary:
 	return mods_of(stats) if campaign_rules(mode, arena_room) else max_mods()
 
+## What the campaign's gladiators come with besides what its data gives them (the data ramps their toughness and strength bout by bout): the trainer's other four abilities (the blow, the
+## breath, the footing, the blood), each at what he lets a man have before that bout (`cap`), FOE_SHARE of it. By the bout and nothing else, never by what the man he fights has made of himself
+## (the owner: "the gladiators of the campaign get stronger with the stage of the campaign, not with the player's strength, in every stat").
+const FOE_ABILITIES := ["ictus", "spiritus", "firmitas", "sanguis"]
+const FOE_SHARE := 1.0
+static func foe_mods(stage: int) -> Dictionary:
+	var st := {}
+	for id in FOE_ABILITIES:
+		var lv := int(float(cap(id, stage)) * FOE_SHARE)
+		lv -= lv % step(id)
+		if lv > 0:
+			st[id] = lv
+	return mods_of(st)
+
 ## What `id` at `lv` points is worth to him, in per cent, as the trainer and the yard say it.
 static func shown(id: String, lv: float) -> int:
 	return int(round(lv)) if id == "virtus" else int(round(effect(lv)))
