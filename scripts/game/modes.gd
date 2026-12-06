@@ -102,9 +102,10 @@ func setup(opts: Dictionary) -> void:
 	fight_s = maxf(0.0, float(opts.get("fight_s", 0.0)))
 	time_s = float(FightOpts.clean_value(mode, "time", opts.get("time_n"))) * 60.0 if FightOpts.TIMED_MODES.has(mode) and opts.has("time_n") else 0.0
 	var players := []
-	players.append({"kind": "local", "name": opts.get("name", "Gladiator"), "loadout": opts.get("loadout", {"main": "gladius", "off": "roundShield"}), "skin": opts.get("skin"), "build": opts.get("build", "")})
+	# (What the menu made of each man: here, outside the campaign, every ability at its limit, Training.mods_for.)
+	players.append({"kind": "local", "name": opts.get("name", "Gladiator"), "loadout": opts.get("loadout", {"main": "gladius", "off": "roundShield"}), "skin": opts.get("skin"), "build": opts.get("build", ""), "mods": opts.get("mods", {})})
 	for p in opts.get("peers", []):
-		players.append({"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "kit": p.get("kit", {}), "skin": p.get("skin"), "build": p.get("build", "")})
+		players.append({"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "kit": p.get("kit", {}), "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {})})
 	var bots := bot_count(players.size())
 	# A bout of a pair (the tournament's, the duel's and the king's, in a room): only the two of the pair fight (the rest of the room watch, with no fighter of their own).
 	var pair: Array = opts.get("pair") if opts.get("pair") is Array else []
@@ -147,7 +148,7 @@ func setup(opts: Dictionary) -> void:
 		var p: Dictionary = players[i]
 		var team := int(side_of[i]) if teams_chosen else player_team(mode, i)
 		var pos := _side_pos(team) if teams_chosen else spawn_pos(i, total)
-		var spec := {"kind": p.kind, "peer": p.get("peer", -1), "name": p.name, "loadout": p.loadout, "team": team, "pos": pos, "yaw": atan2(-pos.x, -pos.z), "color": TEAM_COLORS[team % TEAM_COLORS.size()], "skin": p.get("skin"), "build": p.get("build", ""), "slot": i}
+		var spec := {"kind": p.kind, "peer": p.get("peer", -1), "name": p.name, "loadout": p.loadout, "team": team, "pos": pos, "yaw": atan2(-pos.x, -pos.z), "color": TEAM_COLORS[team % TEAM_COLORS.size()], "skin": p.get("skin"), "build": p.get("build", ""), "slot": i, "mods": p.get("mods", {})}
 		if late_in and p.kind == "remote":
 			staged.append(spec)
 			kits[int(p.get("peer", -1))] = Net.sanitize_kit(p.get("kit", {}))

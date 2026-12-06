@@ -370,10 +370,11 @@ func _net_loadout() -> void:
 
 ## A guest's look, as the host accepts it: only the cosmetic pieces and the known skins.
 ## What the host spawns for a guest: his name, kit, body and the look and arms he sent.
-func _peer_spec(id: int, geared: bool, with_body := true) -> Dictionary:
+func _peer_spec(id: int, geared: bool, with_body := true, mode := "yard") -> Dictionary:
 	var pl: Dictionary = Net.peers[id].get("loadout", {})
 	var pk := peer_look(pl)
-	return {"id": id, "name": Net.peers[id].name, "kit": Net.peers[id].get("kit", {}), "body": Net.peers[id].get("body", {}) if with_body else {}, "skin": pk.skin, "build": pk.build, "loadout": {"main": pl.get("main", "gladius"), "off": pl.get("off"), "armor": pk.armor + (pk.gear if geared else []), "armor_defs": Armory.defs_of(pk.gear) if geared else {}, "armor_wear": Armory.clean_wear(pl.get("gear_wear", {}), pk.gear) if geared else {}} if not pl.is_empty() else {"main": "gladius"}, "worn": pl.get("worn", {}) if pl.get("worn") is Dictionary else {}, "mods": Training.mods_of(Training.sanitize(pl.get("stats", {}))) if geared else {}}
+	# (His body is what he was taught in the campaign's fights; in every other mode he has all there is to be taught: Training.mods_for.)
+	return {"id": id, "name": Net.peers[id].name, "kit": Net.peers[id].get("kit", {}), "body": Net.peers[id].get("body", {}) if with_body else {}, "skin": pk.skin, "build": pk.build, "loadout": {"main": pl.get("main", "gladius"), "off": pl.get("off"), "armor": pk.armor + (pk.gear if geared else []), "armor_defs": Armory.defs_of(pk.gear) if geared else {}, "armor_wear": Armory.clean_wear(pl.get("gear_wear", {}), pk.gear) if geared else {}} if not pl.is_empty() else {"main": "gladius"}, "worn": pl.get("worn", {}) if pl.get("worn") is Dictionary else {}, "mods": Training.mods_for(mode, Save.arena(), Training.sanitize(pl.get("stats", {})))}
 
 func peer_look(pl: Dictionary) -> Dictionary:
 	var ok := []
@@ -4132,12 +4133,13 @@ func start(opts: Dictionary) -> void:
 		opts.loadout.armor += worn_armor()
 		opts.loadout["armor_defs"] = Armory.defs_of(worn_armor())
 		opts.loadout["armor_wear"] = armor_wear()
-		# What the trainer taught him, on top of what the mode gives.
-		var tm := Training.mods_of(training_stats())
-		var om: Dictionary = opts.get("mods", {}).duplicate()
-		for k in tm:
-			om[k] = float(om.get(k, 1.0)) * float(tm[k])
-		opts.mods = om
+	# What the trainer taught him in the campaign (alone or in a party), on top of what the mode gives; in every other mode, where nothing is bought, all the trainer can teach: each of his
+	# abilities at its limit (the weight a weapon asks of an arm, Fighter.carry_share, is held against the strength he has in every mode).
+	var tm := Training.mods_for(String(opts.mode), Save.arena(), training_stats())
+	var om: Dictionary = opts.get("mods", {}).duplicate()
+	for k in tm:
+		om[k] = float(om.get(k, 1.0)) * float(tm[k])
+	opts.mods = om
 	opts.skin = Fighter.SKINS[lk.skin]
 	opts.build = FineBody.BUILDS[lk.build]
 	opts.color = CLOTH[lk.cloth]
@@ -4155,7 +4157,7 @@ func start(opts: Dictionary) -> void:
 	if opts.get("role", "local") == "host":
 		var peers := []
 		for id in Net.peers:
-			var spec := _peer_spec(int(id), geared, int(opts.get("stage", 1)) > 1 or opts.mode == "yard")   # (the yard: as the last fight left him, a guest as the host)
+			var spec := _peer_spec(int(id), geared, int(opts.get("stage", 1)) > 1 or opts.mode == "yard", String(opts.mode))   # (the yard: as the last fight left him, a guest as the host)
 			if opts.mode == "forgefight":
 				# What he forged and made (sent as he made it, made safe on arrival), and his look.
 				var kit: Dictionary = (opts.get("kits", {}) as Dictionary).get(int(id), {"main": ""})

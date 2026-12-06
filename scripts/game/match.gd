@@ -433,7 +433,7 @@ func _setup(opts: Dictionary) -> void:
 	var staged_peers := []
 	var kits := {}
 	for p in opts.get("peers", []):
-		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": Vector3(1.2 * float(entities.size() + staged_peers.size()), 0, -6), "yaw": 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
+		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": Vector3(1.2 * float(entities.size() + staged_peers.size()), 0, -6), "yaw": 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
 		if friends_staged:
 			staged_peers.append(pspec)
 			kits[int(p.id)] = Net.sanitize_kit(p.get("kit", {}))
@@ -1047,7 +1047,7 @@ func add_peer(id: int, p: Dictionary) -> void:
 	for e in entities:
 		if is_instance_valid(e.f):
 			Net.send_to(id, "spawn", _spawn_msg(e))
-	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6), "yaw": 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
+	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6), "yaw": 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
 	# (A man built in one frame was a stop of the host's game, and so of every guest's: over the frames, as a wave is.)
 	var pe = null
 	if staging():

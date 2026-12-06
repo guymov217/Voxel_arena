@@ -129,6 +129,24 @@ static func mods_of(stats: Dictionary) -> Dictionary:
 			out[m] = float(out.get(m, 1.0)) * (1.0 + float(VIRTUS_MODS[m]) * float(vt) / 100.0)
 	return out
 
+## Every ability at its limit (Vis 30, Ictus 30, Spiritus 36, Corium 45, Sanguis 45, Firmitas 45, and Valour 10 on top of them: what the Unbroken's Valour adds to every other): the most a man can be.
+static func max_stats() -> Dictionary:
+	var st := {}
+	for id in ABILITIES:
+		st[id] = int(ABILITIES[id].max)
+	return st
+
+static func max_mods() -> Dictionary:
+	return mods_of(max_stats())
+
+## The campaign's own fights, alone and in a party (and the yard they are fought from, unless it is a friends' Arena room's): the only ones in which a body is what the trainer made of it.
+static func campaign_rules(mode: String, arena_room: bool) -> bool:
+	return mode == "campaign" or (mode == "yard" and not arena_room)
+
+## What the abilities make of a man in a fight of `mode`: his own teaching in the campaign, and in every other mode (nothing is bought there) the most a man can be: each ability at its limit, Valour with them.
+static func mods_for(mode: String, arena_room: bool, stats: Dictionary) -> Dictionary:
+	return mods_of(stats) if campaign_rules(mode, arena_room) else max_mods()
+
 ## What `id` at `lv` points is worth to him, in per cent, as the trainer and the yard say it.
 static func shown(id: String, lv: float) -> int:
 	return int(round(lv)) if id == "virtus" else int(round(effect(lv)))
