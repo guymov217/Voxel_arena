@@ -9467,6 +9467,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	# and blown off worn through; right against it they all go (user: the pots did no harm to armour,
 	# the thunder pot least of all).
 	if hit.has("blast") and not detached:
+		part.set_meta("torn_ok", true)   # (what is left of it is torn off by the rule of _torn_off)
 		_blast_plates(part, inv * (hit.blast as Vector3), float(hit.get("blast_power", J)), float(hit.get("blast_radius", 3.0)), float(hit.get("blast_r", 0.2)), res)
 	# Armour takes it first, where there is armour (character.js armorNear): the blow knocks
 	# off the plates nearest it, the harder the more, and a bare spot is not covered any more.
@@ -9652,7 +9653,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			# (A slot through the limb is widened, not deepened: that is not held to the depth it has.)
 			var sawing := false
 			if saw_limit_on and not detached and not slot_through:
-				var wound_depth := maxf(open, _mouth(part, lp, ld, n, width, la, span, depth, mid))
+				var wound_depth := maxf(open, _mouth(part, lp, ld, n, width, la, span, depth, mid)) - SAW_FREE * V * wsz
 				sawing = wound_depth > 0.0 and J * eff < 3.0 * big_c * minf(SAW_FULL, 1.0 + SAW_K * wound_depth / (V * wsz))
 			for i in lps.size():
 				if sawing:
@@ -9664,7 +9665,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 				var along := d.dot(la)
 				if a > back and a < deep and absf(d.dot(n)) < width and along > -reach_lo and along < reach_hi:
 					remove.append(i)
-			remove = _stop_at_bone(part, remove, lp, ld, bite, res)
+			remove = _stop_at_bone(part, remove, lp, ld, bite, res, saw_limit_on and not detached and J * eff < 3.0 * big_c * SAW_FULL)
 			if not detached:
 				_edge_on_bone(part, remove, lp, ld, J, res, n if blade.x > 0.0 else Vector3.ZERO)
 				# (And how much of a limb the blade's own cut leaves across it: break_loose.)
@@ -10161,11 +10162,14 @@ func _shield_takes(hit: Dictionary) -> bool:
 ## (The slab: `width` to either side of the blade, and `span` along it to either side of `mid`.)
 ## A wound is carried deeper only by a blow the depth asks for (the owner's video: "with such weak blows he cut the enemy's arm off"): a touch that only just cuts (a blade held against an arm, a man walking
 ## onto it) took a layer of voxels a touch out of the wound it was in, and a forearm is three or four layers thick: it went in as many touches. Each unit of the blade's own size (V * wsz) of depth the wound
-## has (above where the blade lands, the mouth of it, or below, what the cut has gone on into) needs SAW_K more of the strength the first touch needed (J * eff over 3 * big_c), up to SAW_FULL times that:
-## a blow of 3 * SAW_FULL * big_c (9) and over carries on as it always did, a weaker one goes no deeper than its strength asks (one that only just cuts, not past the first layer).
+## has past the first SAW_FREE of them (above where the blade lands, the mouth of it, or below, what the cut has gone on into) needs SAW_K more of the strength the first touch needed (J * eff over 3 * big_c),
+## up to SAW_FULL times that: a blow of 3 * SAW_FULL * big_c (9) and over carries on as it always did, a weaker one goes no deeper than its strength asks (one that only just cuts, not past SAW_FREE layers:
+## down to the bone of a forearm, a notch in it, as a light cut always did: test_organs).
 static var saw_limit_on := true
 const SAW_K := 2.2
 const SAW_FULL := 3.0
+const SAW_FREE := 1.5
+const SAW_NOTCH := 6   # of a bone's voxels a weak touch (J * eff under 3 * SAW_FULL * big_c) takes, in all: a section of a forearm's bone is 12
 
 ## How deep the wound already is above where a blade lands in it: the dead voxels of its slab behind the place it touched (towards where it came from), from the touch back to the wound's mouth. (A blade
 ## that meets the floor of a wound it has cut has no depth ahead of it to carry on from: _wound is 0 there; this is how deep the floor is.)
@@ -10524,12 +10528,13 @@ func break_loose(part: VoxelPart, res: Dictionary, dir: Vector3, detached := fal
 			res.jaw_off = part
 
 ## A limb with next to nothing of it left does not hang on by the shreds (the owner: "a thunder pot never manages to sever a limb, though it destroys every voxel of the part": it took four fifths of a
-## forearm and the forearm hung there on the rest; and a hammer beat a gorilla's leg down to a lattice that stayed on): a part with TORN_LEFT of its voxels or fewer left comes off whole, whatever took
-## the rest (a blow, a blast, acid, fire). Not the trunk, nor a head (they are not limbs: a head is lost by the cut that takes it, a trunk is halved), nor a part that is not his own flesh.
+## forearm and the forearm hung there on the rest): a part a blast or the fire or the acid has been at, with TORN_LEFT of its voxels or fewer left, comes off whole (the part's "torn_ok": set where a
+## blast hits it, Fighter.apply_hit, and where fire or acid eats it, Fire). Not one beaten with a club or run through: that is broken, not off (a part beaten to nothing stays on him, test_creatures; a gorilla
+## beats a man whole, test_beast_attacks). Not the trunk, nor a head (they are not limbs: a head is lost by the cut that takes it, a trunk is halved), nor a part that is not his own flesh.
 const TORN_LEFT := 0.3
 static var torn_off_on := true
 func _torn_off(part: VoxelPart) -> bool:
-	if not torn_off_on or part == torso or part == head or part.severed or part.missing or part.prosthetic != "" or part.parent_part == null:
+	if not torn_off_on or part == torso or part == head or part.severed or part.missing or part.prosthetic != "" or part.parent_part == null or not part.has_meta("torn_ok"):
 		return false
 	return float(part.alive_count) <= TORN_LEFT * float(part.fx.size())
 
@@ -11324,7 +11329,7 @@ func giant_foe() -> bool:
 func _bone_s() -> float:
 	return minf(S, 1.8) if (self is Beast or giant_foe()) else S
 
-func _stop_at_bone(part: VoxelPart, remove: Array, lp: Vector3, ld: Vector3, bite: float, res: Dictionary) -> Array:
+func _stop_at_bone(part: VoxelPart, remove: Array, lp: Vector3, ld: Vector3, bite: float, res: Dictionary, weak := false) -> Array:
 	var bones := []
 	var lps := part.local_positions()
 	var bn := part.bone
@@ -11340,6 +11345,13 @@ func _stop_at_bone(part: VoxelPart, remove: Array, lp: Vector3, ld: Vector3, bit
 		return remove
 	bones.sort_custom(func(x, y): return x[0] < y[0])
 	var n := maxi(1 if bite >= BONE_BITE * bs * 0.12 else 0, ceili(bones.size() * f))
+	# (A weak touch notches a bone only so far, SAW_NOTCH of its voxels in all: held against an arm again and again it does not saw the bone through.)
+	if weak:
+		var lost := 0
+		for k in part.dead_voxels():
+			if bn[k]:
+				lost += 1
+		n = mini(n, maxi(0, SAW_NOTCH - lost))
 	# How deep the blow gets: through the bones it chops, up to the first one it does not.
 	var stop: float = bones[n][0] if n < bones.size() else INF
 	var out := []

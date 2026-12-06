@@ -298,6 +298,7 @@ static func tick(c, dt: float, host := true) -> Dictionary:
 				if not idx.has(i):
 					idx.append(i)
 			out.removed.append({"part": p, "indices": idx, "voxels": p.remove_voxels(idx, false)})
+			p.set_meta("torn_ok", true)   # (eaten away: what is left of it comes off by Fighter._torn_off)
 		if not touched.is_empty():
 			p.refresh_colors(touched)
 	return out
