@@ -3942,7 +3942,7 @@ def cerberus(sp, g):
             S.add(paw, 0.05, sub)
     # The necks: the middle one out of the chest, the outer two out of the shoulders, thick.
     heads = []
-    for nk, hd in (("neckL", "headL"), ("neckR", "headR"), (None, "beastHead")):
+    for nk, hd in (("neckL", "headL"), ("neckR", "headR"), ("neckM", "beastHead")):
         Rh, hp, hh = K[hd]
         jh = info[hd][3]
         if nk is not None:

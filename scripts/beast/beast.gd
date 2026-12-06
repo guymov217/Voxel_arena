@@ -2957,7 +2957,8 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 				off.x = -0.04 * breath + (0.25 if ai.mode == "aim" else 0.0) + float(a.lean) + _lunge_dip() + _breath_aim("neck")
 				if weave:
 					# (Each neck its own slow swing, two beats that never line up with the others': swaying like grass, not in step.)
-					off.y += sin(time * WEAVE_NECK_W.x + i * 2.1) * WEAVE_NECK.x + sin(time * WEAVE_NECK_W.y + i * 4.3) * WEAVE_NECK.y
+					# (The middle neck of the Cerberus sways half as far in yaw: its head hung between the other two, which weave on either side of it, and swung into them.)
+					off.y += (sin(time * WEAVE_NECK_W.x + i * 2.1) * WEAVE_NECK.x + sin(time * WEAVE_NECK_W.y + i * 4.3) * WEAVE_NECK.y) * (0.5 if String(p.part_name) == "neckM" else 1.0)
 					off.x += sin(time * WEAVE_NECK_W.z + i * 1.7) * WEAVE_NECK.z + WEAVE_NOD
 			"head":
 				off.y = track * (0.4 if p.parent_part == torso else 0.25) + sin(time * 0.7 + i * 2.1) * 0.06
