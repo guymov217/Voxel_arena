@@ -52,6 +52,13 @@ var plate_trail := 1.0
 var plate_val := 1.0
 var plate_out := false   # the enemy on the plate is beaten (out of the fight), alive: the bar greyed
 var plate_target = null
+var plate_ent = null     # the enemy the plate has settled on (the entity)
+var plate_hold := 0.0    # s left before the plate may go from him to another
+## The plate keeps its man: it showed whoever was nearest that frame, and a man among three saw it jump between their lives twice a second. It holds him PLATE_DWELL s at least, and after that
+## only for one who stands PLATE_CLOSER of the distance he stands at; a man who is dead, out of the fight or farther than PLATE_FAR is let go at once.
+const PLATE_DWELL := 1.5
+const PLATE_CLOSER := 0.7
+const PLATE_FAR := 20.0
 var plate_flash := 0.0
 var decree_label: Label
 var bracket_view: BracketView   # a tournament's tree (the host's word, Match.bracket): small in the corner of a bout, large for a few seconds after one
@@ -385,6 +392,7 @@ func _bar(key: String, word: String, ca: Color, cb: Color, col: VBoxContainer) -
 	c.set_meta("cb", cb)
 	c.set_meta("shown", 1.0)
 	c.set_meta("trail", 1.0)
+	c.set_meta("cap", 1.0)   # (how much of the gauge he can fill: torn lungs and broken ribs take the rest, drawn dark)
 	c.set_meta("num", num)
 	c.set_meta("word", lb)
 	c.set_meta("icon", icon)
@@ -401,6 +409,10 @@ func _bar(key: String, word: String, ca: Color, cb: Color, col: VBoxContainer) -
 		# The channel the gauge runs in.
 		c.draw_rect(Rect2(0, y - 1, w, h + 2), TRACK)
 		c.draw_rect(Rect2(0, y - 1, w, h + 2), Color(IRON_EDGE, 0.5), false, 1.0)
+		var capf: float = c.get_meta("cap")
+		if capf < 0.995:
+			c.draw_rect(Rect2(w * capf, y, w * (1.0 - capf), h), Color(0, 0, 0, 0.6))
+			c.draw_line(Vector2(w * capf, y - 1), Vector2(w * capf, y + h + 1), Color(IRON_EDGE, 0.9), 1.0)
 		# What was just lost lingers, pale, before it runs out.
 		if trail > shown + 0.002:
 			_gauge(c, 0.0, w * trail, y, h, Color(1, 0.9, 0.8, 0.3), Color(1, 0.9, 0.8, 0.3))
@@ -1018,8 +1030,30 @@ func show_banner(text: String, sub: String) -> void:
 
 # ---------- Each frame ----------
 
-func _ease_bar(key: String, v: float, dt: float) -> void:
+## The enemy the plate shows: the nearest, but the one it settled on is kept (PLATE_DWELL, PLATE_CLOSER, PLATE_FAR) so that two men at much the same distance do not take the plate in turns.
+func _plate_enemy(me, dt: float):
+	plate_hold = maxf(0.0, plate_hold - dt)
+	var t = match_.nearest_enemy(me)
+	var cur = plate_ent
+	if t == null or not is_instance_valid(t.f):
+		plate_ent = null
+		return t
+	if cur != null and cur != t and is_instance_valid(cur.f) and cur.f.alive and not cur.f.is_beaten() and is_instance_valid(me.f):
+		var p: Vector3 = me.f.torso.global_position
+		var d_cur: float = p.distance_to(cur.f.torso.global_position)
+		var d_new: float = p.distance_to(t.f.torso.global_position)
+		if d_cur < PLATE_FAR and (plate_hold > 0.0 or d_new > d_cur * PLATE_CLOSER):
+			return cur
+	if t != cur:
+		plate_hold = PLATE_DWELL
+	plate_ent = t
+	return t
+
+## `v` is the gauge's fill, 0..1, of `full` (what the number says at the top: 100, or his own most of breath); `cap` is how much of it he can fill now.
+func _ease_bar(key: String, v: float, dt: float, full := 100.0, cap := 1.0) -> void:
 	var b: Control = bars[key]
+	var was_cap: float = b.get_meta("cap", 1.0)
+	b.set_meta("cap", cap)
 	var shown: float = b.get_meta("shown")
 	var was_shown := shown
 	shown += (clampf(v, 0.0, 1.0) - shown) * minf(1.0, dt * 6.0)
@@ -1035,7 +1069,7 @@ func _ease_bar(key: String, v: float, dt: float) -> void:
 	b.set_meta("low", int(low))
 	var num: Label = b.get_meta("num", null)
 	if num:
-		num.text = str(roundi(clampf(v, 0.0, 1.0) * 100.0))
+		num.text = str(roundi(clampf(v, 0.0, 1.0) * full))
 		if low_changed:
 			num.add_theme_color_override("font_color", BLOOD_BRIGHT if low else GOLD_PALE)
 	var word: Label = b.get_meta("word", null)
@@ -1044,7 +1078,7 @@ func _ease_bar(key: String, v: float, dt: float) -> void:
 		var base := "BLOOD" if key == "blood" else ("BREATH" if key == "stamina" else "THE CROWD")
 		word.text = crit if low and key != "favor" else base
 		word.add_theme_color_override("font_color", BLOOD_BRIGHT if low and key != "favor" else MUTED)
-	if shown != was_shown or trail != was_trail or shown < 0.25 or low_changed:
+	if shown != was_shown or trail != was_trail or shown < 0.25 or low_changed or cap != was_cap:
 		b.queue_redraw()
 	if low_changed:
 		var icon: Control = b.get_meta("icon", null)
@@ -1271,7 +1305,9 @@ func _process(dt: float) -> void:
 			var ey: String = f.body.get("eyes", {}).get(s, "") if f.body is Dictionary else ""
 			blind[s].visible = ey != ""
 			blind[s].modulate.a = 1.0 if ey == "lost" else 0.25
-		_ease_bar("stamina", f.stamina / 100.0, dt)
+		# The breath is full at his own most of it (the trainer's wind: 100 and more), the number is what he has, and what torn lungs and broken ribs take off the top of it is drawn dark.
+		var full_breath: float = maxf(10.0, 100.0 * float(f.mods.get("wind", 1.0)))
+		_ease_bar("stamina", f.stamina / full_breath, dt, full_breath, clampf(f.breath_cap() / full_breath, 0.0, 1.0))
 		_ease_bar("favor", match_.spectacle.get_favor(f) / 100.0, dt)
 		# Hurt: the red at the edges flares with every loss of blood and beats when it runs low;
 		# the body plate is knocked.
@@ -1375,7 +1411,7 @@ func _process(dt: float) -> void:
 		tut_title.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if tv.get("ok", false) else GOLD_PALE)
 		tut_text.text = String(tv.text)
 	# The enemy in front of you.
-	var t = match_.nearest_enemy(me) if me else null
+	var t = _plate_enemy(me, dt) if me else null
 	if t and is_instance_valid(t.f):
 		plate.visible = true
 		var val: float = t.f.vitality()
