@@ -1579,6 +1579,8 @@ func _training_forge(hand := "R") -> void:
 		f.queue_free()
 		show_screen("training"))
 	visible = true
+	# (The trial in the arena puts the panel away while the forge is shown again, back_to_forge: nothing brought it back when the forge was left, and the menu was not to be seen, user.)
+	f.tree_exited.connect(func(): panel.visible = true)
 
 # ---------- The endless arena ----------
 
@@ -1790,6 +1792,7 @@ func _endless_forge(hand: String) -> void:
 		f.queue_free()
 		show_screen("endless"))
 	visible = true
+	f.tree_exited.connect(func(): panel.visible = true)   # (as the training forge's, _training_forge)
 
 ## What he goes into a fight of the Arena with, alone: the arms, the armour and the pots of his kit, as `start` takes them.
 func _solo_gear() -> Dictionary:

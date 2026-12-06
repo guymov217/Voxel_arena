@@ -2364,14 +2364,17 @@ func add_stream(lp: Vector3) -> void:
 	tw.tween_interval(1.2)
 	tw.tween_callback(ps.queue_free)
 	# (Where it comes down it pools, a little out from the stump the way it pours.)
+	# (The effects are asked for when a drop comes down, not held by the ten timers: with the bout over inside the three seconds they run, a held Fx was a freed one, and every timer that
+	# fired logged "Lambda capture at index 1 was freed", twice over when the forge's trial in the arena was left, user.)
 	var me := weakref(self)
 	for k in 10:
 		get_tree().create_timer(0.35 + 0.3 * k, false).timeout.connect(func() -> void:
 			var pt = me.get_ref()
-			if pt != null and is_instance_valid(fx_) and not pt.severed and pt.spurt_kind == "spurt":   # (Talos' gold leaves no stain of blood on the sand)
+			var fx_now = Fx.current
+			if pt != null and fx_now != null and is_instance_valid(fx_now) and not pt.severed and pt.spurt_kind == "spurt":   # (Talos' gold leaves no stain of blood on the sand)
 				var at: Vector3 = pt.to_global(lp)
 				var out: Vector3 = pt.global_transform.basis.orthonormalized() * o
-				fx_.blood_at(Vector3(at.x + out.x * 0.3, 0.0, at.z + out.z * 0.3), 0.28 * (1.0 - 0.05 * k)))
+				fx_now.blood_at(Vector3(at.x + out.x * 0.3, 0.0, at.z + out.z * 0.3), 0.28 * (1.0 - 0.05 * k)))
 
 ## A step of the part's bleeding (Fighter.control's loop over his parts): what it bleeds added to `sum` as that loop added it, the wound closing by `clot` and
 ## `clot_k`, its drips and the blood on it seen to where there are any, a stump's flow run down.

@@ -134,6 +134,7 @@ var alive := true
 var down_timer := 0.0
 var rise_t := 1.0
 var rise_q0 = null
+var rise_stall := 0.0   # how long the rise has been over and he is not up (held by something: RISE_STALL)
 var tilt_t := 0.0
 var stood_at := -99.0
 ## When something from outside last shook him (a blow, a shove, a blast). A man on his feet goes
@@ -4605,6 +4606,16 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			rise_q0 = t_rot
 		if rise_t >= 1.0 and tilt < 0.5:
 			set_standing(true)
+			rise_stall = 0.0
+		elif rise_t >= 1.0:
+			# The rise is over and he is not up: held by something he cannot lift (a dead giant's leg across his shins held a man sat on the sand in "rising" for ever, user). The dead do
+			# not hold a man who is getting up (a man on his feet walks over them: set_standing), and a rise that still comes to nothing is begun again.
+			rise_stall += dt
+			if rise_stall > RISE_STALL and rise_stall - dt <= RISE_STALL:
+				_pass_the_dead()
+			elif rise_stall > RISE_STALL * 3.0:
+				rise_stall = 0.0
+				fall(0.4)
 		if not can_stand():
 			fall(99.0)
 	var rising := state == "rising"
@@ -9102,6 +9113,15 @@ func _orient_shield(w: Weapon, target_w: Vector3, t_pos: Vector3, yaw_q: Quatern
 	w.apply_torque_impulse(PD.clamp_len(tq, 70.0 * strength * MS * S * float(mods.strength)) * dt)
 
 # ---------- Falling, standing, dying ----------
+
+## A rise held where it is for this long (s) lets go of the dead (_pass_the_dead); held three times as long it is begun again.
+const RISE_STALL := 1.0
+
+## What lies dead is no obstacle to him: his parts no longer meet the dead's layer (the sand and the living are as they were); lying down again (fall) he meets them as ever.
+func _pass_the_dead() -> void:
+	for p in parts:
+		if not p.severed and p.collision_layer == VoxelPart.LAYER_BODY:
+			p.collision_mask = p.collision_mask & ~VoxelPart.LAYER_CORPSE
 
 func set_standing(on: bool) -> void:
 	if on:

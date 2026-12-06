@@ -547,7 +547,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			gave_up = stub
 			gave_up_t = 999.0
 	var w: Weapon = c.weapons.R
-	if w != style_w:
+	# (A weapon freed since the style was read off it, a spear thrown and swept off the sand, compares equal to the empty hand: `w != style_w` was false for a man with nothing in it,
+	# the spear's style stayed and `w.reach` of the next line was read off nothing: the game crashed in the forge's backdrop fight, user. So the weapon is asked after by its life.)
+	var style_gone: bool = typeof(style_w) == TYPE_OBJECT and not is_instance_valid(style_w)
+	if style_gone or w != style_w:
 		style_w = w
 		style = style_of(w)
 		aim_bias = Vector2.ZERO
@@ -555,7 +558,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# (The other man down on the sand, alive: the blows are brought down on him, and the spear's point at a slant, from nearer than its length.)
 	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
 	var reach := 0.55 * S + (w.reach if w else 0.25) * 0.85
-	if style == "spear":
+	if style == "spear" and w != null:
 		reach = 0.7 * S + w.reach * 0.95   # (couched out in front, its point further off than a blade held up)
 		if foe_down and S <= tS * 1.5:
 			reach = minf(reach, FOE_DOWN_SPEAR * S)   # (held off at the whole length of the shaft, its point passed over a man lying on the sand: three hits in fifteen seconds, user)
