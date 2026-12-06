@@ -675,12 +675,14 @@ const JAB_SOLID := 0.6
 ## What a crushing blow is made of (the owner: "should the hit count by where it lands against the centre of mass?"): not all of the weapon's weight but the mass that meets the touch, the effective mass
 ## of a free body at the point of it, 1 / (1 / m + (r x n) . I^-1 . (r x n)): all of it at the centre of mass, less and less the farther from it (r) the weapon's own inertia turns it away. For the blunt
 ## touches of a held weapon only (a cut is the keenness and the speed more than the weight; a thrown weapon and a head on a chain are as they were). Counted STRIKE_MASS_BETA of the way (1: as it is; 0: as it was) and scaled by
-## STRIKE_MASS_K (what keeps the average touch of the arsenal as hard as it was: tournament of bots, 16 weapons, 17,000 touches), no more than STRIKE_MASS_CAP of the weapon's own weight. A trial:
+## STRIKE_MASS_K (what keeps the average touch of the arsenal as hard as it was: tournament of bots, 16 weapons, 17,000 touches), no more than STRIKE_MASS_CAP of the weapon's own weight, and only a swing has the gain of the better places. A trial:
 ## `strike_mass_on` false is the rule as it was.
 static var strike_mass_on := true
 const STRIKE_MASS_K := 2.65
 const STRIKE_MASS_BETA := 0.75
 const STRIKE_MASS_CAP := 1.5
+const STRIKE_MASS_FROM := 3.0
+const STRIKE_MASS_SPAN := 3.0
 ## The effective mass of the weapon at the touch (p, struck along n).
 static func strike_mass(w: Weapon, p: Vector3, n: Vector3) -> float:
 	var com: Vector3 = w.global_transform * w.center_of_mass
@@ -739,8 +741,13 @@ func _blow(g: Dictionary) -> Dictionary:
 	var jabbing: bool = punch and att.fighter.fist_strike(att.part_name.right(1)) == 2
 	var m_eff: float
 	var m_use: float = att.mass   # (the mass the blow is made of: the weapon's, or for a crushing touch of a held weapon the part of it that meets the touch, strike_mass)
-	if is_weapon and strike_mass_on and att.holder != null and att.chain_parent == null and g.type != "edge" and g.type != "point":   # (a head on a chain is a body of its own: its blow is its own weight, as it was)
-		m_use = strike_mass_used(att, p, dir)
+	if is_weapon and strike_mass_on and att.holder != null and att.chain_parent == null and not att.is_shield and g.type != "edge" and g.type != "point":   # (a head on a chain is a body of its own, and a shield is no crusher: their blows are their own weight, as they were)
+		var used := strike_mass_used(att, p, dir)
+		# A touch is not a swing: the better place gives its gain only to a swing (STRIKE_MASS_FROM to +STRIKE_MASS_SPAN m/s of the weapon against its holder), a slow touch can only lose by the worse one;
+		# else every light touch the sweet spot lifted over the least a blow is (J 4) became a blow that cut and knocked.
+		var swing0: float = (_vel_at(att, p) - _lin(att.holder.torso)).length()
+		var gain := clampf((swing0 - STRIKE_MASS_FROM) / STRIKE_MASS_SPAN, 0.0, 1.0)
+		m_use = lerpf(minf(used, att.mass), used, gain)
 	if is_weapon or club:
 		# The bigger the weapon, the harder it lands: its weight is most of the blow (a stick or
 		# a dagger a little over half a gladius's, a hammer twice), the arm's share small.
