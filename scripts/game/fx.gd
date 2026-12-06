@@ -257,9 +257,10 @@ static func _process_mat(kind: String) -> ParticleProcessMaterial:
 	if kind == "sandgrain" or kind == "sandcloud":
 		g.set_color(0, Color(0.9, 0.79, 0.57))
 		g.set_color(1, Color(0.7, 0.58, 0.4, 0.0))
+		# (Only the light and the dark of each grain here, the sand's own colour above: the two sand colours multiplied came out an orange no sand is, flung over the floor it lies on.)
 		var shades := Gradient.new()
-		shades.set_color(0, Color(0.78, 0.64, 0.44))
-		shades.set_color(1, Color(1.0, 0.9, 0.7))
+		shades.set_color(0, Color(0.8, 0.8, 0.8))
+		shades.set_color(1, Color(1.0, 1.0, 1.0))
 		var st := GradientTexture1D.new()
 		st.gradient = shades
 		pm.color_initial_ramp = st

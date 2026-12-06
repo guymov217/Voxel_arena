@@ -148,6 +148,8 @@ var drip_t := 0.0
 var drag_t := 0.0
 var _drag_last := {}   # part -> where it last left a furrow
 var _slammed := {}     # torso -> when it last left the hollow of a fall
+var _tip_prev := {}    # weapon -> [where its tip was, in which physics frame]: the sand's answer to a blade that comes down on it (_sand_strikes)
+var _strike_t := {}    # weapon -> when it last threw the sand up
 var breaths: Array = []
 var attract := false            # the menu backdrop: bots only, an orbiting camera
 var hero: Fighter = null        # the menu's champion, posing in front of the fight
@@ -3963,6 +3965,7 @@ func _alive_and_marked(dt: float) -> void:
 		var f = e.f
 		if f is Fighter and not (f is Beast) and is_instance_valid(f):
 			Physique.live(f, dt)
+	_sand_strikes()
 	drag_t -= dt
 	if drag_t > 0.0 or fx == null:
 		return
@@ -3988,6 +3991,11 @@ func _alive_and_marked(dt: float) -> void:
 				fx.footprint("body", at, f.yaw, f.S)
 				# And the sand stays on him where he came down.
 				prt.wound(prt.to_local(at + Vector3.DOWN * 0.12 * f.S), 0.2 * f.S, "dust")
+				# And is thrown up round him, grains and a puff, more the harder he came down.
+				var hard := clampf(-v.y, 2.0, 12.0)
+				fx.burst("sandgrain", Vector3(at.x, 0.04, at.z), int((8.0 + hard * 3.0) * sqrt(float(f.S))), Vector3.UP, 0.6 + hard / 14.0)
+				fx.burst("debris", Vector3(at.x, 0.05, at.z), int(3.0 + hard * 0.8), Vector3.UP, 0.5 + hard / 18.0, SAND_CHUNK)
+				fx.burst("dust", Vector3(at.x, 0.06, at.z), int(2.0 + hard * 0.8), Vector3.UP, 0.5 + hard / 20.0, SAND_PUFF)
 			v.y = 0.0
 			if v.length() < 0.7:
 				continue
@@ -3996,6 +4004,63 @@ func _alive_and_marked(dt: float) -> void:
 				continue
 			_drag_last[prt] = at
 			fx.footprint("drag", at, atan2(v.x, v.z), f.S, 0.22 * f.S + v.length() * 0.06)
+
+## The sand's answer to a weapon that comes down on it (drawing only, host and guests alike, from where the weapons are and not from a message): a held weapon's tip that gets near the
+## sand still falling, or that skims it fast, throws grains and a little dust up the way it came, more the harder it came, once in a STRIKE_GAP. Nothing answered a blade that found the
+## sand and no man (the owner: the world should throw up what is struck, as in Teardown). Speed from the tip's own run between two physics frames, so that it is the same at any frame rate.
+const STRIKE_ZONE := 0.1        # m (times the man's size): how near the sand the tip must get
+const STRIKE_FALL := 3.5        # m/s it must be coming down at
+const STRIKE_SKIM := 8.0        # m/s along the sand, low, to throw a little (a blade dragged or swept over it)
+const STRIKE_GAP := 0.22        # s between two throws of one weapon
+const SAND_PUFF := Color(0.82, 0.7, 0.5, 0.4)
+const SAND_CHUNK := Color(0.9, 0.79, 0.57, 1.0)   # (a few bigger lumps among the grains)
+## How hard a tip that went from `last` to `tip` in `frames` physics frames strikes the sand of a man of size `size`, in m/s (2 to 14), or 0 when it does not: it is within a hand's breadth of
+## the sand, and falling on it or skimming it fast, between two frames that are not far apart.
+static func sand_strike(last: Vector3, tip: Vector3, frames: int, size: float) -> float:
+	if frames < 1 or frames > 6 or tip.y > STRIKE_ZONE * size:
+		return 0.0
+	var v := (tip - last) * (float(Engine.physics_ticks_per_second) / float(frames))
+	var flat := Vector2(v.x, v.z).length()
+	var down := -v.y
+	if down < STRIKE_FALL and flat < STRIKE_SKIM:
+		return 0.0
+	return clampf(maxf(down, flat * 0.5), 2.0, 14.0)
+
+func _sand_strikes() -> void:
+	if fx == null or headless:
+		return
+	var pf := Engine.get_physics_frames()
+	if _tip_prev.size() > 120:
+		_tip_prev.clear()
+	if _strike_t.size() > 120:
+		_strike_t.clear()
+	for e in entities:
+		var f = e.f
+		if not (f is Fighter) or not is_instance_valid(f):
+			continue
+		for side in ["R", "L"]:
+			var w = f.weapons.get(side)
+			if w == null or not is_instance_valid(w) or w.is_shield or w.holder != f or w.is_hazard:
+				continue
+			var tip: Vector3 = w.global_transform * Vector3(0, w.reach, 0)
+			var last = _tip_prev.get(w)
+			if last != null and int(last[1]) == pf:
+				continue
+			_tip_prev[w] = [tip, pf]
+			if last == null:
+				continue
+			var hard := sand_strike(last[0] as Vector3, tip, pf - int(last[1]), float(f.S))
+			if hard <= 0.0 or float(_strike_t.get(w, -9.0)) > time - STRIKE_GAP:
+				continue
+			_strike_t[w] = time
+			var at := Vector3(tip.x, 0.03, tip.z)
+			var run := Vector3(tip.x - (last[0] as Vector3).x, 0.0, tip.z - (last[0] as Vector3).z)
+			var away := Vector3.UP
+			if run.length() > 0.02:
+				away = (run.normalized() * 0.6 + Vector3.UP).normalized()
+			fx.burst("sandgrain", at, int((6.0 + hard * 3.2) * sqrt(float(f.S))), away, 0.6 + hard / 14.0)
+			fx.burst("debris", at, int(2.0 + hard * 0.7), away, 0.5 + hard / 16.0, SAND_CHUNK)
+			fx.burst("dust", at, int(2.0 + hard * 0.6), away, 0.5 + hard / 20.0, SAND_PUFF)
 
 func _on_hit(h: Dictionary) -> void:
 	if rules and role != "guest":
@@ -4564,6 +4629,9 @@ func stone_hit_fx(p: Vector3, dir: Vector3, J: float) -> void:
 	var away := (-dir + Vector3(0, 0.5, 0)).normalized()
 	fx.burst("sparks", p, int(clampf(J * 0.8, 4.0, 40.0)), away, 0.8 + J / 60.0)
 	fx.burst("dust", p, int(clampf(J / 6.0, 3.0, 12.0)), away, 0.7, Color(0.66, 0.64, 0.6, 0.35))
+	# And the stone itself flies: chips of it, light and dark, little cubes of what was struck (the world throws up what it is made of).
+	fx.burst("debris", p, int(clampf(J * 0.35, 3.0, 18.0)), away, 0.8 + J / 60.0, Color(0.62, 0.6, 0.56, 1.0))
+	fx.burst("debris", p, int(clampf(J * 0.2, 2.0, 10.0)), away, 0.6 + J / 80.0, Color(0.4, 0.38, 0.36, 1.0))
 
 ## Parts of stone broke and crumbled (Stone.break_part): the sound of it, and (the host) every guest told, who crumbles his own copy.
 func _on_stone_broke(f: Fighter, part_indices: Array, at: Vector3, dir: Vector3) -> void:
