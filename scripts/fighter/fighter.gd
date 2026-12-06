@@ -3220,6 +3220,7 @@ func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8,
 ## F: the weapon in `side`'s hand flies at `target` (or along `dir`): point first if it is a
 ## javelin, end over end if it is a throwing axe, tumbling otherwise.
 const THROW_MADE_SPEED := 1.2     # a throwing weapon leaves the hand this much faster
+static var throw_burden_on := true   # (the weight of a weapon against the arm's strength counts in its throw: throw_weapon)
 const THROW_MADE_SCATTER := 0.4   # and strays this much less off its line
 func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weapon:
 	# A hurt arm still throws (a fractured one at a tenth of its strength), only weakly: once
@@ -3231,6 +3232,9 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 		return null
 	var from := w.global_transform * w.center_of_mass
 	var arm_f := arm_func(side)
+	# What his arm bears of its weight (carry_share, asked while it is in his hand): the heavier the weapon against the strength of the arm, the slower it leaves it (the owner: "make sure the player's strength
+	# counts in the throw, and that a very heavy weapon is harder to throw than a light spear"). A weapon a man carries whole, and any a giant throws, leaves as fast as it did.
+	var burden := sqrt(carry_share(w)) if throw_burden_on else 1.0
 	release(side)
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var aim_at: Vector3 = target if target != null else from + (dir if dir != null else fwd) * 20.0
@@ -3240,7 +3244,7 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 	# (A little stray, less than it was: every throw went off a different way.)
 	var scatter := (0.003 + 0.01 * (1.0 - power) + 0.002 * minf(6.0, w.mass) + 0.02 * (1.0 - arm_f)) * (THROW_MADE_SCATTER if made else 1.0)
 	var point_first := w.point_first() and not w.is_shield
-	var vel := launch_velocity(from, aim_at, w.mass, power, point_first, scatter, arm_f, THROW_MADE_SPEED if made else 1.0)
+	var vel := launch_velocity(from, aim_at, w.mass, power, point_first, scatter, arm_f, (THROW_MADE_SPEED if made else 1.0) * burden)
 	w.linear_velocity = vel
 	if w.is_shield:
 		# A shield goes like a discus: flat, face up, spinning, rim first into the man.
@@ -9634,16 +9638,25 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			# thigh under a man's sword: the cut was through, and the leg hung on by its sides
 			# for good) widens instead of deepening: the blade in the slot takes the flesh
 			# beside it, a layer a blow, until the limb is off.
+			var slot_through := false
 			if not detached and part != torso:
 				var slot := _slot(part, lp, ld, n, width, la, vfs)
 				if slot.y <= 0.0:
+					slot_through = true
 					reach_lo = maxf(reach_lo, slot.x + depth)
 					reach_hi = maxf(reach_hi, slot.x + depth)
 			var lps := part.local_positions()
 			var al := part.alive
 			var back := -V * S
 			var deep := depth + open
+			# (A slot through the limb is widened, not deepened: that is not held to the depth it has.)
+			var sawing := false
+			if saw_limit_on and not detached and not slot_through:
+				var wound_depth := maxf(open, _mouth(part, lp, ld, n, width, la, span, depth, mid))
+				sawing = wound_depth > 0.0 and J * eff < 3.0 * big_c * minf(SAW_FULL, 1.0 + SAW_K * wound_depth / (V * wsz))
 			for i in lps.size():
+				if sawing:
+					break
 				if al[i] == 0:
 					continue
 				var d := lps[i] - lp
@@ -10146,6 +10159,36 @@ func _shield_takes(hit: Dictionary) -> bool:
 ## voxel inside the blade's slab (or the point's bore, when `n` is zero), counted only while the
 ## hole is open all the way from the surface (a cavity deeper in, from another cut, is not reached).
 ## (The slab: `width` to either side of the blade, and `span` along it to either side of `mid`.)
+## A wound is carried deeper only by a blow the depth asks for (the owner's video: "with such weak blows he cut the enemy's arm off"): a touch that only just cuts (a blade held against an arm, a man walking
+## onto it) took a layer of voxels a touch out of the wound it was in, and a forearm is three or four layers thick: it went in as many touches. Each unit of the blade's own size (V * wsz) of depth the wound
+## has (above where the blade lands, the mouth of it, or below, what the cut has gone on into) needs SAW_K more of the strength the first touch needed (J * eff over 3 * big_c), up to SAW_FULL times that:
+## a blow of 3 * SAW_FULL * big_c (9) and over carries on as it always did, a weaker one goes no deeper than its strength asks (one that only just cuts, not past the first layer).
+static var saw_limit_on := true
+const SAW_K := 2.2
+const SAW_FULL := 3.0
+
+## How deep the wound already is above where a blade lands in it: the dead voxels of its slab behind the place it touched (towards where it came from), from the touch back to the wound's mouth. (A blade
+## that meets the floor of a wound it has cut has no depth ahead of it to carry on from: _wound is 0 there; this is how deep the floor is.)
+func _mouth(part: VoxelPart, lp: Vector3, ld: Vector3, n: Vector3, width: float, la: Vector3, span: float, step: float, mid := 0.0) -> float:
+	var seen := []
+	var lps := part.local_positions()
+	for i in part.dead_voxels():
+		var d := lps[i] - lp
+		var behind := -d.dot(ld)
+		if behind <= 0.0:
+			continue
+		if absf(d.dot(n)) >= width or absf(d.dot(la) - mid) >= span:
+			continue
+		seen.append(behind)
+	seen.sort()
+	var deepest := 0.0
+	var gap := maxf(step, part.vf * part.part_scale * 2.0)
+	for a in seen:
+		if a > deepest + gap:
+			break
+		deepest = a
+	return deepest
+
 func _wound(part: VoxelPart, lp: Vector3, ld: Vector3, n: Vector3, width: float, la: Vector3, span: float, step: float, mid := 0.0) -> float:
 	var seen := []
 	var slab := n != Vector3.ZERO
@@ -10461,6 +10504,8 @@ func break_loose(part: VoxelPart, res: Dictionary, dir: Vector3, detached := fal
 			res.removed.append({"part": part, "indices": idx, "voxels": vox, "chunk": piece != null})
 	if cut_off == null and not detached and part != torso and part.alive_count == 0:
 		cut_off = PackedInt32Array()
+	if cut_off == null and not detached and _torn_off(part):
+		cut_off = _alive_of(part)
 	_drop_unheld(part, res)
 	if cut_off != null:
 		sever(part, res, cut_off)
@@ -10477,6 +10522,24 @@ func break_loose(part: VoxelPart, res: Dictionary, dir: Vector3, detached := fal
 		if not jr.is_empty():
 			res.removed.append(jr)
 			res.jaw_off = part
+
+## A limb with next to nothing of it left does not hang on by the shreds (the owner: "a thunder pot never manages to sever a limb, though it destroys every voxel of the part": it took four fifths of a
+## forearm and the forearm hung there on the rest; and a hammer beat a gorilla's leg down to a lattice that stayed on): a part with TORN_LEFT of its voxels or fewer left comes off whole, whatever took
+## the rest (a blow, a blast, acid, fire). Not the trunk, nor a head (they are not limbs: a head is lost by the cut that takes it, a trunk is halved), nor a part that is not his own flesh.
+const TORN_LEFT := 0.3
+static var torn_off_on := true
+func _torn_off(part: VoxelPart) -> bool:
+	if not torn_off_on or part == torso or part == head or part.severed or part.missing or part.prosthetic != "" or part.parent_part == null:
+		return false
+	return float(part.alive_count) <= TORN_LEFT * float(part.fx.size())
+
+func _alive_of(part: VoxelPart) -> PackedInt32Array:
+	var rest := PackedInt32Array()
+	var al := part.alive
+	for i in al.size():
+		if al[i]:
+			rest.append(i)
+	return rest
 
 ## Whether a part cut thin hangs by what is left of it (a beast's one head does not: see Beast).
 func may_hang(_part: VoxelPart) -> bool:
@@ -10541,6 +10604,9 @@ func _check_joints(dt: float) -> void:
 	for p in parts:
 		if is_instance_valid(p) and not p.severed and not p.missing:
 			_drop_unheld(p, res)
+			# (A limb that fire or acid has eaten down to shreds comes off, as one a blow left so does: break_loose.)
+			if _torn_off(p):
+				sever(p, res, _alive_of(p))
 			# (A jaw eaten away by acid or burnt off falls as one cut off does.)
 			if p.jaw_pivot != null and not p.jaw_off:
 				p.drop_jaw(Vector3.DOWN)
