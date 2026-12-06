@@ -98,7 +98,9 @@ instance uniform vec4 limb_b1 = vec4(0.0);
 
 const float ROUGH[14] = float[](0.58, 0.97, 0.72, 0.34, 0.38, 0.8, 0.62, 0.1, 0.92, 0.3, 0.42, 0.22, 0.2, 0.86);
 const float METAL[14] = float[](0.0, 0.0, 0.0, 0.85, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12);
-const float SPEC[14] = float[](0.38, 0.16, 0.3, 0.5, 0.5, 0.28, 0.4, 0.75, 0.2, 0.6, 0.55, 0.7, 0.5, 0.2);
+// (Fur and hide, kind 8, take no shine of the sun: on a beast's flank turned from the sun, where the smooth light's way of a cell is no good (the gorilla's belly under its arms, drawn at rest with the arm
+// over it, seen as it rears), the sun's shine lit a net of bright lines along the cells, white dots on a black body, and the ape looked hollow, a mesh with the stands seen through it.)
+const float SPEC[14] = float[](0.38, 0.16, 0.3, 0.5, 0.5, 0.28, 0.4, 0.75, 0.0, 0.6, 0.55, 0.7, 0.5, 0.2);
 const float GRAIN[14] = float[](0.035, 0.035, 0.06, 0.06, 0.04, 0.09, 0.05, 0.03, 0.08, 0.08, 0.06, 0.04, 0.0, 0.08);
 
 varying vec3 box_pos;

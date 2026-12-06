@@ -1574,6 +1574,8 @@ func _shed_plates(part: VoxelPart, dir: Vector3, unsupported_only: bool) -> void
 
 ## The share of a trunk's thickness (along the blow) a crushing blow leaves on the far side of it, whole.
 const CRUSH_KEEP := 0.4
+## Whether a blow's crater in a beast's or a giant's limb leaves that share of the limb's thickness whole too (the gorilla: hammer blows into one place of a thigh left a ring, a window through it).
+static var limb_floor_on := true
 ## Of the voxels `idx` a crushing blow, going `ld` (the part's own frame), would take, those that lie in the first part of the line it runs along through the part's box: not in the last CRUSH_KEEP
 ## of that line's length (the line through the voxel, along the blow, from where it comes into the box to where it goes out); and the spine, wherever it lies.
 static func _crush_spare(part: VoxelPart, idx: PackedInt32Array, ld: Vector3) -> PackedInt32Array:
@@ -9803,9 +9805,14 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			if ck > 0.0 and not detached:
 				part.wound(lp, minf(0.14, 0.05 + J * 0.002) * S, "bruise")
 			var at := lp + ld * hollow
+			var crater := part.voxels_within(at, r)
+			# A beast's or a giant's limb is not hollowed through by blows (the owner's third video: "the gorilla is completely hollow": four blows of a heavy hammer into one place of a thigh dug a window right through it,
+			# and it hung on by its rim, a frame with the stands to be seen through it): as the anvil leaves a trunk the far CRUSH_KEEP of its thickness, a limb keeps the far CRUSH_KEEP of its own along the blow, whole.
+			if limb_floor_on and not detached and part != torso and part != head and (self is Beast or giant_foe()):
+				crater = _crush_spare(part, crater, ld)
 			# The skull spreads a blow to the head: the brain under it is shaken (bruised, the
 			# concussion above), not crushed away, until the skull has cracked.
-			for i in part.voxels_within(at, r):
+			for i in crater:
 				if shielded and part.organ[i] == Anatomy.BRAIN:
 					continue
 				if bone_safe and part.bone[i] and part != torso and part != head:
