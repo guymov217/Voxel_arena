@@ -9,7 +9,7 @@ func _steps(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
 
-## `blows` blows of a heavy hammer (J 90, a head three voxels across) from the +x side of `part_name` of a gorilla, or of a man, each on what the last left: how much is left of it, whether it hangs, and how much
+## `blows` blows of a heavy hammer (J 90, a head three voxels across) from the +x side of `part_name` of a gorilla, of a giant (the cyclops) or of a man, each on what the last left: how much is left of it, whether it hangs, and how much
 ## of the far CRUSH_KEEP of its thickness (the -x side) is alive: {alive, of, far, hangs, off}.
 func _hammer(species: String, part_name: String, blows: int, floor_on: bool) -> Dictionary:
 	Fighter.limb_floor_on = floor_on
@@ -23,6 +23,13 @@ func _hammer(species: String, part_name: String, blows: int, floor_on: bool) -> 
 		e.erase("bot")
 		e.drive = func(_e): return {}
 		v = e.f
+	elif species == "cyclops":
+		# a giant foe (S 2.6, Fighter.giant_foe), his thinking taken out
+		var e = m.spawn_fighter(m.enemy_spec({"e": "cyclops", "boss": true}, 0, 1))
+		e.erase("bot")
+		e.drive = func(_e): return {}
+		v = e.f
+		v.teleport(Vector3(0, 0.1, 0))
 	else:
 		var e = m.spawn_beast({"beast": species, "team": 1, "pos": Vector3(0, 0.1, 0), "yaw": 0.0})
 		v = e.f
@@ -74,6 +81,12 @@ func test_six_hammer_blows_into_one_place_of_a_gorillas_thigh_leave_the_far_side
 func test_without_the_floor_the_same_blows_dig_the_far_side_away_and_leave_it_hanging() -> void:
 	var r: Dictionary = await _hammer("gorilla", "legBL", 6, false)
 	t.check(float(r.far) < 0.8 and r.hangs, "with the floor off the far side is dug into (%.0f%% alive) and the thigh hangs on its rim (hangs %s)" % [100.0 * float(r.far), str(r.hangs)])
+
+func test_a_giants_thigh_is_held_the_same_way() -> void:
+	var on: Dictionary = await _hammer("cyclops", "thighR", 6, true)
+	var off: Dictionary = await _hammer("cyclops", "thighR", 6, false)
+	t.check(float(on.far) > 0.97 and not on.hangs and not on.off, "a giant's thigh: the far %.0f%% is whole (%.0f%% alive), it does not hang, it is on (%d of %d voxels)" % [100.0 * Fighter.CRUSH_KEEP, 100.0 * float(on.far), on.alive, on.of])
+	t.check(float(off.far) < 0.8 and (off.hangs or off.off), "with the floor off the same blows dig it (%.0f%% of the far side alive, %d voxels left, hangs %s, off %s)" % [100.0 * float(off.far), off.alive, str(off.hangs), str(off.off)])
 
 func test_a_mans_thigh_under_the_same_blows_is_as_it_was() -> void:
 	var on: Dictionary = await _hammer("man", "thighR", 4, true)
