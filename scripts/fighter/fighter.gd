@@ -18,6 +18,11 @@ const SHOULDER_R := Vector3(-5.5 * V, 0.2725, 0)
 const SHOULDER_L := Vector3(5.5 * V, 0.2725, 0)
 const ARM_REACH := 0.68
 const HIT_SCALE := 0.8
+## What a weapon's weight costs in breath (user, weight, B: "heavy should tire"): the work of moving the hand about, and the work of a stroke's tip through the air, are multiplied by
+## base + per_kg * the weapon's kilograms (to eight, and to six). They were (0.7, 0.12) and (0.6, 0.25), the swinging of a 9 kg warhammer for ten seconds taking nothing off a man: the
+## hand's and the tip's now cost a dagger 1.1 and 1.2 times what they did, a gladius (1.7 kg) 1.3 and 1.6 times, a warhammer (9 kg) 1.9 and 2 times. Only the breath changes: not the aim, not the speed of a stroke.
+const WEIGHT_BREATH_HAND := Vector2(0.7, 0.3)
+const WEIGHT_BREATH_TIP := Vector2(0.6, 0.6)
 const BLEED_RATE := 0.6
 const CLOT_K := 0.06
 ## The blood a body loses in a step to the bleeding on it (`bleed`, the wounds, arteries and stumps
@@ -5150,8 +5155,9 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			hp_prev[side] = Vector2(float(hp_now.get("x", 0.0)), float(hp_now.get("y", 0.0)))
 			var wm: float = weapons[side].mass if weapons[side] else 0.5
 			# (Three hard strokes emptied him and he stood waiting to be cut down, user: the work
-			# of a stroke is about half what it was.)
-			stamina_use += (0.5 * minf(12.0, hpv.length()) + 0.015 * minf(120.0, hpa.length())) * (0.7 + 0.12 * minf(8.0, wm)) * dt
+			# of a stroke is about half what it was.) A heavy weapon costs more breath to move
+			# about than a light one (user, weight: B): WEIGHT_BREATH_HAND a kilogram, to eight.
+			stamina_use += (0.5 * minf(12.0, hpv.length()) + 0.015 * minf(120.0, hpa.length())) * (WEIGHT_BREATH_HAND.x + WEIGHT_BREATH_HAND.y * minf(8.0, wm)) * dt
 		else:
 			hp_vel[side] = Vector2.ZERO
 			var hp_now2: Dictionary = hand_input[side]
@@ -5179,7 +5185,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		var rel_w: Vector3 = sw.angular_velocity - torso.angular_velocity
 		var haft: Vector3 = PD.quat_of(sw) * Vector3.UP
 		var tip := (rel_w - haft * rel_w.dot(haft)).length() * sw.reach
-		stamina_use += 0.35 * maxf(0.0, tip - 3.0) * (0.6 + 0.25 * minf(6.0, sw.mass)) * dt
+		stamina_use += 0.35 * maxf(0.0, tip - 3.0) * (WEIGHT_BREATH_TIP.x + WEIGHT_BREATH_TIP.y * minf(6.0, sw.mass)) * dt
 	# Armour is carried: every exertion (sprinting, swinging, the struggle) costs more breath
 	# the more he has on.
 	stamina_use *= 1.0 + maxf(0.0, carried_kg()) / 35.0   # (Armory.burden's breath, by its own line)

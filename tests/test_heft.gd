@@ -2,8 +2,8 @@ extends Node
 ## What a weapon weighs, and how fast it is swung, drive what it does (user, #442: check that mass and swing speed affect the damage and the destruction of players, and that the heavier a
 ## weapon is the harder it is to lift and to swing). Measured here on one man swinging one design of weapon, in three materials, at a man who stands where its head comes down: the heavier it
 ## is the harder the blow it lands and the more voxels it destroys, the slower the hand that swings it goes (the arm's handling falls), and the faster the same weapon is swung (by a stronger arm) the harder it lands.
-## (Not measured here, because it is not so: how long the heavy weapon takes to be raised from the guard. A lead hammer came up as fast as a wooden one, and a stroke does not tire the man
-## whatever the weapon weighs: see README, "Weapon weight".)
+## (Not measured here, because it is not so: how long the heavy weapon takes to be raised from the guard. A lead hammer came up as fast as a wooden one. What a stroke costs in breath, by what the
+## weapon weighs, is tests/test_weapon_breath.gd's: see README, "Weapon weight".)
 
 var t
 
