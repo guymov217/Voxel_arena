@@ -23,6 +23,17 @@ const HIT_SCALE := 0.8
 ## hand's and the tip's now cost a dagger 1.1 and 1.2 times what they did, a gladius (1.7 kg) 1.3 and 1.6 times, a warhammer (9 kg) 1.9 and 2 times. Only the breath changes: not the aim, not the speed of a stroke.
 const WEIGHT_BREATH_HAND := Vector2(0.7, 0.3)
 const WEIGHT_BREATH_TIP := Vector2(0.6, 0.6)
+## What a man's arm carries (user, weight, C+D: "training with the trainer must really change how heavy a weapon a gladiator can lift and how fast he can swing it"). A weapon asks of the hand
+## its weight times how far its centre is from the grip (kg*m: what it hangs with, the moment to be held out). An ordinary man's arm carries CARRY_MOMENT of it, with both hands on the haft
+## CARRY_TWO times that, and it goes with his strength (the trainer's Vis in it). A weapon that asks no more than CARRY_FREE of what the arm carries is carried as it always was; for what it
+## asks over, the share of itself the arm keeps with it falls (Fighter.carry_share: the ratio of the two to the power -CARRY_Q, from a knee at CARRY_FREE, CARRY_KNEE its sharpness), and that
+## share is taken from the arm's strength (Fighter.arm_str: the handling, the clamps, the cap on the turn) and from its function (_drive_arm's af: the shoulder's torque, the hand's pace, the
+## support of the weight).
+const CARRY_MOMENT := 2.0
+const CARRY_TWO := 1.7
+const CARRY_FREE := 0.6
+const CARRY_Q := 0.75
+const CARRY_KNEE := 4.0
 const BLEED_RATE := 0.6
 const CLOT_K := 0.06
 ## The blood a body loses in a step to the bleeding on it (`bleed`, the wounds, arteries and stumps
@@ -5157,7 +5168,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			# (Three hard strokes emptied him and he stood waiting to be cut down, user: the work
 			# of a stroke is about half what it was.) A heavy weapon costs more breath to move
 			# about than a light one (user, weight: B): WEIGHT_BREATH_HAND a kilogram, to eight.
-			stamina_use += (0.5 * minf(12.0, hpv.length()) + 0.015 * minf(120.0, hpa.length())) * (WEIGHT_BREATH_HAND.x + WEIGHT_BREATH_HAND.y * minf(8.0, wm)) * dt
+			stamina_use += (0.5 * minf(12.0, hpv.length()) + 0.015 * minf(120.0, hpa.length())) * (WEIGHT_BREATH_HAND.x + WEIGHT_BREATH_HAND.y * minf(8.0, wm) / maxf(0.5, float(mods.get("strength", 1.0)))) * dt
 		else:
 			hp_vel[side] = Vector2.ZERO
 			var hp_now2: Dictionary = hand_input[side]
@@ -5185,7 +5196,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		var rel_w: Vector3 = sw.angular_velocity - torso.angular_velocity
 		var haft: Vector3 = PD.quat_of(sw) * Vector3.UP
 		var tip := (rel_w - haft * rel_w.dot(haft)).length() * sw.reach
-		stamina_use += 0.35 * maxf(0.0, tip - 3.0) * (WEIGHT_BREATH_TIP.x + WEIGHT_BREATH_TIP.y * minf(6.0, sw.mass)) * dt
+		stamina_use += 0.35 * maxf(0.0, tip - 3.0) * (WEIGHT_BREATH_TIP.x + WEIGHT_BREATH_TIP.y * minf(6.0, sw.mass) / maxf(0.5, float(mods.get("strength", 1.0)))) * dt
 	# Armour is carried: every exertion (sprinting, swinging, the struggle) costs more breath
 	# the more he has on.
 	stamina_use *= 1.0 + maxf(0.0, carried_kg()) / 35.0   # (Armory.burden's breath, by its own line)
@@ -6395,7 +6406,7 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 	_arm_f[6] = dt
 	_arm_f[7] = gravity
 	_arm_f[8] = body_mass
-	_arm_f[9] = float(mods.strength)
+	_arm_f[9] = arm_str(w)
 	_arm_f[10] = 1.0 if side == "L" else 0.0
 	_arm_f[11] = 1.0 if power else 0.0
 	_arm_f[12] = 1.0 if enraged else 0.0
@@ -6589,6 +6600,9 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 			motor_rel(fore, upper, Quaternion.IDENTITY, 2.0, 8.0 * MS * S, dt, 0.5)
 		return
 	var af := pow(minf(upper.function(), fore.function()), 0.6) * cord_arms   # (arm_func(side): neither part is off him here)
+	# An arm that carries more than it can works as a weaker one: what the weapon asks of it over what it carries (CARRY_MOMENT) takes from its function, and from the strength it is told.
+	var arm_carry := arm_burden(side)
+	af *= arm_carry
 	# The arm's function, again below, is the same this step (unless a frost on it is thawing:
 	# that is read off the clock).
 	var af_now := af if upper.frozen_until <= 0.0 and fore.frozen_until <= 0.0 else -1.0
@@ -6926,7 +6940,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	# its own, the weapon with it, with nothing touched (user: the most important of all). Their
 	# harm is in the arm's strength and speed, the stagger and the blurred eyes. A bot's ringing
 	# head still has its blows go wide (the giants' were brought down onto a man by it).
-	var arm_hurt := 1.0 - minf(1.0, (af_now if af_now >= 0.0 else arm_func(side)) / 0.85)
+	var arm_hurt := 1.0 - minf(1.0, (af_now if af_now >= 0.0 else arm_func(side) * arm_carry) / 0.85)
 	target.y -= maxf(0.0, arm_hurt - 0.1) * 0.08 * S
 	if concussion > 0.1 and not player:
 		target.x += sin(time * 3.1 + slot) * concussion * 0.25
@@ -7001,7 +7015,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 		var h: float = handling[side]
 		# Winded, the arm is slow as well as weak: the hand gets to its mark at half the pace.
 		var wind := 0.35 + 0.65 * minf(1.0, stamina / 60.0)
-		var vmax := 15.0 * S * (long_k(w) if not line_on and thrust <= 0.3 else 1.0) * (2.0 if jab_t[side] > 0.0 else (3.0 if line_on else (2.2 if thrust > 0.3 else 1.0))) * (0.55 + 0.45 * h) * (0.5 + 0.5 * minf(1.0, (af_now if af_now >= 0.0 else arm_func(side)) / 0.85)) * wind
+		var vmax := 15.0 * S * (long_k(w) if not line_on and thrust <= 0.3 else 1.0) * (2.0 if jab_t[side] > 0.0 else (3.0 if line_on else (2.2 if thrust > 0.3 else 1.0))) * (0.55 + 0.45 * h) * (0.5 + 0.5 * minf(1.0, (af_now if af_now >= 0.0 else arm_func(side) * arm_carry) / 0.85)) * wind
 		var amax := 140.0 * S * (0.4 + 0.6 * h) * (1.3 if power else 1.0) * (4.0 if jab_t[side] > 0.0 else (6.0 if line_on else (3.0 if thrust > 0.3 else 1.0))) * (0.5 + 0.5 * wind)
 		var to_t: Vector3 = target_w - lead
 		var dist := to_t.length()
@@ -7023,7 +7037,8 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	var hand_vel := fore.velocity_at(hand_w)
 	var in_fist: Weapon = reach[side].w if reach[side] != null and (reach[side].phase == "fist" or reach[side].phase == "take") and is_instance_valid(reach[side].w) else null
 	var m_eff := (fore.nominal_mass + upper.nominal_mass * 0.5) + (w.mass if w else (in_fist.mass if in_fist else 0.0))
-	var load := (w.mass * 0.22 + float(w.stats.get("inertia", 0.0)) * 0.9) / (float(mods.strength) * sqrt(S) * (1.7 if two_handed else 1.0)) if w else 0.0
+	var s_arm := arm_str(w)   # (his own strength, less as the weapon asks more than his arm carries: CARRY_MOMENT)
+	var load := (w.mass * 0.22 + float(w.stats.get("inertia", 0.0)) * 0.9) / (s_arm * sqrt(S) * (1.7 if two_handed else 1.0)) if w else 0.0
 	var hnd := 1.0 / (1.0 + load)
 	if fixed_hand[side]:
 		hnd *= 0.6 + 0.1 * arm[side].fore.pro_level   # no wrist, no fingers: the blade goes where the stump drags it (the smith's refit steadies it)
@@ -7249,7 +7264,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 			_arm_k[6] = dt
 			_arm_k[7] = gravity
 			_arm_k[8] = body_mass
-			_arm_k[9] = float(mods.strength)
+			_arm_k[9] = s_arm
 			_arm_k[11] = fist_home[side]
 			_arm_k[12] = 1.0 if power else 0.0
 			_arm_k[13] = 1.0 if on_ground else 0.0
@@ -7324,7 +7339,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 			_arm_k[6] = dt
 			_arm_k[7] = gravity
 			_arm_k[8] = body_mass
-			_arm_k[9] = float(mods.strength)
+			_arm_k[9] = s_arm
 			_arm_k[10] = 1.0 if side == "L" else 0.0
 			_arm_k[11] = fist_home[side]
 			_arm_k[12] = 1.0 if power else 0.0
@@ -7386,14 +7401,14 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	F.y += m_eff * gravity * minf(1.0, af * 1.2)
 	if fist_home[side] > 0.0:
 		F *= 0.35
-	F = PD.clamp_len(F, 1150.0 * (1.5 if thrust_line[side] != null else 1.0) * strength * MS * float(mods.strength) * (0.55 + 0.45 * hnd) * (1.0 + 0.35 * (1.0 - hnd)) * (2.2 if not w and jab_t[side] > 0.0 else 1.0) * (1.0 + (0.08 * minf(8.0, w.mass) if w else 0.0)))
+	F = PD.clamp_len(F, 1150.0 * (1.5 if thrust_line[side] != null else 1.0) * strength * MS * s_arm * (0.55 + 0.45 * hnd) * (1.0 + 0.35 * (1.0 - hnd)) * (2.2 if not w and jab_t[side] > 0.0 else 1.0) * (1.0 + (0.08 * minf(8.0, w.mass) if w else 0.0)))
 	# The hands never press down harder than a share of the body's own weight: bearing down on
 	# a man on the sand (or the sand itself) with an arm's whole drive lifted the striker off
 	# his feet and flung him up.
 	F.y = maxf(F.y, -0.35 * body_mass * gravity)
 	# Nor pull up harder than a man can lift: a giant's weapon resting on the sand is dragged,
 	# not hauled up, and the arm straining at it no longer hoists its wielder off his feet.
-	F.y = minf(F.y, (fore.nominal_mass + upper.nominal_mass * 0.5) * gravity + 0.45 * body_mass * gravity * float(mods.strength))
+	F.y = minf(F.y, (fore.nominal_mass + upper.nominal_mass * 0.5) * gravity + 0.45 * body_mass * gravity * s_arm)
 	fore.apply_impulse(F * dt, hand_w - fore.global_position)
 	if on_ground:
 		torso.apply_central_impulse(Vector3(-F.x * dt * 0.35, 0, -F.z * dt * 0.35))
@@ -8814,14 +8829,35 @@ func long_k(w) -> float:
 		return 1.0
 	return pow(minf(1.0, LONG_REACH * S / maxf(0.1, float(w.reach))), 1.5)
 
+## The share of itself the arm that holds `w` keeps with it (CARRY_MOMENT): 1 while the weapon asks no more than CARRY_FREE of what the arm carries (its weight times how far its centre is from the
+## grip, over what the arm carries, which goes with his strength), less as it asks more. Not a shield's, nor a giant's or a creature's (their arms are scaled to what they hold).
+func carry_share(w) -> float:
+	if w == null or w.is_shield or S > 1.2:
+		return 1.0
+	var asks: float = w.mass * (w.center_of_mass - w.grip_main).length() / (S * S * S)
+	var ratio := asks / maxf(1e-3, CARRY_MOMENT * float(mods.get("strength", 1.0)) * (CARRY_TWO if two_handed else 1.0))
+	if ratio <= CARRY_FREE:
+		return 1.0
+	return pow((1.0 + pow(ratio, CARRY_KNEE)) / (1.0 + pow(CARRY_FREE, CARRY_KNEE)), -CARRY_Q / CARRY_KNEE)
+
+## The strength of the arm that holds `w`: his own (mods.strength) times its share (carry_share). Every drive of a weapon arm reads it, the script's own and the C++ core's (what the core is told),
+## so that a heavy weapon is slower and harder to hold in a weak man's hand and a trained man's arm carries more.
+func arm_str(w) -> float:
+	return float(mods.get("strength", 1.0)) * carry_share(w)
+
+## The share of its function the arm of `side` keeps with the weapon it holds, or, both hands on a haft, helps to hold (carry_share).
+func arm_burden(side: String) -> float:
+	return carry_share(weapons[two_side] if two_handed else weapons[side])
+
 func swing_cap(side: String, w: Weapon) -> float:
 	var lever := w.global_transform * w.center_of_mass - hand_world(side)
 	var i_wpn := PD.inertia_of(w) + w.mass * lever.length_squared()
-	var k := pow(SWING_I_REF * S * S * float(mods.get("strength", 1.0)) / maxf(1e-4, i_wpn), 0.25)
+	var s_arm := arm_str(w)
+	var k := pow(SWING_I_REF * S * S * s_arm / maxf(1e-4, i_wpn), 0.25)
 	# A touch slower than it was (user: the swings feel very, very fast).
 	var cap := clampf(38.0 * k, 16.0, 38.0)
 	if float(w.reach) > LONG_REACH * S:
-		cap = minf(cap, 12.0 * S * sqrt(float(mods.get("strength", 1.0))) / float(w.reach))
+		cap = minf(cap, 12.0 * S * sqrt(s_arm) / float(w.reach))
 	return cap
 
 func _drive_forearm(side: String, w: Weapon, fore_q: Quaternion, strength: float, dt: float) -> void:
@@ -8846,7 +8882,8 @@ func _drive_forearm(side: String, w: Weapon, fore_q: Quaternion, strength: float
 	# turned off it by the push of the arm.
 	var hold := 1.8 if thrust_line[side] != null else 1.0
 	var wn := 16.0 * hold
-	var alpha := PD.clamp_len(err * (wn * wn) - (fore.angular_velocity - (aim_w[side] as Vector3)) * (2.0 * 0.8 * wn), 920.0 * hold * hold * (0.6 + 0.4 * strength) * float(mods.strength))
+	var s_arm := arm_str(w)
+	var alpha := PD.clamp_len(err * (wn * wn) - (fore.angular_velocity - (aim_w[side] as Vector3)) * (2.0 * 0.8 * wn), 920.0 * hold * hold * (0.6 + 0.4 * strength) * s_arm)
 	var hand_w := hand_world(side)
 	var com_w := w.global_transform * w.center_of_mass
 	var lever := com_w - hand_w
@@ -8863,7 +8900,7 @@ func _drive_forearm(side: String, w: Weapon, fore_q: Quaternion, strength: float
 	# hard it is to turn (a hammer head far out on its haft), so it moves with his hands under
 	# control instead of trailing behind them.
 	var heft := clampf(i_wpn / (MS * S * S * 0.6), 0.0, 6.0)
-	tq = PD.clamp_len(tq, 90.0 * hold * strength * MS * S * float(mods.strength) * (1.0 + 0.45 * heft))
+	tq = PD.clamp_len(tq, 90.0 * hold * strength * MS * S * s_arm * (1.0 + 0.45 * heft))
 	var mg := w.mass * gravity * minf(1.0, strength * 2.0) * welded_k
 	tq += Vector3(-lever.z * mg, 0, lever.x * mg)
 	var f := i_fore / i_asm
@@ -8907,7 +8944,7 @@ func _lock_elbow(side: String, w: Weapon, fore_q: Quaternion, strength: float, d
 	# lighter than i_red allows for (pushed there, it buzzed every step under a two-handed grip).
 	var au := PD.quat_of(upper) * Vector3(0, -1, 0)
 	tq -= au * tq.dot(au)
-	tq = PD.clamp_len(tq, 260.0 * maxf(0.3, strength) * MS * S * float(mods.strength))
+	tq = PD.clamp_len(tq, 260.0 * maxf(0.3, strength) * MS * S * arm_str(w))
 	fore.apply_torque_impulse(tq * dt)
 	upper.apply_torque_impulse(-tq * dt)
 
@@ -8940,7 +8977,7 @@ func _drive_haft(w: Weapon, w_aim: Quaternion, strength: float, dt: float) -> vo
 	var lever := (w.global_transform * w.center_of_mass) - mid
 	var i_wpn := PD.inertia_of(w) + w.mass * lever.length_squared()
 	var heft := clampf(i_wpn / (MS * S * S * 0.6), 0.0, 6.0)
-	var tq := PD.clamp_len(alpha * i_wpn, HAFT_MAX * strength * MS * S * float(mods.strength) * (1.0 + 0.45 * heft))
+	var tq := PD.clamp_len(alpha * i_wpn, HAFT_MAX * strength * MS * S * arm_str(w) * (1.0 + 0.45 * heft))
 	# A head far heavier about the hands than it is about itself (a war hammer: fifty times) is turned
 	# by a torque the light arms feel as a push of a metre a second in one step: the drive then
 	# overshoots and undoes it the next, at the step rate, and the hands and elbows flickered with every

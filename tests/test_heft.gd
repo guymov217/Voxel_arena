@@ -1,7 +1,7 @@
 extends Node
 ## What a weapon weighs, and how fast it is swung, drive what it does (user, #442: check that mass and swing speed affect the damage and the destruction of players, and that the heavier a
 ## weapon is the harder it is to lift and to swing). Measured here on one man swinging one design of weapon, in three materials, at a man who stands where its head comes down: the heavier it
-## is the harder the blow it lands and the more voxels it destroys, the slower the hand that swings it goes (the arm's handling falls), and the faster the same weapon is swung (by a stronger arm) the harder it lands.
+## is the harder the blow it lands and the more voxels it destroys, the slower the hand that swings it goes (the arm's handling falls; past what the arm carries, tests/test_weapon_burden.gd's, a good deal more), and the faster the same weapon is swung (by a stronger arm) the harder it lands.
 ## (Not measured here, because it is not so: how long the heavy weapon takes to be raised from the guard. A lead hammer came up as fast as a wooden one. What a stroke costs in breath, by what the
 ## weapon weighs, is tests/test_weapon_breath.gd's: see README, "Weapon weight".)
 
@@ -80,12 +80,17 @@ func test_a_heavier_weapon_of_one_design_lands_harder_and_destroys_more() -> voi
 	t.check(lead.voxels > wood.voxels and lead.voxels >= 20, "and the lead one destroys %d voxels where the wooden one destroys %d" % [lead.voxels, wood.voxels])
 
 func test_a_heavier_weapon_is_swung_by_a_slower_hand_the_arm_labouring_under_it() -> void:
-	var wood: Dictionary = await _swing("axe", "wood")
-	var lead: Dictionary = await _swing("axe", "lead")
+	# (A strong man, 2.0 times as strong: the lead axe, 14.8 kg in one hand, is more than an ordinary arm carries, and what an arm does with what it does not carry is
+	# tests/test_weapon_burden.gd's; here it is swung by an arm that can, slowly, and lands the harder for it.)
+	var wood: Dictionary = await _swing("axe", "wood", 2.0)
+	var lead: Dictionary = await _swing("axe", "lead", 2.0)
 	print("   ", _line("wooden axe", wood), "\n   ", _line("lead axe", lead))
 	t.check(lead.handling < 0.6 * wood.handling, "the arm handles the lead axe at %.2f and the wooden one at %.2f" % [lead.handling, wood.handling])
 	t.check(lead.hand < 0.85 * wood.hand, "and the hand that swings the lead axe goes at %.1f m/s at most where the wooden one's goes at %.1f" % [lead.hand, wood.hand])
 	t.check(lead.J > wood.J, "all the same the heavy one lands harder (%.0f against %.0f)" % [lead.J, wood.J])
+	var wood1: Dictionary = await _swing("axe", "wood")
+	var lead1: Dictionary = await _swing("axe", "lead")
+	t.check(lead1.hand < 0.5 * wood1.hand, "in an ordinary man's hand the lead axe is more than the arm carries: it goes at %.1f m/s at most where the wooden one goes at %.1f" % [lead1.hand, wood1.hand])
 
 func test_the_same_weapon_swung_faster_lands_harder() -> void:
 	# (a weaker arm swings it slower: the same gladius in the hand of a man 0.4 as strong and of one 1.8 times)
