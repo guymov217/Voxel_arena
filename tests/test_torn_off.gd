@@ -134,37 +134,18 @@ func test_the_rule_can_be_lifted() -> void:
 	t.check(not off_when_lifted and f._torn_off(part), "one a blast has been at is torn off by the rule and left alone without it")
 	m.queue_free()
 
-## A hammer's blows into the same place of a gorilla's hind leg (a crater the size a great head leaves), each on what the last left: the leg is a lattice, and stays on him, broken, as a leg
-## a club has beaten ever did; a thunder pot set off beside it then takes what is left.
-func test_a_gorillas_leg_beaten_to_a_lattice_stays_and_a_pot_takes_what_is_left() -> void:
+## A gorilla's hind leg left as a lattice (what a blast or the fire might leave of a limb: hammer blows cannot, a beast's limb is not dug through by them, tests/test_limb_floor.gd): it stays on him as long as no blast,
+## fire or acid has been at it, as a leg a club has beaten ever did; a thunder pot set off beside it then takes what is left.
+func test_a_gorillas_leg_left_as_a_lattice_stays_until_a_blast_has_been_at_it() -> void:
 	var m := _match()
 	var e = m.spawn_beast({"beast": "gorilla", "team": 1, "pos": Vector3(0, 0.1, 0), "yaw": 0.0})
 	var b: Beast = e.f
 	await _steps(120)
 	var part: VoxelPart = b.by_name["legBL"]
 	var n0 := part.alive_count
-	var blows := 0
-	for k in 8:
-		if part.severed:
-			break
-		part.hp = 1000000.0
-		var gt := part.global_transform
-		var bz := gt.basis.orthonormalized() * Vector3(0, 0, 1)
-		var lps = part.local_positions()
-		var vs: float = part.vf * part.part_scale
-		var best := -INF
-		var at_l := Vector3(0, 0, part.half_ext.z)
-		for i in lps.size():
-			if part.alive[i] != 1:
-				continue
-			var q: Vector3 = lps[i]
-			if absf(q.x) <= vs * 1.1 and absf(q.y) <= vs * 1.1 and q.z > best:
-				best = q.z
-				at_l = q
-		b.apply_hit(part, {"impulse": 70.0, "type": "blunt", "hardness": 0.9, "heavy": 1.0, "point": gt * at_l, "dir": -bz, "weapon": true, "wsz": 4.0})
-		blows += 1
-		await _steps(3)
-	t.check(not part.severed and part.alive_count <= int(0.3 * n0), "a hind leg beaten to %d of its %d voxels in %d blows is a lattice, and on him still" % [part.alive_count, n0, blows])
+	_leave(part, int(0.2 * n0))
+	_look(b)
+	t.check(not part.severed and part.alive_count <= int(0.3 * n0), "a hind leg with %d of its %d voxels left, by no blast, fire or acid, is a lattice, and on him still" % [part.alive_count, n0])
 	var side := part.global_position - b.torso.global_position
 	side.y = 0.0
 	side = side.normalized() if side.length() > 0.05 else Vector3(1, 0, 0)
