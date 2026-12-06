@@ -672,6 +672,27 @@ static func thrust_power(mass: float, strength: float) -> float:
 	return THRUST_BASE * weight * clampf(strength, 0.5, 2.0)
 ## How much of the hardest a punch can land (its cap) makes it a punch that has landed, and ends it.
 const JAB_SOLID := 0.6
+## What a crushing blow is made of (the owner: "should the hit count by where it lands against the centre of mass?"): not all of the weapon's weight but the mass that meets the touch, the effective mass
+## of a free body at the point of it, 1 / (1 / m + (r x n) . I^-1 . (r x n)): all of it at the centre of mass, less and less the farther from it (r) the weapon's own inertia turns it away. For the blunt
+## touches of a held weapon only (a cut is the keenness and the speed more than the weight; a thrown weapon and a head on a chain are as they were). Counted STRIKE_MASS_BETA of the way (1: as it is; 0: as it was) and scaled by
+## STRIKE_MASS_K (what keeps the average touch of the arsenal as hard as it was: tournament of bots, 16 weapons, 17,000 touches), no more than STRIKE_MASS_CAP of the weapon's own weight. A trial:
+## `strike_mass_on` false is the rule as it was.
+static var strike_mass_on := true
+const STRIKE_MASS_K := 2.65
+const STRIKE_MASS_BETA := 0.75
+const STRIKE_MASS_CAP := 1.5
+## The effective mass of the weapon at the touch (p, struck along n).
+static func strike_mass(w: Weapon, p: Vector3, n: Vector3) -> float:
+	var com: Vector3 = w.global_transform * w.center_of_mass
+	var bs: Basis = w.global_transform.basis.orthonormalized()
+	var iv := Vector3(1.0 / maxf(w.inertia.x, 1e-4), 1.0 / maxf(w.inertia.y, 1e-4), 1.0 / maxf(w.inertia.z, 1e-4))
+	var inv: Basis = bs * Basis.from_scale(iv) * bs.transposed()
+	var rn: Vector3 = (p - com).cross(n)
+	return 1.0 / (1.0 / maxf(0.05, w.mass) + rn.dot(inv * rn))
+## The mass a crushing blow of it at the touch is made of.
+static func strike_mass_used(w: Weapon, p: Vector3, n: Vector3) -> float:
+	var share := strike_mass(w, p, n) / maxf(0.05, w.mass)
+	return w.mass * pow(minf(STRIKE_MASS_CAP, share * STRIKE_MASS_K), STRIKE_MASS_BETA)
 
 ## An elephant's, a mammoth's or a boar's tusk, any length of it: it lands a blow when the head that
 ## drives it strikes (Beast.strikes_with), a gore or a slash, as a real one's does (user).
@@ -717,10 +738,13 @@ func _blow(g: Dictionary) -> Dictionary:
 		return {}
 	var jabbing: bool = punch and att.fighter.fist_strike(att.part_name.right(1)) == 2
 	var m_eff: float
+	var m_use: float = att.mass   # (the mass the blow is made of: the weapon's, or for a crushing touch of a held weapon the part of it that meets the touch, strike_mass)
+	if is_weapon and strike_mass_on and att.holder != null and att.chain_parent == null and g.type != "edge" and g.type != "point":   # (a head on a chain is a body of its own: its blow is its own weight, as it was)
+		m_use = strike_mass_used(att, p, dir)
 	if is_weapon or club:
 		# The bigger the weapon, the harder it lands: its weight is most of the blow (a stick or
 		# a dagger a little over half a gladius's, a hammer twice), the arm's share small.
-		m_eff = 0.3 + 1.15 * pow(maxf(0.05, att.mass), 0.6)
+		m_eff = 0.3 + 1.15 * pow(maxf(0.05, m_use), 0.6)
 	else:
 		m_eff = 5.0 if bite else (3.6 if kick else (4.0 if jabbing else 3.0))
 		# A big man's fist or foot has his weight behind it (a giant's fist landed no harder than
@@ -835,7 +859,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		# whatever speed it comes in at. A crushing blow is all weight; an edge puts its force on
 		# a line, and there weight matters less: half the say a blunt blow gives it. A point puts
 		# it on a spot, driven by the arm and the body behind it: a dagger's goes in as a spear's.
-		var m_rel := maxf(0.05, att.mass) / 1.7
+		var m_rel := maxf(0.05, m_use) / 1.7
 		if g.type == "edge":
 			J *= clampf(pow(m_rel, 0.15), 0.7, 1.2)
 		elif g.type != "point":
