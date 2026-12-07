@@ -152,26 +152,28 @@ func test_the_crocodile_grabs_a_limb_and_rolls() -> void:
 ## Not every bite on a limb starts a roll (user: it went into its death roll at every chance):
 ## of the bites that could, most do not.
 func test_the_crocodile_rolls_only_now_and_then() -> void:
-	seed(9)
-	var s = await _setup("crocodile", 2.2 * float(Data.beasts.crocodile.get("grow", 1.0)))
+	# (Whether one bite goes into the roll is a chance, and which bites it gets in the 24 seconds is the fight's: over a few matches the rolls are some of the bites, whatever the one match came to.)
 	var chances := [0]
 	var rolls := [0]
-	s[0].combat.hit.connect(func(h):
-		var b: Beast = s[2]
-		if h.attacker != b or h.char != s[1] or not h.get("bite", false) or h.get("roll", false) or not b.heads.has(h.get("att_part")):
-			return
-		if h.part == s[1].torso or h.part == s[1].head or b.coil_cool > 0.0:
-			return
-		# (The roll the bite began is on by now: the jaws' hold starts as the bite lands.)
-		var began: bool = b.hug != null and b.hug.get("roll", false) and b.hug.part == h.part and int(b.hug.bites) == 0
-		if b.hug == null or began:
-			chances[0] += 1
-			if began:
-				rolls[0] += 1)
-	await _run(s[0], s[1], s[2], 24.0, func(_i): pass)
-	t.check(chances[0] >= 3, "it bit his limbs, free to roll him (%d bites)" % chances[0])
+	for sd in [9, 10, 11, 12]:
+		seed(sd)
+		var s = await _setup("crocodile", 2.2 * float(Data.beasts.crocodile.get("grow", 1.0)))
+		s[0].combat.hit.connect(func(h):
+			var b: Beast = s[2]
+			if h.attacker != b or h.char != s[1] or not h.get("bite", false) or h.get("roll", false) or not b.heads.has(h.get("att_part")):
+				return
+			if h.part == s[1].torso or h.part == s[1].head or b.coil_cool > 0.0:
+				return
+			# (The roll the bite began is on by now: the jaws' hold starts as the bite lands.)
+			var began: bool = b.hug != null and b.hug.get("roll", false) and b.hug.part == h.part and int(b.hug.bites) == 0
+			if b.hug == null or began:
+				chances[0] += 1
+				if began:
+					rolls[0] += 1)
+		await _run(s[0], s[1], s[2], 24.0, func(_i): pass)
+		s[0].queue_free()
+	t.check(chances[0] >= 3, "it bit his limbs, free to roll him (%d bites in four matches)" % chances[0])
 	t.check(rolls[0] < chances[0], "and went into its roll on only some of them (%d of %d)" % [rolls[0], chances[0]])
-	s[0].queue_free()
 
 ## A man in its roll fights it: pulling away the whole time prises the jaws open before the
 ## limb is twisted off.

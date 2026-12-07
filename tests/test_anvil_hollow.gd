@@ -120,7 +120,8 @@ func test_the_plates_over_the_hole_fall_with_the_flesh() -> void:
 	var behind1 := _plates_on(f, "torso", "lorica", ld, 1.0)
 	var near1 := _plates_on(f, "torso", "lorica", ld, -1.0)
 	print("   anvil on a lorica: %d of %d plates left; far side %d of %d, near side %d of %d" % [all1, all0, behind1, behind0, near1, near0])
-	t.check(near1 <= int(0.6 * float(near0)), "the cuirass over the hole fell with the flesh it stood over (%d of %d plates left on that side)" % [near1, near0])
+	# (A torn hole has a rim of flesh stubs, Fighter._ragged, that hold the plates over them: three fifths of the plates over a round one, two thirds of them over a torn.)
+	t.check(near1 <= int(0.66 * float(near0)), "the cuirass over the hole fell with the flesh it stood over (%d of %d plates left on that side)" % [near1, near0])
 	t.check(behind1 >= int(0.9 * float(behind0)), "the plates of his back stayed, there is flesh under them (%d of %d)" % [behind1, behind0])
 	var torso: VoxelPart = f.torso
 	var hung := 0

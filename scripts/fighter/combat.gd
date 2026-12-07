@@ -6,6 +6,11 @@ extends Node
 ## that made them, since by then the solver has already stopped the blade.
 
 signal hit(info: Dictionary)
+## A held edge's blow is held to EDGE_HAND_J * (the hand's speed / EDGE_HAND_V)^2 * (its effective mass / EDGE_HAND_M) (_blow); hand_cap_on lifts it.
+static var hand_cap_on := true
+const EDGE_HAND_J := 10.0
+const EDGE_HAND_V := 4.0
+const EDGE_HAND_M := 1.9   # the effective mass of a gladius: the cap is a gladius' at the hand's speed, and as much more for a heavier weapon as its effective mass is more (an energy: weight by speed squared)
 signal clang(info: Dictionary)
 signal chip(info: Dictionary)
 
@@ -799,6 +804,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		# struck nothing for seconds on end.)
 		J = minf(J, maxf(4.0, m_eff * speed * 1.4))
 	var heavy := 0.0
+	var hand_v := 99.0   # (how fast the weapon's own weight is moving against the man who holds it, m/s: how hard he swings, whatever the length of what he swings; 99: nobody swings it)
 	var tpow := 1.0   # (what a man and his weapon put behind a thrust: THRUST_BASE and what comes of strength and weight)
 	if is_weapon and att.is_hazard:
 		J = minf(40.0, maxf(J, 6.0 * speed))
@@ -806,6 +812,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		var hv: Vector3 = _lin(att.holder.torso)
 		var sv := _vel_at(att, p) - hv
 		var swing := sv.length()
+		hand_v = (att.linear_velocity - hv).length()
 		var vt: Vector3 = _lin(vic_char.torso) if vic_char.get("torso") else hv
 		var closing := rel.normalized()
 		var vic_into := maxf(0.0, -(_vel_at(vic, p) - vt).dot(closing))
@@ -871,6 +878,15 @@ func _blow(g: Dictionary) -> Dictionary:
 			J *= clampf(pow(m_rel, 0.15), 0.7, 1.2)
 		elif g.type != "point":
 			J *= clampf(pow(m_rel, 0.3), 0.55, 1.35)
+	# An edge cuts by what the hand that draws it puts into it, not by how long and how heavy it is (the owner: "when I tap gently with the greatsword his hand is cut off within three hits", and "the moment
+	# a player takes the greatsword the campaign is too easy: he swings it fast and strong, and every monster dies at once"; "the fix must hold for every weapon, so that the game is balanced"): the same
+	# stroke of the hand gave a greatsword 4 to 7 times what it gave a gladius (its far end twice as fast on the longer lever, its weight on top, and the cut deepens faster than the blow: J 53 against 9 at a
+	# hand of 5 m/s), and it reached the most a blow can be (J 70) at a hand of 5 m/s where a gladius needs over 10. A held edge's blow is held to EDGE_HAND_J of a gladius' at EDGE_HAND_V m/s of the weapon's
+	# own weight against the man (_blow's hand_v), by the square of that speed and as much more for a heavier weapon as its effective mass is more: an energy, what the hand puts into it. A gladius is under
+	# that at nearly every stroke, a heavy or a long one is held where it was far over, and a full swing (a hand of 7.5 m/s and over for the greatsword, 9 for a gladius) is held to nothing. A blade moved
+	# slower than the least of a blow (J 4: a hand of 2.5 m/s for a gladius) only rests on him. (What the blow may do at the most, its ceiling, is held to the hand's effort as well: Fighter.EFFORT_FULL.)
+	if is_weapon and att.holder != null and g.type == "edge" and hand_cap_on and hand_v < 90.0:
+		J = minf(J, EDGE_HAND_J * pow(hand_v / EDGE_HAND_V, 2.0) * m_eff / EDGE_HAND_M)
 	if J < (4.0 if is_weapon else 3.0):
 		return {}
 	var key := "%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
@@ -996,7 +1012,7 @@ func _blow(g: Dictionary) -> Dictionary:
 	var dealt = cool.get(dealt_key)
 	if is_weapon and typ == "point" and thrust_k > 0.3 and dealt != null and time - float(dealt[0]) < 0.32:
 		prior = float(dealt[1])
-	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "speed": speed})
+	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "speed": speed, "hand": hand_v})
 	if is_weapon and typ == "point" and thrust_k > 0.3:
 		cool[dealt_key] = [float(dealt[0]) if prior > 0.0 else time, prior + float(res.get("dmg", 0.0))]
 	# Skidding off a plate: the blade goes on along it, not into it (its push into the plate
@@ -1107,7 +1123,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		var k: Dictionary = att.knock(idx, Weapon.chip_score(J * maxf(0.25, brittle) * chip_mult, mat_h, vh))
 		if not k.is_empty():
 			chip = {"indices": k.indices, "voxels": k.voxels, "broke": k.broke}
-	return {"kind": "hit", "att_part": att if not is_weapon else null, "p": p, "dir": dir, "J": J, "type": typ, "mat": g.mat, "punch": punch, "kick": kick, "push": kpush, "bite": bite and not tusk, "weapon": att if is_weapon else null, "char": vic_char, "part": vic, "attacker": attacker, "res": res, "killed": was_alive and not vic_char.alive, "chip": chip, "thrown": thrown}
+	return {"kind": "hit", "att_part": att if not is_weapon else null, "p": p, "dir": dir, "J": J, "hand": hand_v, "type": typ, "mat": g.mat, "punch": punch, "kick": kick, "push": kpush, "bite": bite and not tusk, "weapon": att if is_weapon else null, "char": vic_char, "part": vic, "attacker": attacker, "res": res, "killed": was_alive and not vic_char.alive, "chip": chip, "thrown": thrown}
 
 ## How likely a held weapon's blow is to stay in the wound: a weapon heavy at the head (an axe,
 ## a trident: the weight out at the blade drives it in and wedges it), or a long heavy blade

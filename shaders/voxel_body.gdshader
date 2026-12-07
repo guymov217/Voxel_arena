@@ -158,10 +158,14 @@ void vertex() {
 		way.x += way.x >= 0.0 ? -under : under;
 		way.y += way.y >= 0.0 ? -under : under;
 		way = normalize(way);
+		// A way that faces away from the face it belongs to is not taken (the cell's way is the body's, read off its whole shape as it stood at rest: under an arm laid over the belly it is no way
+		// at all, and the belly seen from below, the arm raised, was a net of lit lines on a black ape: the owner's "hollow from underneath"). Where it turns from the face's own by more than a right
+		// angle (taken to the full up to 84 degrees from it, not at all from 96), the face is lit as the cube's. (On a smooth body it is never so far: a man's, a giant's, as they were.)
+		float agree = smoothstep(-0.1, 0.1, dot(way, NORMAL));
 		if (IN_SHADOW_PASS) {
-			VERTEX -= way * abs(VERTEX.x) * 2.0 * smooth_inset * smooth_shade;
+			VERTEX -= way * abs(VERTEX.x) * 2.0 * smooth_inset * smooth_shade * agree;
 		}
-		NORMAL = normalize(mix(NORMAL, way, smooth_shade));
+		NORMAL = normalize(mix(NORMAL, way, smooth_shade * agree));
 	}
 #ifdef ARMOUR_LIGHT
 	way_lit = (smooth_shade > 0.0 && way_code > 1.5) ? 1.0 : 0.0;

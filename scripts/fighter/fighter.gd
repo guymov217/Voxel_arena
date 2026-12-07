@@ -1572,6 +1572,42 @@ func _shed_plates(part: VoxelPart, dir: Vector3, unsupported_only: bool) -> void
 		var d: Vector3 = dir.normalized() if dir.length_squared() > 1e-6 else Vector3.DOWN
 		Chunk.spawn(part, voxels, (d * 0.5 + Vector3.UP * 0.3).normalized())
 
+## A crater torn, not turned (the owner, of a giant's leg under an anvil: "such a perfect, symmetrical amputation, it looks absurd", "the lower part looks like a hollow cylinder", "mostly from the anvil but not
+## only"): the voxels a blow takes about a point, within `r`, were a sphere to the voxel, and a limb that one cut through was cut by a bowl turned on a lathe. Now the radius they are taken to wanders with
+## the place (a smooth noise of lumps as wide as RAG_LUMP voxels at the least or of RAG_LUMP_R of the crater, three octaves, so that the rim has teeth and the floor humps), RAG_AMP of the radius in and out, and a bone
+## a little less far (its stump stands out of the torn flesh, RAG_BONE). The same place of the same part, with as much of it left, is torn the same way; a crater of under RAG_MIN_VOX voxels across is not, nor is a horn's or a tusk's (is_hard: rigid through and through).
+static var ragged_on := true
+const RAG_AMP := 0.35
+const RAG_LUMP := 2.0
+const RAG_LUMP_R := 0.4
+const RAG_BONE := 0.8
+const RAG_NORM := 0.97   # (the volume of a radius that wanders is a tenth over a sphere's of the mean radius: taken in so as to take as much)
+const RAG_MIN_VOX := 2.5
+static var _rag: FastNoiseLite
+static func _ragged(part: VoxelPart, c: Vector3, r: float, hard := false) -> PackedInt32Array:
+	var vs := part.vf * part.part_scale
+	if not ragged_on or hard or r < RAG_MIN_VOX * vs:
+		return part.voxels_within(c, r)
+	if _rag == null:
+		_rag = FastNoiseLite.new()
+		_rag.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_rag.fractal_type = FastNoiseLite.FRACTAL_FBM
+		_rag.fractal_octaves = 3
+		_rag.fractal_lacunarity = 2.2
+		_rag.fractal_gain = 0.55
+	_rag.seed = int(hash(String(part.part_name))) ^ (part.alive_count * 40503)
+	_rag.frequency = 1.0 / maxf(RAG_LUMP * vs, RAG_LUMP_R * r)
+	var lps := part.local_positions()
+	var out := PackedInt32Array()
+	for i in part.voxels_within(c, r * (1.0 + RAG_AMP)):
+		var q := lps[i]
+		var thr := r * RAG_NORM * (1.0 + RAG_AMP * clampf(_rag.get_noise_3d(q.x, q.y, q.z) * 1.6, -1.0, 1.0))
+		if part.bone[i]:
+			thr *= RAG_BONE
+		if q.distance_squared_to(c) < thr * thr:
+			out.append(i)
+	return out
+
 ## The share of a trunk's thickness (along the blow) a crushing blow leaves on the far side of it, whole.
 const CRUSH_KEEP := 0.4
 ## Whether a blow's crater in a beast's or a giant's limb leaves that share of the limb's thickness whole too (the gorilla: hammer blows into one place of a thigh left a ring, a window through it).
@@ -9285,6 +9321,9 @@ func teleport(p: Vector3, feet_at_y := false) -> void:
 ## At death's door (a party, co-op): a man whose wounds would kill him falls instead, his
 ## bleeding stopped, DYING_T seconds for a friend to lift him before they do. Only when the
 ## match says so (a friend still stands), never a beheading, and once per fall.
+static var effort_ceiling_on := true
+const EFFORT_FULL := 9.0   # m/s of the hand (the weapon's own weight against the man, Combat's `hand`) at which a blow may be the most a blow can be
+const EFFORT_MIN := 0.4    # and the least of that ceiling a slower hand's blow is held to
 const LIMB_BLOW := 40.0  # the most one blow takes off a man's limb (a limb has 100): one fair blow
                          # left an arm no use (it was 55 and the crack on top: user)
 const LIMB_BLOW_BEAST := 55.0   # a beast's or a monster's
@@ -9658,9 +9697,19 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			var deep := depth + open
 			# (A slot through the limb is widened, not deepened: that is not held to the depth it has.)
 			var sawing := false
-			if saw_limit_on and not detached and not slot_through:
-				var wound_depth := maxf(open, _mouth(part, lp, ld, n, width, la, span, depth, mid)) - SAW_FREE * V * wsz
-				sawing = wound_depth > 0.0 and J * eff < 3.0 * big_c * minf(SAW_FULL, 1.0 + SAW_K * wound_depth / (V * wsz))
+			# (A touch: a blow under 3 * SAW_FULL * big_c, or one that a hand slower than SAW_HAND draws, whatever the weapon's weight makes of it.)
+			var touch: bool = saw_limit_on and not detached and (J * eff < 3.0 * big_c * SAW_FULL or float(hit.get("hand", 99.0)) < SAW_HAND)
+			if touch and not slot_through:
+				# A weak blow's slot stays short of the limb's far side however often it is made: the share of the limb's thickness along the blow that the blow's strength gives (SAW_THICK for one
+				# that only just cuts, more as it nears SAW_FULL times that), less the slot's depth already. (In the blade's own units, V and the weapon's size, 1.5 of them free, the slot was
+				# a hand's breadth and more: through a forearm's whole thickness, and a gladius' slot at 4 m/s took six touches to leave it hanging: the owner's first video, again.)
+				var wound_now := maxf(open, _mouth(part, lp, ld, n, width, la, span, depth, mid))
+				var share := SAW_TOUCH if float(hit.get("hand", 99.0)) < SAW_HAND else SAW_THICK + SAW_THICK_TO * clampf((J * eff / (3.0 * big_c) - 1.0) / (SAW_FULL - 1.0), 0.0, 1.0)
+				var room := thick * share - wound_now
+				if room <= 0.0:
+					sawing = true
+				else:
+					deep = minf(deep, room + open)
 			for i in lps.size():
 				if sawing:
 					break
@@ -9671,7 +9720,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 				var along := d.dot(la)
 				if a > back and a < deep and absf(d.dot(n)) < width and along > -reach_lo and along < reach_hi:
 					remove.append(i)
-			remove = _stop_at_bone(part, remove, lp, ld, bite, res, saw_limit_on and not detached and J * eff < 3.0 * big_c * SAW_FULL)
+			remove = _stop_at_bone(part, remove, lp, ld, bite, res, touch)
 			if not detached:
 				_edge_on_bone(part, remove, lp, ld, J, res, n if blade.x > 0.0 else Vector3.ZERO)
 				# (And how much of a limb the blade's own cut leaves across it: break_loose.)
@@ -9790,7 +9839,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			var at_b: Vector3 = inv * (hit.blast as Vector3)
 			var bp: Vector3 = at_b.clamp(-part.half_ext, part.half_ext)
 			var rb: float = (float(hit.blast_r) - 0.6 * at_b.distance_to(bp)) * armor_f * chunk_k
-			for i in (part.voxels_within(bp, rb) if rb > 0.0 else PackedInt32Array()):
+			for i in (_ragged(part, bp, rb, is_hard(part)) if rb > 0.0 else PackedInt32Array()):
 				if not (shielded and part.organ[i] == Anatomy.BRAIN):
 					remove.append(i)
 			if not remove.is_empty():
@@ -9809,7 +9858,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			if ck > 0.0 and not detached:
 				part.wound(lp, minf(0.14, 0.05 + J * 0.002) * S, "bruise")
 			var at := lp + ld * hollow
-			var crater := part.voxels_within(at, r)
+			var crater := _ragged(part, at, r, is_hard(part))
 			# A beast's or a giant's limb is not hollowed through by blows (the owner's third video: "the gorilla is completely hollow": four blows of a heavy hammer into one place of a thigh dug a window right through it,
 			# and it hung on by its rim, a frame with the stands to be seen through it): as the anvil leaves a trunk the far CRUSH_KEEP of its thickness, a limb keeps the far CRUSH_KEEP of its own along the blow, whole.
 			if limb_floor_on and not detached and part != torso and part != head and (self is Beast or giant_foe()):
@@ -9850,7 +9899,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			crush *= float(hit.get("pull", 1.0))
 		# From the nearest point of the part (a heavy thing's middle may be outside it).
 		var cp := lp.clamp(-part.half_ext, part.half_ext)
-		var crushed := part.voxels_within(cp, crush)
+		var crushed := _ragged(part, cp, crush, is_hard(part))
 		# A falling anvil flattens the front of a trunk; it does not scoop him out through to the skin of his back (user: "when the anvil
 		# hits him he looks hollow inside"): the far CRUSH_KEEP of the trunk's thickness along the blow stays, a floor to the crater.
 		if part == torso and not detached and hit.get("mangle", false):
@@ -9914,16 +9963,26 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	dmg *= part.mult / soak * (0.75 if part == torso or part == head else 1.0)
 	if boss:
 		dmg *= 0.6
+	# What one blow of a held edge or crushing weapon can do at the most is the share of its ceiling that the hand's effort gives (the owner: "the moment a player takes the greatsword the campaign is too
+	# easy: he swings it fast and strong, and every monster dies at once", "the fix must hold for every weapon"): the ceilings below are reached by any heavy or long weapon at 6 m/s of the hand, where a
+	# gladius needs 9 to 12 (a Big Lion's head dies in 8 blows of a greatsword, a longsword or an executioner's axe from 7 m/s, in 17 of a gladius at 6 and 11 at 7). The hand's speed over EFFORT_FULL
+	# (8 m/s), not under EFFORT_MIN (0.4) of it: a blow made with a slow hand, however heavy what it swings, is not a full blow's. A weapon whose blows are under the ceiling (the gladius at 6 m/s)
+	# is as it was; a thrust, a bite, a thrown weapon (no hand: `hand` 99) and every blow made without a hand are not held.
+	var effort := 1.0
+	if effort_ceiling_on and bool(hit.get("weapon", false)) and type != "point":
+		var hand_v := float(hit.get("hand", 99.0))
+		if hand_v < 90.0:
+			effort = clampf(hand_v / EFFORT_FULL, EFFORT_MIN, 1.0)
 	if part == torso or part == head:
 		# (A thrust driven home goes past the cap a blow keeps to: it is the deep wound that kills.)
 		# (Armour counts against a heavy blow too: a blow past the cap is capped lower for it,
 		# else a club through a steel cuirass hurt as much as through a tunic.)
-		dmg = minf(dmg, (16.0 if part == head else 28.0) * might * (1.0 + 0.7 * clampf(float(hit.get("thrust", 0.0)), 0.0, 1.0)) * lerpf(1.0, clampf(float(hit.get("tpower", 1.0)), 0.2, 1.3), clampf(float(hit.get("thrust", 0.0)), 0.0, 1.0)) * part.mult / float(mods.toughness) * (0.7 if boss else 1.0) * armor_f * float(hit.get("pull", 1.0)))
+		dmg = minf(dmg, (16.0 if part == head else 28.0) * effort * might * (1.0 + 0.7 * clampf(float(hit.get("thrust", 0.0)), 0.0, 1.0)) * lerpf(1.0, clampf(float(hit.get("tpower", 1.0)), 0.2, 1.3), clampf(float(hit.get("thrust", 0.0)), 0.0, 1.0)) * part.mult / float(mods.toughness) * (0.7 if boss else 1.0) * armor_f * float(hit.get("pull", 1.0)))
 	elif not detached:
 		# A limb too: one blow (a dragon's bite, a rhino's horn) cannot take a whole limb's
 		# worth of hurt; cutting it clean off is the blade's work (the wound above), not the
 		# number's.
-		dmg = minf(dmg, (BITE_LIMB if hit.get("bite", false) else (LIMB_BLOW_BEAST if self is Beast else LIMB_BLOW)) * might * part.mult / float(mods.toughness) * (0.7 if boss else 1.0) * armor_f * float(hit.get("pull", 1.0)))
+		dmg = minf(dmg, (BITE_LIMB if hit.get("bite", false) else (LIMB_BLOW_BEAST if self is Beast else LIMB_BLOW)) * effort * might * part.mult / float(mods.toughness) * (0.7 if boss else 1.0) * armor_f * float(hit.get("pull", 1.0)))
 	# One blow opens one wound: however hard it came, the bleeding it starts is bounded (a
 	# dragon's bite once bled a man white in a minute from a single wound); a cut artery is
 	# its own matter (part.artery), and wound on wound still adds up.
@@ -10024,6 +10083,8 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			_eye_stab(remove, type, res)   # (before the eye is counted put out: he is not enraged yet)
 			_check_eye()
 			_pop_eyes(lp, J, res)
+		# (What comes away of him after the crater, flaps and the stubs it leaves joined to nothing, is told to the guests as the crush's too: the plates it leaves unsupported fall on their screens as on the host's.)
+		crushing = mangle
 		break_loose(part, res, hit.dir, detached)
 		if part != torso and part.integrity < SHED_BELOW:
 			shed_armor(part, hit.dir)
@@ -10031,6 +10092,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			shed_unsupported(part, hit.dir)
 		_cut_left = 1.0
 		_check_flaps(res)
+		crushing = false
 		if part == torso and not detached and type != "blunt":
 			_check_belly(res)
 		# One stab opens one wound inside as well: what it tore pours as much as POINT_ORGAN_BLEED more
@@ -10172,15 +10234,16 @@ func _shield_takes(hit: Dictionary) -> bool:
 ## hole is open all the way from the surface (a cavity deeper in, from another cut, is not reached).
 ## (The slab: `width` to either side of the blade, and `span` along it to either side of `mid`.)
 ## A wound is carried deeper only by a blow the depth asks for (the owner's video: "with such weak blows he cut the enemy's arm off"): a touch that only just cuts (a blade held against an arm, a man walking
-## onto it) took a layer of voxels a touch out of the wound it was in, and a forearm is three or four layers thick: it went in as many touches. Each unit of the blade's own size (V * wsz) of depth the wound
-## has past the first SAW_FREE of them (above where the blade lands, the mouth of it, or below, what the cut has gone on into) needs SAW_K more of the strength the first touch needed (J * eff over 3 * big_c),
-## up to SAW_FULL times that: a blow of 3 * SAW_FULL * big_c (9) and over carries on as it always did, a weaker one goes no deeper than its strength asks (one that only just cuts, not past SAW_FREE layers:
-## down to the bone of a forearm, a notch in it, as a light cut always did: test_organs).
+## onto it) took a layer of voxels a touch out of the wound it was in, and a forearm is three or four layers thick: it went in as many touches. A blow of 3 * SAW_FULL * big_c (9) and over carries on as it
+## always did; a weaker one (J * eff) leaves a slot (the mouth of the wound, or what the cut has gone on into) of at most SAW_THICK of the limb's thickness along the blow, SAW_THICK_TO more as it nears
+## that, however often it is made: down to the bone of a forearm and a notch in it, as a light cut always did (test_organs), and not so deep that the limb hangs by what is left.
 static var saw_limit_on := true
-const SAW_K := 2.2
-const SAW_FULL := 3.0
-const SAW_FREE := 1.5
-const SAW_NOTCH := 6   # of a bone's voxels a weak touch (J * eff under 3 * SAW_FULL * big_c) takes, in all: a section of a forearm's bone is 12
+const SAW_HAND := 4.5        # a held edge drawn by a hand slower than this, m/s (the weapon's own weight against the man, Combat's `hand`), is a touch whatever the weapon weighs: the greatsword's tap (the owner: "I knock gently and his hand is cut off in three") is held to a slot as a gladius' is
+const SAW_FULL := 3.0        # the strength of a blow, as a multiple of the least that cuts (J * eff over 3 * big_c), at which its slot is no longer held short of the far side (and the strength under which a blow only notches a bone: SAW_NOTCH)
+const SAW_THICK := 0.40     # of the limb's thickness along the blow a slot of a blow that only just cuts may reach: down to a forearm's bone (a light cut reaches it and notches it: test_organs); and
+const SAW_THICK_TO := 0.08  # this much more as its strength nears SAW_FULL times that: what is left across is over a third, and the limb does not hang by it
+const SAW_TOUCH := 0.36     # and of a touch by a hand slower than SAW_HAND: two layers of a forearm's five with a margin (a slot's depth is a count of whole layers: a share at the edge of a layer is a flap of the limb on one touch and not on the next)
+const SAW_NOTCH := 6   # of a bone's voxels a weak touch (J * eff under 3 * SAW_BONE * big_c) takes, in all: a section of a forearm's bone is 12
 
 ## How deep the wound already is above where a blade lands in it: the dead voxels of its slab behind the place it touched (towards where it came from), from the touch back to the wound's mouth. (A blade
 ## that meets the floor of a wound it has cut has no depth ahead of it to carry on from: _wound is 0 there; this is how deep the floor is.)
