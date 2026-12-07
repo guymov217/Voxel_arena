@@ -522,7 +522,10 @@ func let_go(c: Fighter) -> void:
 		h.target.struggle_hint = false
 	c.holding = null
 
-## The giant's other move: the arm comes down and smashes the man he holds into the sand.
+## The giant's other move: the arm comes down and smashes the man he holds into the sand. The blow meets the man where a landing's does (`landing_point`: the face of the part, as the ape's
+## beating on the sand does, Beast._rag_land), not the middle of his trunk: dug into the middle it took the liver, the stomach and the lungs out with it, a crater in the belly, and a man in full health
+## bled to death in five seconds of one slam (user: "he grabbed me and threw me, and it made a hole in my belly and killed me").
+static var slam_face_on := true
 func slam_person(e: Dictionary) -> bool:
 	var c: Fighter = e.f
 	var h = c.holding
@@ -544,7 +547,7 @@ func slam_person(e: Dictionary) -> bool:
 		var part: VoxelPart = pk[0]
 		if part == null or part.severed:
 			continue
-		var point := part.global_position
+		var point := landing_point(part, Vector3.DOWN) if slam_face_on else part.global_position
 		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": Vector3.DOWN})
 		m.report_hit({"kind": "hit", "p": point, "dir": Vector3.DOWN, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": c, "res": res, "killed": was_alive and not t.alive})
 	t.last_attacker = c
