@@ -320,8 +320,14 @@ static func children_of(name: String) -> Array:
 ## front): the fine voxels of each. R is the low-x one, the right side of the body.
 static func eye_voxels(head: VoxelPart, side: String) -> Array:
 	var res := int(Data.body_res)
-	var ix := 1 if side == "R" else 3
 	var out := []
+	if side == "C":
+		# The Cyclops' one great eye, in the middle of his brow (MonsterLook.paint_face: fine voxels x 3..6, y 5..8 of the front): his two man's eyes are closed over with skin.
+		for i in head.fx.size():
+			if head.fx[i] >= 3 and head.fx[i] <= 6 and head.fy[i] >= 5 and head.fy[i] <= 8 and int(head.fz[i] / res) == head.dims.z - 1:
+				out.append(i)
+		return out
+	var ix := 1 if side == "R" else 3
 	for i in head.fx.size():
 		if int(head.fx[i] / res) == ix and int(head.fy[i] / res) == 3 and int(head.fz[i] / res) == head.dims.z - 1:
 			out.append(i)

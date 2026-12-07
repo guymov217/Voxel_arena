@@ -2884,6 +2884,8 @@ func remove_voxels(indices: Array, smear := true, notify := true) -> Array:
 		sleeping = false
 	if notify and fighter and fighter.has_method("on_part_voxels_lost"):
 		fighter.on_part_voxels_lost(self, done, out)
+	if not stuck.is_empty():
+		_loose_arrows()
 	return out
 
 ## What a finer look drew of the voxels of a piece cut off (`voxels`: what remove_voxels gave of
@@ -4342,6 +4344,9 @@ func stick(type: String, world_p: Vector3, dir: Vector3, through := false, drive
 		# (A weaker shot goes in less far: how far its point stands below the skin is what it was, times how hard it was driven.)
 		var tip_off := _model_tip(vis)
 		out = tip_off - (tip_off - out) * clampf(drive, 0.0, 1.0)
+	# The flesh that holds it: what is alive round the place it went in, counted now (_loose_arrows).
+	vis.set_meta("hold_at", entry)
+	vis.set_meta("hold_n", voxels_within(entry, STUCK_R * vf * part_scale).size())
 	var up := Vector3.UP if absf(ld.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
 	if through and type.begins_with("pot_arrow") and chord(lp, ld) <= THROUGH_MAX:
 		# (The arrow's model has its point ARROW_TIP from its origin: out of the far side by THROUGH_OUT.)
@@ -4350,6 +4355,52 @@ func stick(type: String, world_p: Vector3, dir: Vector3, through := false, drive
 		return
 	vis.transform = Transform3D(Basis.looking_at(-ld, up), entry - ld * out)
 	stuck.append(vis)
+
+## An arrow, bolt or nail stands in the flesh round the place it went in (stick); with that flesh gone, STUCK_KEEP of what was alive round it then or less, it comes out and falls to the sand (the owner:
+## "weapons stuck in an opponent must be able to fall off him if there is not enough flesh holding them"; a spear, an axe or a blade stuck in him, Weapon._stick_hold).
+const STUCK_R := 3.0
+const STUCK_KEEP := 0.3
+func _loose_arrows() -> void:
+	var gone := []
+	for vis in stuck:
+		if not is_instance_valid(vis):
+			gone.append(vis)
+			continue
+		var n0: int = int(vis.get_meta("hold_n", 0))
+		if n0 > 0 and float(voxels_within(vis.get_meta("hold_at") as Vector3, STUCK_R * vf * part_scale).size()) <= STUCK_KEEP * float(n0):
+			gone.append(vis)
+	for vis in gone:
+		_drop_arrow(vis)
+
+func _drop_arrow(vis) -> void:
+	stuck.erase(vis)
+	if not is_instance_valid(vis):
+		return
+	var hold = vis.get_parent()
+	if hold != null:
+		draw_with.erase(hold)
+	var host := get_parent()
+	if host == null or not is_inside_tree():
+		(hold if hold != null else vis).queue_free()
+		return
+	var b := RigidBody3D.new()
+	b.name = "FallenArrow"
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(0.04, 0.04, 0.2)
+	cs.shape = sh
+	b.add_child(cs)
+	b.collision_layer = LAYER_DEBRIS
+	b.collision_mask = LAYER_WORLD | LAYER_DEBRIS
+	b.mass = 0.05
+	host.add_child(b)
+	b.global_transform = (vis as Node3D).global_transform
+	vis.reparent(b, true)
+	b.linear_velocity = linear_velocity * 0.5
+	b.angular_velocity = Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 4.0
+	if hold != null:
+		hold.queue_free()
+	get_tree().create_timer(20.0, false).timeout.connect(b.queue_free)
 
 func velocity_at(p: Vector3) -> Vector3:
 	# (About where its weight is: the box's middle on the body; a piece cut off, weigh_as_left.)

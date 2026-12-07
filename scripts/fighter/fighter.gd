@@ -3590,7 +3590,10 @@ func _pop_eyes(lp: Vector3, J: float, res: Dictionary) -> void:
 	if head.severed or J < need:
 		return
 	var cell := head.vf * head.part_scale * float(Data.body_res)
-	for side in ["R", "L"]:
+	# The Cyclops has the one great eye in the middle of his brow, and the two a man has are closed over with skin (MonsterLook.paint_face): the eye a blow can knock out of him is that one, and
+	# none flies out of the skin where a man's two are (the owner: "two eyes fell off the Cyclops when I hit not in the eye").
+	var one_eye := String(mods.get("look", "")) == "cyclops"
+	for side in (["C"] if one_eye else ["R", "L"]):
 		if head.has_meta("eye_out_" + side):
 			continue
 		var ev := Body.eye_voxels(head, side)
@@ -3603,14 +3606,14 @@ func _pop_eyes(lp: Vector3, J: float, res: Dictionary) -> void:
 			if head.alive[i]:
 				live.append(i)
 		c /= float(ev.size())
-		if live.is_empty() or lp.distance_to(c) > cell * 1.6:
+		if live.is_empty() or lp.distance_to(c) > cell * (1.8 if one_eye else 1.6):
 			continue
 		if randf() > clampf((J - need) / need + 0.25, 0.25, 1.0):
 			continue
 		head.set_meta("eye_out_" + side, true)
 		res.removed.append({"part": head, "indices": live, "voxels": head.remove_voxels(live)})
 		res.eye_out = side
-		_eyeball(head.global_transform * c, (head.global_transform.basis * Vector3.BACK).normalized(), cell)
+		_eyeball(head.global_transform * c, (head.global_transform.basis * Vector3.BACK).normalized(), cell * (1.8 if one_eye else 1.0))
 
 ## The eye knocked out: a white ball with its iris, flying out of the face and rolling on the sand
 ## (drawing, and a light thing in the world: it knocks nothing about).
@@ -3619,6 +3622,7 @@ func _eyeball(at: Vector3, out: Vector3, cell: float) -> void:
 		return
 	var b := RigidBody3D.new()
 	b.name = "Eyeball"
+	b.set_meta("eyeball", true)   # (a second one in the same place is renamed by the engine: it is told by this)
 	var r := cell * 0.42
 	var ball := MeshInstance3D.new()
 	var sm := SphereMesh.new()

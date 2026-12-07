@@ -1363,8 +1363,11 @@ func _physics_process(dt: float) -> void:
 			forget_owner()
 	if lodge_pending != null:
 		_lodge_step()
-	elif stuck != null and stuck.has("need") and holder != null:
-		_lodge_hold(dt)   # (let go of, it stays in him: it holds nobody to him)
+	else:
+		if stuck != null and stuck.has("need") and holder != null:
+			_lodge_hold(dt)   # (let go of, it stays in him: it holds nobody to him)
+		if stuck != null:
+			_stick_hold(dt)
 	if not spawned_in.is_empty():
 		_spawn_check += 1
 		if _spawn_check % 6 == 0:
@@ -1400,7 +1403,7 @@ func impale(c, part: VoxelPart, point: Vector3, dir := Vector3.ZERO, J := BURY_J
 	j.node_a = part.get_path()
 	j.node_b = get_path()
 	thrown_t = 0.0
-	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "lp": part.global_transform.affine_inverse() * point}
+	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "lp": part.global_transform.affine_inverse() * point, "hold_n": _flesh_round(part, point)}
 	c.stuck_load += mass
 	return true
 
@@ -1584,7 +1587,7 @@ func _lodge_step() -> void:
 	j.global_position = at
 	j.node_a = part.get_path()
 	j.node_b = get_path()
-	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "need": float(lp.need), "lp": lp.lp}
+	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "need": float(lp.need), "lp": lp.lp, "hold_n": _flesh_round(part, at)}
 	c.stuck_load += mass
 	if holder.has_signal("lodged"):
 		holder.lodged.emit(holder, self, "in", at)
@@ -1611,6 +1614,33 @@ func _lodge_hold(dt: float) -> void:
 	unstick()
 	if is_instance_valid(part) and not part.severed:
 		part.bleed += 0.8
+	if holder and holder.has_signal("lodged"):
+		holder.lodged.emit(holder, self, "free", at)
+
+## A weapon stuck in a body is held by the flesh round it (the owner: "weapons stuck in an opponent must be able to fall off him if there is not enough flesh holding them"): what is alive of the part
+## within STICK_R of its voxels of where it sits is counted as it goes in (`hold_n`: what the wound it cut left), and looked at again every STICK_LOOK seconds; with STICK_KEEP of that left, or less,
+## it works loose: out of the wound, a thrown one falling to the sand, a lodged one staying in the hand that struck (the limb it is in, cut off, takes it along as it did).
+const STICK_R := 3.0
+const STICK_KEEP := 0.3
+const STICK_LOOK := 0.2
+func _flesh_round(part: VoxelPart, world_p: Vector3) -> int:
+	return part.voxels_within(part.global_transform.affine_inverse() * world_p, STICK_R * part.vf * part.part_scale).size()
+
+func _stick_hold(dt: float) -> void:
+	stuck.look = float(stuck.get("look", 0.0)) + dt
+	if stuck.look < STICK_LOOK:
+		return
+	stuck.look = 0.0
+	var part = stuck.part
+	var at := global_position
+	if is_instance_valid(part):
+		var n0: int = int(stuck.get("hold_n", 0))
+		if n0 <= 0:
+			return
+		at = stuck_point()
+		if float(_flesh_round(part, at)) > STICK_KEEP * float(n0):
+			return
+	unstick()
 	if holder and holder.has_signal("lodged"):
 		holder.lodged.emit(holder, self, "free", at)
 
