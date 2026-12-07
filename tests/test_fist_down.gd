@@ -107,3 +107,92 @@ func test_a_bot_is_not_given_the_order_nor_a_man_with_a_blade() -> void:
 	t.check(not (m.social.fist_at_man_down(as_bot, inp).get("jabAt") is Vector3), "a bot's are not")
 	m.queue_free()
 	await _steps(4)
+
+func test_the_order_to_strike_down_outlives_a_wavering_hand_for_a_moment() -> void:
+	var sc := await _scene(-0.8, 0.9, 8)
+	var m: Match = sc.m
+	var low := {"main": {"x": 0.1, "y": -0.8}, "off": {"x": -0.35, "y": -0.8}, "look": {"yaw": 0.0, "pitch": 0.0}}
+	var high := {"main": {"x": 0.1, "y": 0.4}, "off": {"x": -0.35, "y": 0.4}, "look": {"yaw": 0.0, "pitch": 0.0}}
+	t.check(m.social.fist_at_man_down(sc.me, low).get("jabAt") is Vector3, "the hand held low: the order is given")
+	sc.me.drive = func(_e): return high   # (the match asks every step with what the hand does: from now on it is up)
+	await _steps(6)
+	t.check(m.social.fist_at_man_down(sc.me, high).get("jabAt") is Vector3, "the hand wavers up for a moment: the order is kept, the stoop is not let go")
+	await _steps(int(m.social.FIST_HOLD * 120.0) + 12)
+	t.check(not (m.social.fist_at_man_down(sc.me, high).get("jabAt") is Vector3), "and it is given up once the hand stays up")
+	m.queue_free()
+	await _steps(4)
+
+## The video as dice: a bare-handed man goes at two men on the sand (one put down and alive, one dead), his hands held low, now walking, now standing, jabbing: how many times his stoop (grab_bend) turns
+## round (falls after rising, rises after falling) in `secs`.
+func _stoop_trial(k: int, secs: float) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 900 + k
+	seed(900 + k)
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none", "respawn": false}, "headless": true, "seed": 5, "decrees": [], "hazards": [], "loadout": {"main": "", "off": ""}})
+	var a = m.me
+	var ang := rng.randf_range(-0.5, 0.5)
+	a.f.teleport(Vector3(sin(ang) * -2.2, 0, cos(ang) * -2.2))
+	a.f.yaw = ang
+	var lying := []
+	var spots := [Vector3(0, 0.1, 0), Vector3(0.35, 0.35, 0.15)]
+	for i in 2:
+		var v = m.spawn_fighter({"kind": "bot", "name": "V%d" % i, "loadout": {}, "team": 1, "pos": spots[i] + Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2)), "yaw": rng.randf_range(0.0, TAU)})
+		v.erase("bot")
+		v.drive = func(_e): return {}
+		lying.append(v)
+	var st := {"t": 0, "walk_until": 0, "mark": rng.randf_range(-1.6, -0.6), "go": false, "yaw": ang}
+	a.drive = func(_e):
+		var tx: Vector3 = lying[0].f.torso.global_position - a.f.torso.global_position
+		st.yaw = lerp_angle(float(st.yaw), atan2(tx.x, tx.z), 0.05)
+		var o := {"main": {"x": 0.1, "y": float(st.mark)}, "off": {"x": -0.35, "y": float(st.mark)}, "look": {"yaw": float(st.yaw), "pitch": -0.55}}
+		if st.go:
+			st.t += 1
+			if st.t >= st.walk_until:
+				st.walk_until = st.t + int(rng.randf_range(0.3, 1.2) * 120.0) * (1 if rng.randf() < 0.6 else -1)
+			if st.walk_until > st.t:
+				o["mz"] = rng.randf_range(0.5, 1.0) if st.t % 30 < 29 else 0.0
+			if st.t % 45 == 20:
+				o["jabR"] = true
+			if st.t % 45 == 42:
+				o["jabL"] = true
+		return o
+	await _steps(60)
+	lying[0].f.fall(60.0, true)
+	lying[1].f.die("probe")
+	await _steps(150)
+	st.go = true
+	var last := 0.0
+	var dir0 := 0.0
+	var turns := 0
+	for i in int(secs * 120.0):
+		await get_tree().physics_frame
+		a.f.stamina = 100.0
+		lying[0].f.down_timer = 60.0
+		if lying[0].f.state != "down" and lying[0].f.state != "dead":
+			lying[0].f.fall(60.0, true)
+		var d: float = a.f.grab_bend - last
+		if absf(d) > 0.002:
+			if dir0 != 0.0 and signf(d) != dir0 and i > 60:
+				turns += 1
+			dir0 = signf(d)
+		last = a.f.grab_bend
+	m.queue_free()
+	await _steps(4)
+	return turns
+
+## (The four trials of the owner's video as dice that pumped most: of twenty-four, the stoop turned round 3.4 times a trial and 1.2 with the stoop held, and one man went over.)
+const PUMPED := [4, 5, 15, 22]
+func test_the_stoop_to_a_man_on_the_sand_is_held_and_not_pumped() -> void:
+	var held := 0
+	var loose := 0
+	for k in PUMPED:
+		held += await _stoop_trial(k, 9.0)
+	Fighter.stoop_hold_on = false
+	for k in PUMPED:
+		loose += await _stoop_trial(k, 9.0)
+	Fighter.stoop_hold_on = true
+	print("   stoop turns in four bouts of nine seconds: held %d, let go as soon as the fist reached %d" % [held, loose])
+	t.check(loose >= 20, "(let go as soon as the fist reached him, the stoop turned round %d times in four bouts: the knees straightening and folding in turn)" % loose)
+	t.check(held * 3 <= loose, "held, it turns %d times, under a third of that" % held)

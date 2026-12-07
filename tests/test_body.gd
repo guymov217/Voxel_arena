@@ -646,7 +646,7 @@ func test_a_weapon_that_fell_with_its_arm_is_not_lost() -> void:
 	for i in fore.fx.size():
 		if fore.alive[i]:
 			all.append(i)
-	f.sever(fore, {"severed": []}, all)
+	f.sever(fore, {"severed": [], "removed": []}, all)
 	for i in 5:
 		await get_tree().physics_frame
 	t.check(f.weapons.R == null and f.fell_with_arm.has("R"), "the sword fell with the arm")

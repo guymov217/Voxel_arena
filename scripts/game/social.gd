@@ -381,11 +381,29 @@ func _spot_on(c: Fighter, side: String, targets: Array):
 ## it, and he stoops to it, the jab going down at him (Fighter's `jabAt`, a giant's own, here for either hand). A player's only: a bot has his own orders.
 const FIST_LOW_MARK := -0.45   # (the mark's y a hand is held at, or under, to strike down: the blade's low guard begins at about -0.5)
 const FIST_AHEAD := 0.35       # how far in front of him (the cosine) the man down has to lie
+const FIST_HOLD := 0.45        # s: the order outlives the moment its conditions fail (a mouse hand that wavers over the mark, a man rolled a little aside), so the stoop is not let go and taken up again
 static var fist_down_on := true
 func fist_at_man_down(e: Dictionary, inp: Dictionary) -> Dictionary:
 	var c: Fighter = e.f
 	if not fist_down_on or not (e.kind == "local" or e.kind == "remote") or not c.alive or c.state != "stand" or c.holding != null or c.held_item != null or c.two_handed:
+		e.erase("fist_hold")
 		return inp
+	var at = _fist_spot(e, inp)
+	if at != null:
+		e.fist_hold = {"at": at, "until": m.time + FIST_HOLD}
+	elif e.has("fist_hold") and m.time < float(e.fist_hold.until):
+		at = e.fist_hold.at   # (the stoop is kept for a moment: it let go and was taken up again with every waver of the hand, the knees straightening and folding in turn)
+	else:
+		e.erase("fist_hold")
+		return inp
+	var out := inp.duplicate()
+	out.jabAt = at
+	out.jabAtAll = true
+	return out
+
+## The spot on a man down that a free fist held low would be sent to (fist_at_man_down), or null.
+func _fist_spot(e: Dictionary, inp: Dictionary):
+	var c: Fighter = e.f
 	var side := ""
 	var low_y := 0.0
 	for sd in ["R", "L"]:
@@ -395,22 +413,19 @@ func fist_at_man_down(e: Dictionary, inp: Dictionary) -> Dictionary:
 				side = sd
 				low_y = y
 	if side == "":
-		return inp
+		return null
 	var downs: Array = m.entities.filter(func(o): return o != e and is_instance_valid(o.f) and o.f.alive and String(o.f.get("state")) == "down" and o.f.get("torso") != null)
 	if downs.is_empty():
-		return inp
+		return null
 	var spot = _spot_on(c, side, downs)
 	if spot == null:
-		return inp
+		return null
 	var fwd := Vector3(sin(c.yaw), 0.0, cos(c.yaw))
 	var flat: Vector3 = (spot.at as Vector3) - c.torso.global_position
 	flat.y = 0.0
 	if flat.length() > 0.05 and flat.normalized().dot(fwd) < FIST_AHEAD:
-		return inp
-	var out := inp.duplicate()
-	out.jabAt = spot.at
-	out.jabAtAll = true
-	return out
+		return null
+	return spot.at
 
 ## A reach under way (grab_go, or the other hand's): the hand sent to him, and the hold taken
 ## when it is on him. Returns the input he acts on this step.
@@ -766,6 +781,43 @@ func taunt(e: Dictionary) -> bool:
 		o.taunt_t = c.taunt_t
 	return true
 
+# ---------- Giving himself up ----------
+## A man on his feet with no hand left that works (both arms broken, hanging or gone) has nothing to fight with but his feet, and the bots went on reaching for weapons with a dead arm and swinging it (the owner's pick,
+## "option A", for the man who cannot really fight): after YIELD_T s of it, or YIELD_BLEED_T s with the blood under YIELD_BLOOD (he is bleeding out), he gives himself up: crouched, his hands down and open,
+## a groan and a line in the feed, and harmless from then on (the bots leave him be, the bout is won when no one else is left to fight). A bot's own, a man not made to give in (a boss, a giant, a berserker that
+## cannot be stopped) never does. Whoever strikes him still can: it is for the man who strikes to show mercy.
+const YIELD_T := 3.0
+const YIELD_BLEED_T := 1.0
+const YIELD_BLOOD := 40.0
+const YIELD_MAX_S := 1.3
+static var yield_on := true
+func _yield_check(e: Dictionary, c: Fighter, dt: float) -> void:
+	if e.get("yielded", false):
+		return
+	if not yield_on or e.kind != "bot" or e.get("boss", false) or e.get("harmless", false) or not c.alive or c.state != "stand" or float(c.S) > YIELD_MAX_S \
+			or bool(c.mods.get("unstoppable", false)) or bool(c.mods.get("colossus", false)) or c.enraged:
+		e.erase("yield_t")
+		return
+	if c.hand_works("R") or c.hand_works("L"):
+		e.erase("yield_t")
+		return
+	e.yield_t = float(e.get("yield_t", 0.0)) + dt
+	if float(e.yield_t) >= (YIELD_BLEED_T if c.blood < YIELD_BLOOD else YIELD_T):
+		e.yielded = true
+		e.harmless = true
+		e.erase("yield_t")
+		m.feed.emit(Loc.t("%s yields") % c.display_name)
+		m.say(c, "pain", 0.9, "hurt")
+
+## His hands low and open, crouched, standing where he is: nothing else of what the bot asks of him.
+static func yield_pose(inp: Dictionary) -> Dictionary:
+	var out := inp.duplicate()
+	out.merge({"main": {"x": 0.3, "y": -0.6}, "off": {"x": -0.3, "y": -0.6}, "crouch": true, "power": false, "thrust": 0.0, "offThrust": 0.0, "mz": 0.0, "mx": 0.0, "kick": false, "grab": false, "throw": false, "shove": false, "sprint": false}, true)
+	out.erase("jabR")
+	out.erase("jabL")
+	out.erase("jabAt")
+	return out
+
 func start_emote(e: Dictionary) -> bool:
 	var c: Fighter = e.f
 	if not c.alive or c.emote_t > 0.0:
@@ -789,6 +841,13 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 	var c = e.f
 	if not (c is Fighter) or c.kind == "beast":
 		return inp
+	_yield_check(e, c, dt)
+	if e.get("yielded", false) and c.alive:
+		if c.hand_works("R") or c.hand_works("L") or c.state != "stand":
+			e.erase("yielded")   # (a hand that works again, or he is down: he is a man to be fought as before)
+			e.erase("harmless")
+		else:
+			return yield_pose(inp)
 	# A man in his grip: F hurls him (a tap) or slams him (held), not the sword in hand; and what is left of the F that slammed him is not a throw.
 	var mnd = mind_of(e)
 	if mnd != null and inp.get("throw", false):

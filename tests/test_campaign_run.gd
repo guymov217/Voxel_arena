@@ -120,7 +120,7 @@ func test_a_legionary_fallen_in_a_bout_comes_back_without_what_it_did_to_him() -
 	for i in fore.fx.size():
 		if fore.alive[i]:
 			all.append(i)
-	f.sever(fore, {"severed": []}, all)
+	f.sever(fore, {"severed": [], "removed": []}, all)
 	for i in 10:
 		await get_tree().physics_frame
 	f.die("test")

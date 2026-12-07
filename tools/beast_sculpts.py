@@ -2558,12 +2558,9 @@ def gorilla(sp, g):
     S.add(ell(g, (0, float(hipL[1]) + 0.18, zc + 0.12), (0.62, 0.56, 0.62)), 0.3)   # the belly
     S.add(ell(g, (0, top - 0.36, float(jL[2]) - 0.12), (0.76 * sxw, 0.44, 0.42)), 0.3)   # the chest
     S.add(ell(g, (0, float(hipL[1]) + 0.02, float(hipL[2]) - 0.38), (0.6, 0.5, 0.44)), 0.25)   # the rump
-    # (The shoulders' caps a hand lower than they were (the round of the shoulder 12 cm, the neck's muscle 12 and 10 cm, the upper arm's shoulder end 16 cm, below): they stood four and five voxels over the
-    # arms' boxes, where no voxel can lie, a skin over the air: a blow went through it and a wound under it bared a void, from above and from the sides. User, #445: "the gorilla is hollow in many
-    # places, in every direction, from below too". The flesh under the rest of its skin is grown to the drawing, tools/grow_beasts.py.)
     for sx in (-1, 1):
-        S.add(ell(g, (sx * 1.02 * sxw, top - 0.30, float(jL[2]) - 0.04), (0.42, 0.44, 0.42)), 0.22)   # the round of the shoulder
-        S.add(cap(g, (0, float(hp[1]) - 0.3, float(hp[2]) - 0.5), (sx * 0.78 * sxw, top - 0.18, float(jL[2]) - 0.08), 0.34, 0.3), 0.25)   # the neck's muscle down to it
+        S.add(ell(g, (sx * 1.02 * sxw, top - 0.18, float(jL[2]) - 0.04), (0.42, 0.44, 0.42)), 0.22)   # the round of the shoulder
+        S.add(cap(g, (0, float(hp[1]) - 0.2, float(hp[2]) - 0.5), (sx * 0.78 * sxw, top - 0.06, float(jL[2]) - 0.08), 0.34, 0.3), 0.25)   # the neck's muscle down to it
     S.add(ell(g, (0, top - 0.02, float(jL[2]) - 0.42), (0.62 * sxw, 0.34, 0.5)), 0.3)   # the hump behind the head
     trunk = np.array(S.d, copy=True)
     # The arms: from the shoulders down past the elbows to the fists, the forearms as thick as the
@@ -2575,27 +2572,25 @@ def gorilla(sp, g):
         x = float(sh_[0])
         sx = 1.0 if x > 0 else -1.0
         r = float(K[up_n][2][0]) * 0.86
-        sh2 = np.array([x * 0.96, float(sh_[1]) - 0.22, float(sh_[2]) - 0.03])
+        sh2 = np.array([x * 0.96, float(sh_[1]) - 0.06, float(sh_[2]) - 0.03])
         el2 = np.array([x * 1.05, float(el[1]), float(el[2]) + 0.05])
         wr = np.array([x * 1.02, ground + 0.3, float(el[2]) + 0.1])
         sh2 = sh2 + np.array([x * 0.1, 0.0, 0.0])
         S.add(cap(g, sh2, el2, r * 1.0, r * 0.76), 0.2)
         S.add(ell(g, (x * 1.08, (sh2[1] + el2[1]) * 0.5 + 0.05, el2[2] + 0.02), (r * 0.92, r * 1.35, r * 1.0)), 0.12)
-        # (The forearm and the fist as thick as the voxels they are hit by: they were 39% outside the drawn skin, a forearm 21 cm across at the wrist for a hit body 41 cm: user, #439.)
-        S.add(cap(g, el2, wr, r * 1.0, r * 1.0), 0.12)
+        S.add(cap(g, el2, wr, r * 0.86, r * 0.6), 0.12)
         S.add(ell(g, (x * 1.06, el2[1] - 0.28, el2[2] - 0.01), (r * 0.95, r * 1.15, r * 0.95)), 0.1)
         fist_c = np.array([x * 1.02, ground + 0.15, wr[2] + 0.1])
-        sub = _around(g, [fist_c - 0.5, fist_c + 0.5], 0.05)
-        fist = ell(sub, fist_c, (r * 1.1, r * 0.7, r * 1.08))
+        sub = _around(g, [fist_c - 0.35, fist_c + 0.35], 0.05)
+        fist = ell(sub, fist_c, (r * 0.78, r * 0.48, r * 0.76))
         for i in range(4):
-            kc = np.array([x * 1.02 + (i - 1.5) * r * 0.5, ground + 0.07, fist_c[2] + r * 0.84])
-            fist = smin(fist, ell(sub, kc, (r * 0.27, r * 0.27, r * 0.3)), 0.03)
-        th = cap(sub, fist_c + np.array([-sx * r * 0.8, 0.04, r * 0.3]), fist_c + np.array([-sx * r * 0.9, -0.06, r * 0.7]), r * 0.22, r * 0.17)
+            kc = np.array([x * 1.02 + (i - 1.5) * r * 0.36, ground + 0.07, fist_c[2] + r * 0.52])
+            fist = smin(fist, ell(sub, kc, (r * 0.2, r * 0.2, r * 0.22)), 0.03)
+        th = cap(sub, fist_c + np.array([-sx * r * 0.55, 0.04, r * 0.2]), fist_c + np.array([-sx * r * 0.62, -0.06, r * 0.5]), r * 0.17, r * 0.13)
         fist = smin(fist, th, 0.03)
         S.add(fist, 0.1, sub)
         S.mark("hand", fist, sub)
     # The legs: short, bowed, folded under the rump; broad flat feet.
-    sole_low = np.zeros(g.shape, bool)
     for side in ("L", "R"):
         up_n, lo_n = "legB%s" % side, "legB%sLo" % side
         hip = info[up_n][3]
@@ -2606,26 +2601,17 @@ def gorilla(sp, g):
         r = float(K[up_n][2][0]) * 0.86
         S.add(cap(g, hip + np.array([x * 0.1, 0.08, -0.05]), kn + np.array([x * 0.12, 0, 0]), r * 1.0, r * 0.74), 0.22)
         S.add(ell(g, (hip + kn) * 0.5 + np.array([x * 0.1, 0.04, 0.0]), (r * 0.95, r * 0.8, r * 1.1)), 0.15)
-        Rs, ps, hs = info[lo_n][0], info[lo_n][1], info[lo_n][2]
-
-        def W(a, b, c, Rs=Rs, ps=ps):
-            return ps + Rs @ np.array([a, b, c], float)
-        # (The shin as thick as the voxels it is hit by, down to a fifth of its box above its foot: a rounded end of this thickness at the ankle hung 19 cm under the foot.)
-        S.add(cap(g, kn + np.array([x * 0.12, 0, 0]), W(sx * 0.03, -hs[1] * 0.5, 0.0), r * 0.9, r * 0.8), 0.15)
-        # The foot: a broad flat pad on the foot of the shin's own box, its toes forward, drawn in the box's own frame (W). Set on the ground of the world at rest, where this shin lies
-        # tilted (58 degrees, as modelled), it stood off the leg when the beast stood on its legs upright, a leaf on edge behind it (user, #439: the gorilla's model is not whole and has
-        # parts it should not).
-        foot_c = W(0.0, -hs[1] * 0.74, hs[2] * 0.06)
-        sub = _around(g, [W(sa * hs[0] * 1.1, hs[1] * sb, hs[2] * sc) for sa in (-1, 1) for sb in (-1.3, -0.1) for sc in (-1.1, 1.6)], 0.14)
-        ft = ell_o(sub, foot_c, Rs, (hs[0] * 0.88, hs[1] * 0.36, hs[2] * 1.0))
+        S.add(cap(g, kn + np.array([x * 0.12, 0, 0]), an + np.array([x * 0.06, 0.12, 0.02]), r * 0.72, r * 0.5), 0.15)
+        foot_c = np.array([float(an[0]) * 1.08, ground + 0.08, float(an[2]) + 0.24])
+        sub = _around(g, [foot_c - 0.45, foot_c + 0.45], 0.05)
+        ft = ell(sub, foot_c, (r * 0.55, r * 0.24, r * 0.95))
         for i in range(4):
-            tc = W((i - 1.5) * hs[0] * 0.38, -hs[1] * 0.8, hs[2] * 1.05)
-            ft = smin(ft, ell_o(sub, tc, Rs, (hs[0] * 0.18, hs[1] * 0.16, hs[2] * 0.21)), 0.03)
-        bt = cap(sub, W(-sx * hs[0] * 0.5, -hs[1] * 0.78, hs[2] * 0.7), W(-sx * hs[0] * 0.66, -hs[1] * 0.8, hs[2] * 1.28), hs[0] * 0.21, hs[0] * 0.17)
-        ft = smin(ft, bt, 0.04)
+            tc = np.array([foot_c[0] + sx * (i - 1.0) * r * 0.2, ground + 0.05, foot_c[2] + r * 0.88])
+            ft = smin(ft, ell(sub, tc, (r * 0.12, r * 0.12, r * 0.16)), 0.02)
+        bt = cap(sub, foot_c + np.array([-sx * r * 0.4, 0.0, r * 0.4]), foot_c + np.array([-sx * r * 0.62, -0.02, r * 0.8]), r * 0.16, r * 0.13)
+        ft = smin(ft, bt, 0.03)
         S.add(ft, 0.12, sub)
         S.mark("sole", ft, sub)
-        sole_low = sole_low | (((g.X - ps[0]) * Rs[0, 1] + (g.Y - ps[1]) * Rs[1, 1] + (g.Z - ps[2]) * Rs[2, 1]) < -hs[1] * 0.96)
     # The fur: in clumps over all of it (long on the arms and the back), not on the face.
     clump = vnoise(np.abs(g.X), g.Y, g.Z, 0.09, 17)
     S.d = S.d - 0.022 * (clump - 0.45)
@@ -2651,19 +2637,14 @@ def gorilla(sp, g):
     for sx in (-1, 1):
         hd = smax(hd, -ell(sub, P(sx * 0.12, -0.17, 0.99), (0.08 * h, 0.065 * h, 0.08 * h)), 0.01)   # the nostrils
     hd = smax(hd, -ell(sub, P(0, -0.52, 1.0), (0.3 * h, 0.028 * h + 0.3 * g.cell, 0.1 * h)), 0.005)   # the mouth, shut
-    # (The eyes, to be seen (the owner: make sure the gorilla's face is seen and clear): the ball bigger, the socket shallower and not deeper than the ball's front, so the brow's shade
-    # does not bury it; a ridge of lid under and over it.)
     eyes = []
     for sx in (-1, 1):
         ec = P(sx * 0.25, 0.05, 0.66)
-        hd = smax(hd, -ell(sub, ec + np.array([0, 0, 0.05 * h]), (0.14 * h, 0.11 * h, 0.11 * h)), 0.01)
-        eye = ell(sub, ec - np.array([0, 0, 0.0 * h]), (0.105 * h, 0.088 * h, 0.09 * h))
+        hd = smax(hd, -ell(sub, ec, (0.13 * h, 0.1 * h, 0.12 * h)), 0.01)
+        eye = ell(sub, ec - np.array([0, 0, 0.03 * h]), (0.075 * h, 0.065 * h, 0.07 * h))
         hd = np.minimum(hd, eye)
         S.mark("eye", eye, sub)
         eyes.append(ec)
-        hd = smin(hd, cap(sub, P(sx * 0.12, -0.06, 0.74), P(sx * 0.39, -0.04, 0.7), 0.034 * h, 0.03 * h), 0.02 * h)   # the lower lid
-    # the lips round the shut mouth, a ridge that stands out a little
-    hd = smin(hd, cap(sub, P(-0.27, -0.5, 0.96), P(0.27, -0.5, 0.96), 0.055 * h, 0.055 * h), 0.03 * h)
     S.add(hd, 0.22 * h, sub)
     d = S.d
     occ = d < 0
@@ -2692,41 +2673,25 @@ def gorilla(sp, g):
     face = (np.abs(g.X - hp[0]) < 0.42 * h) & (g.Y < hp[1] + 0.24 * h) & (g.Y > hp[1] - 0.86 * h) & (g.Z > hp[2] + 0.5 * h) & (np.abs(g.X - hp[0]) < 0.42 * h - np.clip(hp[1] - 0.5 * h - g.Y, 0, None) * 0.4)
     pecs = np.minimum(ell(g, (-0.24 * sxw, top - 0.52, float(jL[2]) + 0.18), (0.3 * sxw, 0.17, 0.3)), ell(g, (0.24 * sxw, top - 0.52, float(jL[2]) + 0.18), (0.3 * sxw, 0.17, 0.3)))
     chest = (trunk < 0.6 * g.cell) & (pecs < 0.0) & (g.Z > float(jL[2]) - 0.1)
-    bare = (face | chest | S.on("hand", thr_c) & (g.Y < ground + 0.16) | S.on("sole", thr_c) & sole_low) & occ
+    bare = (face | chest | S.on("hand", thr_c) & (g.Y < ground + 0.16) | S.on("sole", thr_c) & (g.Y < ground + 0.06)) & occ
     col[bare] = skin * (0.9 + 0.2 * fine[bare])[:, None]
     col[chest & occ] = col[chest & occ] * 0.8
     kind[bare] = NOSE
-    # (The face lighter than the coat round it, a warm leather grey-brown: black on a black coat in the arena's light it was a smudge with no features: the owner: make sure the gorilla's
-    # face is seen and clear.)
-    face_skin = np.array([0.46, 0.4, 0.38])
-    col[face & occ] = face_skin * (0.88 + 0.24 * fine[face & occ])[:, None]
     # (Its face's own lines: the nostrils and the shut mouth dark, the brow's shelf darker than
     # the cheeks under it.)
     fk = face & occ
-    # (The lips a shade redder than the face, the line of the shut mouth between them dark; the nose's wings a little paler, the nostrils dark; the brow's shelf darker than the cheeks under it.)
-    my = hp[1] - 0.52 * h
-    lips = (np.abs(g.Y - my) < 0.1 * h) & (np.abs(g.X - hp[0]) < 0.3 * h) & (g.Z > hp[2] + 0.72 * h)
-    col[lips & fk] = np.array([0.43, 0.3, 0.29]) * (0.9 + 0.2 * fine[lips & fk])[:, None]
-    mouth = (np.abs(g.Y - my) < 0.6 * g.cell) & (np.abs(g.X - hp[0]) < 0.3 * h) & (g.Z > hp[2] + 0.7 * h)
-    col[mouth & fk] = np.array([0.1, 0.07, 0.07])
-    nose = (np.abs(g.Y - (hp[1] - 0.14 * h)) < 0.16 * h) & (np.abs(g.X - hp[0]) < 0.34 * h) & (g.Z > hp[2] + 0.82 * h)
-    col[nose & fk] = col[nose & fk] * 1.12
     for sx in (-1, 1):
         nst = ell(g, P(sx * 0.12, -0.17, 0.97), (0.09 * h, 0.075 * h, 0.1 * h)) < 0.0
-        col[nst & fk] = np.array([0.06, 0.05, 0.05])
+        col[nst & fk] = np.array([0.07, 0.06, 0.06])
+    mouth = (np.abs(g.Y - (hp[1] - 0.52 * h)) < 0.6 * g.cell) & (np.abs(g.X - hp[0]) < 0.3 * h) & (g.Z > hp[2] + 0.7 * h)
+    col[mouth & fk] = np.array([0.1, 0.085, 0.085])
     browk = fk & (g.Y > hp[1] + 0.1 * h)
-    col[browk] = col[browk] * 0.75
+    col[browk] = col[browk] * 0.72
     ey = S.on("eye", thr_c)
-    col[ey] = np.array([0.7, 0.55, 0.32])   # (the white of a gorilla's eye is a brownish cream: the ball seen against the darker skin and the shade of the brow)
-    kind[ey] = NOSE
+    col[ey] = np.array([0.5, 0.3, 0.12])
     for ec in eyes:
-        # the iris a dark amber on the front of the ball, the pupil in it, and a catchlight above it to the side
-        front = ey & (g.Z > ec[2] + 0.02 * h)
-        r2 = ((g.X - ec[0]) / (0.105 * h)) ** 2 + ((g.Y - ec[1]) / (0.088 * h)) ** 2
-        col[front & (r2 < 0.5)] = np.array([0.3, 0.17, 0.07])
-        col[front & (r2 < 0.14)] = np.array([0.03, 0.02, 0.02])
-        spark = front & (np.abs(g.X - (ec[0] + 0.04 * h * (1 if ec[0] > hp[0] else -1))) < 0.3 * g.cell) & (np.abs(g.Y - (ec[1] + 0.045 * h)) < 0.3 * g.cell)
-        col[spark] = np.array([0.95, 0.92, 0.82])
+        pupil = ey & (np.abs(g.X - ec[0]) < 0.03 * h + 0.3 * g.cell) & (np.abs(g.Y - ec[1]) < 0.03 * h + 0.3 * g.cell)
+        col[pupil] = np.array([0.02, 0.01, 0.01])
     return d, np.clip(col, 0, 1), kind
 
 

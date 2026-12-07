@@ -26,7 +26,7 @@ tools/gen_beast_bones.py gives them is laid on the new voxels of those rows, and
 Then the sculpts are laid on the new voxels: python3 tools/gen_fine_beasts.py data/fine_beasts species ...
 A species is named, never "all": growing every creature at once (6d541a2) was taken back whole (the owner's wounds
 and the multi-headed creatures: README, "Nothing hollow, taken back whole"), and a species is grown again only
-when it has been looked at walking, biting and turned, from every side, before and after. Grown so far: the gorilla.
+when it has been looked at walking, biting and turned, from every side, before and after. Grown so far: the lion (the gorilla was grown too, and taken back to its model as it was before #439, at the owner's word).
 numpy."""
 import json
 import os
@@ -261,7 +261,7 @@ def main(args):
     check = "--check" in args
     only = [a for a in args if not a.startswith("--")]
     if not only:
-        print("name the species to grow (python3 tools/grow_beasts.py gorilla): not every creature at once, see the docstring")
+        print("name the species to grow (python3 tools/grow_beasts.py lion): not every creature at once, see the docstring")
         return
     raw = json.load(open("data/beasts.json"))
     myth = json.load(open("data/beasts_myth.json"))

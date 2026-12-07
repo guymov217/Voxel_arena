@@ -641,6 +641,7 @@ func test_friendly_fire_wounds_a_teammate() -> void:
 ## side, low at the legs, and thrusts, and these land too.
 func test_a_giant_varies_his_blows() -> void:
 	seed(5)
+	Social.yield_on = false   # (the victim is a dummy the hammer breaks the arms of, and a man with no hand that works gives himself up: then the giant leaves him be and there are no more blows to count)
 	var m := _match()
 	m.me.f.state = "dead"
 	var vh := [_man(m, Vector3(0, 0, 2.2), PI, {}, "Victim", 0, _idle, {"toughness": 8.0})]
@@ -677,4 +678,5 @@ func test_a_giant_varies_his_blows() -> void:
 	t.check(kinds.size() >= 4, "more than one kind of blow: %s" % str(kinds.keys()))
 	t.check(kinds.has("sweepR") or kinds.has("sweepL"), "a sweep from the side among them")
 	t.check(landed.size() >= 2, "and more than one kind lands: %s" % str(landed.keys()))
+	Social.yield_on = true
 	m.queue_free()

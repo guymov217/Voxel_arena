@@ -1569,6 +1569,8 @@ func _physics_process(dt: float) -> void:
 		local_inp = input.sample(dt)
 	_fair_update(dt)
 	_roster_begin()
+	if Fighter.lying_ground_on and tick % 4 == 0:
+		_pass_lying()
 	for e in entities:
 		var f = e.f
 		if not is_instance_valid(f):
@@ -1810,6 +1812,65 @@ func _at_rest(e: Dictionary, f, dt: float) -> bool:
 		e.erase("hangers")
 		e.erase("hang_n")
 	return resting
+
+## A man down on the sand is no wall to the legs of a man who walks on (user, a video: the player did not get over the men lying on the sand: stood against them, or got up on them and his knees folded and he went
+## over). The dead are passed through (a standing man's parts do not meet the dead's layer, and the ground under his foot is the body's top), and a man down and alive is now ground to a foot too
+## (Fighter._is_dead_ground), but he is a body of the living's layer, which the legs met: stepped on, the foot was on one thing and the shin against another, and in twelve walks of twenty the hips went down
+## to a quarter of his height, one knee straight and the other folded under him. So while a man stands over or near one lying, his thighs and shins pass through the lying man's parts (a collision exception, each
+## way); in a kick (kick_timer) or a stamp they meet him as ever, and the fists and the head always do. Seen to every fourth step. A giant's legs pass through him too (a giant walking on over a man down
+## had his soles held up by the man's body and was drawn down to the sand at three metres a second, "both soles in the air", to a trunk half his height and his legs sunk to the knee: four walks in ten, as
+## it has always been): the man is no ground to the giant, whose soles go down to the sand through him.
+const PASS_NEAR := 1.7   # m (x his size): how near the trunks of the two for the legs to pass through (a man down: Fighter.LYING_GROUND_S)
+var _passing := {}   # Fighter walking -> {Fighter lying: true}
+func _pass_lying() -> void:
+	var downs: Array = []
+	for e in entities:
+		var f = e.f
+		if is_instance_valid(f) and f is Fighter and not (f is Beast) and f.alive and f.state == "down" and float(f.S) < Fighter.LYING_GROUND_S:
+			downs.append(f)
+	for w in _passing.keys():
+		if not is_instance_valid(w):
+			_passing.erase(w)
+	for e in entities:
+		var w = e.f
+		if not is_instance_valid(w) or not (w is Fighter) or w is Beast:
+			continue
+		var have: Dictionary = _passing.get(w, {})
+		var want := {}
+		if w.alive and w.state == "stand" and w.kick_timer <= 0.0 and not downs.is_empty():
+			var wp: Vector3 = w.torso.global_position
+			for d in downs:
+				if d == w or not is_instance_valid(d.torso):
+					continue
+				var dp: Vector3 = d.torso.global_position
+				if Vector2(wp.x - dp.x, wp.z - dp.z).length() < PASS_NEAR * maxf(float(w.S), float(d.S)):
+					want[d] = true
+		for d in want.keys():
+			if not have.has(d):
+				_pass_pair(w, d, true)
+		for d in have.keys():
+			if not want.has(d):
+				_pass_pair(w, d, false)
+		if want.is_empty():
+			_passing.erase(w)
+		else:
+			_passing[w] = want
+
+func _pass_pair(w: Fighter, d, on: bool) -> void:
+	if not is_instance_valid(d):
+		return
+	for sd in ["L", "R"]:
+		for n in ["thigh" + sd, "shin" + sd]:
+			var leg: VoxelPart = w.by_name.get(n)
+			if leg == null or leg.severed:
+				continue
+			for dpart in d.parts:
+				if dpart.severed or not is_instance_valid(dpart):
+					continue
+				if on:
+					leg.add_collision_exception_with(dpart)
+				else:
+					leg.remove_collision_exception_with(dpart)
 
 ## Whether a man who harms nobody and only stands where he is put (`harmless`: a stall's keeper,
 ## a dummy) stands idle: on his feet where he stands, nothing burning on him, no player within

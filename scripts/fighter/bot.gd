@@ -134,6 +134,8 @@ var dodge_cool := 0.0
 var dodge := ""
 var jab_cd := 0.0
 var aim_pick = null
+static var open_on := true    # (a man with armour on him is struck where it is gone: open_regions)
+static var tempo_on := true   # (the recovery of a blow follows the weight of what the arm holds: tempo_of)
 var giant_kind := ""   # which of the GIANT blows is under way ("": a man's blow)
 var rng := RandomNumberGenerator.new()
 var grab_cool := 4.0            # the first grab waits: the weapon comes first
@@ -375,6 +377,66 @@ func _point_on(w: Weapon, at: Vector3, dt: float, hold := false, down := false) 
 		if not spear:   # (a spear is turned true by the fighter himself: Fighter._spear_trued)
 			aim_bias.x = clampf(aim_bias.x - (dyaw - now_yaw) / kx * 1.0 * dt, -0.3, 0.3)
 	return Vector2(clampf(-dyaw / kx + aim_bias.x, -0.9, 0.9), clampf(pitch / ky + aim_bias.y, -1.1, 1.0))
+
+## Where a man is open (the owner's pick for the bots: aim by armour and by what has fallen off it): the regions of his body, "head", "chest" (his trunk) and "legs" (thighs and shins), that his armour covers
+## least, a part counting as bare for the share of the plates it was made of that are gone (a part he never armoured is bare, as it is), a region for the mean of its parts. Those within OPEN_NEAR of the barest,
+## when that is at least OPEN_MIN bare and OPEN_MARGIN barer than his best covered; [] when he wears no armour anywhere or is as open everywhere (nothing to choose by).
+const OPEN_MARGIN := 0.25
+const OPEN_MIN := 0.5
+const OPEN_NEAR := 0.15
+const REGIONS := {"head": ["head"], "chest": ["torso"], "legs": ["thighL", "thighR", "shinL", "shinR"]}
+static func open_regions(target) -> Array:
+	if target == null or not is_instance_valid(target) or target.get("by_name") == null or not target.has_method("armor_cells"):
+		return []
+	var bare := {}
+	var worn := 0
+	for r in REGIONS:
+		var tot := 0.0
+		for n in REGIONS[r]:
+			var cells: Dictionary = target.armor_cells([n])
+			worn += int(cells.on)
+			tot += 1.0 if int(cells.all) == 0 else 1.0 - float(cells.on) / float(cells.all)
+		bare[r] = tot / float((REGIONS[r] as Array).size())
+	if worn == 0:
+		return []
+	var best := 0.0
+	var worst := 1.0
+	for r in bare:
+		best = maxf(best, float(bare[r]))
+		worst = minf(worst, float(bare[r]))
+	if best < OPEN_MIN or best - worst < OPEN_MARGIN:
+		return []
+	var out := []
+	for r in REGIONS:
+		if float(bare[r]) >= best - OPEN_NEAR:
+			out.append(r)
+	return out
+
+## How much longer than it was a man takes to be ready to strike again with what he holds: the arm's share of it (Fighter.carry_share: 1 while the weapon asks no more than the arm carries, less as it asks more)
+## taken as the time of the blow's recovery, so that a weak man's heavy weapon is back a little later than a strong man's (and a light blade's as it was). At most 2.2 times.
+static func tempo_of(share: float) -> float:
+	return 1.0 / maxf(0.45, share)
+
+## The height the end of the next blow is aimed at (`aim_pick`: null leaves it to the stroke) and where a stab goes (`stab_at`), picked as an attack begins: where the man's armour is gone, if he wears any and
+## the bot has the craft to see it (open_regions); else, for a man who can fight, now his head and now low, as it always was. (A giant's blows are brought down onto the man himself: aim_small.)
+func _aim_for(target: Node3D, me: Vector3, big: bool) -> void:
+	aim_pick = null
+	var S_: float = maxf(0.1, float(c.S))
+	var open := ""
+	if open_on and not big and target is Fighter:
+		var regions := open_regions(target)   # (asked before any die is thrown: a man with no armour on him costs the bot's dice nothing)
+		if not regions.is_empty() and rng.randf() < clampf((skill - 0.3) * 1.3, 0.0, 0.9):
+			open = regions[rng.randi_range(0, regions.size() - 1)]
+	if open != "":
+		var head_y0: float = minf(1.0, (target.head.global_position.y - me.y) / S_ * 0.9)
+		aim_pick = head_y0 if open == "head" else (-0.6 if open == "legs" else clampf((target.torso.global_position.y - me.y) / S_ * 0.9, -0.4, 0.5))
+		if stab_at == "chest" and open != "chest":
+			stab_at = open
+	elif diff > 0.45 and not big and rng.randf() < (diff - 0.35) * 1.2:
+		var head_y: float = minf(1.0, (target.head.global_position.y - me.y) / S_ * 0.9)
+		aim_pick = head_y if rng.randf() < 0.6 else -0.6
+		if stab_at == "chest" and float(aim_pick) > 0.0:
+			stab_at = "head"
 
 ## Where on a man a stab goes: his chest, his face, or a thigh (on the sand, wherever he lies).
 static func stab_mark(target: Node3D, where: String) -> Vector3:
@@ -826,12 +888,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			key_t = 0.0
 			state = "attack"
 			lunge = dist > reach * 1.05
-			aim_pick = null
-			if diff > 0.45 and not big and rng.randf() < (diff - 0.35) * 1.2:   # (a giant's blows are brought down onto the man himself: aim_small)
-				var head_y: float = minf(1.0, (target.head.global_position.y - me.y) / S * 0.9)
-				aim_pick = head_y if rng.randf() < 0.6 else -0.6
-				if stab_at == "chest" and float(aim_pick) > 0.0:
-					stab_at = "head"
+			_aim_for(target, me, big)
 		if dist < (1.3 if rage else 1.0) * S and rng.randf() < dt * 0.15 * diff * float(p.get("kick", 1.0)) * (8.0 if rage else 1.0):
 			inp.kick = true
 		if S > 1.2 and dist < ideal * (0.5 if big else 0.7) and target.state == "stand":
@@ -930,7 +987,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 					desperate = false
 					# (A man with a weapon strikes again sooner; a giant keeps his pace.)
 					var brisk: bool = w != null and not big
-					recover_t = (0.25 + rng.randf() * 0.3) if brisk else (0.35 + rng.randf() * 0.4)
+					recover_t = ((0.25 + rng.randf() * 0.3) if brisk else (0.35 + rng.randf() * 0.4)) * (tempo_of(c.carry_share(w)) if w != null and tempo_on else 1.0)
 					think = (1.75 - 1.25 * diff) * ((0.35 + 0.7 * rng.randf()) if brisk else (0.5 + rng.randf())) * float(p.get("think", 1.0)) * (1.0 + 0.6 * wary)
 	# Bare-handed: jab when in reach.
 	# Close in: a shove now and then, more when the other man is off balance or tired.
@@ -991,6 +1048,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	if colossal and not rage:
 		_colossus(dt, target, tp, dist, inp)
 	_react(dt0, inp)
+	# A hand that does not work does not strike: a broken arm hanging was jabbed with all the same.
+	for sd in ["R", "L"]:
+		if not c.hand_works(sd):
+			inp.erase("jab" + sd)
 	return inp
 
 ## The colossus's next move and the move under way (see `cmove`): picked by where the man is and how he
@@ -1111,7 +1172,7 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 	var tp: Vector3 = target.torso.global_position
 	var dist := Vector2(tp.x - me.x, tp.z - me.z).length()
 	# Empty-handed with a weapon lying nearer than the enemy: go and pick it up.
-	if not c.weapons.R and c.holding == null and c.state == "stand" and c.kind != "beast" and not c.arm.R.fore.severed and not bool(c.mods.get("colossus", false)):
+	if not c.weapons.R and c.holding == null and c.state == "stand" and c.kind != "beast" and c.hand_works("R") and not bool(c.mods.get("colossus", false)):   # (a hand that works: a broken arm hanging, he went and reached for a weapon with it)
 		var hand_p := c.hand_world("R")
 		var best = null
 		var bd := minf(8.0, dist + 1.0)

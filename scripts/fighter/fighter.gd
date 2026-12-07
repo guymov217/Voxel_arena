@@ -1758,6 +1758,24 @@ func place_armor(staged := false) -> void:
 ## Hair and a beard under a helmet are drawn tucked inside it: a lock with a plate of the helmet
 ## on it or next to it is not drawn (what hangs out below, a ponytail, braids, stays). Drawing
 ## only; and as the helmet's plates are knocked off, what they covered shows again.
+## What of the armour on a set of his parts (by name) is still on him: {all: cells it was made of, on: cells still on}. Armour that is for show (hair, hats, a cape) is none. The bots read it to see where a man is open
+## (Bot.open_regions): a plate knocked off leaves the place bare.
+func armor_cells(names: Array) -> Dictionary:
+	var all := 0
+	var on := 0
+	for n in names:
+		var p: VoxelPart = by_name.get(n)
+		if p == null:
+			continue
+		for ad in p.get_meta("armor", []):
+			if _cosmetic(String(ad.id)):
+				continue
+			var cells: PackedByteArray = ad.on
+			all += cells.size()
+			for b in cells:
+				on += b
+	return {"all": all, "on": on}
+
 static func _cosmetic(id: String) -> bool:
 	# (The short cape as the long one: cloth hung over whatever he wears, not a shell of armour
 	# laid where a cuirass lies, through which the cuirass came, user.)
@@ -7040,7 +7058,9 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 			target = sh + PD.clamp_len(to_at + to_at.normalized() * 0.12 * S, fist_reach)
 		var near := Vector2(at.x - t_pos.x, at.z - t_pos.z).length() < GRAB_BEND_NEAR * S
 		var below: bool = to_at.y < 0.0 and to_at.length() > fist_reach * 0.8
-		grab_bend = clampf(grab_bend + dt * (1.6 if near and below else -0.8), 0.0, 1.0)
+		# (The man near and the fist already on him: the stoop is held, not let go. It let go the moment the body had bent far enough for the fist to reach him, the hips rose, the fist was out of reach
+		# again, and the knees straightened and folded in turn, five times in nine seconds and twenty: the owner's video, "the knees straighten and fold instead of staying bent".)
+		grab_bend = clampf(grab_bend + dt * (1.6 if near and below else (0.0 if near and stoop_hold_on else -0.8)), 0.0, 1.0)
 		grab_low = true
 	# Taking hold of a man down on the sand (a giant's grab, `grabAt`: the spot on him): the empty
 	# hand goes right down to him and he stoops to it, lower while the hand is still above him,
@@ -8554,8 +8574,12 @@ func _ground_under(at: Vector3, fallback: float) -> float:
 	var h := _ground_ray(Match.dss(torso), Vector3(at.x, torso.global_position.y, at.z))
 	return float(h.position.y) if h else fallback
 
-## The ground under `from`, 2.2 S down: the sand, or a dead man or beast lying still on it.
-## A live one is not ground (a beast charging under him, or biting at his legs, read as ground
+static var lying_ground_on := true   # (a man down and alive, lying still, is ground to a man's foot: _is_dead_ground)
+const LYING_GROUND_S := 1.3   # (the rule is a man's over a man's: a giant's feet and legs have their own way with a body on the sand)
+static var stoop_hold_on := true     # (the stoop to a man on the sand is held while he is near and the fist already reaches him: _drive_arm)
+
+## The ground under `from`, 2.2 S down: the sand, or a dead man or beast, or a man down, lying still on it.
+## A live one standing or charging is not ground (a beast charging under him, or biting at his legs, read as ground
 ## threw him into the air or sat him on its head), nor a body still on the move.
 func _ground_ray(space: PhysicsDirectSpaceState3D, from: Vector3) -> Dictionary:
 	var to := from + Vector3(0, -2.2 * S, 0)
@@ -8575,7 +8599,7 @@ func _ground_ray(space: PhysicsDirectSpaceState3D, from: Vector3) -> Dictionary:
 var _ray_all: PhysicsRayQueryParameters3D = null
 var _ray_sand: PhysicsRayQueryParameters3D = null
 
-static func _is_dead_ground(c: Object) -> bool:
+func _is_dead_ground(c: Object) -> bool:
 	if not (c is VoxelPart):
 		return not (c is RigidBody3D)   # the sand and the props
 	var p := c as VoxelPart
@@ -8584,6 +8608,11 @@ static func _is_dead_ground(c: Object) -> bool:
 	var o: Node = p.fighter
 	if o == null:
 		return p.severed   # a piece cut off, lying there
+	# A man lying still on the sand, down and alive, is ground to a man's foot as a dead one is (user, a video: the player did not get over the men lying on the sand and went over on them; only the dead were
+	# ground, and a man down was a wall of bones his shins caught on). A beast down is not: it is up in a moment, and charging. Nor is it a giant's rule (a minotaur walking on over a man down was drawn down
+	# to the sand at three metres a second, "both soles in the air", his legs sunk to the knee in it: the giant legs' test), nor for a giant down, nor a beast's walking.
+	if lying_ground_on and S < LYING_GROUND_S and not (self is Beast) and o is Fighter and not (o is Beast) and (o as Fighter).S < LYING_GROUND_S and (o as Fighter).alive and (o as Fighter).state == "down":
+		return true
 	return o is Fighter and not (o as Fighter).alive   # (a Beast is a Fighter too)
 
 func hand_target_local(side: String, hp: Dictionary, thrust: float) -> Vector3:
@@ -9506,6 +9535,8 @@ func lift() -> void:
 
 const CRUSH_OF_LIMB := 0.6   # how wide a crater a crushing blow leaves at most, of the part's half thickness
 const BONE_FIST_J := 30.0    # the blow (J) a fist or a foot must reach to break a limb's bone: a giant's, not a man's
+const FIST_CRATER := 0.4     # how wide of a crater a fist's blow takes out of the flesh, against a weapon's of the same J: the size of the fist (a punch bruises and rocks, it does not dig)
+static var fist_crater_on := true
 const BONE_SOFT_H := 0.25    # a weapon that hits softer than this (rubber, leather, fish) breaks no bone
 ## A soft weapon (a rubber chicken, a fish, a goose on a stick) gives way on what it strikes: its
 ## blow is spread over a long touch and little of it goes in. Of the force it came in with it
@@ -9922,6 +9953,10 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			# (A blow past the width a hard one is held to goes on a little wider, the harder it came: the
 			# same crater up to J 28, then more, as the root of the force: past_cap.)
 			var r: float = (past_cap(0.03 + maxf(0.0, J - 9.0) * 0.0028 * (1.0 + heavy), 0.09 + 0.04 * heavy, 3.0) + minf(0.03, hollow * 0.3)) * wsz * armor_f * float(hit.get("pull", 1.0)) * (1.0 - 0.45 * ck)
+			if fist_crater_on and bool(hit.get("punch", false)):
+				# (A jab at J 30 took 59 voxels out of a trunk, a hole of two hands' breadth: user, "the fists are far too strong, they take pieces off an opponent". A giant's fist is as big as he is: from
+				# wsz 1.15 on the crater grows to what it was, at 1.4 and over. A kick's crater is as it was: it has its own tests, and the owner spoke of the fists.)
+				r *= lerpf(FIST_CRATER, 1.0, clampf((wsz - 1.15) / 0.25, 0.0, 1.0))
 			if ck > 0.0 and not detached:
 				part.wound(lp, minf(0.14, 0.05 + J * 0.002) * S, "bruise")
 			var at := lp + ld * hollow

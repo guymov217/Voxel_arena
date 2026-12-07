@@ -405,7 +405,7 @@ NECKS_SIDE_BY_SIDE = {"hydra": (6, 10)}
 
 # What is left of a part's skin in pieces of its own, of fewer cells than this (26 neighbours), apart from the biggest, is not drawn (the strands the gorilla's hind legs' joint
 # overlap left standing on the sand near its feet where the rump they lay on was given to the body, #439). 0: all of it.
-DROP_LOOSE = {"gorilla": 60}
+DROP_LOOSE = {}   # (the gorilla's entry taken back: its model is as it was before #439)
 _drop_loose = 0
 
 
@@ -444,7 +444,7 @@ def drop_loose(skin, limit):
 # nearest to the voxels of the hind legs' shins, and rode on them as a leaf standing on edge behind the beast as it stands on its legs: user, #439, the gorilla's model is not
 # whole and has parts it should not): a piece of a part's skin not joined to the rest of that part's (26 neighbours) and of fewer cells than this goes with the part named (the
 # gorilla's body: its rump and its belly are the body's, the pieces that came loose were nearer to a leg's voxels).
-ADOPT_ISLANDS = {"gorilla": (200, "beastBody", {"legBLLo": 0.17, "legBRLo": 0.17})}
+ADOPT_ISLANDS = {}   # (the gorilla's entry taken back: its model is as it was before #439)
 
 
 def adopt_islands(sp, g, d, own, vid, limit, to_name, far=None):

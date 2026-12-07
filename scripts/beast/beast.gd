@@ -669,18 +669,6 @@ var _leg_len := 0.0
 ## part. Its skin runs on out of the other's at any angle.
 const JOINT_OVER := 4.0    # fine voxels (of the part it hangs from) the two skins lie over each other: the sculpt's three, and one
 const JOINT_BAND := 5.0    # fine voxels (its own) the turn dies out over
-## A joint's own reach, [over, band] in those same fine voxels, where its species holds it bent a long way and the common reach leaves it open (drawing only; by the species and the part that hangs
-## there): the gorilla's hind knees, in the stance it fights from, opened a slit across the leg that the sand showed through in the game's own camera (the owner: "the gorilla's model is still
-## hollow in part"). At the frame it showed in, the holes a man could see through (an enclosed patch of the sky behind it): 127 as it was, 17 with these.
-const JOINT_REACH := {"gorilla": {"legBLLo": [14.0, 14.0], "legBRLo": [14.0, 14.0]}}
-static var joint_reach_on := true
-## The reach (over, band) the joint of `part_name` of a `species` is drawn with.
-static func joint_reach_of(sp_name: String, part_name: String) -> Vector2:
-	if joint_reach_on:
-		var r: Array = (JOINT_REACH.get(sp_name, {}) as Dictionary).get(part_name, [])
-		if r.size() == 2:
-			return Vector2(float(r[0]), float(r[1]))
-	return Vector2(JOINT_OVER, JOINT_BAND)
 var _jointed := {}
 
 func _bend_drawing(interp := true) -> void:
@@ -695,9 +683,8 @@ func _bend_drawing(interp := true) -> void:
 			continue
 		var tp := par.draw_turn * (par.get_global_transform_interpolated() if interp else par.global_transform)
 		var tc := p.draw_turn * (p.get_global_transform_interpolated() if interp else p.global_transform)
-		var reach := joint_reach_of(species, String(p.part_name))
 		_joint_set(p, joint_of(tp.basis, tc.basis, p.get_meta("rest_on"), tc * p.ca + p.draw_shift, tc.origin + p.draw_shift,
-				reach.x * par.vf * par.part_scale * 0.5, reach.y * p.vf * p.part_scale * 0.5))
+				JOINT_OVER * par.vf * par.part_scale * 0.5, JOINT_BAND * p.vf * p.part_scale * 0.5))
 
 ## A part whose joints are not drawn as one skin (its sculpt's word, FineBody.beast_data): a
 ## scorpion's leg, hard shell in joints, each piece turning stiff on the next.
