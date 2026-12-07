@@ -1584,10 +1584,8 @@ const RAG_BONE := 0.8
 const RAG_NORM := 0.97   # (the volume of a radius that wanders is a tenth over a sphere's of the mean radius: taken in so as to take as much)
 const RAG_MIN_VOX := 2.5
 static var _rag: FastNoiseLite
-static func _ragged(part: VoxelPart, c: Vector3, r: float, hard := false) -> PackedInt32Array:
-	var vs := part.vf * part.part_scale
-	if not ragged_on or hard or r < RAG_MIN_VOX * vs:
-		return part.voxels_within(c, r)
+## The noise the tears are made of, seeded by the part and what is left of it, its lumps `lump` metres wide (three octaves).
+static func _rag_noise(part: VoxelPart, lump: float) -> FastNoiseLite:
 	if _rag == null:
 		_rag = FastNoiseLite.new()
 		_rag.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -1596,17 +1594,68 @@ static func _ragged(part: VoxelPart, c: Vector3, r: float, hard := false) -> Pac
 		_rag.fractal_lacunarity = 2.2
 		_rag.fractal_gain = 0.55
 	_rag.seed = int(hash(String(part.part_name))) ^ (part.alive_count * 40503)
-	_rag.frequency = 1.0 / maxf(RAG_LUMP * vs, RAG_LUMP_R * r)
+	_rag.frequency = 1.0 / maxf(0.001, lump)
+	return _rag
+
+static func _ragged(part: VoxelPart, c: Vector3, r: float, hard := false) -> PackedInt32Array:
+	var vs := part.vf * part.part_scale
+	if not ragged_on or hard or r < RAG_MIN_VOX * vs:
+		return part.voxels_within(c, r)
+	var noise := _rag_noise(part, maxf(RAG_LUMP * vs, RAG_LUMP_R * r))
 	var lps := part.local_positions()
 	var out := PackedInt32Array()
 	for i in part.voxels_within(c, r * (1.0 + RAG_AMP)):
 		var q := lps[i]
-		var thr := r * RAG_NORM * (1.0 + RAG_AMP * clampf(_rag.get_noise_3d(q.x, q.y, q.z) * 1.6, -1.0, 1.0))
+		var thr := r * RAG_NORM * (1.0 + RAG_AMP * clampf(noise.get_noise_3d(q.x, q.y, q.z) * 1.6, -1.0, 1.0))
 		if part.bone[i]:
 			thr *= RAG_BONE
 		if q.distance_squared_to(c) < thr * thr:
 			out.append(i)
 	return out
+
+## A limb that comes off whole at its joint left a flat disc at either end, the tissues' rings laid bare in perfect circles, and the piece was a smooth cylinder (the owner, of a giant's leg: "such a perfect,
+## symmetrical amputation, it looks absurd; and the lower part looks like a hollow cylinder"): where a part is torn from the part it hung from (not cut: a blade's cut leaves its own face; not a stone limb's
+## snap) the voxels of its end, and of the end it hung from, within TEAR_DEPTH voxels of the joint's plane (not more than TEAR_SHARE of the part's length), are taken as far as a noise says (more at the plane,
+## none at TEAR_DEPTH: the face is ragged, strands of flesh stand out of it), a bone TEAR_BONE times less (it stands out of the torn flesh). Not a trunk's side (the socket of a shoulder or a hip is the trunk's).
+static var torn_ends_on := true
+const TEAR_DEPTH := 2.5
+const TEAR_SHARE := 0.18
+const TEAR_BONE := 2.0
+static func _torn_end(p: VoxelPart, at: Vector3) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	if p.alive_count <= 0 or at.length_squared() < 1e-6:
+		return out
+	var vs := p.vf * p.part_scale
+	var ax := at.normalized()
+	var length := 2.0 * absf(p.half_ext.dot(ax.abs()))
+	var depth_max := minf(TEAR_DEPTH * vs, TEAR_SHARE * length)
+	if depth_max < vs * 0.5:
+		return out
+	var noise := _rag_noise(p, 2.0 * vs)
+	var lps := p.local_positions()
+	for i in lps.size():
+		if p.alive[i] != 1:
+			continue
+		var q := lps[i]
+		var depth := (at - q).dot(ax)
+		if depth > depth_max:
+			continue
+		var n01 := 0.5 + 0.5 * clampf(noise.get_noise_3d(q.x, q.y, q.z) * 1.6, -1.0, 1.0)
+		var reach := maxf(0.0, depth) / depth_max
+		if p.bone[i]:
+			reach /= TEAR_BONE
+		# (the layer at the plane goes but for the noise's lowest, the deeper the fewer)
+		if n01 > reach * 0.9 + 0.05:
+			out.append(i)
+	return out
+
+func _tear_one(p: VoxelPart, at: Vector3, res: Dictionary, dir: Vector3) -> void:
+	var idx := _torn_end(p, at)
+	if idx.is_empty():
+		return
+	var vox := p.remove_voxels(idx)
+	var piece = Chunk.spawn(p, vox, dir) if not p.freeze and vox.size() >= 1 else null
+	res.removed.append({"part": p, "indices": idx, "voxels": vox, "chunk": piece != null})
 
 ## The share of a trunk's thickness (along the blow) a crushing blow leaves on the far side of it, whole.
 const CRUSH_KEEP := 0.4
@@ -10903,6 +10952,13 @@ func sever(part: VoxelPart, res: Dictionary, keep: PackedInt32Array, bloodless :
 		part.set_meta("stump_end", true)      # (the guests draw it there too: Match._on_voxels_lost)
 		res.removed.append({"part": part, "indices": stump_side, "voxels": part.remove_voxels(stump_side)})
 		part.remove_meta("stump_end")
+	# Torn off whole at its joint, not cut: both ends are torn (_torn_end).
+	if torn_ends_on and stump_side.is_empty() and not bloodless and part.parent_part != null and is_instance_valid(part.parent_part) and part != head and not part.freeze:
+		var host: VoxelPart = part.parent_part
+		var away: Vector3 = (part.global_position - host.global_position).normalized() if part.is_inside_tree() and host.is_inside_tree() else Vector3.DOWN
+		_tear_one(part, part.ca, res, away)
+		if host != torso and host != head and not host.severed and not host.missing:
+			_tear_one(host, host.anchor_point(part), res, -away)
 	detach_limb(part, res, bloodless)
 
 ## How far round the base of a man's neck the loss of his head soaks it with blood (voxels): a head that goes with every voxel it has, or is pulped, leaves the neck an empty tube of clean skin.
