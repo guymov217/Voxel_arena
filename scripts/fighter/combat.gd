@@ -706,6 +706,14 @@ static func strike_mass_used(w: Weapon, p: Vector3, n: Vector3) -> float:
 static func _tusk(p) -> bool:
 	return p is VoxelPart and p.fighter is Beast and Beast.TUSKERS.has(p.fighter.species) and String(p.part_name).begins_with("tusk")
 
+## The chance a plain kick has of taking the legs from under the man it lands on: the harder it lands and the more he is on the move (`moving`), out of breath (`tired`) or reeling (`stagger`), the
+## likelier; and the smaller the man who kicks is against the one kicked, the less, as the square of it (user: a giant fell too easily from any kick of a small gladiator: a kick is the weight of the man
+## behind it, and a giant is the cube of a man). A man's on a man, or a giant's on anyone, as it was. (A push kick adds its own, below.)
+static var kick_size_on := true
+static func kick_sweep(J: float, moving: bool, tired: bool, stagger: float, kicker_s: float, victim_s: float) -> float:
+	var size := clampf(maxf(1.0, kicker_s) / maxf(1.0, victim_s), 0.0, 1.0) if kick_size_on else 1.0   # (men are all a man's size here: only the giants and the big beasts are bigger)
+	return ((0.12 if moving else 0.0) + (0.12 if tired else 0.0) + 0.15 * stagger) * clampf(J / 22.0, 0.2, 1.0) * size * size
+
 func _blow(g: Dictionary) -> Dictionary:
 	var vic: VoxelPart = g.vic
 	var vic_char = vic.fighter
@@ -886,7 +894,9 @@ func _blow(g: Dictionary) -> Dictionary:
 	# that at nearly every stroke, a heavy or a long one is held where it was far over, and a full swing (a hand of 7.5 m/s and over for the greatsword, 9 for a gladius) is held to nothing. A blade moved
 	# slower than the least of a blow (J 4: a hand of 2.5 m/s for a gladius) only rests on him. (What the blow may do at the most, its ceiling, is held to the hand's effort as well: Fighter.EFFORT_FULL.)
 	if is_weapon and att.holder != null and g.type == "edge" and hand_cap_on and hand_v < 90.0:
-		J = minf(J, EDGE_HAND_J * pow(hand_v / EDGE_HAND_V, 2.0) * m_eff / EDGE_HAND_M)
+		# (And what an arm that cannot carry its weapon puts into it is the share of it that it carries, Fighter.carry_share: a greatsword in one hand, an untrained man's two.)
+		var carried := float(att.holder.carry_share(att)) if att.holder.has_method("carry_share") else 1.0
+		J = minf(J, EDGE_HAND_J * pow(hand_v / EDGE_HAND_V, 2.0) * m_eff / EDGE_HAND_M * carried)
 	if J < (4.0 if is_weapon else 3.0):
 		return {}
 	var key := "%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
@@ -1096,7 +1106,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		var lv: Vector3 = vic_char.torso.linear_velocity
 		# A kick takes the legs from under a man only now and then: the harder it lands, the
 		# more he is on the move, out of breath or reeling, the likelier; never a sure thing.
-		var sweep: float = ((0.12 if Vector2(lv.x, lv.z).length() > 0.8 else 0.0) + (0.12 if vic_char.stamina < 30.0 else 0.0) + 0.15 * vic_char.stagger) * clampf(J / 22.0, 0.2, 1.0)
+		var sweep: float = kick_sweep(J, Vector2(lv.x, lv.z).length() > 0.8, vic_char.stamina < 30.0, vic_char.stagger, float(att.fighter.S), float(vic_char.get("S") if vic_char.get("S") != null else 1.0))
 		if kpush > 0.0:
 			# (A push kick throws the whole man, wherever it lands on him; the bigger he is against the kicker, the less.)
 			sweep += PUSH_FELL * kpush * clampf(float(att.fighter.S) / maxf(0.5, float(vic_char.S)), 0.0, 1.0)
@@ -1106,6 +1116,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		var rolled := now - float(vic_char.get_meta("sweep_roll", -10.0)) < 0.4
 		if not rolled:
 			vic_char.set_meta("sweep_roll", now)
+		res.sweep = sweep   # (the chance this kick had of it: what the blow's own record says it was)
 		if (vic.def.get("leg", false) or kpush > 0.0) and vic_char.state == "stand" and not rolled and randf() < sweep:
 			vic_char.fall(1.2)
 			res.tripped = true

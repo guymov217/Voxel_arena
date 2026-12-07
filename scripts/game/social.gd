@@ -376,6 +376,42 @@ func _spot_on(c: Fighter, side: String, targets: Array):
 				best = {"e": o, "part": part, "at": at}
 	return best
 
+## A bare fist at a man down on the sand (user: a player could not reach the sand with his fists to strike a man lying on it: a hand's mark goes down to the hip and no lower, and the body bent to a low
+## mark only for a blade, never for a free hand): a free fist held low (a mark of FIST_LOW_MARK on the pane, or lower) with a man down on the sand near and ahead of him is sent to the spot on him nearest
+## it, and he stoops to it, the jab going down at him (Fighter's `jabAt`, a giant's own, here for either hand). A player's only: a bot has his own orders.
+const FIST_LOW_MARK := -0.45   # (the mark's y a hand is held at, or under, to strike down: the blade's low guard begins at about -0.5)
+const FIST_AHEAD := 0.35       # how far in front of him (the cosine) the man down has to lie
+static var fist_down_on := true
+func fist_at_man_down(e: Dictionary, inp: Dictionary) -> Dictionary:
+	var c: Fighter = e.f
+	if not fist_down_on or not (e.kind == "local" or e.kind == "remote") or not c.alive or c.state != "stand" or c.holding != null or c.held_item != null or c.two_handed:
+		return inp
+	var side := ""
+	var low_y := 0.0
+	for sd in ["R", "L"]:
+		if hand_free(c, sd):
+			var y := float((inp.get("main" if sd == c.two_side else "off", {}) as Dictionary).get("y", 0.0))
+			if y <= FIST_LOW_MARK and y < low_y:
+				side = sd
+				low_y = y
+	if side == "":
+		return inp
+	var downs: Array = m.entities.filter(func(o): return o != e and is_instance_valid(o.f) and o.f.alive and String(o.f.get("state")) == "down" and o.f.get("torso") != null)
+	if downs.is_empty():
+		return inp
+	var spot = _spot_on(c, side, downs)
+	if spot == null:
+		return inp
+	var fwd := Vector3(sin(c.yaw), 0.0, cos(c.yaw))
+	var flat: Vector3 = (spot.at as Vector3) - c.torso.global_position
+	flat.y = 0.0
+	if flat.length() > 0.05 and flat.normalized().dot(fwd) < FIST_AHEAD:
+		return inp
+	var out := inp.duplicate()
+	out.jabAt = spot.at
+	out.jabAtAll = true
+	return out
+
 ## A reach under way (grab_go, or the other hand's): the hand sent to him, and the hold taken
 ## when it is on him. Returns the input he acts on this step.
 func _grab_reach(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
@@ -861,6 +897,8 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 	# (After all that G did this step: the reach's own G is not a press.)
 	if e.has("grab_try"):
 		inp = _grab_reach(e, inp, dt)
+	elif not inp.has("jabAt"):
+		inp = fist_at_man_down(e, inp)
 	return inp
 
 ## G with someone's blade stuck in him: he tears it out of himself (it comes out on its next step,

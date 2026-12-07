@@ -34,6 +34,14 @@ const CARRY_TWO := 1.7
 const CARRY_FREE := 0.6
 const CARRY_Q := 0.75
 const CARRY_KNEE := 4.0
+## And how far out it asks it (the owner: "a gladiator who swings a greatsword swings it so fast even when he is untrained", "he manages it in one hand, which is not logical at the start of the campaign",
+## "why is swinging a hammer harder than swinging a giant sword"): the hang of a weapon alone, its weight times where its centre is from the grip, says a greatsword, whose weight is near the hilt, is as
+## easy to carry as a gladius, and its far end went round at 40 m/s (a gladius' at 22). A weapon's weight times its length (kg*m: the burden of it at the end of the arm) over what a light one has (CARRY_REACH_FREE), over CARRY_REACH, over the arm's
+## strength (and CARRY_TWO for two hands on the haft), is the second ratio of a weapon, and the share is taken from the larger of the two. A greatsword (4.6 kg, 1.48 m) asks as much as a war hammer
+## (8.9 kg, 0.83 m); a gladius, an axe, a mace ask no more than they did.
+static var swing_burden_on := true
+const CARRY_REACH := 2.08
+const CARRY_REACH_FREE := 1.5   # kg*m: what weight times length a weapon may have and ask nothing more (a gladius is 1.34, an axe 1.77, a longsword 3.9, a greatsword 6.8, a war hammer 7.4)
 const BLEED_RATE := 0.6
 const CLOT_K := 0.06
 ## The blood a body loses in a step to the bleeding on it (`bleed`, the wounds, arteries and stumps
@@ -3477,6 +3485,13 @@ func is_arm_part(part: VoxelPart) -> bool:
 ## An arm bone that cracks before it breaks: a player's (ARM_CRACK_GRACE).
 func sturdy_arm(part: VoxelPart) -> bool:
 	return sturdy_arms and is_arm_part(part)
+
+## A giant's limb bone, as a player's arm's (user: a hammer to a giant's legs and he was down and crawling: every giant of them had both legs broken by two blows, one to each, the one blow that
+## cracked a bone breaking it through as well): a giant's bones are as much thicker as he is bigger, so a blow however hard only cracks one, and it breaks through under a second, separate blow
+## (`giant_crack_grace` after the crack), the blow of a blunt weapon or a fist, a foot (a blade's cut and a blast's crater break a bone as they did).
+static var sturdy_giants_on := true
+func sturdy_giant_limb(part: VoxelPart) -> bool:
+	return sturdy_giants_on and giant_foe() and part != torso and part != head and can_break_open(part)
 
 ## A bone of that leg broken: it bears no weight and kicks nothing; he hops on the other.
 func leg_broken(side: String) -> bool:
@@ -7016,7 +7031,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	# stoops to him, as to a man on the sand (straight out from a giant's shoulder the fist passed
 	# a metre over the man's head: user, the giant whose hammer broke never landed a blow again).
 	var j_at = inp.get("jabAt")
-	if j_at is Vector3 and not w and held_item == null and state == "stand" and side == ("L" if weapons.R else "R"):
+	if j_at is Vector3 and not w and held_item == null and state == "stand" and (side == ("L" if weapons.R else "R") or inp.get("jabAtAll", false)):
 		var at: Vector3 = j_at
 		var sh: Vector3 = shoulder[side]
 		var to_at: Vector3 = yaw_q.inverse() * (at - t_pos) - sh
@@ -8941,7 +8956,10 @@ func carry_share(w) -> float:
 	if w == null or w.is_shield or S > 1.2:
 		return 1.0
 	var asks: float = w.mass * (w.center_of_mass - w.grip_main).length() / (S * S * S)
-	var ratio := asks / maxf(1e-3, CARRY_MOMENT * float(mods.get("strength", 1.0)) * (CARRY_TWO if two_handed else 1.0))
+	var arm_k := float(mods.get("strength", 1.0)) * (CARRY_TWO if two_handed else 1.0)
+	var ratio := asks / maxf(1e-3, CARRY_MOMENT * arm_k)
+	if swing_burden_on:
+		ratio = maxf(ratio, maxf(0.0, float(w.mass) * float(w.reach) / pow(S, 4.0) - CARRY_REACH_FREE) / CARRY_REACH / maxf(1e-3, arm_k))
 	if ratio <= CARRY_FREE:
 		return 1.0
 	return pow((1.0 + pow(ratio, CARRY_KNEE)) / (1.0 + pow(CARRY_FREE, CARRY_KNEE)), -CARRY_Q / CARRY_KNEE)
@@ -11515,13 +11533,14 @@ func can_break_open(part: VoxelPart) -> bool:
 ## `level` -1: by the blow alone (a giant's bones as much thicker as he is bigger).
 func _fracture(part: VoxelPart, lp: Vector3, J: float, res: Dictionary, level := -1, ld := Vector3.ZERO) -> void:
 	var big := maxf(1.0, S)
+	var by_blow := level < 0
 	if level < 0:
 		level = 3 if _opens(part, J) else (2 if J >= BREAK_J * big or part.fracture >= 1 else 1)
-	# A player's arm: a sound bone only cracks, a cracked one is not broken through in the same flurry.
-	if level >= 2 and sturdy_arm(part):
+	# A player's arm (and a giant's limb, by the blow alone): a sound bone only cracks, a cracked one is not broken through in the same flurry.
+	if level >= 2 and (sturdy_arm(part) or (by_blow and sturdy_giant_limb(part))):
 		if part.fracture == 0:
 			level = 1
-		elif Engine.get_physics_frames() - int(part.get_meta("crack_f", -1000000)) < int(ARM_CRACK_GRACE * Engine.physics_ticks_per_second):
+		elif Engine.get_physics_frames() - int(part.get_meta("crack_f", -1000000)) < int((ARM_CRACK_GRACE if sturdy_arm(part) else giant_crack_grace) * Engine.physics_ticks_per_second):
 			return
 	# Out through the skin only in an arm or a leg (user): anywhere else broken through at worst.
 	if level >= 3 and not can_break_open(part):
@@ -11619,6 +11638,9 @@ const OPEN_J := 60.0
 ## (bots, beasts, a player at Extreme) as they were. A hairline crack mends between bouts.
 const ARM_CRACK_GRACE := 2.5
 const ARM_CRACK_CUT := 0.25
+## A giant's limb bone (sturdy_giant_limb): how long after the crack a blow may break it through (s), the knob of how many blows a giant's legs take (alternate shins, a hammer's blow at J 55, the
+## troll and the titan): 1.5 s, down at the 4th blow a second apart and at the 5th or 6th 0.6 s apart (it was the 2nd); 2.5 s, the 5th or 6th and the 7th or 8th.
+static var giant_crack_grace := 1.5
 ## An open break, as it happens (user): a bone broken out through the skin is the work of many
 ## blunt blows on the one limb (OPEN_AFTER of them at least, each past BLOW_COUNTS_J: the bone
 ## cracked, then broken under them), ended by a very hard one (OPEN_J) that drives the broken

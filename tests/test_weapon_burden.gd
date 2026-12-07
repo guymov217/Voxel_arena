@@ -69,7 +69,10 @@ func test_the_arm_is_as_it_was_until_the_weapon_asks_more_than_it_carries() -> v
 		out[design] = f.carry_share(f.weapons[f.two_side])
 		await _done(man)
 	var line := ", ".join(PackedStringArray(out.keys().map(func(k): return "%s %.3f" % [k, out[k]])))
-	t.check(out.dagger == 1.0 and out.gladius == 1.0 and out.axe == 1.0 and out.longsword == 1.0 and out.zweihander == 1.0, "an ordinary man's arm keeps all of itself with a dagger, a gladius, an axe, a longsword or a zweihander, to the bit (%s)" % line)
+	# (A greatsword, 4.6 kg and 1.48 m, asks as much of the end of his arm as a war hammer, 8.9 kg and 0.83 m: Fighter.CARRY_REACH, the owner's "a gladiator who swings a greatsword swings it so fast even when he is untrained": a quarter of it
+	# is not kept by an ordinary man, and a longsword's is all but.)
+	t.check(out.dagger == 1.0 and out.gladius == 1.0 and out.axe == 1.0 and out.longsword > 0.97, "an ordinary man's arm keeps all of itself with a dagger, a gladius or an axe, to the bit, and all but a hundredth of it with a longsword (%s)" % line)
+	t.check(out.zweihander > 0.65 and out.zweihander < 0.8, "and a quarter less of itself with a zweihander (%.2f)" % out.zweihander)
 	t.check(out.mace > 0.9 and out.mace < 0.99, "a mace asks nearly all it carries and takes a twentieth of it")
 	t.check(out.warhammer < 0.7 and out.scepter < 0.72 and out.twoPersonSword < 0.78 and out.ram < 0.78, "a war hammer, a sceptre, a two-person sword and a ram ask more than it carries, and it keeps under four fifths of itself with them (%.2f, %.2f, %.2f, %.2f)" % [out.warhammer, out.scepter, out.twoPersonSword, out.ram])
 	var man2: Dictionary = await _man("gladius", 1.0, "scutum")
@@ -124,3 +127,40 @@ func test_a_heavy_weapon_is_swung_slower_by_a_weaker_arm_and_a_light_one_the_sam
 	var f: Fighter = man.f
 	t.check(f.carry_share(f.weapons[f.two_side]) == 1.0 and f.arm_str(f.weapons[f.two_side]) == 0.6, "and the arm keeps all of itself with it")
 	await _done(man)
+
+## What a weapon's length asks of the arm besides its hang (Fighter.CARRY_REACH, the owner: "a gladiator who swings a greatsword swings it so fast even when he is untrained", "he manages it in one hand, which is
+## not logical at the start of the campaign", "why is swinging a hammer harder than swinging a giant sword"): a greatsword's weight is near its hilt and the hang said it was as easy to carry as a gladius, and
+## its far end went round at 40 m/s (a gladius' 22). The weight times the length, over what a light weapon has, is a second ratio, and the share is taken from the larger: a greatsword asks of the end of the
+## arm what a war hammer does, a longsword, a falx, an executioner's axe, an axe and a mace no more than they did, a gladius nothing.
+func test_a_greatsword_asks_of_an_untrained_arm_what_a_war_hammer_does() -> void:
+	var trained := float(Training.mods_of({"vis": 30}).get("strength", 1.0))
+	var share := {}
+	for entry in [["zweihander", 1.0, ""], ["zweihander", trained, ""], ["zweihander", 1.0, "roundShield"], ["zweihander", trained, "roundShield"], ["warhammer", 1.0, ""], ["longsword", 1.0, ""], ["longsword", 1.0, "roundShield"], ["falx", 1.0, ""], ["executionerAxe", 1.0, ""], ["gladius", 0.6, ""]]:
+		var man: Dictionary = await _man(entry[0], entry[1], entry[2])
+		var f: Fighter = man.f
+		share["%s %.2f %s" % [entry[0], entry[1], entry[2]]] = f.carry_share(f.weapons[f.two_side])
+		await _done(man)
+	var gs_u: float = share["zweihander 1.00 "]
+	var gs_t: float = share["zweihander %.2f " % trained]
+	var gs_1: float = share["zweihander 1.00 roundShield"]
+	var gs_1t: float = share["zweihander %.2f roundShield" % trained]
+	var hammer: float = share["warhammer 1.00 "]
+	print("   the arm keeps of itself, untrained / trained: greatsword in two hands %.2f / %.2f, in one %.2f / %.2f; war hammer %.2f; longsword %.2f (one hand %.2f); falx %.2f; executioner's axe %.2f; gladius of a weak man %.2f" % [gs_u, gs_t, gs_1, gs_1t, hammer, share["longsword 1.00 "], share["longsword 1.00 roundShield"], share["falx 1.00 "], share["executionerAxe 1.00 "], share["gladius 0.60 "]])
+	t.check(gs_u < 0.8 and gs_u > 0.6 and absf(gs_u - hammer) < 0.15, "an untrained man's arm keeps %.2f of itself with a greatsword in both hands and %.2f with a war hammer: of a kind, a greatsword not the one twice as easy" % [gs_u, hammer])
+	t.check(gs_t > gs_u + 0.08 and gs_t < 0.95, "a trained one's keeps more of itself with it (%.2f), and not all" % gs_t)
+	t.check(gs_1 < 0.6 and gs_1 < gs_u - 0.15 and gs_1t > gs_1, "in one hand, a shield on the other, it keeps %.2f (trained %.2f): a greatsword is not carried like a gladius" % [gs_1, gs_1t])
+	t.check(share["longsword 1.00 "] > 0.97 and share["falx 1.00 "] > 0.97 and share["executionerAxe 1.00 "] > 0.97, "and the longsword, the falx and the executioner's axe in both hands are as they were (%.2f, %.2f, %.2f)" % [share["longsword 1.00 "], share["falx 1.00 "], share["executionerAxe 1.00 "]])
+	t.check(share["longsword 1.00 roundShield"] > 0.8, "a longsword in one hand with a shield loses a tenth (%.2f)" % share["longsword 1.00 roundShield"])
+	t.check(share["gladius 0.60 "] == 1.0, "a gladius asks nothing of even a weak arm")
+
+func test_a_greatsword_goes_round_slower_in_an_untrained_hand() -> void:
+	var trained := float(Training.mods_of({"vis": 30}).get("strength", 1.0))
+	Fighter.swing_burden_on = false
+	var free_u: Dictionary = await _swing("zweihander", 1.0)
+	Fighter.swing_burden_on = true
+	var held_u: Dictionary = await _swing("zweihander", 1.0)
+	var held_t: Dictionary = await _swing("zweihander", trained)
+	var gl: Dictionary = await _swing("gladius", 1.0)
+	print("   the greatsword's far end, untrained: %.1f m/s (%.1f without the length's burden), trained %.1f, a gladius %.1f" % [held_u.tip, free_u.tip, held_t.tip, gl.tip])
+	t.check(held_u.tip < 0.9 * free_u.tip, "an untrained man's greatsword goes round at %.1f m/s at the most, not %.1f" % [held_u.tip, free_u.tip])
+	t.check(held_t.tip > held_u.tip * 1.05, "a trained man's at %.1f" % held_t.tip)
