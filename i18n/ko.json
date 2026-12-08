@@ -3269,5 +3269,9 @@
  "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "방 번호는 방장의 방 맨 위에 표시됩니다. 여기에 입력하고, 방에 비밀번호가 있으면 위에 입력하세요.",
  "Type the address the host's room shows.": "방장의 방에 표시된 주소를 입력하세요.",
  "Room numbers come with Steam: without it, type the host's address": "방 번호는 Steam에서 쓸 수 있습니다. Steam이 없으면 방장의 주소를 입력하세요",
- "Type the number of the room you are joining": "참가할 방의 번호를 입력하세요"
+ "Type the number of the room you are joining": "참가할 방의 번호를 입력하세요",
+ "Wooden Sword": "목검",
+ "Cerberus middle neck": "케르베로스 가운데 목",
+ "%s yields": "%s이(가) 항복했습니다",
+ "no iron or bronze to temper": "담금질할 철이나 청동이 없음"
 }

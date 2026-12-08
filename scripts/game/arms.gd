@@ -454,6 +454,9 @@ static func upgrade_why_not(id: String, d) -> String:
 				return "no edge to hone"
 			return "as sharp as it gets"
 		"temper":
+			# (A wooden, stone or golden weapon has no iron or bronze in it, and is not "already steel".)
+			if d is Dictionary and d.get("voxels") is Array and not (d.voxels as Array).any(func(v): return v[4] != "grip" and v[3] == "steel"):
+				return "no iron or bronze to temper"
 			return "already steel"
 	return "not on this one"
 

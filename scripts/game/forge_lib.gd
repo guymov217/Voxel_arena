@@ -1592,15 +1592,17 @@ static func cards_name(label: String, mods: Array) -> String:
 ## of the simple bases' kinds each is, for what fits it.
 const WARE_PREFIX := "w:"
 const WARE_FAMILY := {"gladius": "gladius", "longsword": "spatha", "zweihander": "spatha", "falx": "gladius", "axe": "axe", "executionerAxe": "axe", "mace": "mace", "warhammer": "hammer", "hammer": "hammer",
-	"spear": "spear", "trident": "spear", "dagger": "dagger", "javelin": "javelin", "bow": "bow", "roundShield": "shield", "scutum": "shield"}
+	"spear": "spear", "trident": "spear", "dagger": "dagger", "javelin": "javelin", "bow": "bow", "roundShield": "shield", "scutum": "shield", "woodenSword": "mace"}
 const WARE_TWISTS := ["razor", "serrated", "twoHanded", "throwable", "gold", "stone", "fireArrows", "poisonArrows", "iceArrows"]
+## The twists a ware takes when not all of WARE_TWISTS go on it as it stands: a wooden sword has no steel, iron or stone in it for a head of gold or of stone to be made of, and no edge to hone.
+const WARE_ONLY := {"woodenSword": ["twoHanded", "throwable"]}
 
 static func is_ware(base_key: String) -> bool:
 	return base_key.begins_with(WARE_PREFIX)
 
 ## The twists dealt for a ware (`ware` is its key in the shop, no prefix).
 static func deal_ware_twists(ware: String, rng: RandomNumberGenerator, n := 5) -> Array:
-	return deal_modifiers(String(WARE_FAMILY.get(ware, "gladius")), rng, n, WARE_TWISTS)
+	return deal_modifiers(String(WARE_FAMILY.get(ware, "gladius")), rng, n, WARE_ONLY.get(ware, WARE_TWISTS))
 
 ## The ware as the smith makes it, with the twists put on it: a razor edge is the sharpest, teeth, two hands and a throw are what the weapon is marked with, a head of another stuff is the steel, iron and stone blocks
 ## of the head and blade of that stuff (the grip, the shaft and the guard stay), arrows are a bow's. Its price is the smith's own for what it has become (Arms.design_price).

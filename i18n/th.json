@@ -3269,5 +3269,9 @@
  "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "หมายเลขห้องจะแสดงที่ด้านบนของห้องของเจ้าของห้อง พิมพ์ที่นี่ และพิมพ์รหัสผ่านด้านบนหากห้องมีรหัสผ่าน",
  "Type the address the host's room shows.": "พิมพ์ที่อยู่ที่ห้องของเจ้าของห้องแสดงไว้",
  "Room numbers come with Steam: without it, type the host's address": "หมายเลขห้องใช้ได้กับ Steam: หากไม่มี Steam ให้พิมพ์ที่อยู่ของเจ้าของห้อง",
- "Type the number of the room you are joining": "พิมพ์หมายเลขของห้องที่คุณจะเข้าร่วม"
+ "Type the number of the room you are joining": "พิมพ์หมายเลขของห้องที่คุณจะเข้าร่วม",
+ "Wooden Sword": "ดาบไม้",
+ "Cerberus middle neck": "คอตรงกลางของเซอร์เบอรัส",
+ "%s yields": "%sยอมแพ้",
+ "no iron or bronze to temper": "ไม่มีเหล็กหรือสำริดให้ชุบแข็ง"
 }

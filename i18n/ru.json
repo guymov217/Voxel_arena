@@ -3269,5 +3269,9 @@
  "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "Номер комнаты показан вверху комнаты хозяина. Введите его здесь, а пароль выше, если у комнаты он есть.",
  "Type the address the host's room shows.": "Введите адрес, который показывает комната хозяина.",
  "Room numbers come with Steam: without it, type the host's address": "Номера комнат работают через Steam: без него введите адрес хозяина комнаты",
- "Type the number of the room you are joining": "Введите номер комнаты, в которую вы входите"
+ "Type the number of the room you are joining": "Введите номер комнаты, в которую вы входите",
+ "Wooden Sword": "Деревянный меч",
+ "Cerberus middle neck": "Средняя шея Цербера",
+ "%s yields": "%s сдаётся",
+ "no iron or bronze to temper": "нет железа и бронзы для закалки"
 }

@@ -3269,5 +3269,9 @@
  "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "Le numéro du salon s'affiche en haut du salon de l'hôte. Saisissez-le ici, avec le mot de passe au-dessus si le salon en a un.",
  "Type the address the host's room shows.": "Saisissez l'adresse qu'affiche le salon de l'hôte.",
  "Room numbers come with Steam: without it, type the host's address": "Les numéros de salon viennent avec Steam : sans lui, saisissez l'adresse de l'hôte",
- "Type the number of the room you are joining": "Saisissez le numéro du salon que vous rejoignez"
+ "Type the number of the room you are joining": "Saisissez le numéro du salon que vous rejoignez",
+ "Wooden Sword": "Épée en bois",
+ "Cerberus middle neck": "Cou central de Cerbère",
+ "%s yields": "%s abandonne",
+ "no iron or bronze to temper": "ni fer ni bronze à tremper"
 }

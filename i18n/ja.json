@@ -3269,5 +3269,9 @@
  "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "部屋番号はホストの部屋の上部に表示されます。ここに入力し、部屋にパスワードがあれば上の欄に入力してください。",
  "Type the address the host's room shows.": "ホストの部屋に表示されるアドレスを入力してください。",
  "Room numbers come with Steam: without it, type the host's address": "部屋番号はSteamで使えます。Steamがない場合は、ホストのアドレスを入力してください",
- "Type the number of the room you are joining": "参加する部屋の番号を入力してください"
+ "Type the number of the room you are joining": "参加する部屋の番号を入力してください",
+ "Wooden Sword": "木の剣",
+ "Cerberus middle neck": "ケルベロスの中央の首",
+ "%s yields": "%sは降参した",
+ "no iron or bronze to temper": "焼き入れする鉄も青銅もない"
 }

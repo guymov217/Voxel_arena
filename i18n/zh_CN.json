@@ -3269,5 +3269,9 @@
  "The room number is shown at the top of the host's room. Type it here, and the password above if the room has one.": "房间号显示在房主房间的顶部。请在此输入，如果房间有密码，请在上方输入密码。",
  "Type the address the host's room shows.": "请输入房主房间显示的地址。",
  "Room numbers come with Steam: without it, type the host's address": "房间号需要 Steam：没有 Steam 时，请输入房主的地址",
- "Type the number of the room you are joining": "请输入要加入的房间号"
+ "Type the number of the room you are joining": "请输入要加入的房间号",
+ "Wooden Sword": "木制剑",
+ "Cerberus middle neck": "刻耳柏洛斯中间的脖子",
+ "%s yields": "%s 认输了",
+ "no iron or bronze to temper": "没有可淬炼的铁或青铜"
 }
