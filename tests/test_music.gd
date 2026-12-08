@@ -104,3 +104,31 @@ func test_the_melody_lands_on_its_chord() -> void:
 		var last: int = notes[notes.size() - 1].deg
 		t.check(last == land or last == land + 4 or last == land - 3, "on chord %d it lands on its root or fifth (%d)" % [land, last])
 	t.check(absf(Music.hz_in(Music.DORIAN, 220.0, 7) - 440.0) < 0.01, "an octave in any mode doubles")
+
+## A map has a tune of its own (the owner: "more battle tunes, for each new map"): the Temple Court's plays for a fight and for a hunt fought there, a boss keeps his music, the other arenas
+## theirs; it is a piece like the others (recorded, looping, with drums), and a bout begun there asks for it.
+func test_a_map_plays_its_own_tune() -> void:
+	t.eq(ArenaMap.mood_of("temple", "fight"), "temple", "a fight in the Temple Court: its tune")
+	t.eq(ArenaMap.mood_of("temple", "beast"), "temple", "a hunt there too")
+	t.eq(ArenaMap.mood_of("temple", "boss"), "boss", "a boss keeps his music")
+	t.eq(ArenaMap.mood_of("temple", "victory"), "victory", "and the end of a bout its own")
+	t.eq(ArenaMap.mood_of("colosseum", "fight"), "fight", "the colosseum: the fights' tunes in turn")
+	t.eq(ArenaMap.mood_of("no such place", "beast"), "beast", "a place nobody knows: as the colosseum")
+	for id in ArenaMap.MAPS:
+		var own := String(ArenaMap.MAPS[id].get("music", ""))
+		if own == "":
+			continue
+		t.check(Music.MOODS.has(own), "%s: its mood %s is one of the music's" % [id, own])
+		for p in Music.MOODS.get(own, []):
+			var st: Dictionary = Music.STATES[p]
+			t.check(float(st.get("drum", 0.0)) + float(st.get("toms", 0.0)) > 0.4 and not st.get("once", false), "%s: a fight's piece (drums, a loop)" % p)
+			t.check(Music.recorded(p) is AudioStreamOggVorbis, "%s: played by the real instruments (its file is there)" % p)
+	# A bout begun there: what the menu asks the music for.
+	for c in [["temple", "gladiator", "temple"], ["temple", "lion", "temple"], ["temple", "foe:giant", "boss"], ["colosseum", "gladiator", "fight"], ["colosseum", "lion", "beast"]]:
+		var m := Match.new()
+		add_child(m)
+		m.setup({"mode": "training", "headless": true, "arena": c[0], "training": {"enemy": c[1], "count": 1}, "seed": 3})
+		t.eq(load("res://scripts/ui/menu.gd").fight_mood(m), c[2], "%s against %s: %s" % [c[0], c[1], c[2]])
+		m.let_go()
+		m.queue_free()
+		await get_tree().process_frame

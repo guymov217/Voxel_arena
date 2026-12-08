@@ -89,6 +89,20 @@ wait $hp
 hs=$?
 grep -E "^(HOST|GUEST)" /tmp/va_netparty_host.log /tmp/va_netparty_guest.log
 if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (party): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (party): ok"; fi
+# A fight on each of the maps with a friend over ENet (tests/net_map_host.gd, net_map_guest.gd): the host names the arena in the start and the guest builds the same
+# one, the same breakable props and loose things, a prop the host breaks is gone on the guest and one he chips is hurt there, and each stands at a place of the map's.
+for map in temple hippodrome; do
+	export NET_PORT=$((NET_PORT + 1))
+	NET_MAP=$map timeout 170 "$G" --headless --path . -- --probe net_map_host > /tmp/va_netmap_host.log 2>&1 &
+	hp=$!
+	sleep 3
+	NET_MAP=$map timeout 160 "$G" --headless --path . -- --probe net_map_guest > /tmp/va_netmap_guest.log 2>&1
+	gs=$?
+	wait $hp
+	hs=$?
+	grep -E "^(HOST|GUEST)" /tmp/va_netmap_host.log /tmp/va_netmap_guest.log | grep -E "map |ok|FAIL"
+	if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (map, $map): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (map, $map): ok"; fi
+done
 # An Arena room through the game's own menus (tests/net_room_host.gd, net_room_guest.gd): the room's kind told to the guest, the
 # sandbox (each one's campaign purse untouched), the yard, the team circles and the fight begun on both sides.
 export NET_PORT=$((NET_PORT + 1))

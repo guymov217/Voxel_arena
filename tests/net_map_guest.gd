@@ -1,0 +1,70 @@
+extends Node
+## Two-process network test on a MAP, guest side (see net_map_host.gd): he joins, is told the arena in the start and builds it as the menu does (the name made safe, the sky that goes
+## with it), is told the loose things and the blows on the props as the menu passes them on, and says what he sees when the host says goodbye.
+
+var m: Match
+var snaps := 0
+var first_at := Vector3.ZERO
+var first_ok := false
+
+func _ready() -> void:
+	var port := int(OS.get_environment("NET_PORT")) if OS.get_environment("NET_PORT") != "" else 17777
+	Net.my_name = "Guest"
+	Net.my_loadout = {"main": "gladius"}
+	Net.my_body = Body.empty()
+	Net.room_kind_known.connect(func(_kind): Net.push_me())
+	print("GUEST join ", await Net.join_enet("127.0.0.1", port))
+	Net.message.connect(_on)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().physics_frame
+	print("GUEST timeout")
+	get_tree().quit(1)
+
+func _on(type: String, data, _from: int) -> void:
+	match type:
+		"start":
+			m = Match.new()
+			add_child(m)
+			m.stage_always = true
+			var arena_id := ArenaMap.clean_choice(data.get("arena"))
+			m.setup({"mode": data.mode, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "headless": true, "autopilot": true, "sky": ArenaMap.sky_of(arena_id, Arena.clean_sky(data.get("sky"))), "arena": arena_id})
+			Net.push_me()
+		"spawn":
+			if m:
+				m.guest_spawn(data)
+		"snap":
+			snaps += 1
+			if m:
+				m.apply_snapshot(data)
+				# (Where he stands in the first moments: the map's own place for him.)
+				if snaps == 3 and m.me and is_instance_valid(m.me.f):
+					first_at = m.me.f.torso.global_position
+					var best := 99.0
+					for s in ArenaMap.spawn_list(m._map_id, "a"):
+						best = minf(best, Vector2(first_at.x - s.x, first_at.z - s.z).length())
+					first_ok = best < 1.2
+					print("GUEST at the gate (%.1f, %.1f): %.2f m off a place of the map's" % [first_at.x, first_at.z, best])
+		"vox":
+			if m:
+				m.guest_vox(data)
+		"isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go", "mapb", "mapb_all":
+			if m:
+				m.guest_message(type, data)
+		"bye":
+			var props: Array = []
+			for w in m.combat.loose_weapons:
+				if is_instance_valid(w) and w.holder == null:
+					props.append(String(w.design.get("name", "")))
+			props.sort()
+			var all := ArenaMap.breakables_of(m.arena)
+			var gone_ok := true
+			for pid in data.get("gone", []):
+				if ArenaMap.breakable(m.arena, int(pid)) != null:
+					gone_ok = false
+			var hurt := ArenaMap.breakable(m.arena, int(data.get("hurt", -1)))
+			var hurt_ok: bool = hurt != null and hurt.hp < hurt.hp_max
+			print("GUEST map ", m._map_id, " breakables ", all.size(), " loose things ", props.size(), " ", props, "; the host's gone ", data.get("gone", []), " gone here too ", gone_ok, "; the hurt one is hurt ", hurt_ok)
+			var ok: bool = m._map_id == data.get("map", "") and all.size() == int(data.get("breakables", -1)) and props == data.get("props", []) and gone_ok and hurt_ok and first_ok and (data.get("gone", []) as Array).size() >= 1
+			print("GUEST ", "ok" if ok else "FAIL")
+			get_tree().quit(0 if ok else 1)

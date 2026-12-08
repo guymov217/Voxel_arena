@@ -27,7 +27,7 @@ var lobby_filter := {"kind": "any", "free": true, "open": false}   # the room li
 var last_lobbies: Array = []
 var _quick_pending := false     # Quick play has asked for the list and joins the best room in it when it comes
 var _training_loaded := false
-var training := {"enemy": "gladiator", "count": 1, "difficulty": 0.5, "behaviour": "fights", "my_main": "built", "my_off": "roundShield", "immortal": true, "respawn": true}
+var training := {"enemy": "gladiator", "count": 1, "difficulty": 0.5, "behaviour": "fights", "my_main": "built", "my_off": "roundShield", "immortal": true, "respawn": true, "arena": "colosseum"}
 var backdrop: Match = null      # bots fighting behind the menus, seen by an orbiting camera
 var backdrop_off := false       # (screenshots of the menus' words on a slow renderer: no fight behind them)
 var bg: ColorRect
@@ -1174,6 +1174,11 @@ func _training(v: VBoxContainer) -> void:
 		o.select(at)
 		o.item_selected.connect(func(i): training[key] = keys[i])
 		g.add_child(o)
+	# The arena: the colosseum's round, or one of the maps (a court of its own with its own trap): the list, and no more under it (the owner: no long description there).
+	training.arena = ArenaMap.clean_choice(training.get("arena", ArenaMap.COLOSSEUM))
+	var gar: GridContainer = form.call("THE ARENA")
+	var arenas := ArenaMap.choices()
+	pick.call(gar, "Arena", arenas, arenas.map(func(k): return ArenaMap.name_of(k)), "arena")
 	var ge: GridContainer = form.call("THE ENEMY")
 	var foes: Array = Data.campaign.enemies.keys().map(func(k): return "foe:" + k)
 	# The beasts by name, A to Z, without their "The" (the gorilla was "The Gorilla", last of
@@ -1250,11 +1255,19 @@ func _start_training() -> void:
 	# beast with its own; one picked in an older save is let go, user.)
 	training.erase("weapon")
 	Save.set_value("training", training)
+	start(training_opts())
+
+## What a training bout is begun with: the picks of the screen, the arms and the bag, and the arena (a map's own court and its own time of day; nothing named for the colosseum, as it ever was).
+func training_opts() -> Dictionary:
 	var opts := {"mode": "training", "training": training.duplicate(), "loadout_override": _training_loadout()}
+	var arena_id := ArenaMap.clean_choice(training.get("arena", ArenaMap.COLOSSEUM))
+	if ArenaMap.has(arena_id):
+		opts.arena = arena_id
+		opts.sky = ArenaMap.sky_of(arena_id)
 	var bag := _bag_clean(training.get("bag", {}))
 	if not bag.is_empty():
 		opts.inventory_override = bag
-	start(opts)
+	return opts
 
 ## The market's wares to try out in training, free: what is taken, how many of each (up to 9
 ## kinds, one for each number key).
@@ -4041,6 +4054,9 @@ func start(opts: Dictionary) -> void:
 	# campaign's own save.
 	if Save.arena() and (opts.get("mode") == "coop" or opts.get("mode") == "campaign"):
 		return
+	# The arena's loose things (MapProps: amphorae, stools, a wheel, a pitchfork...) lie about in every fight a player begins; the first lesson is kept clear of them.
+	if not opts.has("props"):
+		opts.props = not bool(opts.get("tutorial", false))
 	# Co-op is the campaign for a party: the same ladder of bouts, foes for every friend, its
 	# own progress (it does not move your solo campaign on).
 	if opts.get("mode") == "coop":
@@ -4147,6 +4163,13 @@ func start(opts: Dictionary) -> void:
 	opts.build = FineBody.BUILDS[lk.build]
 	opts.color = CLOTH[lk.cloth]
 	opts.inventory = opts.get("inventory_override", kit())
+	# The arena: the campaign's bout may name a map of its own (Ladder.BOUTS, `arena`: none does yet), training names the one picked (training_opts); anything else is the colosseum.
+	# Made safe here, before the guests are told it with the start, and fought under the map's own sky.
+	if String(opts.mode) == "campaign" and not opts.has("arena"):
+		opts.arena = Match.campaign_arena(int(opts.get("stage", 1)), int(opts.get("bout", 0)))
+	opts.arena = Match.arena_for(String(opts.mode), opts.get("arena", ArenaMap.COLOSSEUM))
+	if ArenaMap.has(opts.arena):
+		opts.sky = ArenaMap.sky_of(opts.arena)
 	# The decrees are drawn here, so the guests can be told them before anyone is spawned.
 	var decree_n := Modes.decree_count(String(opts.mode), opts)
 	if decree_n > 0 and not opts.has("decrees"):
@@ -4170,7 +4193,7 @@ func start(opts: Dictionary) -> void:
 			peers.append(spec)
 		opts.peers = peers
 		hold_told = Match.start_hold_expected(opts)   # (a start in a room with a screen waits for everyone to be built: the guests are told, and wait for the host's "go")
-		Net.send_all("start", {"mode": opts.mode, "stage": opts.get("stage", 1), "coop": opts.get("coop", false), "rounds": int(opts.get("rounds", 0)), "series": opts.get("series", {}), "decrees": opts.get("decrees", []), "hazards": opts.get("hazards", []), "circus": {"day": opts.get("circus", {}).get("day", 0), "bout_index": opts.get("circus", {}).get("bout_index", 0)}, "fight_s": float(opts.get("fight_s", 0.0)), "sky": String(opts.get("sky", "noon")), "keep": checkpoint_bout, "run": int(Save.get_value("run_seed", 0)), "hold": hold_told, "tr": opts.get("tr", {}), "trd": bool(opts.get("tr_draw", false)), "pr": opts.get("pair") is Array and not (opts.pair as Array).is_empty()})
+		Net.send_all("start", {"mode": opts.mode, "stage": opts.get("stage", 1), "coop": opts.get("coop", false), "rounds": int(opts.get("rounds", 0)), "series": opts.get("series", {}), "decrees": opts.get("decrees", []), "hazards": opts.get("hazards", []), "circus": {"day": opts.get("circus", {}).get("day", 0), "bout_index": opts.get("circus", {}).get("bout_index", 0)}, "fight_s": float(opts.get("fight_s", 0.0)), "sky": String(opts.get("sky", "noon")), "arena": ArenaMap.clean_choice(opts.get("arena", ArenaMap.COLOSSEUM)), "keep": checkpoint_bout, "run": int(Save.get_value("run_seed", 0)), "hold": hold_told, "tr": opts.get("tr", {}), "trd": bool(opts.get("tr_draw", false)), "pr": opts.get("pair") is Array and not (opts.pair as Array).is_empty()})
 		if Net.room_kind == Net.KIND_ARENA:
 			Net.set_lobby_info(Loc.t("Arena") + (" · " + Modes.title_of(String(opts.mode)) if opts.mode != "yard" else ""))
 		else:
@@ -4206,14 +4229,15 @@ func start(opts: Dictionary) -> void:
 		if Net.active() and Net.is_host():
 			Net.send_all("music", mood)
 
-## The music a bout calls for: a boss's, a beast hunt's, or a fight's.
+## The music a bout calls for: a boss's, a beast hunt's, or a fight's; on a map with a tune of its own, the map's for the last two (ArenaMap.mood_of).
 static func fight_mood(m: Match) -> String:
 	var foes := m.enemies()
 	if foes.any(func(e): return e.get("boss", false)):
 		return "boss"
+	var theme := String(m.arena.theme) if m.arena != null else ""
 	if not foes.is_empty() and foes.all(func(e): return e.kind == "beast"):
-		return "beast"
-	return "fight"
+		return ArenaMap.mood_of(theme, "beast")
+	return ArenaMap.mood_of(theme, "fight")
 
 func _backdrop_on() -> void:
 	if backdrop or backdrop_off or match_ or not visible or DisplayServer.get_name() == "headless" or not world_root.is_inside_tree():
@@ -5057,7 +5081,7 @@ func _on_net(type: String, data, _from: int) -> void:
 					# Into the checkpoint's bout (the host's word): what a fall brings me back to.
 					CampaignRun.keep_own(int(Net.num(data.get("stage"))), int(Net.num(data.get("run"))))
 				series_note = {}
-				match_.setup({"mode": data.mode, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": Arena.clean_sky(data.get("sky")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
+				match_.setup({"mode": data.mode, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": ArenaMap.sky_of(ArenaMap.clean_choice(data.get("arena")), Arena.clean_sky(data.get("sky"))), "arena": ArenaMap.clean_choice(data.get("arena")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
 				_apply_input_settings()
 				match_.finished.connect(_on_finished)
 				match_.lost.connect(_campaign_lost)
@@ -5169,7 +5193,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				if data.get("tr") is Dictionary and match_.mode == "tourney":
 					match_.set_bracket(data.tr, Series.human_key(Net.my_id()), clampf(Net.num(data.get("big")), 0.0, 20.0))   # (the tree after the bout, shown large while the banner stands)
 				match_.banner.emit(str(data.get("t", "")).left(60), str(data.get("sub", "")).left(140))
-		"isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go":
+		"isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go", "mapb", "mapb_all":
 			if match_:
 				match_.guest_message(type, data)
 		"music":

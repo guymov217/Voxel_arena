@@ -999,6 +999,7 @@ func test_a_severed_leg_inside_him_is_not_thrown_out() -> void:
 ## from is air), it carries its weight where its flesh is (so it lies, and does not stand up on the
 ## cut), and lying still it sleeps until something moves it.
 func test_a_piece_cut_off_lies_still_by_its_living_owner() -> void:
+	Social.yield_on = false   # (a man with no hand left gives himself up and kneels: this test is about the pieces, and the man is to stand there)
 	var m := _match()
 	m.me.f.teleport(Vector3(0, 0, -12))
 	var e = m.spawn_fighter({"kind": "bot", "name": "D", "loadout": {}, "team": 1, "pos": Vector3(0, 0, 0), "yaw": 0.0})
@@ -1073,6 +1074,7 @@ func test_a_piece_cut_off_lies_still_by_its_living_owner() -> void:
 		f.blood = 100.0
 		await get_tree().physics_frame
 	t.check(top.low_y() < 0.05, "the block gone from under it, it falls to the sand (its underside %.2f m up, asleep %s)" % [top.low_y(), str(top.sleeping)])
+	Social.yield_on = true
 	m.queue_free()
 
 ## A brain hurt in a fight (user: the potion that makes the whole body whole must treat brain damage): read off him after the fight, kept (the ringing it leaves does not clear, and

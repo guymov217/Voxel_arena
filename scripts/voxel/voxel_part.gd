@@ -1767,7 +1767,7 @@ static func kind_of_material(mat: String) -> int:
 		"steel", "iron", "lead", "magnet", "spring": return 3
 		"gold", "bronze": return 4
 		"wood": return 5
-		"bone", "stone": return 6
+		"bone", "stone", "clay", "marble": return 6
 		"ruby", "emerald", "sapphire", "ice", "glue": return 7
 		"leather", "rubber", "feather", "fish": return 2
 	return 2

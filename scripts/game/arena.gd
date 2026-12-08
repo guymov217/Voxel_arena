@@ -7,6 +7,10 @@ const RADIUS := 15.0
 const SEGMENTS := 36
 
 var theme := "colosseum"
+## The map the last arena built is ("" for the colosseum's round): what the camera keeps inside of.
+static var map_id := ""
+static func limit(p: Vector3, inset := 0.25) -> Vector3:
+	return ArenaMap.limit(map_id, p, inset)
 ## The time of day and the weather the bout is fought under (only how it looks): "noon", "golden"
 ## (late in the day, the sun low and gold), "overcast" or "evening" (dusk: the sun down behind the
 ## stands, the torches lit). The host picks it (pick_sky) and tells the guests.
@@ -39,36 +43,41 @@ func build(theme_ := "colosseum", visuals := true, sky_ := "noon") -> void:
 	pm.friction = 1.0
 	ground.physics_material_override = pm
 	add_child(ground)
-	var r := RADIUS + 0.4
-	for i in SEGMENTS:
-		var a := float(i) / SEGMENTS * TAU
-		var wall := StaticBody3D.new()
-		wall.collision_layer = VoxelPart.LAYER_WORLD
-		wall.collision_mask = 0
-		var cs := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = Vector3(TAU * r / SEGMENTS + 0.2, 40, 0.8)
-		cs.shape = bs
-		wall.add_child(cs)
-		wall.transform = Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * r, 19, cos(a) * r))
-		add_child(wall)
-	# The gatehouses' fronts stand out of the round of the wall, flat across it (the voxel bowl's:
-	# the door's pillars 0.3 m nearer the middle than the wall's own stone): a man or a beast
-	# pressed against the wall by a gate stood half inside a pillar (user). A slab of its own
-	# for each, its face where the stone is drawn, out to where the front meets the round wall.
-	for gx in [-1.0, 1.0]:
-		var gate := StaticBody3D.new()
-		gate.collision_layer = VoxelPart.LAYER_WORLD
-		gate.collision_mask = 0
-		var gcs := CollisionShape3D.new()
-		var gbs := BoxShape3D.new()
-		gbs.size = Vector3(0.8, 40, 2.0 * sqrt(RADIUS * RADIUS - GATE_FRONT * GATE_FRONT))
-		gcs.shape = gbs
-		gate.add_child(gcs)
-		gate.position = Vector3(gx * (GATE_FRONT + 0.4), 19, 0)
-		add_child(gate)
+	map_id = theme if ArenaMap.has(theme) else ""
+	if ArenaMap.round_of(theme):
+		var r := RADIUS + 0.4
+		for i in SEGMENTS:
+			var a := float(i) / SEGMENTS * TAU
+			var wall := StaticBody3D.new()
+			wall.collision_layer = VoxelPart.LAYER_WORLD
+			wall.collision_mask = 0
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = Vector3(TAU * r / SEGMENTS + 0.2, 40, 0.8)
+			cs.shape = bs
+			wall.add_child(cs)
+			wall.transform = Transform3D(Basis(Vector3.UP, a), Vector3(sin(a) * r, 19, cos(a) * r))
+			add_child(wall)
+		# The gatehouses' fronts stand out of the round of the wall, flat across it (the voxel bowl's:
+		# the door's pillars 0.3 m nearer the middle than the wall's own stone): a man or a beast
+		# pressed against the wall by a gate stood half inside a pillar (user). A slab of its own
+		# for each, its face where the stone is drawn, out to where the front meets the round wall.
+		for gx in [-1.0, 1.0]:
+			var gate := StaticBody3D.new()
+			gate.collision_layer = VoxelPart.LAYER_WORLD
+			gate.collision_mask = 0
+			var gcs := CollisionShape3D.new()
+			var gbs := BoxShape3D.new()
+			gbs.size = Vector3(0.8, 40, 2.0 * sqrt(RADIUS * RADIUS - GATE_FRONT * GATE_FRONT))
+			gcs.shape = gbs
+			gate.add_child(gcs)
+			gate.position = Vector3(gx * (GATE_FRONT + 0.4), 19, 0)
+			add_child(gate)
+	else:
+		ArenaMap.walls(self, theme)   # (a map's own walls, a rectangle: the ring is the colosseum's)
 	if visuals:
 		_build_visuals()
+	ArenaMap.dress(self, theme, visuals)   # (a map's own court: its cover and, with visuals, its look)
 
 ## How far out the gatehouses' fronts stand from the middle (east and west, flat across).
 const GATE_FRONT := 14.7
@@ -198,9 +207,12 @@ func _build_visuals() -> void:
 	sand.mesh = plane
 	sand.position = Vector3(0, -0.01, 0)
 	add_child(sand)
-	_build_ground_details()
+	var round_court := ArenaMap.round_of(theme)
+	if round_court:
+		_build_ground_details()
 	_build_walls()
-	_build_torches(day)
+	if round_court:
+		_build_torches(day)
 	_build_skyline(day)
 	var atm := Atmosphere.new()
 	add_child(atm)
@@ -481,6 +493,63 @@ func _build_skyline(day: bool) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Skyline"
 	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_build_landmarks()
+	_build_birds(day)
+
+## What stands up out of the city and shows over the arcade, near enough to be seen (the hills and the flats of the skyline are far, in the haze, and the arcade hides most of them): the Colossus of the Sun,
+## gilded, 42 m with its plinth. (An obelisk and a tower tried in its place were hidden by the arcade from everywhere inside, and cost for nothing.) It stands away from the gates and the Emperor's box,
+## so that a man looks up at it from the other side of the sand.
+const LANDMARKS := [["sol_colossus", Vector3(-46.0, 0.0, -36.0)]]
+
+func _build_landmarks() -> void:
+	if str(Save.get_value("settings", {}).get("quality", "high")) == "low":
+		return   # (the oldest machines draw the bowl and the sand, and not what stands far behind them)
+	for l in LANDMARKS:
+		var p: Vector3 = l[1]
+		var n := VoxelArt.place(self, String(l[0]), p, VoxelArt.facing_centre(p))
+		if n != null:
+			n.name = "Landmark_" + String(l[0])
+			_unshadow(n)
+
+func _unshadow(n: Node) -> void:
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in n.get_children():
+		_unshadow(c)
+
+## Doves turning over the arena, high up (drawing only; one MultiMesh, the whole flight in its shader: shaders/birds.gdshader).
+func _build_birds(day: bool) -> void:
+	if not day or str(Save.get_value("settings", {}).get("quality", "high")) == "low":
+		return
+	var mesh := ArrayMesh.new()
+	# A bird 0.9 m across, its nose along +z: the body, and a wing to each side (the shader lifts and lowers the wings' tips).
+	var verts := PackedVector3Array([
+		Vector3(0, 0, 0.28), Vector3(-0.07, 0, -0.18), Vector3(0.07, 0, -0.18),
+		Vector3(-0.04, 0, 0.1), Vector3(-0.48, 0, -0.06), Vector3(-0.04, 0, -0.14),
+		Vector3(0.04, 0, 0.1), Vector3(0.04, 0, -0.14), Vector3(0.48, 0, -0.06)])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/birds.gdshader")
+	mesh.surface_set_material(0, mat)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = 26
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D())
+		mm.set_instance_custom_data(i, Color(rng.randf() * TAU, rng.randf_range(7.0, 30.0), rng.randf_range(17.0, 34.0), rng.randf_range(0.3, 0.55) * (1.0 if rng.randf() < 0.5 else -1.0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.name = "Doves"
+	mi.multimesh = mm
+	mi.custom_aabb = AABB(Vector3(-40, 5, -40), Vector3(80, 40, 80))
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
@@ -765,6 +834,7 @@ static func sand_material() -> Material:
 		for k in maps:
 			sm.set_shader_parameter(k, maps[k])
 		sm.set_shader_parameter("radius", RADIUS)
+		sm.set_shader_parameter("emblem", 1.0)
 		return sm
 	var old := surface_material("sand", 0.45, 1.0)
 	old.albedo_color = Color(1.0, 0.97, 0.93)
@@ -945,6 +1015,8 @@ func _process(_dt: float) -> void:
 var voxel := false
 
 func _build_walls() -> void:
+	if not ArenaMap.bowl_of(theme):
+		return   # (a map with a wall of its own, and no crowd: ArenaMap.dress)
 	var bowl := VoxelArt.make("arena")
 	if bowl:
 		bowl.name = "Bowl"
@@ -1291,7 +1363,7 @@ static func _seat_free(a: float, rr: float) -> bool:
 	var p := Vector2(sin(a) * rr, cos(a) * rr)
 	if absf(p.x) > 13.0 and absf(p.y) < 2.7 and rr < 19.0:
 		return false
-	if absf(p.x) < 2.9 and p.y > 15.0 and rr < 19.5:
+	if absf(p.x) < 4.4 and p.y > 15.0 and rr < 21.0:
 		return false
 	return true
 
@@ -1411,12 +1483,13 @@ func _crowd_part(items: Array, mesh: Mesh, at: Vector3, begin: float, end: float
 	inst.multimesh = mm
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.position = at
+	# (No margins: with one on each side of the line between the fine crowd and the boxes, a stand 24.5 to 27.5 m from the eye was shown by neither, and sat empty until the camera moved out of that band.)
 	if begin > 0.0:
 		inst.visibility_range_begin = begin
-		inst.visibility_range_begin_margin = 1.5
+		inst.visibility_range_begin_margin = 0.0
 	if end > 0.0:
 		inst.visibility_range_end = end
-		inst.visibility_range_end_margin = 1.5
+		inst.visibility_range_end_margin = 0.0
 	add_child(inst)
 	return inst
 
@@ -1715,11 +1788,22 @@ func _build_props() -> void:
 		tl.omni_attenuation = 1.4
 		add_child(tl)
 		tl.position = Vector3(gx * 18.0, 1.9, 0.0)
-	for sx in [-2.9, 2.9]:
-		VoxelArt.place(self, "statue", Vector3(sx, 2.6, 16.4), PI)
-	VoxelArt.place(self, "throne", Vector3(0, 3.6, 17.9), PI)
-	VoxelArt.place(self, "amphora", Vector3(-1.9, 3.6, 18.2), 0.0)
-	VoxelArt.place(self, "amphora_wide", Vector3(1.9, 3.6, 18.2), 0.5)
+	for sx in [-4.7, 4.7]:
+		VoxelArt.place(self, "statue", Vector3(sx, 2.6, 16.3), PI)
+	# The Emperor's box: the pulvinar (columns, pediment and eagle, hangings; art/voxel/pulvinar.glb), the throne on its dais, the jars at the side.
+	VoxelArt.place(self, "pulvinar", Vector3(0, 3.6, 20.1), PI)
+	VoxelArt.place(self, "throne", Vector3(0, 3.84, 17.9), PI)
+	VoxelArt.place(self, "amphora", Vector3(-3.3, 3.6, 18.3), 0.0)
+	VoxelArt.place(self, "amphora_wide", Vector3(3.3, 3.6, 18.3), 0.5)
+	# A warm light inside it, so that the throne and the gilt are seen from the sand (the box lies in the shadow of its own roof).
+	var box_light := OmniLight3D.new()
+	box_light.name = "PulvinarLight"
+	box_light.light_color = Color(1.0, 0.8, 0.5)
+	box_light.light_energy = 1.5
+	box_light.omni_range = 7.5
+	box_light.shadow_enabled = false
+	add_child(box_light)
+	box_light.position = Vector3(0, 6.4, 18.6)
 
 ## What earlier fights left at the foot of the wall, for the eye only (nothing here collides, and
 ## it all stands in the last half metre of sand, out of the way of the fight): spears stuck in the

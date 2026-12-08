@@ -27,9 +27,9 @@ static func _vox(out: Array, x0: int, x1: int, y0: int, y1: int, z0: int, z1: in
 			for z in range(z0, z1 + 1):
 				out.append([x, y, z, mat, type])
 
-func _hazard(name_: String, voxels: Array) -> Weapon:
+func _hazard(name_: String, voxels: Array, scale_ := 1.0) -> Weapon:
 	var w := Weapon.new()
-	w.setup({"name": name_, "voxels": voxels, "sharpness": 1.0}, 1.0)
+	w.setup({"name": name_, "voxels": voxels, "sharpness": 1.0}, scale_)
 	w.is_hazard = true
 	w.freeze = true
 	w.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
@@ -43,13 +43,21 @@ func build(specs: Array) -> void:
 			"spikes": _spikes(s)
 			"blade": _blade(s)
 			"chariot": _chariot(s)
+			"race": _race(s)
+			"wrath": _wrath(s)
 
 func clear() -> void:
 	for h in list:
-		if is_instance_valid(h.w):
+		if is_instance_valid(h.get("w")):
 			h.w.queue_free()
 		if h.get("plate") and is_instance_valid(h.plate):
 			h.plate.queue_free()
+		for k in ["node", "vis"]:
+			if h.get(k) and is_instance_valid(h[k]):
+				h[k].queue_free()
+		for d in h.get("doors", []):
+			if is_instance_valid(d.node):
+				d.node.queue_free()
 	list.clear()
 
 func _spikes(s: Dictionary) -> void:
@@ -94,10 +102,60 @@ func _chariot(s: Dictionary) -> void:
 		_vox(vox, sgn * 16, sgn * 16, 0, 22, -26, -4, "wood", "blunt")
 		_vox(vox, sgn * 17, sgn * 38, 11, 12, -17, -13, "steel", "edge")
 	var w := _hazard(Loc.t("Chariot scythe"), vox)
+	if s.has("track"):
+		# A race track of a stadium's shape (a map's: ArenaMap): `a` the half length of its straights, `r` the radius of its ends, the chariot `start` metres along it.
+		var tr: Dictionary = s.track
+		var run := float(s.get("start", 0.0))
+		w.global_transform = track_pose(float(tr.a), float(tr.r), run)
+		list.append({"type": "chariot", "w": w, "r": float(tr.r), "track": tr, "run": run, "speed": float(s.get("speed", 5.0)), "angle": 0.0})
+		return
 	var a := float(s.get("phase", 0.0))
 	var r := float(s.get("r", 7.0))
 	w.global_position = Vector3(sin(a) * r, 0, cos(a) * r)
 	list.append({"type": "chariot", "w": w, "r": r, "speed": float(s.get("speed", 5.0)), "angle": a})
+
+## Where a chariot is `run` metres along a stadium track (two straights of half-length `a` and an end of radius `r` at each, long along x; the way is north along z = +r to the west, round the west end,
+## east along z = -r, round the east end), and the way it faces: the pose at the track's centreline.
+static func track_pose(a: float, r: float, run: float) -> Transform3D:
+	var total := 4.0 * a + TAU * r
+	var s := fposmod(run, total)
+	var arc := PI * r
+	var p := Vector3.ZERO
+	var d := Vector3.ZERO
+	if s < 2.0 * a:
+		p = Vector3(a - s, 0, r)
+		d = Vector3(-1, 0, 0)
+	elif s < 2.0 * a + arc:
+		var t := (s - 2.0 * a) / r
+		p = Vector3(-a - r * sin(t), 0, r * cos(t))
+		d = Vector3(-cos(t), 0, -sin(t))
+	elif s < 4.0 * a + arc:
+		p = Vector3(-a + (s - 2.0 * a - arc), 0, -r)
+		d = Vector3(1, 0, 0)
+	else:
+		var t := (s - 4.0 * a - arc) / r
+		p = Vector3(a + r * sin(t), 0, -r * cos(t))
+		d = Vector3(cos(t), 0, sin(t))
+	return Transform3D(Basis(Vector3.UP, atan2(d.x, d.z)), p)
+
+## The way out of a chariot's path for a man at `pos`: ZERO when none is coming at him (the scythes reach 4.6 m to each side of its middle, a few metres ahead of it and 2 behind), else the way across its
+## line, to the side the court's middle lies on.
+func chariot_flee(pos: Vector3, lead := 7.0) -> Vector3:
+	for h in list:
+		if (h.type != "chariot" and h.type != "race") or not is_instance_valid(h.w):
+			continue
+		if h.w.global_position.y < -10.0:
+			continue   # (the race's team is waiting behind its gate)
+		var t: Transform3D = h.w.global_transform
+		var rel := Vector3(pos.x - t.origin.x, 0.0, pos.z - t.origin.z)
+		var ahead := rel.dot(t.basis.z)
+		var side := rel.dot(t.basis.x)
+		if ahead > -2.2 and ahead < lead and absf(side) < 4.6:
+			var towards := signf((Vector3(-pos.x, 0.0, -pos.z)).dot(t.basis.x))
+			if towards == 0.0:
+				towards = signf(side) if side != 0.0 else 1.0
+			return (t.basis.x * towards).normalized()
+	return Vector3.ZERO
 
 ## True when a spinning blade arm is about to sweep through `pos` (bots jump it).
 func blade_incoming(pos: Vector3, lead := 0.45) -> bool:
@@ -121,6 +179,9 @@ func blade_incoming(pos: Vector3, lead := 0.45) -> bool:
 func update(dt: float) -> void:
 	time += dt
 	for h in list:
+		if h.type == "wrath":
+			h.node.advance(dt)
+			continue
 		var w: Weapon = h.w
 		if not is_instance_valid(w):
 			continue
@@ -137,25 +198,286 @@ func update(dt: float) -> void:
 				h.angle += h.speed * dt
 				w.global_transform = Transform3D(Basis(Vector3.UP, h.angle), w.global_position)
 			"chariot":
-				h.angle += h.speed / h.r * dt
-				var p := Vector3(sin(h.angle) * h.r, 0, cos(h.angle) * h.r)
-				w.global_transform = Transform3D(Basis(Vector3.UP, h.angle + PI / 2.0 * signf(h.speed)), p)
+				if h.has("track"):
+					h.run += h.speed * dt
+					w.global_transform = track_pose(float(h.track.a), float(h.track.r), h.run)
+				else:
+					h.angle += h.speed / h.r * dt
+					var p := Vector3(sin(h.angle) * h.r, 0, cos(h.angle) * h.r)
+					w.global_transform = Transform3D(Basis(Vector3.UP, h.angle + PI / 2.0 * signf(h.speed)), p)
+			"race":
+				_race_step(h, dt)
 		w.hazard_vel = (w.global_position - before) / dt
+		if w.hazard_vel.length() > 60.0:
+			w.hazard_vel = Vector3.ZERO   # (a team put away behind its gate, or brought out: not a speed)
 		if h.type == "blade":
 			w.hazard_spin = Vector3(0, h.speed, 0)
 
 func snapshot() -> Array:
 	var out := []
 	for h in list:
+		if h.type == "wrath":
+			out.append([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, snappedf(h.node.t, 0.01)])   # (no body: the trap's clock)
+			continue
 		var t: Transform3D = h.w.global_transform
 		var q := t.basis.get_rotation_quaternion()
-		out.append([snappedf(t.origin.x, 0.001), snappedf(t.origin.y, 0.001), snappedf(t.origin.z, 0.001), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)])
+		var row := [snappedf(t.origin.x, 0.001), snappedf(t.origin.y, 0.001), snappedf(t.origin.z, 0.001), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)]
+		if h.type == "race":
+			row.append(snappedf(h.t, 0.01))   # (the race's clock: the horn, the gate and the team are a function of it on every peer)
+		out.append(row)
 	return out
 
 func apply_snapshot(rows: Array) -> void:
 	for i in mini(rows.size(), list.size()):
 		var r = rows[i]
-		if r is Array and r.size() >= 7:
+		if r is Array and r.size() >= 8 and list[i].type == "wrath":
+			list[i].node.set_clock(float(r[7]))
+			continue
+		if r is Array and r.size() >= 8 and list[i].type == "race":
+			# (A guest's race runs by its own clock between the host's words: set right by them, so one who came late, or whose start was a second after the host's, hears the horn when the host does.)
+			var tr := float(r[7])
+			if is_finite(tr) and absf(tr - float(list[i].t)) > RACE_CLOCK_SLACK:
+				list[i].t = clampf(tr, 0.0, 86400.0)
+		if r is Array and r.size() >= 7 and list[i].type != "wrath":
 			list[i].w.global_transform = Transform3D(Basis(Quaternion(r[3], r[4], r[5], r[6]).normalized()), Vector3(r[0], r[1], r[2]))
 			if list[i].type == "spikes":
 				list[i].plate.mesh.material.albedo_color = Color(0.61, 0.16, 0.1) if float(r[1]) > -0.3 else Color(0.23, 0.21, 0.19)
+
+
+# ---------------------------------------------------------------------------------------------------------
+# The Race (the Hippodrome's own trap) and the Wrath of Mars (the Temple Court's). Both are functions of the trap's own clock, kept by `update` on every peer and set right by the host's snapshots,
+# so the horn, the gate, the team and the fire are seen alike by all, and the host alone says who is hurt.
+
+const RACE_CLOCK_SLACK := 0.08            # s: a guest's race clock is set to the host's when it is further off than this (a snapshot's own delay is no more)
+const RACE_SCALE := 3.0                    # the race chariot's voxel is 3 x 4 cm = 12 cm
+const RACE_PARK := Vector3(0, -60, 0)      # where the team is while it is behind its gate (out of the world: nothing it touches is there)
+
+## The scythed chariot with its four horses, in voxels of RACE_SCALE: the car, the wheels, a scythe at each hub (2.9 m out from the car's side), the pole, four horses abreast ahead.
+static func race_voxels() -> Array:
+	var vox := []
+	_vox(vox, -5, 5, 4, 8, -11, 0, "wood", "blunt")
+	_vox(vox, -5, 5, 8, 12, -1, 0, "wood", "blunt")
+	for sgn in [-1, 1]:
+		_vox(vox, sgn * 8, sgn * 8, 0, 9, -10, -3, "wood", "blunt")
+		_vox(vox, sgn * 9, sgn * 24, 4, 5, -8, -6, "steel", "edge")
+		_vox(vox, sgn * 22, sgn * 26, 4, 5, -6, -4, "steel", "point")
+	_vox(vox, -1, 1, 6, 7, 0, 20, "wood", "blunt")
+	for hx in [-8, -3, 3, 8]:
+		_vox(vox, hx - 2, hx + 2, 3, 11, 20, 36, "wood", "blunt")
+	return vox
+
+## How long the path of a lap is, from the gate to the far gate: in along the south straight to the track, once round, out along it.
+static func race_length(sp: Dictionary) -> float:
+	var a := float(sp.track.a)
+	var r := float(sp.track.r)
+	return (-a - float(sp.gate_x)) + 4.0 * a + TAU * r + (float(sp.exit_x) + a)
+
+## The car `u` metres along the path.
+static func race_pose(sp: Dictionary, u: float) -> Transform3D:
+	var a := float(sp.track.a)
+	var r := float(sp.track.r)
+	var entry := -a - float(sp.gate_x)
+	var loop := 4.0 * a + TAU * r
+	if u < entry:
+		return Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(float(sp.gate_x) + u, 0, -r))
+	if u < entry + loop:
+		return track_pose(a, r, 2.0 * a + PI * r + (u - entry))
+	return Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(-a + (u - entry - loop), 0, -r))
+
+## How fast the team of the k-th cycle runs.
+static func race_speed(sp: Dictionary, k: int) -> float:
+	return float(sp.speed) * minf(1.0 + float(sp.grow) * float(k), 1.35)
+
+static func race_interval(sp: Dictionary, i: int) -> float:
+	return maxf(float(sp.min), float(sp.period) * pow(float(sp.shrink), float(i)))
+
+## The race at the time `t`: {k, state ("idle", "tele": the horn and the gate opening, the team still behind it, "run"), u (metres along the path), speed}.
+static func race_state(sp: Dictionary, time_: float) -> Dictionary:
+	var first := float(sp.first)
+	if time_ < first:
+		return {"k": -1, "state": "idle", "u": 0.0, "speed": 0.0}
+	var k := 0
+	var start := first
+	while time_ >= start + race_interval(sp, k):
+		start += race_interval(sp, k)
+		k += 1
+	var ut := time_ - start
+	if ut < float(sp.tele):
+		return {"k": k, "state": "tele", "u": 0.0, "speed": 0.0}
+	var v := race_speed(sp, k)
+	var d := v * (ut - float(sp.tele))
+	if d >= race_length(sp):
+		return {"k": k, "state": "idle", "u": 0.0, "speed": 0.0}
+	return {"k": k, "state": "run", "u": d, "speed": v}
+
+func _race(s: Dictionary) -> void:
+	var sp := {"track": s.get("track", {"a": 6.0, "r": 6.2}), "first": float(s.get("first", 8.0)), "period": float(s.get("period", 28.0)), "shrink": float(s.get("shrink", 0.93)),
+		"min": float(s.get("min", 16.5)), "speed": float(s.get("speed", 7.0)), "grow": float(s.get("grow", 0.05)), "tele": float(s.get("tele", 3.0)),
+		"gate_x": float(s.get("gate_x", -26.0)), "exit_x": float(s.get("exit_x", 26.0))}
+	var w := _hazard(Loc.t("Chariot scythe"), race_voxels(), RACE_SCALE)
+	w.global_transform = Transform3D(Basis.IDENTITY, RACE_PARK)
+	var h := {"type": "race", "w": w, "sp": sp, "t": 0.0, "state": "idle", "k": -1, "u": 0.0, "travel": 0.0, "doors": [], "open": [0.0, 0.0]}
+	list.append(h)
+	if Fx.current != null and not Fx.current.headless:
+		_race_visual(h, s)
+
+func _race_step(h: Dictionary, dt: float) -> void:
+	h.t += dt
+	var st := race_state(h.sp, h.t)
+	var was: String = h.state
+	h.state = st.state
+	h.k = st.k
+	h.u = st.u
+	var w: Weapon = h.w
+	if st.state == "run":
+		w.global_transform = race_pose(h.sp, st.u)
+	elif was == "run" or w.global_position.y > -10.0:
+		w.global_transform = Transform3D(Basis.IDENTITY, RACE_PARK)
+
+## The wrath (a node of its own: the clock and the fire).
+func _wrath(s: Dictionary) -> void:
+	var node := Wrath.new()
+	add_child(node)
+	node.setup(s)
+	list.append({"type": "wrath", "w": null, "node": node})
+
+## Whether the Wrath has fire up where `pos` stands (the host's: who is burnt).
+func wrath_hot(pos: Vector3) -> bool:
+	for h in list:
+		if h.type == "wrath" and Wrath.hot(h.node.state(), pos.x, pos.z):
+			return true
+	return false
+
+## The way out of the fire that is coming or up, for a man at `pos` (the bots'): ZERO when he is clear of it by `margin`.
+func wrath_flee(pos: Vector3, margin := 1.0) -> Vector3:
+	for h in list:
+		if h.type != "wrath":
+			continue
+		var st: Dictionary = h.node.state()
+		if not Wrath.near_fire(st, pos.x, pos.z, margin):
+			continue
+		var r := Vector2(pos.x, pos.z).length()
+		var best := Vector3.ZERO
+		var best_d := 1.0e9
+		if st.ring and absf(r - Wrath.RING_R) <= Wrath.RING_HALF + margin and r > 0.01:
+			var out := Vector3(pos.x, 0, pos.z).normalized() * signf(r - Wrath.RING_R if absf(r - Wrath.RING_R) > 0.05 else 1.0)
+			best = out
+			best_d = absf(r - Wrath.RING_R)
+		if st.cross and r >= Wrath.ARM_FROM - margin and r <= Wrath.ARM_TO + margin:
+			if absf(pos.x) <= Wrath.ARM_HALF + margin and absf(pos.x) < best_d:
+				best = Vector3(signf(pos.x) if pos.x != 0.0 else 1.0, 0, 0)
+				best_d = absf(pos.x)
+			if absf(pos.z) <= Wrath.ARM_HALF + margin and absf(pos.z) < best_d:
+				best = Vector3(0, 0, signf(pos.z) if pos.z != 0.0 else 1.0)
+				best_d = absf(pos.z)
+		if best != Vector3.ZERO:
+			return best
+	return Vector3.ZERO
+
+## The way a man at `pos` is to go to be out of the harm that is coming (the chariot's line, the god's fire), ZERO when none is.
+func danger_flee(pos: Vector3) -> Vector3:
+	var f := chariot_flee(pos)
+	if f != Vector3.ZERO:
+		return f
+	return wrath_flee(pos)
+
+# ---- the race's picture: the team and the car (the models), the gate's doors, the dust, the horn
+
+const COATS := ["bay", "white", "black"]
+
+func _race_visual(h: Dictionary, s: Dictionary) -> void:
+	var vis := Node3D.new()
+	vis.name = "RaceTeam"
+	add_child(vis)
+	var car := VoxelArt.make("chariot_body")
+	if car != null:
+		vis.add_child(car)
+		# (The hazard's own picture, its hit body drawn as crude voxels, red blocks for the horses and all, gives way to the models: what hurts is the same.)
+		var body: Weapon = h.w
+		if is_instance_valid(body) and body.vis != null:
+			body.vis.visible = false
+	h.horses = []
+	for i in 4:
+		var hx: float = [-1.05, -0.35, 0.35, 1.05][i]
+		var hold := Node3D.new()
+		hold.position = Vector3(hx, 0.0, 3.4)
+		vis.add_child(hold)
+		var frames := {}
+		for coat in COATS:
+			for f in 4:
+				var m := VoxelArt.make("horse_%s%d" % [coat, f])
+				if m != null:
+					m.visible = false
+					hold.add_child(m)
+					frames["%s%d" % [coat, f]] = m
+		h.horses.append({"hold": hold, "frames": frames, "shown": ""})
+	h.vis = vis
+	var dust = Fx.current.emitter("dust", vis, 36, 0.7)
+	if dust != null:
+		dust.position = Vector3(0, 0.15, -1.3)
+		dust.emitting = false
+	h.dust = dust
+	# The gate's doors: the way out (west) and the way through (east); each two leaves hung on hinges at the gate's two sides.
+	var rr := float(h.sp.track.r)
+	for gate in [{"x": -18.575, "idx": 0}, {"x": 18.575, "idx": 1}]:
+		for leaf in [-1.0, 1.0]:
+			var d := VoxelArt.make("circus_door")
+			if d == null:
+				continue
+			var hold := Node3D.new()
+			hold.position = Vector3(gate.x, 0, -rr + leaf * 1.3)
+			add_child(hold)
+			hold.add_child(d)
+			# Closed, a leaf lies along z toward the gate's middle; open it swings back into the stall (west) or out through the wall (east).
+			hold.rotation.y = leaf * PI / 2.0
+			h.doors.append({"node": hold, "gate": gate.idx, "closed": leaf * PI / 2.0, "open": leaf * PI if gate.idx == 0 else 0.0})
+	set_process(true)
+
+func _process(dt: float) -> void:
+	for h in list:
+		if h.type == "race" and h.has("vis"):
+			_race_picture(h, dt)
+
+func _race_picture(h: Dictionary, dt: float) -> void:
+	var w: Weapon = h.w
+	if not is_instance_valid(w):
+		return
+	var p := w.global_position
+	var parked := p.y < -10.0
+	var vis: Node3D = h.vis
+	vis.visible = not parked
+	if not parked:
+		vis.global_transform = w.global_transform
+		if h.has("last_p"):
+			h.travel += (p - h.last_p).length()
+		h.last_p = p
+	else:
+		h.erase("last_p")
+	var coat: String = COATS[maxi(int(h.k), 0) % COATS.size()]
+	for i in h.horses.size():
+		var hs: Dictionary = h.horses[i]
+		var f: int = (int(floor(h.travel / 0.8)) + [0, 1, 0, 2][i]) % 4
+		var key := "%s%d" % [coat, f]
+		if key != hs.shown:
+			if hs.frames.has(hs.shown):
+				hs.frames[hs.shown].visible = false
+			if hs.frames.has(key):
+				hs.frames[key].visible = true
+			hs.shown = key
+	if h.dust != null:
+		h.dust.emitting = not parked
+	# The doors open while the team is behind the gate or passing, and shut when it is gone.
+	var west_open: bool = h.state == "tele" or (not parked and p.x < -9.5)
+	var east_open: bool = not parked and p.x > 6.0
+	for d in h.doors:
+		var want := 1.0 if (west_open if d.gate == 0 else east_open) else 0.0
+		var a: float = h.open[d.gate]
+		a = move_toward(a, want, dt * 1.4)
+		h.open[d.gate] = a
+		var e := a * a * (3.0 - 2.0 * a)
+		d.node.rotation.y = lerpf(d.closed, d.open, e)
+	# The horn, when the gate begins to open.
+	if h.state != h.get("seen", "idle"):
+		if h.state == "tele" and Fx.current != null and Sfx != null:
+			Sfx.play("horn", Vector3(-16.0, 2.0, -float(h.sp.track.r)), 1.0)
+		h["seen"] = h.state

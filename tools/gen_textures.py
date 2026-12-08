@@ -228,9 +228,104 @@ def floor_earth():
     save(Image.fromarray((img * 255).astype(np.uint8), "RGBA"), "floor_earth_albedo.webp")
 
 
+def flags(rows_h, w_lo, w_hi, seed, joint, off_each=True):
+    """Paving laid in running bond on the N x N tile (4 m): rows `rows_h` px high, each flag between w_lo and w_hi px
+    long, joints `joint` px wide. Returns the flag's number, its (u, v) inside it in 0..1, and the joint mask."""
+    r = np.random.default_rng(seed)
+    num = np.zeros((N, N), np.int64)
+    uu = np.zeros((N, N), np.float32)
+    vv = np.zeros((N, N), np.float32)
+    jm = np.zeros((N, N), bool)
+    n_rows = N // rows_h
+    k = 0
+    for ri in range(n_rows):
+        y0, y1 = ri * rows_h, (ri + 1) * rows_h
+        x = -int(r.integers(0, w_hi)) if off_each else 0
+        while x < N:
+            w = int(r.integers(w_lo, w_hi))
+            x0, x1 = max(0, x), min(N, x + w)
+            if x1 > x0:
+                num[y0:y1, x0:x1] = k
+                xs = (np.arange(x0, x1) - x) / float(w)
+                uu[y0:y1, x0:x1] = xs[None, :]
+                vv[y0:y1, x0:x1] = ((np.arange(y0, y1) - y0) / float(rows_h))[:, None]
+                jm[y0:y1, x0:min(N, x0 + joint)] |= (x0 == x)
+            k += 1
+            x += w
+        jm[y0:y0 + joint, :] = True
+    return num, uu, vv, jm
+
+
+def floor_flag():
+    """The temple court's floor, 4 m to a tile at 2 mm a pixel: pale marble flags in running bond, each its own shade of
+    cream, grey and rose, veined, the joints dark with grime, worn at the edges, the odd chip; height in the alpha."""
+    num, uu, vv, jm = flags(210, 220, 360, 41, 6)
+    r = np.random.default_rng(42)
+    shade = r.random(num.max() + 2)
+    tone = r.random(num.max() + 2)
+    big = noise(500, seed=43)
+    mid = noise(90, seed=44)
+    vein_a = noise(260, power=1.6, seed=45)
+    vein = np.clip(1.0 - np.abs(vein_a) * 9.0, 0, 1) ** 2 * np.clip(noise(120, seed=46) * 1.5 + 0.5, 0, 1)
+    grain = noise(1.3, power=1.1, seed=47)
+    cream = np.array([0.90, 0.87, 0.80])
+    grey = np.array([0.80, 0.80, 0.78])
+    rose = np.array([0.88, 0.80, 0.74])
+    t = tone[num][..., None]
+    base = np.where(t < 0.4, cream, np.where(t < 0.75, grey, rose))
+    col = base * (0.93 + 0.1 * shade[num][..., None]) * (1.0 + mid[..., None] * 0.04 + big[..., None] * 0.05)
+    col = col * (1 - vein[..., None] * 0.14) + np.array([0.62, 0.6, 0.57]) * vein[..., None] * 0.14
+    col *= 1.0 + grain[..., None] * 0.05
+    edge = np.minimum(np.minimum(uu, 1 - uu) * 330, np.minimum(vv, 1 - vv) * 210)
+    wear = np.clip(1.0 - edge / 9.0, 0, 1)
+    col = col * (1 - wear[..., None] * 0.12) + np.array([0.7, 0.66, 0.6]) * wear[..., None] * 0.08
+    grime = np.clip(noise(40, seed=48) * 1.2 + 0.2, 0, 1)
+    col[jm] = np.array([0.40, 0.37, 0.33]) * (0.8 + 0.3 * grime[jm][:, None])
+    h = np.where(jm, -1.0, 0.0) + (shade[num] - 0.5) * 0.25 - wear * 0.22 + big * 0.25 + mid * 0.06 + grain * 0.04
+    save(normal_map(h, 3.0), "floor_flag_normal.webp")
+    hn = (h - h.min()) / (h.max() - h.min())
+    img = np.dstack([np.clip(col, 0, 1), hn[..., None]])
+    save(Image.fromarray((img * 255).astype(np.uint8), "RGBA"), "floor_flag_albedo.webp")
+
+
+def floor_slab():
+    """The court's older paving, travertine slabs a metre across, honey and brown, worn hollow in the middle,
+    cracked, with moss and sand in the joints; height in the alpha."""
+    num, uu, vv, jm = flags(300, 400, 560, 51, 9, off_each=True)
+    r = np.random.default_rng(52)
+    shade = r.random(num.max() + 2)
+    big = noise(480, seed=53)
+    mid = noise(100, seed=54)
+    grain = noise(1.5, power=1.2, seed=55)
+    d1, d2 = cells(60, 56)
+    crack = np.clip(1.0 - (d2 - d1) / 3.0, 0, 1) ** 2 * np.clip(mid * 1.4 - 0.2, 0, 1)
+    a = np.array([0.76, 0.67, 0.52])
+    b = np.array([0.66, 0.57, 0.44])
+    t = np.clip(0.5 + big * 0.5 + (shade[num] - 0.5) * 0.7, 0, 1)[..., None]
+    col = a * (1 - t) + b * t
+    col *= 1.0 + grain[..., None] * 0.1 + mid[..., None] * 0.05
+    cx = np.minimum(uu, 1 - uu) * 2.0
+    cy = np.minimum(vv, 1 - vv) * 2.0
+    hollow = np.clip(1.0 - np.minimum(cx, cy), 0, 1) ** 2
+    col = col * (1 - hollow[..., None] * 0.08)
+    col *= 1.0 - crack[..., None] * 0.35
+    moss = np.clip(noise(30, seed=57) * 1.4 - 0.1, 0, 1)
+    jc = np.array([0.34, 0.31, 0.22]) * (0.9 + 0.2 * moss[..., None]) + np.array([0.05, 0.1, 0.0]) * moss[..., None]
+    col = np.where(jm[..., None], jc, col)
+    h = np.where(jm, -1.0, 0.0) - hollow * 0.3 - crack * 0.5 + big * 0.35 + mid * 0.08 + grain * 0.06
+    save(normal_map(h, 3.4), "floor_slab_normal.webp")
+    hn = (h - h.min()) / (h.max() - h.min())
+    img = np.dstack([np.clip(col, 0, 1), hn[..., None]])
+    save(Image.fromarray((img * 255).astype(np.uint8), "RGBA"), "floor_slab_albedo.webp")
+
+
 if __name__ == "__main__":
     import sys
-    if "floor" in sys.argv[1:]:
+    if "temple" in sys.argv[1:]:
+        N = 2048
+        floor_flag()
+        floor_slab()
+    elif "floor" in sys.argv[1:]:
         N = 2048
         floor_sand()
         floor_earth()

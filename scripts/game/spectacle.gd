@@ -196,6 +196,7 @@ func arena_drop() -> void:
 		var a := randf() * TAU
 		var rr := sqrt(randf()) * (lim - 1.0)
 		var cand := Vector3(sin(a) * rr, 7.0, cos(a) * rr)
+		cand = m.fit_place(cand, 1.0)   # (a map: on the court's own ground, off its cover)
 		var clear := true
 		for e in m.entities:
 			if e.f.alive and Vector2(e.f.torso.global_position.x - cand.x, e.f.torso.global_position.z - cand.z).length() < 2.2 * e.f.S:

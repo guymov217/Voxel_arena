@@ -284,7 +284,7 @@ func _spawn_wave() -> void:
 		m.feed_all(Loc.t("A great foe walks in: %s!") % names[0])
 	# The music the wave calls for (as Menu.fight_mood): a great foe's, a beast hunt's, a fight's.
 	if Sfx.music and not m.headless:
-		Sfx.music.set_state("boss" if boss else ("beast" if list.all(func(x): return x.has("beast")) else "fight"))
+		Sfx.music.set_state("boss" if boss else ArenaMap.mood_of(String(m.arena.theme) if m.arena != null else "", "beast" if list.all(func(x): return x.has("beast")) else "fight"))
 
 ## A man of the waves: his arms at random (but the ones who keep their own), his armour and his
 ## skill by the wave.

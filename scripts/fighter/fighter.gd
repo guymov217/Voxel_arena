@@ -142,6 +142,16 @@ var alive := true
 var down_timer := 0.0
 var rise_t := 1.0
 var rise_q0 = null
+## On his knees of his own will: a man who has given himself up and begs for his life (Social.yield_pose asks `kneel` of him; the owner: "when they give in they are to go down on their
+## knees and beg"). It is the middle of a man's getting up, held: at KNEEL_AT of a rise his thighs are upright, his shins lie on the sand behind him and his trunk is bowed forward a
+## little (his head at 1.1 m of his 1.6); at KNEEL_BOW it is bowed low (0.8 m). He goes down to it in KNEEL_DOWN_S from his feet, bows and comes up again every KNEEL_BOW_S while he begs,
+## and stands up as any man does when nothing asks it of him any more. Only one asked to kneel is touched by it: a rise is otherwise as it was.
+const KNEEL_AT := 0.64
+const KNEEL_BOW := 0.5
+const KNEEL_DOWN_S := 0.7
+const KNEEL_BOW_S := 2.6
+var kneeling := false
+var kneel_t := 0.0
 var rise_stall := 0.0   # how long the rise has been over and he is not up (held by something: RISE_STALL)
 var tilt_t := 0.0
 var stood_at := -99.0
@@ -4728,7 +4738,24 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			rise_t = 0.0
 			rise_q0 = null
 			_legs_touch_ground(false)
-	if state == "rising":
+	# On his knees of his own will (he has given himself up): from his feet down into the middle of a rise, and held there while it is asked of him.
+	var kneel_ask: bool = live and bool(inp.get("kneel", false))
+	if kneeling and (state != "rising" or not kneel_ask):
+		kneeling = false   # (struck down, or no longer asked: a rise from where he is, as any man's)
+	if kneel_ask and not kneeling and state == "stand" and can_stand():
+		kneeling = true
+		kneel_t = 0.0
+		state = "rising"
+		rise_t = 1.0
+		rise_q0 = null
+	if state == "rising" and kneeling:
+		kneel_t += dt
+		rise_t = move_toward(rise_t, lerpf(KNEEL_AT, KNEEL_BOW, 0.5 - 0.5 * cos(TAU * maxf(0.0, kneel_t - KNEEL_DOWN_S) / KNEEL_BOW_S)), dt * (1.0 - KNEEL_BOW) / KNEEL_DOWN_S)
+		if rise_q0 == null:
+			rise_q0 = t_rot
+		if not can_stand():
+			fall(99.0)
+	elif state == "rising":
 		rise_t = minf(1.0, rise_t + dt / (1.5 * (1.0 + injury)) * (2.0 if help_t > 0.0 else 1.0))
 		if rise_q0 == null:
 			rise_q0 = t_rot

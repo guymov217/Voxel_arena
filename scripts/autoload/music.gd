@@ -45,6 +45,9 @@ const STATES := {
 	"boss": {"bpm": 136, "drum": 1.0, "riq": 0.7, "drone": 0.5, "lyre": 0.25, "horn": 0.65, "bass": 0.9, "strings": 0.6, "stab": 0.7, "fills": 1.0, "density": 0.55, "bars": 16},
 	# The colossus: a choir over war drums, the hijaz a semitone down.
 	"boss2": {"bpm": 140, "scale": SCALE, "root": 138.59, "drum": 0.85, "toms": 0.65, "toms_pat": [2, 0, 0, 0, 2, 0, 1, 0, 2, 0, 0, 0, 2, 0, 1, 1], "riq": 0.55, "drone": 0.4, "choir": 0.5, "horn": 0.55, "bass": 0.75, "strings": 0.5, "stab": 0.55, "fills": 0.9, "density": 0.5, "chords": [0, 0, 1, 1, 0, 0, 3, 1], "bars": 16},
+	# The Temple Court (the Wrath of Mars): a procession to the altar at dusk. Slow war drums and a gong, the temple's finger cymbals, the double pipe's lament over a
+	# chorale of the cornu and the tuba, in Phrygian. The map's own tune (ArenaMap.MAPS, `music`), not one of the fights' in turn.
+	"temple": {"bpm": 108, "scale": PHRYGIAN, "root": 130.81, "drum": 0.5, "toms": 0.7, "toms_pat": [2, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 0, 1, 0, 1, 0], "zill": 0.75, "drone": 0.5, "pipe": 0.5, "choir": 0.5, "bass": 0.65, "strings": 0.4, "stab": 0.3, "toll": 0.6, "toll_every": 4, "fills": 0.8, "density": 0.34, "chords": [0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 1, 0, 3, 1, 0, 0], "bars": 16},
 	"victory": {"bpm": 104, "drum": 0.6, "riq": 0.6, "drone": 0.4, "lyre": 0.6, "horn": 0.8, "density": 0.7, "bars": 2, "once": true},
 	# Defeat: a short lament, a bell's toll and the horn falling to the root.
 	"defeat": {"bpm": 58, "scale": AEOLIAN, "root": 146.83, "toll": 0.7, "drone": 0.4, "strings": 0.5, "horn": 0.6, "line": [[0, 4, 5], [6, 3, 4], [10, 2, 6], [16, 1, 5], [22, 0, 10]], "density": 0.0, "chords": [3, 0], "bars": 2, "once": true},
@@ -57,6 +60,8 @@ const MOODS := {
 	"fight": ["fight", "fight2", "fight3"],
 	"beast": ["beast"],
 	"boss": ["boss", "boss2"],
+	# A map's own fights (ArenaMap.mood_of): the tune of the place.
+	"temple": ["temple"],
 	"victory": ["victory"],
 	"defeat": ["defeat"],
 }
@@ -258,6 +263,11 @@ static func render(name_: String) -> AudioStreamWAV:
 					_hit(buf, t0, 0.7, func(t):
 						var ring := sin(TAU * fa * t) * exp(-t * 5.0) + 0.45 * sin(TAU * fa * 2.756 * t) * exp(-t * 9.0) + 0.2 * sin(TAU * fa * 5.404 * t) * exp(-t * 16.0)
 						return (ring + sin(TAU * 210.0 * t) * exp(-t * 30.0) * 0.6 + rng.randf_range(-1.0, 1.0) * exp(-t * 300.0) * 0.5) * aa)
+			# Finger cymbals on two and four (the temple's): a small bright ring, two bronze discs a hair apart in pitch.
+			if float(st.get("zill", 0.0)) > 0.0 and (stp == 4 or stp == 12):
+				var fz := 2650.0 * rng.randf_range(0.995, 1.005)
+				var za := 0.035 * float(st.zill) * (1.0 if stp == 12 else 0.75)
+				_hit(buf, t0, 0.6, func(t): return (sin(TAU * fz * t) + 0.7 * sin(TAU * fz * 1.012 * t) + 0.35 * sin(TAU * fz * 2.41 * t) * exp(-t * 9.0) + rng.randf_range(-1.0, 1.0) * exp(-t * 400.0) * 0.4) * exp(-t * 6.5) * za)
 			# Hand claps on two and four: three quick slaps and a tail, the noise in a clap's band.
 			if float(st.get("clap", 0.0)) > 0.0 and (stp == 4 or stp == 12):
 				var zc := [0.0, 0.0]
@@ -338,7 +348,7 @@ static func render(name_: String) -> AudioStreamWAV:
 				var len_s := step_s * 6.0
 				_hit(buf, (bar * 16 + k) * step_s, len_s, func(t): return _at(saw6, fh * (1.0 + 0.006 * sin(TAU * 5.5 * t)) * t) * minf(1.0, t * 14.0) * minf(1.0, (len_s - t) * 8.0) * 0.07 * horn)
 		# A bell's toll on the one, low, ringing long.
-		if float(st.get("toll", 0.0)) > 0.0:
+		if float(st.get("toll", 0.0)) > 0.0 and bar % int(st.get("toll_every", 1)) == 0:
 			var ft := hz_in(sc, rt, c, -1)
 			var ta := 0.2 * float(st.toll)
 			_hit(buf, bar * bar_s, minf(4.0, bar_s), func(t): return (sin(TAU * ft * t) * exp(-t * 0.9) + 0.5 * sin(TAU * ft * 2.0 * t) * exp(-t * 1.4) + 0.35 * sin(TAU * ft * 2.4 * t) * exp(-t * 2.0) + 0.2 * sin(TAU * ft * 3.0 * t) * exp(-t * 2.6) + 0.12 * sin(TAU * ft * 4.2 * t) * exp(-t * 3.5)) * minf(1.0, t * 200.0) * ta)

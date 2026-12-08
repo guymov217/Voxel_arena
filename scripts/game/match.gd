@@ -141,6 +141,11 @@ var lion_t := -1.0
 var loose_ids := {}              # net id -> loose weapon (host and guests alike)
 var next_wid := 1
 var hazard_specs: Array = []
+var _map_obs: Array = []   # the footprints of the map's cover (ArenaMap.obstacles_of), told to the bots with the world
+var _map_id := ""          # the map the arena is ("" for the colosseum's round)
+var props_gone: Array = []  # the numbers of the map's props broken so far (ArenaMap.breakables_of: told to one who joins late)
+var _taken := []           # the map's places given out in the last seconds ([{p, r, t}]: map_place): who comes in with others is not put on them
+const MAP_PLACE_HOLD := 3.0
 var modes: Modes = null
 var fx: Fx
 var bone_drip_t := 0.0
@@ -350,7 +355,9 @@ func _setup(opts: Dictionary) -> void:
 	add_child(fx)
 	arena = Arena.new()
 	add_child(arena)
-	arena.build(opts.get("arena", "colosseum"), not headless, str(opts.get("sky", "noon")))
+	# (The arena: the one the start names, a map for a campaign bout whose ladder entry names one, the colosseum otherwise; a map under its own sky.)
+	var arena_id := arena_for(mode, opts.get("arena", campaign_arena(stage, int(opts.get("bout", 0))) if mode == "campaign" and role != "guest" else ArenaMap.COLOSSEUM))
+	arena.build(arena_id, not headless, ArenaMap.sky_of(arena_id, str(opts.get("sky", "noon"))) if ArenaMap.has(arena_id) else str(opts.get("sky", "noon")))
 	combat = Combat.new()
 	add_child(combat)
 	social = Social.new(self)
@@ -390,8 +397,20 @@ func _setup(opts: Dictionary) -> void:
 	var hspecs: Array = opts.get("hazards", [])
 	if not opts.has("hazards") and not dec.hazards.is_empty():
 		hspecs = Hazards.random_specs(dec.hazards, rng)
+	if ArenaMap.has(arena.theme):   # (a map's own traps run on it all the bout: the guests are told them with the start)
+		hspecs = hspecs + ArenaMap.hazards_of(arena.theme)
 	hazards.build(hspecs)
 	hazard_specs = hspecs
+	_map_obs = ArenaMap.obstacles_of(arena)
+	_map_id = arena.theme if ArenaMap.has(arena.theme) else ""
+	# The map's props that can be broken: the host's blows on them are told to the guests (a guest breaks nothing by himself: Combat is off for him), and which are gone is kept for one who comes late.
+	props_gone = []
+	if role != "guest":
+		for b in ArenaMap.breakables_of(arena):
+			(b as Breakable).hit.connect(_on_prop_hit)
+			(b as Breakable).broke.connect(_on_prop_broke)
+	if bool(opts.get("props", false)) and role != "guest" and not NO_PROP_MODES.has(mode) and not bool(opts.get("tutorial", false)) and not attract:
+		_spawn_props()
 	lion_t = 5.0 if dec.lions else -1.0
 	spectacle.drops_on = role != "guest" and decree_n > 0
 	combat.hit.connect(_on_hit)
@@ -424,7 +443,9 @@ func _setup(opts: Dictionary) -> void:
 	# Players: the local one, then a fighter for every friend in the room.
 	var lo: Dictionary = opts.get("loadout", {"main": "gladius", "off": "roundShield"})
 	var campaign := mode == "campaign"
-	me = spawn_fighter({"kind": "local", "name": opts.get("name", "Gladiator"), "loadout": lo, "team": 0, "pos": Vector3(0, 0, -6), "yaw": 0.0, "worn": opts.get("worn", {}), "skin": opts.get("skin"), "build": opts.get("build", ""), "color": opts.get("color"), "mods": opts.get("mods", {}), "body": Body.sanitize(opts.get("body", {})) if campaign or mode == "yard" else null})
+	# (Where they come in: on a map the west gate's places, the first the host's own; in the colosseum where they always stood, south of the middle, the friends in a row beside him.)
+	var my_at := map_place("a", 0) if on_map() else Vector3(0, 0, -6)
+	me = spawn_fighter({"kind": "local", "name": opts.get("name", "Gladiator"), "loadout": lo, "team": 0, "pos": my_at, "yaw": ArenaMap.face_middle(my_at) if on_map() else 0.0, "worn": opts.get("worn", {}), "skin": opts.get("skin"), "build": opts.get("build", ""), "color": opts.get("color"), "mods": opts.get("mods", {}), "body": Body.sanitize(opts.get("body", {})) if campaign or mode == "yard" else null})
 	me.inventory = opts.get("inventory", {})
 	# The yard with a screen: the friends' men are built over the frames that follow its start, not all before its first frame (the user's record: "match setup: yard as host,
 	# 8 men in 1484 ms", a stop of 1.6 s); the host's own man is in at once. Each is in the place he would have had (the host's man first, then the friends in order) and has his kit
@@ -433,7 +454,8 @@ func _setup(opts: Dictionary) -> void:
 	var staged_peers := []
 	var kits := {}
 	for p in opts.get("peers", []):
-		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": Vector3(1.2 * float(entities.size() + staged_peers.size()), 0, -6), "yaw": 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
+		var peer_at := map_place("a", entities.size() + staged_peers.size()) if on_map() else Vector3(1.2 * float(entities.size() + staged_peers.size()), 0, -6)
+		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": peer_at, "yaw": ArenaMap.face_middle(peer_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
 		if friends_staged:
 			staged_peers.append(pspec)
 			kits[int(p.id)] = Net.sanitize_kit(p.get("kit", {}))
@@ -484,6 +506,97 @@ func _setup(opts: Dictionary) -> void:
 		_banner("The Emperor decrees", ", ".join(dec.names.map(func(dn): return Loc.t(String(dn)))))
 
 # ---------- Spawning ----------
+
+## The arena a campaign bout is fought in: the map its ladder entry names (Ladder.BOUTS, `arena`), else the colosseum. None names one yet: the maps are Training's, until the owner says
+## which bouts are fought where.
+static func campaign_arena(st: int, bout_: int) -> String:
+	var info := Data.stage(st, 1, bout_, false)
+	return ArenaMap.clean_choice(Ladder.bout(int(info.get("bout", st))).get("arena", ArenaMap.COLOSSEUM))
+
+## The arena a fight of `mode_` is fought in when `asked` is asked for: a map only where the fight is one a map can hold (its own scenery and rules are the colosseum's in the yard, the
+## games of the circus and the first lesson), and only one the game knows (what a start from another machine names is made safe here).
+const NO_MAP_MODES := ["yard", "circus"]
+static func arena_for(mode_: String, asked) -> String:
+	var a := String(asked) if asked is String or asked is StringName else ArenaMap.COLOSSEUM
+	if ArenaMap.has(a) and NO_MAP_MODES.has(mode_):
+		return ArenaMap.COLOSSEUM
+	return a if a != "" else ArenaMap.COLOSSEUM
+
+## The arena's loose things (MapProps: an amphora, a stool, a wheel, a pitchfork, a bust...) put where the arena has them: things a man picks up, strikes with, throws and breaks (the owner:
+## "make sure there are things that can be destroyed and that the players can pick up, use and strike with"). Only where the start asks for them (`opts.props`: Menu.start does, for
+## every fight a player begins; a fight set up by hand, a test or the replay check, is as it was), never in the yard, the circus's games or the first lesson. The host's, or a lone
+## game's: the guests are told each as they are told any loose weapon (_sync_loose).
+const NO_PROP_MODES := ["yard", "circus"]
+func _spawn_props() -> void:
+	for r in MapProps.places(_map_id if _map_id != "" else String(arena.theme)):
+		var kind := String(r.kind)
+		var d := MapProps.design(kind)
+		if d.is_empty():
+			continue
+		var up: bool = MapProps.UPRIGHT.has(kind)
+		var p := fit_place(r.pos as Vector3, 0.7)
+		var w := spawn_loose_weapon(d, Vector3(p.x, MapProps.DROP_STANDING if up else MapProps.DROP_LYING, p.z))
+		if w:
+			w.rotation = Vector3(0.0 if up else PI * 0.5, float(r.yaw), 0.0)
+
+## A blow on a prop of the map (Breakable.hit, the host's or a lone game's): the guests are told it, with whether the prop went of it, and do the same to theirs (Breakable.told).
+const PROP_J_MAX := 2000.0
+func _on_prop_hit(prop: Breakable, at: Vector3, J: float, dir: Vector3) -> void:
+	if role == "host":
+		Net.send_all("mapb", prop_row(prop, at, J, dir))
+
+## The host's word of a blow on a prop, as it is sent: [its number, where (x, y, z), how hard, the way it went (x, y, z), whether the prop went of it].
+static func prop_row(prop: Breakable, at: Vector3, J: float, dir: Vector3) -> Array:
+	return [prop.pid, snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), snappedf(minf(J, PROP_J_MAX), 0.1), snappedf(dir.x, 0.01), snappedf(dir.y, 0.01), snappedf(dir.z, 0.01), prop.hp <= 0.0]
+
+func _on_prop_broke(prop: Breakable) -> void:
+	if not props_gone.has(prop.pid):
+		props_gone.append(prop.pid)
+
+## A guest's: the host's word of a blow on a prop ("mapb": [number, where x y z, how hard, the way x y z, gone]), made safe; and of the props gone before he came ("mapb_all": numbers).
+func _guest_prop(data) -> void:
+	if not (data is Array) or (data as Array).size() < 9:
+		return
+	for k in 8:
+		if not (data[k] is float or data[k] is int) or not is_finite(float(data[k])):
+			return
+	var b := ArenaMap.breakable(arena, int(data[0]))
+	if b == null:
+		return
+	var h := ArenaMap.half_of(_map_id) + Vector2(8.0, 8.0)
+	var at := Vector3(clampf(float(data[1]), -h.x, h.x), clampf(float(data[2]), -2.0, 30.0), clampf(float(data[3]), -h.y, h.y))
+	var dir := Vector3(float(data[5]), float(data[6]), float(data[7])).limit_length(1.0)
+	b.told(at, clampf(float(data[4]), 0.0, PROP_J_MAX), dir, data[8] is bool and data[8])
+
+func _guest_props_gone(data) -> void:
+	if not (data is Array):
+		return
+	for v in (data as Array).slice(0, 256):
+		if v is int or v is float:
+			var b := ArenaMap.breakable(arena, int(v))
+			if b != null:
+				b.away()
+
+## Whether the bout is fought on a map with places of its own to come in at (ArenaMap `spawn`): the Temple Court, the Hippodrome. Not the colosseum's round.
+func on_map() -> bool:
+	return _map_id != "" and ArenaMap.has_spawns(_map_id)
+
+## A place on the map for one who comes in now (the owner: "the enemies and the players are to come in at places that make sense on the map", "for up to eight real players and bots"):
+## the `i`-th of a list of the map's (`a`: the west gate's, the players and the first side; `b`: the east gate's, the foes and the second side; `ring`: spread over the court, everyone for
+## himself), a great one (`big`: a beast, a giant, a boss) from his side's two clear places first. Never one given out in the last seconds to another who comes in with him
+## (ArenaMap.spawn_pick: the next free of the list). Asked only where `on_map()`.
+func map_place(list: String, i: int, big := false) -> Vector3:
+	_taken = _taken.filter(func(k): return time - float(k.t) < MAP_PLACE_HOLD)
+	var n := _taken.size()
+	var p := ArenaMap.spawn_pick(_map_id, list, i, big, _taken)
+	for k in range(n, _taken.size()):
+		_taken[k].t = time
+	return p
+
+## `p` (a place worked out for the colosseum's round: where a decree's beast is let in, where a gift falls from the Emperor's box) on a map: the nearest ground of the court that no cover
+## stands on. `p` itself in the colosseum.
+func fit_place(p: Vector3, margin := 0.8) -> Vector3:
+	return ArenaMap.free_near(_map_id, _map_obs, p, margin) if _map_id != "" else p
 
 ## spec: {kind, name, loadout, team, pos, yaw, mods, personality, diff, color, boss, worn}
 func spawn_fighter(spec: Dictionary):
@@ -1043,11 +1156,15 @@ static func clean_worn(raw) -> Dictionary:
 func add_peer(id: int, p: Dictionary) -> void:
 	if role != "host":
 		return
-	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs, "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0))})
+	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
+		"arena": ArenaMap.clean_choice(_map_id), "sky": arena.time_of_day})
 	for e in entities:
 		if is_instance_valid(e.f):
 			Net.send_to(id, "spawn", _spawn_msg(e))
-	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6), "yaw": 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
+	if not props_gone.is_empty():
+		Net.send_to(id, "mapb_all", props_gone)
+	var join_at := map_place("a", entities.size() + _joining) if on_map() else Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6)
+	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": join_at, "yaw": ArenaMap.face_middle(join_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
 	# (A man built in one frame was a stop of the host's game, and so of every guest's: over the frames, as a wave is.)
 	var pe = null
 	if staging():
@@ -1201,6 +1318,10 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 	var big: bool = en.has("beast") or en.get("boss", false)
 	var depth := (3.2 if big else 1.6) + row * 1.1
 	var pos := Vector3(gx * (Arena.RADIUS - depth), 0.1, (0.6 if row % 2 else -0.6) if total > 2 else 0.0)
+	if on_map():
+		# (A map: through the east gate, the foes' own, each at a place of his own; the second wave too: the west gate is the players'.)
+		pos = map_place("b", i, big)
+		pos.y = 0.1
 	if en.has("beast"):
 		var sc: float = float(en.scale) if en.get("scale") != null else float(Data.beasts.get(en.beast, {}).get("scale", 1.0))
 		# (A party's bout, Data.duel: the boss's health and strength, a beast's as a man's, and every foe's damage and wits.)
@@ -1422,25 +1543,32 @@ func _spawn_training() -> void:
 		var pos := Vector3(i * 1.5, 0.1, 5.0)
 		if who == "none":
 			break
+		var yaw := PI
+		if on_map() and not who.begins_with("foe:"):
+			# (A map: across the court from the player, by the east gate. A campaign foe has his place from enemy_spec.)
+			pos = map_place("b", i, Data.beasts.has(who))
+			pos.y = 0.1
+			yaw = ArenaMap.face_middle(pos)
 		var e
 		var skill := float(training.get("difficulty", 0.5))
 		if Data.beasts.has(who):
-			e = spawn_beast({"beast": who, "team": ENEMY_TEAM, "pos": pos, "yaw": PI})
+			e = spawn_beast({"beast": who, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw})
 			e.f.skill = skill
 		elif who.begins_with("foe:"):
 			# A campaign foe as he comes in the campaign, his own arms and size: the giant, the
 			# Cyclops, a troll, an archer.
 			var key := who.trim_prefix("foe:")
 			var spec := enemy_spec({"e": key, "boss": TRAINING_BOSSES.has(key)}, 0, 1)
-			spec.pos = Vector3(i * 3.0, 0.1, 6.0 if TRAINING_BOSSES.has(key) else 5.0)
-			spec.yaw = PI
+			if not on_map():
+				spec.pos = Vector3(i * 3.0, 0.1, 6.0 if TRAINING_BOSSES.has(key) else 5.0)
+				spec.yaw = PI
 			spec.diff = skill   # the slider, not the campaign's stage
 			e = spawn_fighter(spec)
 		else:
 			var w: String = training.get("weapon", "random")
 			if w == "random":
 				w = ["gladius", "axe", "spear", "mace"][rng.randi_range(0, 3)]
-			e = spawn_fighter({"kind": "bot", "name": "Sparring partner", "loadout": {"main": "" if w == "fists" else w, "off": ""}, "team": ENEMY_TEAM, "pos": pos, "yaw": PI, "diff": skill, "personality": "archer" if w == "bow" or w == "crossbow" else "standard"})
+			e = spawn_fighter({"kind": "bot", "name": "Sparring partner", "loadout": {"main": "" if w == "fists" else w, "off": ""}, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw, "diff": skill, "personality": "archer" if w == "bow" or w == "crossbow" else "standard"})
 		if e:
 			e.training = String(training.get("behaviour", "fights"))
 
@@ -1709,10 +1837,13 @@ func _physics_process(dt: float) -> void:
 		if tut.finished:
 			_end(true, "You are ready", "Next, the forge: how to make a weapon of your own.")
 	hazards.update(dt)
+	if _map_id != "":
+		ArenaMap.tick(self, dt)
 	if lion_t > 0.0:
 		lion_t -= dt
 		if lion_t <= 0.0:
-			spawn_beast({"beast": "lion", "team": ENEMY_TEAM, "pos": Vector3(0, 0.1, 12), "yaw": PI})
+			var den := map_place("b", 0, true) + Vector3(0, 0.08, 0) if on_map() else Vector3(0, 0.1, 12)
+			spawn_beast({"beast": "lion", "team": ENEMY_TEAM, "pos": den, "yaw": ArenaMap.face_middle(den) if on_map() else PI})
 			feed.emit("Lions' Den! Here comes the Emperor's pet.")
 	if role == "host":
 		_sync_loose()
@@ -2276,14 +2407,14 @@ func _world_of(e: Dictionary) -> Dictionary:
 			for o in entities:
 				if o.team == team:
 					own.append(o.f)
-			w = {"loose": combat.loose_weapons, "allies": own}
+			w = {"loose": combat.loose_weapons, "allies": own, "obstacles": _map_obs, "map": _map_id, "hazards": hazards}
 			_roster_own[team] = w
 		return w
 	var allies := []
 	for o in entities:
 		if o.team == team and not is_same(o, e):
 			allies.append(o.f)
-	return {"loose": combat.loose_weapons, "allies": allies}
+	return {"loose": combat.loose_weapons, "allies": allies, "obstacles": _map_obs, "map": _map_id, "hazards": hazards}
 
 ## Something burning or eating into one of his parts (fire, acid): Fire.tick has work there.
 static func _any_spots(f) -> bool:
@@ -2428,6 +2559,8 @@ func _sync_loose() -> void:
 		else:
 			var key := Combat._preset_key(w.design)
 			var msg := {"w": w.net_id, "key": key, "p": [w.global_position.x, w.global_position.y, w.global_position.z]}
+			if key == "" and w.design.get("prop") is String and not w.design.get("broken", false):
+				msg["prop"] = String(w.design.prop)   # (a thing of the arena's, whole: built on the guest from its kind, MapProps)
 			if key == "" and w.design.get("broken", false):
 				msg["d"] = {"name": w.design.get("name", ""), "voxels": w.design.get("voxels", []), "grips": w.design.get("grips", {}), "kind": w.design.get("kind", "weapon")}
 			Net.send_all("wspawn", msg)
@@ -2539,6 +2672,10 @@ func guest_message(type: String, data) -> void:
 	if not guest_pending.is_empty() and data is Dictionary and PENDING_TYPES.has(type) and _guest_keep(int(data.get("id", -1)), type, data):
 		return
 	match type:
+		"mapb":
+			_guest_prop(data)
+		"mapb_all":
+			_guest_props_gone(data)
 		"bone":
 			# (Taken only as a part of someone, a point near it and a reach.)
 			if data is Dictionary and data.get("p") is Array and (data.p as Array).size() == 3:
@@ -2656,6 +2793,8 @@ func guest_message(type: String, data) -> void:
 		"wspawn":
 			if data is Dictionary and data.get("p") is Array and not loose_ids.has(int(data.get("w", -1))):
 				var dz: Dictionary = Data.preset(str(data.get("key", "")))
+				if dz.is_empty() and data.get("prop") is String and MapProps.kinds().has(String(data.prop)):
+					dz = MapProps.design(String(data.prop))   # a loose thing of the arena's
 				if dz.is_empty() and data.get("d") is Dictionary:
 					dz = _broken_piece_design(data.d)   # a piece broken off a weapon
 				var w := spawn_loose_weapon(dz, Vector3(data.p[0], data.p[1], data.p[2]))
@@ -3442,7 +3581,7 @@ func _check_round(dt: float) -> void:
 	# the sand unable to stand (crawling at most) for UNFIT_OUT seconds.
 	var alive_h := humans().filter(func(x): return not x.f.is_beaten() and x.f.dying <= 0.0 and not _unfit(x, dt))
 	_lift_tick(dt)
-	var alive_e := enemies().filter(func(x): return not x.get("beaten", false) and not x.f.is_beaten() and not _unfit(x, dt))
+	var alive_e := enemies().filter(func(x): return not x.get("beaten", false) and not x.f.is_beaten() and not _unfit(x, dt) and not yielded_out(x))
 	if role != "guest" and not late_wave.is_empty() and (time >= late_at or (alive_e.is_empty() and coming == 0)):   # (not while the first wave is still being brought in)
 		_spawn_late()
 		return
@@ -3459,7 +3598,11 @@ func _check_round(dt: float) -> void:
 			_tape_kill(x.f, "out")
 	if mode == "training":
 		for e in enemies():
-			if not e.f.alive and not e.get("respawned", false) and training.get("respawn", true):
+			# (One who has given himself up is done with, as one who fell: the next man comes in, and he is led off the sand when that one is on his way.)
+			if e.f.alive and e.get("respawned", false) and yielded_out(e) and time - float(e.get("yield_at", time)) >= Social.YIELD_OUT + YIELD_LED_OFF:
+				remove_corpse(e)
+				continue
+			if (not e.f.alive or yielded_out(e)) and not e.get("respawned", false) and training.get("respawn", true):
 				e.respawned = true
 				var spec: Dictionary = e.spec.duplicate()
 				spec.erase("id")
@@ -3777,12 +3920,24 @@ func _hurts_from_the_sand(f: Fighter, e) -> bool:
 
 ## The bout called against them, the men it counted beaten stay down: one out cold who came
 ## round got up after the kill cam and fought on into a bout already lost (user, a cyclops).
+## One who gave himself up stays as he is, on his knees (Social.before keeps him there): he is not thrown down limp.
 func _hold_beaten(es: Array) -> void:
 	for x in es:
 		if not x.get("beaten", false) and is_instance_valid(x.f) and x.f.alive:
 			x.beaten = true
 			x.erase("bot")
-			x.drive = func(_e): return {"limp": true}
+			x.drive = (func(_e): return {}) if x.get("yielded", false) else (func(_e): return {"limp": true})
+
+## Whether a man has given himself up and been on his knees long enough to be out of the fight (Social: YIELD_OUT seconds from his giving in, the time it takes him to go down and
+## be seen and heard to beg): the rules that end a fight count him with the fallen (the owner: "and the fight is to end").
+const YIELD_LED_OFF := 4.0   # s more before training's next man has him led off the sand
+func yielded_out(e: Dictionary) -> bool:
+	return bool(e.get("yielded", false)) and time - float(e.get("yield_at", time)) >= Social.YIELD_OUT
+
+## Whether a man is no part of the fight for the rules that end it: one who harms nobody (a stall's keeper, a goat), but not one who has only just given himself up (not until he is on
+## his knees and has begged: yielded_out).
+func out_of_it(e: Dictionary) -> bool:
+	return bool(e.get("harmless", false)) and (not e.get("yielded", false) or yielded_out(e))
 
 func _check_circus(alive_h: Array, alive_e: Array) -> void:
 	if alive_h.is_empty():
@@ -3790,7 +3945,7 @@ func _check_circus(alive_h: Array, alive_e: Array) -> void:
 		_end(false, "DEFEAT", "The Emperor turns his thumb down")
 		return
 	var r := rules.check() if rules else ""
-	var won := r == "win" or (r == "" and rules != null and rules.default_rule() and alive_e.filter(func(e): return not e.get("harmless", false)).is_empty())
+	var won := r == "win" or (r == "" and rules != null and rules.default_rule() and alive_e.filter(func(e): return not out_of_it(e)).is_empty())
 	if r == "lose":
 		_end(false, "DEFEAT", "The Emperor turns his thumb down")
 	elif won:

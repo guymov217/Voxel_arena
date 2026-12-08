@@ -134,6 +134,7 @@ var dodge_cool := 0.0
 var dodge := ""
 var jab_cd := 0.0
 var aim_pick = null
+static var map_aware := true  # (the cover of a map and its chariot are gone round and kept out of: _round_the_cover)
 static var open_on := true    # (a man with armour on him is struck where it is gone: open_regions)
 static var tempo_on := true   # (the recovery of a blow follows the weight of what the arm holds: tempo_of)
 var giant_kind := ""   # which of the GIANT blows is under way ("": a man's blow)
@@ -182,6 +183,7 @@ var react_part := ""
 var react_dir := 1.0           # which way the flinch sways
 var limp_ph := 0.0             # the step a lame leg falters on
 
+var came_armed := true   # whether he came into the fight with a weapon in a hand (set as his wits are made): only such a man takes up a loose thing of the arena's when he is empty-handed
 func _init(fighter: Fighter, difficulty := 0.5, personality := "standard", seed_ := 0) -> void:
 	c = fighter
 	diff = difficulty
@@ -191,6 +193,7 @@ func _init(fighter: Fighter, difficulty := 0.5, personality := "standard", seed_
 	strafe = -1.0 if rng.randf() < 0.5 else 1.0
 	ability_t = 0.4 if p.has("range") else 1.0 + rng.randf() * 2.0
 	fighter.hit_taken.connect(_on_hit)
+	came_armed = fighter.weapons.get("R") != null or fighter.weapons.get("L") != null
 
 ## A man does not take every blow like a post: now and then he grabs the place that was hit, doubles
 ## up or jerks back from it. Seldom (a cooldown, and a chance that grows with the damage), short,
@@ -620,6 +623,16 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# (The other man down on the sand, alive: the blows are brought down on him, and the spear's point at a slant, from nearer than its length.)
 	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
 	var reach := 0.55 * S + (w.reach if w else 0.25) * 0.85
+	# A map's chariot on its track (Hazards.chariot_flee): out of its way, across its line, running, looking where he goes.
+	if map_aware and c.state == "stand" and String(world.get("map", "")) != "":
+		var hz = world.get("hazards")
+		if hz != null and is_instance_valid(hz):
+			var flee: Vector3 = hz.danger_flee(me)
+			if flee != Vector3.ZERO:
+				inp.faceAt = me + flee * 4.0
+				inp.mz = 1.0
+				inp.sprint = true
+				return inp
 	if style == "spear" and w != null:
 		reach = 0.7 * S + w.reach * 0.95   # (couched out in front, its point further off than a blade held up)
 		if foe_down and S <= tS * 1.5:
@@ -1052,7 +1065,22 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	for sd in ["R", "L"]:
 		if not c.hand_works(sd):
 			inp.erase("jab" + sd)
+	_round_the_cover(inp, world, me, tp, dist, reach)
 	return inp
+
+## A map's cover between him and the man he goes at (ArenaMap.way): he goes round it, looking where he goes, and at the man again when the way is clear.
+func _round_the_cover(inp: Dictionary, world: Dictionary, me: Vector3, tp: Vector3, dist: float, reach: float) -> void:
+	if not map_aware or c.state != "stand":
+		return
+	var obs: Array = world.get("obstacles", [])
+	if obs.is_empty() or float(inp.get("mz", 0.0)) < 0.2 or dist < reach * 0.9:
+		return
+	var dir := ArenaMap.way(String(world.get("map", "")), obs, me, tp)
+	if dir == Vector3.ZERO:
+		return
+	inp.faceAt = me + dir * 4.0
+	inp.mx = 0.0
+	inp.mz = maxf(0.6, float(inp.mz))
 
 ## The colossus's next move and the move under way (see `cmove`): picked by where the man is and how he
 ## is (standing or down) once his pause is out; each held to its own wind-up (the fist up over his head,
@@ -1178,6 +1206,9 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 		var bd := minf(8.0, dist + 1.0)
 		for w in world.get("loose", []):
 			if not is_instance_valid(w) or w.holder != null or w.is_shield or w.alive_count() < 3 or w.is_stub() or (w == gave_up and gave_up_t > 0.0):
+				continue
+			# (A loose thing of the arena's, an amphora, a stool, MapProps: for one who has lost the weapon he came with, not for one sent in to fight with his fists.)
+			if not came_armed and w.design.get("prop") != null:
 				continue
 			# (To its grip, where the hand has to close: measured to the weapon's middle, a giant
 			# stood over a broken hammer with its grip two metres off and went on standing there.)

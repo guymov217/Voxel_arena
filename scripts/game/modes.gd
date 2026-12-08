@@ -147,7 +147,7 @@ func setup(opts: Dictionary) -> void:
 	for i in players.size():
 		var p: Dictionary = players[i]
 		var team := int(side_of[i]) if teams_chosen else player_team(mode, i)
-		var pos := _side_pos(team) if teams_chosen else spawn_pos(i, total)
+		var pos := _side_pos(team) if teams_chosen else _start_pos(i, total, team)
 		var spec := {"kind": p.kind, "peer": p.get("peer", -1), "name": p.name, "loadout": p.loadout, "team": team, "pos": pos, "yaw": atan2(-pos.x, -pos.z), "color": TEAM_COLORS[team % TEAM_COLORS.size()], "skin": p.get("skin"), "build": p.get("build", ""), "slot": i, "mods": p.get("mods", {})}
 		if late_in and p.kind == "remote":
 			staged.append(spec)
@@ -185,8 +185,10 @@ func setup(opts: Dictionary) -> void:
 			spawn_bots(bots, players.size(), total)
 	match mode:
 		"hill":
-			hill = {"p": Vector3.ZERO, "r": 2.4, "need": 20.0, "score": {}, "king": null}
-			_ring(Vector3.ZERO, 2.4, Color(0.95, 0.8, 0.3, 0.5))
+			# (On a map the hill is where the map puts it: its middle is an altar, or the barrier of a track.)
+			var hill_at := ArenaMap.hill_of(m.arena.theme) if m.on_map() else Vector3.ZERO
+			hill = {"p": hill_at, "r": 2.4, "need": 20.0, "score": {}, "king": null}
+			_ring(hill_at, 2.4, Color(0.95, 0.8, 0.3, 0.5))
 	if respawns():
 		dm = {"t": 0.0, "kills": {}, "deaths": {}, "fell": {}}
 	m._banner(TITLES.get(mode, "Fight!"), (Loc.t("Most kills in %d minutes") % int(time_s / 60.0) if time_s > 0.0 else LABELS.get(mode, "Wave 1" if coop_like(mode) else "")))
@@ -214,11 +216,26 @@ func _bot_mods() -> Dictionary:
 	var d := difficulty
 	return {"strength": 1.0 + (d - 0.7) * 0.8, "speed": 1.0 + (d - 0.7) * 0.5, "toughness": 1.0 + (d - 0.7) * 0.6} if d >= 0.7 else {}
 
-## The next place on a side, in a line on his half of the sand.
+## The next place on a side, in a line on his half of the sand; on a map, the next of his side's gate (the first side the west gate's, the other the east's).
 func _side_pos(team: int) -> Vector3:
 	var k: int = side_next[team]
 	side_next[team] += 1
+	if m.on_map():
+		return m.map_place("a" if team == 0 else "b", k)
 	return TeamSetup.spawn_pos(team, k, int(side_total[team]))
+
+## Where the `idx`-th of `total` fighters comes in. In the colosseum, on a ring about the middle (spawn_pos). On a map: where the fight has two sides (teams; the players against the
+## waves) each side at its gate, the first side the west gate's; where it is everyone for himself (a duel, the free for all, the hill, the king) at the places spread over the court.
+var map_next := {}   # side ("a", "b") -> how many have been given a place at its gate
+func _start_pos(idx: int, total: int, team: int) -> Vector3:
+	if not m.on_map():
+		return spawn_pos(idx, total)
+	if mode == "teams" or coop_like(mode) or mode == "endless":
+		var side := "a" if team % 2 == 0 else "b"
+		var k: int = map_next.get(side, 0)
+		map_next[side] = k + 1
+		return m.map_place(side, k)
+	return m.map_place("ring", idx)
 
 func spawn_bots(n: int, offset: int, total: int) -> void:
 	var names: Array = pair_names if not pair_names.is_empty() else Data.modes.get("botNames", ["Crixus"])
@@ -230,7 +247,7 @@ func spawn_bots(n: int, offset: int, total: int) -> void:
 	for i in n:
 		var idx := offset + i
 		var team := 1 if coop_like(mode) else (idx % 2 if mode == "teams" else idx)
-		var pos := spawn_pos(idx, total)
+		var pos := _start_pos(idx, total, team) if not (teams_chosen and i < bot_teams.size()) else Vector3.ZERO
 		if teams_chosen and i < bot_teams.size():
 			team = int(bot_teams[i])
 			pos = _side_pos(team)
@@ -274,6 +291,10 @@ func spawn_hunt_wave() -> void:
 			var a := float(i) / maxf(1.0, total) * TAU + PI
 			i += 1
 			var pos := Vector3(sin(a) * 7.5, 0.1, cos(a) * 7.5)
+			if m.on_map():
+				# (A map: the beasts are let in at the east gate, the great one at its clear places.)
+				pos = m.map_place("b", i - 1, bool(g.get("boss", false)))
+				pos.y = 0.1
 			var scale := float(sp.get("scale", 1.0)) * float(g.get("scaleMul", 1.0)) * (1.15 if g.get("boss", false) else 1.0)
 			var spec := {"kind": "beast", "beast": g.beast, "scale": scale, "name": g.get("name", sp.get("name", g.beast)), "boss": g.get("boss", false), "team": 1, "pos": pos, "yaw": atan2(-pos.x, -pos.z)}
 			if staged:
@@ -568,7 +589,7 @@ func check(dt: float) -> void:
 	if m.coming > 0:
 		return
 	# One who has lain unable to stand for a while is out (Match._unfit), as in any bout.
-	var alive: Array = m.entities.filter(func(e): return e.f.alive and not m._unfit(e, dt) and not e.get("harmless", false))
+	var alive: Array = m.entities.filter(func(e): return e.f.alive and not m._unfit(e, dt) and not m.out_of_it(e))   # (one who has given himself up is out when he has been seen to: Match.yielded_out)
 	var humans_alive: Array = m.humans().filter(func(e): return e.f.alive and not e.f.petrified and float(e.get("unfit_t", 0.0)) < Match.UNFIT_OUT)
 	# A fight on a clock ends on the clock, whoever is standing.
 	if time_s > 0.0:
@@ -642,7 +663,8 @@ func check(dt: float) -> void:
 				var n := mini(5, ceili(wave * 0.7) + m.players_count - 1)
 				spawn_bots(n, m.entities.size(), m.entities.size() + n)
 				if wave % 3 == 0:
-					m.bring_in([{"kind": "beast", "beast": "lion", "team": 1, "pos": Vector3(0, 0.1, 12), "yaw": PI}])
+					var den: Vector3 = m.map_place("b", 0, true) + Vector3(0, 0.08, 0) if m.on_map() else Vector3(0, 0.1, 12)
+					m.bring_in([{"kind": "beast", "beast": "lion", "team": 1, "pos": den, "yaw": ArenaMap.face_middle(den) if m.on_map() else PI}])
 					m.feed.emit(Loc.t("Wave %d: the lions join in!") % wave)
 			return
 	if m.entities.size() < 2:

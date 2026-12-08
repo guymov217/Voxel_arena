@@ -6,7 +6,7 @@ the synthesised version stays as its fallback.
 
 The band, every voice a recording (all CC0, see art/CREDITS.md):
   - frame drum, darbuka (the dum and the tek), tambourine (the riq's jingles), war toms and
-    bass drum, suspended cymbal, hand claps, a smith's anvil, gong and tubular bells
+    bass drum, suspended cymbal, finger cymbals, hand claps, a smith's anvil, gong and tubular bells
     (Versilian Community Sample Library);
   - folk harp and plucked psaltery (the lyre), alto recorder (VCSL); oboe (the aulos, a double
     reed); horn, trombone, tuba and trumpet (the cornu and the tuba of the arena); violins,
@@ -56,6 +56,9 @@ STATES = {
     "beast": dict(bpm=132, scale=PHRYGIAN, root=F3, drum=0.55, toms=0.75, toms_pat=[2, 0, 1, 0, 0, 1, 2, 0, 2, 0, 1, 1, 0, 1, 2, 1], riq=0.45, drone=0.45, drone_kind="tremolo", pipe=0.35, bass=0.55, strings=0.35, fills=0.8, density=0.35, chords=[0, 0, 0, 1], bars=16),
     "boss": dict(bpm=136, drum=1.0, riq=0.7, drone=0.5, lyre=0.25, horn=0.65, bass=0.9, strings=0.6, stab=0.7, fills=1.0, density=0.55, bars=16, root=D3, scale=SCALE),
     "boss2": dict(bpm=140, scale=SCALE, root=CS3, drum=0.85, toms=0.65, toms_pat=[2, 0, 0, 0, 2, 0, 1, 0, 2, 0, 0, 0, 2, 0, 1, 1], riq=0.55, drone=0.4, choir=0.5, horn=0.55, bass=0.75, strings=0.5, stab=0.55, fills=0.9, density=0.5, chords=[0, 0, 1, 1, 0, 0, 3, 1], bars=16),
+    # The Temple Court (the Wrath of Mars): a procession to the altar at dusk. Slow war drums and a gong, the
+    # temple's finger cymbals, the double pipe's lament over a chorale of the cornu and the tuba, in Phrygian.
+    "temple": dict(bpm=108, scale=PHRYGIAN, root=C3, drum=0.5, toms=0.7, toms_pat=[2, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 0, 1, 0, 1, 0], zill=0.75, drone=0.5, drone_kind="tremolo", pipe=0.5, choir=0.5, bass=0.65, strings=0.4, stab=0.3, toll=0.6, toll_every=4, fills=0.8, density=0.34, chords=[0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 1, 0, 3, 1, 0, 0], bars=16),
     "victory": dict(bpm=104, drum=0.6, riq=0.6, drone=0.4, lyre=0.6, horn=0.8, horn_kind="trumpet", density=0.7, bars=2, once=True, root=D3, scale=SCALE),
     "defeat": dict(bpm=58, scale=AEOLIAN, root=D3, toll=0.7, drone=0.4, strings=0.5, horn=0.6, line=[[0, 4, 5], [6, 3, 4], [10, 2, 6], [16, 1, 5], [22, 0, 10]], density=0.0, chords=[3, 0], bars=2, once=True),
 }
@@ -67,7 +70,7 @@ BASS_ON = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0]
 ARP = [0, 2, 4, 7, 4, 2, 4, 2]
 # How loud each piece sits (RMS of the mix), as the synthesised ones: the menu quiet, a boss loud.
 LOUD = {"menu": 0.045, "menu2": 0.05, "yard": 0.052, "yard2": 0.058, "yard3": 0.053, "forge": 0.04,
-        "fight": 0.13, "fight2": 0.145, "fight3": 0.14, "beast": 0.15, "boss": 0.155, "boss2": 0.165,
+        "fight": 0.13, "fight2": 0.145, "fight3": 0.14, "beast": 0.15, "boss": 0.155, "boss2": 0.165, "temple": 0.14,
         "victory": 0.09, "defeat": 0.064}
 
 
@@ -284,8 +287,8 @@ def perform(name, st, B, rng):
                     ev.append((hum(t0), "tek", None, 0.35 + 0.5 * drum * (1.0 if s % 4 == 0 else 0.8), None))
             if riq > 0 and s % 2 == 1:
                 ev.append((hum(t0), "riq", None, 0.3 + 0.6 * riq * (1.0 if s % 4 == 3 else 0.7), None))
-            if st.get("bass", 0.0) > 0 and BASS_ON[s]:
-                n = midi(sc, rt, BASS[s] + c, -1)
+            if st.get("bass", 0.0) > 0 and st.get("bass_on", BASS_ON)[s]:
+                n = midi(sc, rt, st.get("bass_pat", BASS)[s] + c, -1)
                 ev.append((hum(t0, 0.003), "bass", n, 0.5 + 0.5 * st["bass"], step * 1.9))
                 if st["bass"] >= 0.6:
                     ev.append((hum(t0, 0.003), "bass_bow", n + 12, 0.4 + 0.4 * st["bass"], step * 0.9))
@@ -309,6 +312,9 @@ def perform(name, st, B, rng):
                         ev.append((hum(t0, 0.004), "timp", None, 0.5 * st["toms"], None))
             if st.get("anvil", 0.0) > 0 and st["anvil_pat"][s]:
                 ev.append((hum(t0, 0.004), "anvil", None, (0.4 + 0.6 * st["anvil"]) * (1.0 if s % 8 == 0 else 0.7), None))
+            if st.get("zill", 0.0) > 0 and s in (4, 12):
+                # (The temple's finger cymbals, on two and four.)
+                ev.append((hum(t0, 0.004), "zill", None, (0.3 + 0.6 * st["zill"]) * (1.0 if s == 12 else 0.75), None))
             if st.get("clap", 0.0) > 0 and s in (4, 12):
                 ev.append((hum(t0, 0.004), "clap", None, 0.4 + 0.6 * st["clap"], None))
             if st.get("arp", 0.0) > 0 and s % 2 == 0:
@@ -350,7 +356,7 @@ def perform(name, st, B, rng):
                 ev.append((hum((bar * 16 + k) * step), inst, midi(sc, rt, d2, 0 if inst == "horn" else 1), 0.45 + 0.5 * st["horn"], step * 6))
                 if inst == "trumpet":
                     ev.append((hum((bar * 16 + k) * step), "horn", midi(sc, rt, d2, 0), 0.4 + 0.4 * st["horn"], step * 6))
-        if st.get("toll", 0.0) > 0:
+        if st.get("toll", 0.0) > 0 and bar % int(st.get("toll_every", 1)) == 0:
             ev.append((bar * bar_s, "bell", midi(sc, rt, c, 0), 0.5 + 0.4 * st["toll"], min(4.0, bar_s)))
             ev.append((bar * bar_s, "gong", None, 0.4 * st["toll"], None))
     for nt in st.get("line", []):

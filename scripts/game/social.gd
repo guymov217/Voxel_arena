@@ -786,10 +786,18 @@ func taunt(e: Dictionary) -> bool:
 ## "option A", for the man who cannot really fight): after YIELD_T s of it, or YIELD_BLEED_T s with the blood under YIELD_BLOOD (he is bleeding out), he gives himself up: crouched, his hands down and open,
 ## a groan and a line in the feed, and harmless from then on (the bots leave him be, the bout is won when no one else is left to fight). A bot's own, a man not made to give in (a boss, a giant, a berserker that
 ## cannot be stopped) never does. Whoever strikes him still can: it is for the man who strikes to show mercy.
+## The owner, of it in the game: "when they give in they are to go down on their knees and beg, and the fight is to end". So he goes down on his knees (Fighter.kneeling: `kneel` in the
+## pose), bows and comes up again as he begs, cries out for his life every PLEA_EVERY seconds (a voice, and words in the feed every other time), and YIELD_OUT seconds after he gave in he is
+## out of the fight for the rules that end it (Match.yielded_out: the campaign's round, the circus, a fight of the Arena; training brings the next man in): a bout whose last foe is on his
+## knees is won. Struck down from his knees he is a man to be fought again, and gives in again if he gets up with no hand to fight with.
 const YIELD_T := 3.0
 const YIELD_BLEED_T := 1.0
 const YIELD_BLOOD := 40.0
 const YIELD_MAX_S := 1.3
+const YIELD_OUT := 2.5
+const PLEA_FIRST := 1.0
+const PLEA_EVERY := 2.6
+const PLEAS := ["Mercy!", "I yield! Spare me!", "No more, I beg you!", "Spare my life!"]
 static var yield_on := true
 func _yield_check(e: Dictionary, c: Fighter, dt: float) -> void:
 	if e.get("yielded", false):
@@ -805,14 +813,28 @@ func _yield_check(e: Dictionary, c: Fighter, dt: float) -> void:
 	if float(e.yield_t) >= (YIELD_BLEED_T if c.blood < YIELD_BLOOD else YIELD_T):
 		e.yielded = true
 		e.harmless = true
+		e.yield_at = m.time
+		e.plea_at = m.time + PLEA_FIRST
+		e.pleas = 0
 		e.erase("yield_t")
 		m.feed.emit(Loc.t("%s yields") % c.display_name)
 		m.say(c, "pain", 0.9, "hurt")
 
-## His hands low and open, crouched, standing where he is: nothing else of what the bot asks of him.
+## A man on his knees begs: a cry every PLEA_EVERY seconds, and every other time his words in the feed (no dice in it: the fight is the same fight whoever begs).
+func _beg(e: Dictionary, c: Fighter) -> void:
+	if m.time < float(e.get("plea_at", INF)):
+		return
+	var n := int(e.get("pleas", 0))
+	e.pleas = n + 1
+	e.plea_at = m.time + PLEA_EVERY
+	m.say(c, "pain", 0.75 if n == 0 else 0.5, "hurt")
+	if n % 2 == 0:
+		m.feed.emit('%s: "%s"' % [c.display_name, Loc.t(PLEAS[(int(e.get("id", 0)) + n / 2) % PLEAS.size()])])
+
+## On his knees where he is, his hands low and open before him: nothing else of what the bot asks of him.
 static func yield_pose(inp: Dictionary) -> Dictionary:
 	var out := inp.duplicate()
-	out.merge({"main": {"x": 0.3, "y": -0.6}, "off": {"x": -0.3, "y": -0.6}, "crouch": true, "power": false, "thrust": 0.0, "offThrust": 0.0, "mz": 0.0, "mx": 0.0, "kick": false, "grab": false, "throw": false, "shove": false, "sprint": false}, true)
+	out.merge({"main": {"x": 0.3, "y": -0.6}, "off": {"x": -0.3, "y": -0.6}, "crouch": true, "kneel": true, "power": false, "thrust": 0.0, "offThrust": 0.0, "mz": 0.0, "mx": 0.0, "kick": false, "grab": false, "throw": false, "shove": false, "sprint": false}, true)
 	out.erase("jabR")
 	out.erase("jabL")
 	out.erase("jabAt")
@@ -843,10 +865,12 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 		return inp
 	_yield_check(e, c, dt)
 	if e.get("yielded", false) and c.alive:
-		if c.hand_works("R") or c.hand_works("L") or c.state != "stand":
+		if c.hand_works("R") or c.hand_works("L") or (c.state != "stand" and not c.kneeling):
 			e.erase("yielded")   # (a hand that works again, or he is down: he is a man to be fought as before)
 			e.erase("harmless")
+			e.erase("yield_at")
 		else:
+			_beg(e, c)
 			return yield_pose(inp)
 	# A man in his grip: F hurls him (a tap) or slams him (held), not the sword in hand; and what is left of the F that slammed him is not a throw.
 	var mnd = mind_of(e)

@@ -6,6 +6,7 @@ extends Node
 
 const SIZE := 160
 const FILL := 1.6           # of the frame's 2 (-1 to 1) the thing may span: a margin all round
+const LAMP := 0.9           # the lamp held to a weapon for its picture (a light's energy)
 static var cache := {}
 static var _studio: Thumbs = null
 
@@ -65,6 +66,11 @@ static func weapon(rect: TextureRect, d: Dictionary, key: String) -> void:
 		var root := model(d)
 		var mi: Node3D = root.get_child(0)
 		mi.rotation = Vector3(0.0, 0.5, -0.75)
+		# (The weapon's own dark wood and black iron against the stall's dark boards: a lamp held to it from the buyer's side while its picture is made. The same weapon, better lit.)
+		var lamp := DirectionalLight3D.new()
+		lamp.light_energy = LAMP
+		lamp.basis = Basis.looking_at(-Vector3(0.75, 0.55, 1.0).normalized(), Vector3.UP)
+		root.add_child(lamp)
 		return root)
 
 ## The picture of a prosthetic on the smith's counter, as the physician made it and the smith
@@ -134,19 +140,11 @@ static func prosthetic_model(kind: String, part: String, level: int) -> Node3D:
 	g.rotation = Vector3(0.0, 0.6, 0.0) if kind == "peg" else Vector3(0.0, 0.5, -2.2)
 	return root
 
-## The weapon's model as the shop draws it (the voxels, a chain's links and head hung on above
-## the handle): a Node3D with one MultiMeshInstance3D, the grip at the origin.
+## The weapon's model as the shop draws it: the weapon itself as it is drawn in a hand (Weapon.drawing_of: its voxels with their shaped edges and points, in the weapon's own material
+## and colours; a chain's links and head hung on above the handle), a Node3D with one MultiMeshInstance3D, the grip at the origin. It was a likeness in plain cubes and a paint of its
+## own (the user: "the pictures in the smith's shop are not the weapon one gets").
 static func model(d: Dictionary) -> Node3D:
 	var root := Node3D.new()
-	var vs: float = Data.weapon_voxel
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.35
-	mat.metallic = 0.35
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * vs * 0.98
-	bm.material = mat
 	# A chain weapon: its links and head hang on above the handle, as it is carried.
 	var all: Array = d.voxels.duplicate()
 	var c = d.get("chain")
@@ -163,19 +161,9 @@ static func model(d: Dictionary) -> Node3D:
 			hlo = minf(hlo, float(v[1]))
 		for v in c.head.voxels:
 			all.append([v[0], float(v[1]) - hlo + top + 1.0 + gap, v[2], v[3], v[4]])
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = bm
-	mm.instance_count = all.size()
-	for i in all.size():
-		var v: Array = all[i]
-		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(float(v[0]), float(v[1]), float(v[2])) * vs))
-		mm.set_instance_color(i, Weapon.voxel_color(str(v[3]), str(v[4])))
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	# Its box from the voxels themselves (the renderer's own is filled in late, and a picture
-	# framed by it cut the end off a long weapon).
+	var mi := Weapon.drawing_of(d, all)
+	# Its box from the voxels themselves, to the faces of the outermost (the picture is framed by it: the weapon's own, a voxel wider for what is chipped off it, made the picture small).
+	var vs: float = Data.weapon_voxel
 	var lo := Vector3.INF
 	var hi := -Vector3.INF
 	for v in all:

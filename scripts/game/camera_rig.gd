@@ -255,11 +255,9 @@ func watch(points: Array, yaw: float, pitch: float, dt: float) -> void:
 	var fwd := Vector3(sin(yaw), 0, cos(yaw))
 	var rise := clampf(2.3 + dist * 0.3 - sin(pitch) * dist * 0.5, 1.0, dist * 0.95)
 	var want := c - fwd * dist + Vector3(0, rise, 0)
-	var flat := Vector2(want.x, want.z)
-	if flat.length() > WALL_IN:
-		flat = flat.normalized() * WALL_IN
-		want.x = flat.x
-		want.z = flat.y
+	var kept := Arena.limit(want, Arena.RADIUS - WALL_IN)   # (a map's court is a rectangle: Arena.limit)
+	want.x = kept.x
+	want.z = kept.z
 	pos = pos.lerp(want, minf(1.0, dt * 4.0))
 	eye = pos
 	look = look.lerp(c + Vector3(0, 0.8, 0), minf(1.0, dt * 6.0))
@@ -361,10 +359,9 @@ func follow(f, yaw: float, pitch: float, dt: float, aiming := false, foe = null,
 		# Never out past the arena's wall: down at its foot, his chest a hand's width from it, the
 		# way out to the camera started there and ended a finger past the wall, the fight seen
 		# from outside it.
-		var r_eye := Vector2(eye.x, eye.z).length()
-		if r_eye > WALL_IN:
-			eye.x *= WALL_IN / r_eye
-			eye.z *= WALL_IN / r_eye
+		var kept_eye := Arena.limit(eye, Arena.RADIUS - WALL_IN)
+		eye.x = kept_eye.x
+		eye.z = kept_eye.z
 		# The view looks where the mouse points: all the way down at the sand at your feet,
 		# or up at the stands (it used to look at a point two strides ahead, and looking down
 		# hardly tilted it).

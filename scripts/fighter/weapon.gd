@@ -77,6 +77,7 @@ var mass_scale := 1.0
 ## How hard the whole weapon is, its voxels by their weight (a rubber chicken's bronze band is not a bronze
 ## weapon): what a soft one hits like, whatever voxel touches.
 var mean_hardness := 0.5
+var shatters := false              # made of what bursts under a blow (clay, marble): it breaks on the ground or a wall it is thrown at or brought down on too (Combat.report)
 var is_hazard := false             # a trap: a weapon nobody holds, moved by the arena
 var hazard_vel := Vector3.ZERO
 var hazard_spin := Vector3.ZERO
@@ -135,6 +136,7 @@ func setup(d: Dictionary, scale_ := 1.0) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = com
 	inertia = Vector3(maxf(ix, 1e-4), maxf(iy, 1e-4), maxf(iz, 1e-4))
+	shatters = vox.any(func(v): return shatter_of(str(v[3])) > 0.0)
 	stats = d.get("stats", {}).duplicate()
 	if stats.is_empty() and not vox.is_empty():
 		stats = ForgeLib.compute_stats(d)   # a forged weapon: its reach, speed and edges from its voxels
@@ -166,6 +168,26 @@ func setup(d: Dictionary, scale_ := 1.0) -> void:
 	_coat()
 	_torch_flame()
 
+## The voxels a coating is on (their places in `voxels`): the edge and the point, or all but the grip of a weapon that has neither.
+static func coat_points(d: Dictionary, voxels: Array) -> Array:
+	var pts := []
+	for i in voxels.size():
+		if voxels[i][4] == "edge" or voxels[i][4] == "point":
+			pts.append(i)
+	if pts.is_empty():
+		for i in voxels.size():
+			if voxels[i][4] != "grip":
+				pts.append(i)
+	# (A torch burns at its head only: from the voxel row `coatFrom` up.)
+	var from_y := int(d.get("coatFrom", -9999))
+	if from_y > -9999:
+		pts = pts.filter(func(i): return int(voxels[i][1]) >= from_y)
+	return pts
+
+## A coating's tint on a voxel's colour (_vcolor, and the shop's picture of a coated weapon).
+static func coat_tinted(c: Color, coat: String) -> Color:
+	return c.lerp(COAT_TINT[coat], 0.55 if coat == "fire" else 0.4) if COAT_TINT.has(coat) else c
+
 ## A coated weapon looks it: the edge tinted, and flames, drips of venom or a breath of frost
 ## along it as it moves (left behind in the air by a swing).
 const COAT_TINT := {"venom": Color(0.42, 0.85, 0.22), "fire": Color(1.0, 0.32, 0.04), "frost": Color(0.62, 0.86, 1.0)}
@@ -174,18 +196,7 @@ func _coat() -> void:
 	var c: String = design.get("imbue", "")
 	if not COAT_TINT.has(c) or vox.is_empty():
 		return
-	var pts := []
-	for i in vox.size():
-		if vox[i][4] == "edge" or vox[i][4] == "point":
-			pts.append(i)
-	if pts.is_empty():
-		for i in vox.size():
-			if vox[i][4] != "grip":
-				pts.append(i)
-	# (A torch burns at its head only: from the voxel row `coatFrom` up.)
-	var from_y := int(design.get("coatFrom", -9999))
-	if from_y > -9999:
-		pts = pts.filter(func(i): return int(vox[i][1]) >= from_y)
+	var pts := coat_points(design, vox)
 	if pts.is_empty():
 		return
 	for i in pts:
@@ -479,21 +490,60 @@ static func voxel_color(mat: String, type: String) -> Color:
 		c = c.lightened(0.18)
 	return c
 
-func _build_mesh() -> void:
+## The drawing of a weapon's voxels as it is made: a cube a voxel at `vs_`, each in its colour, its edges and points shaped (the tapers) and each of the stuff it is made of, in the
+## body's material. [the MultiMesh, the tapers]. One for the weapon in a hand (_build_mesh) and for the smith's pictures and anvil (drawing_of): what is shown for sale is the weapon sold.
+static func mesh_of(voxels: Array, vs_: float) -> Array:
 	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * vs * 0.98
+	bm.size = Vector3.ONE * vs_ * 0.98
 	bm.material = VoxelPart.body_material()
-	mm = MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.use_custom_data = true
-	mm.mesh = bm
-	mm.instance_count = vox.size()
-	for i in vox.size():
-		var v: Array = vox[i]
-		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(v[0], v[1], v[2]) * vs))
-		mm.set_instance_color(i, voxel_color(v[3], v[4]))
-	_taper_all()
+	var m := MultiMesh.new()
+	m.transform_format = MultiMesh.TRANSFORM_3D
+	m.use_colors = true
+	m.use_custom_data = true
+	m.mesh = bm
+	m.instance_count = voxels.size()
+	for i in voxels.size():
+		var v: Array = voxels[i]
+		m.set_instance_transform(i, Transform3D(Basis(), Vector3(v[0], v[1], v[2]) * vs_))
+		m.set_instance_color(i, voxel_color(v[3], v[4]))
+	var tp := taper_of(voxels)
+	for i in voxels.size():
+		m.set_instance_custom_data(i, custom_of(str(voxels[i][3]), tp[i]))
+	return [m, tp]
+
+## The box of a weapon's voxels in its own space, a voxel and a half wider all round: chipped voxels are scaled to nothing, which would shrink the auto box (see VoxelPart).
+static func mesh_box(voxels: Array, vs_: float) -> AABB:
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for v in voxels:
+		var q := Vector3(v[0], v[1], v[2]) * vs_
+		lo = lo.min(q); hi = hi.max(q)
+	return AABB(lo - Vector3.ONE * vs_, hi - lo + Vector3.ONE * vs_ * 2.0) if not voxels.is_empty() else AABB()
+
+## A design's voxels drawn as the weapon made of them is drawn in a hand, with no body to it (the smith's pictures, his anvil, the weapon turned round to look at): the same cubes, colours,
+## shaped edges and points, the same material and stitched grip, a coating's tint on its edge. The user: "the pictures in the smith's shop are not the weapon one gets" (they were plain
+## cubes in a paler paint of their own: no points, no edges, light wood for dark, grey iron for black). `voxels`: the design's own, or those with a chain's links and head hung on (Thumbs.model).
+static func drawing_of(d: Dictionary, voxels: Array = []) -> MultiMeshInstance3D:
+	var all: Array = voxels if not voxels.is_empty() else (d.get("voxels", []) as Array)
+	var vs_: float = Data.weapon_voxel
+	var made := mesh_of(all, vs_)
+	var m: MultiMesh = made[0]
+	var coat := String(d.get("imbue", ""))
+	if COAT_TINT.has(coat):
+		for i in coat_points(d, all):
+			m.set_instance_color(i, coat_tinted(voxel_color(all[i][3], all[i][4]), coat))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = m
+	mmi.set_instance_shader_parameter("held_item", 1.0)
+	if not all.is_empty():
+		mmi.custom_aabb = mesh_box(all, vs_)
+		m.custom_aabb = mmi.custom_aabb
+	return mmi
+
+func _build_mesh() -> void:
+	var made := mesh_of(vox, vs)
+	mm = made[0]
+	taper = made[1]
 	for i in vox.size():
 		mm.set_instance_custom_data(i, _custom(i))
 	var mmi := MultiMeshInstance3D.new()
@@ -503,13 +553,8 @@ func _build_mesh() -> void:
 	vis = mmi
 	mmi.set_instance_shader_parameter("held_item", 1.0)
 	# Fixed box: chipped voxels are scaled to nothing, which would shrink the auto box (see VoxelPart).
-	var lo := Vector3.INF
-	var hi := -Vector3.INF
-	for v in vox:
-		var q := Vector3(v[0], v[1], v[2]) * vs
-		lo = lo.min(q); hi = hi.max(q)
 	if not vox.is_empty():
-		mmi.custom_aabb = AABB(lo - Vector3.ONE * vs, hi - lo + Vector3.ONE * vs * 2.0)
+		mmi.custom_aabb = mesh_box(vox, vs)
 		mm.custom_aabb = mmi.custom_aabb
 	add_child(mmi)
 	# A fast swing leaves a faint sweep in the air behind what cuts (swing_trail.gd; drawing only).
@@ -519,21 +564,27 @@ func _build_mesh() -> void:
 ## The sharp voxels' taper (VoxelPart.taper_code), from the weapon as it was made: when sharp
 ## voxels break off, the ones left behind them are not sharpened (the edge is broken, not new).
 var taper := PackedInt32Array()
-func _taper_all() -> void:
+static func taper_of(voxels: Array) -> PackedInt32Array:
 	var cells := {}
 	var faces := {}
-	for v in vox:
+	for v in voxels:
 		var k := Vector3i(roundi(float(v[0])), roundi(float(v[1])), roundi(float(v[2])))
 		cells[k] = str(v[4])
 		# (A sixth entry: the way the smith set the edge or point to face, ForgeLib.face_of.)
 		var f := ForgeLib.face_of(v)
 		if f >= 0:
 			faces[k] = f
-	taper.resize(vox.size())
+	var out := PackedInt32Array()
+	out.resize(voxels.size())
 	var memo := {}
-	for i in vox.size():
-		var k := Vector3i(roundi(float(vox[i][0])), roundi(float(vox[i][1])), roundi(float(vox[i][2])))
-		taper[i] = VoxelPart.taper_code(cells, k, int(faces.get(k, -1)), faces, memo)
+	for i in voxels.size():
+		var k := Vector3i(roundi(float(voxels[i][0])), roundi(float(voxels[i][1])), roundi(float(voxels[i][2])))
+		out[i] = VoxelPart.taper_code(cells, k, int(faces.get(k, -1)), faces, memo)
+	return out
+
+## A voxel's custom data as the weapon is made: its kind and its taper (_custom adds what has come to it since: fire, acid, blood).
+static func custom_of(mat: String, taper_: int) -> Color:
+	return VoxelPart.kind_data(VoxelPart.kind_of_material(mat), 0, taper_)
 
 ## A voxel's custom data for the shader: its kind and taper, and while it lies in fire or acid
 ## (set_burn) how hot it glows and how poisoned.
@@ -581,7 +632,7 @@ func _vcolor(i: int) -> Color:
 	var c := voxel_color(vox[i][3], vox[i][4])
 	var coat: String = design.get("imbue", "")
 	if _coat_pts.has(i) and COAT_TINT.has(coat):
-		c = c.lerp(COAT_TINT[coat], 0.55 if coat == "fire" else 0.4)
+		c = coat_tinted(c, coat)
 	if dull > 0.0 and (vox[i][4] == "edge" or vox[i][4] == "point"):
 		c = c.lerp(RUST, dull * 0.75)
 	if bloodied.has(i):
@@ -943,7 +994,8 @@ func knock(index: int, score: float) -> Dictionary:
 	for i in worn:
 		if not idx.has(i):
 			idx.append(i)
-	idx = sparing(idx)
+	if shatter_of(str(vox[index][3])) <= 0.0:
+		idx = sparing(idx)   # (what shatters is not spared: it breaks where it is struck, into as many pieces as it will)
 	if idx.is_empty():
 		return {}
 	var voxels := remove_voxels(idx)
@@ -1171,11 +1223,21 @@ func chip_indices(index: int, score: float) -> Array:
 	if score < CHIP_THRESHOLDS[0]:
 		return []
 	var r := 1.5 if score >= CHIP_THRESHOLDS[2] else (1.0 if score >= CHIP_THRESHOLDS[1] else 0.0)
+	# What shatters (baked clay, marble: `shatter` in data/materials.json, the loose things of the arenas, MapProps) goes in a burst about the blow, the wider the harder it was: an
+	# amphora is gone in a blow or two, a marble bust in a few. Steel, wood and the rest chip as they did.
+	var sh := shatter_of(str(v[3]))
+	if sh > 0.0:
+		r = maxf(r, minf(SHATTER_MAX, sqrt(score) * sh))
 	var out := []
 	for i in vox.size():
 		if alive[i] and Vector3(vox[i][0], vox[i][1], vox[i][2]).distance_to(Vector3(v[0], v[1], v[2])) <= r:
 			out.append(i)
 	return out
+
+## How readily a material bursts under a blow (0: it only chips).
+const SHATTER_MAX := 9.0   # voxels: the most of it one blow takes, about the place it landed
+static func shatter_of(mat: String) -> float:
+	return float(Data.material(mat).get("shatter", 0.0))
 
 static func chip_score(j: float, own_hardness: float, other_hardness: float) -> float:
 	return (j * (0.4 + other_hardness)) / (own_hardness + 0.15)

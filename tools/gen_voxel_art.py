@@ -429,6 +429,17 @@ def build_arena():
     s.put(banner & (emblem | fringe | (np.abs(np.abs(pc) - 0.3) < 0.05)), pack("gold", GOLD))
     s.carve(banner & (Y < 0.8) & ~fringe)
     s.put(band(14.8, 14.9) & (Y >= 1.75) & (Y < 1.85) & (np.abs(pc) < 0.45), pack("bronze", BRONZE))
+    # The beasts' cages: in four of the picture panels (52.5, 142.5, 232.5 and 322.5 degrees) a barred arch let into the wall, a dark recess behind iron bars with a rusted cross-bar, framed in marble.
+    for c_deg in (52.5, 142.5, 232.5, 322.5):
+        lat = dang(th, 2 * math.pi, math.radians(c_deg)) * 15.0
+        arch = (np.abs(lat) < 0.78) & (Y >= 0.3) & (Y < 0.85 + np.sqrt(np.maximum(0.0, 0.78 ** 2 - lat ** 2)))
+        outer = (np.abs(lat) < 0.96) & (Y >= 0.3) & (Y < 0.85 + np.sqrt(np.maximum(0.0, 0.96 ** 2 - lat ** 2)))
+        inner = band(14.9, 15.55)
+        s.carve(arch & inner)
+        s.put(arch & band(15.5, 15.62), plain("stone", (0.05, 0.045, 0.045), 0.1, 0.1, seed=320))
+        s.put(outer & ~arch & band(14.88, 15.1), ashlar("marble", MARBLE, 0.5, 0.3, 0.05, seed=321, mortar=0.9))
+        bars = arch & band(14.95, 15.05) & (np.abs(np.mod(lat + 0.8, 0.2) - 0.1) < 0.05)
+        s.put(bars | (arch & band(14.95, 15.05) & (np.abs(Y - 0.75) < 0.05)), rusty(IRON, seed=322, amount=0.5))
     # A balustrade along the top of the wall.
     s.put(band(15.0, 15.2) & (Y >= 2.0) & (Y < 2.1), pack("marble", MARBLE))
     s.put(band(15.0, 15.2) & (Y >= 2.4) & (Y < 2.5), plain("marble", MARBLE, 0.03, 0.04, seed=9))
@@ -474,32 +485,14 @@ def build_arena():
             letter |= (col == cx) & (row == cy)
         s.put(insc & letter & (u < 14.8), pack("gold", GOLD))
 
-    # -- the Emperor's box, north (+z).
+    # -- the Emperor's box, north (+z): the body it stands on and the stands cut away behind it; the box itself (columns, pediment, eagle, hangings) is a finer model of its own
+    # (tools/gen_arena_plus.py: pulvinar, 5 cm), put on it by scripts/game/arena.gd.
     ax = np.abs(x)
-    boxreg = (ax < 2.3) & (z >= 15.9) & (z < 18.5)
-    s.carve((ax < 2.6) & (z >= 15.8) & (z < 18.8) & (Y >= 3.6))
-    s.put(boxreg & (Y < 3.6) & (Y >= 2.0), ashlar("stone", TRAVERTINE, 0.6, 0.3, seed=50))
-    front = (ax < 2.3) & (z >= 15.9) & (z < 16.0) & (Y >= 2.6) & (Y < 3.5)
+    s.carve((ax < 4.3) & (z >= 15.8) & (z < 20.3) & (Y >= 3.5))
+    s.put((ax < 4.1) & (z >= 15.9) & (z < 20.2) & (Y < 3.5) & (Y >= 2.0), ashlar("stone", TRAVERTINE, 0.6, 0.3, seed=50))
+    front = (ax < 4.1) & (z >= 15.9) & (z < 16.0) & (Y >= 2.6) & (Y < 3.4)
     s.put(front, plain("plaster", RED, 0.03, 0.06, seed=51))
-    s.put(front & ((Y < 2.7) | (Y >= 3.4) | (ax >= 2.2) | (np.abs(np.mod(x + 0.75, 1.5) - 0.75) < 0.06)), pack("gold", GOLD))
-    tiles = (np.mod(np.floor(x / 0.3) + np.floor(z / 0.3), 2) == 0)
-    floor_ = boxreg & (Y >= 3.5) & (Y < 3.6)
-    s.put(floor_ & tiles, plain("marble", MARBLE, 0.02, 0.03, seed=52))
-    s.put(floor_ & ~tiles, plain("marble", (0.55, 0.30, 0.36), 0.03, 0.04, seed=53))
-    rail = (Y >= 3.6) & (Y < 4.2) & (((z >= 15.9) & (z < 16.0) & (ax < 2.3)) | ((ax >= 2.2) & (ax < 2.3) & (z >= 15.9) & (z < 18.5)))
-    bal = (Y >= 4.1) | (Y < 3.7) | (np.mod(np.floor((x + z) / vs), 3) == 0)
-    s.put(rail & bal, pack("marble", MARBLE))
-    s.put(rail & (Y >= 4.1), pack("gold", GOLD))
-    for px_ in (-2.2, 2.1):
-        for pz in (15.9, 18.3):
-            s.put((x >= px_) & (x < px_ + 0.2) & (z >= pz) & (z < pz + 0.2) & (Y >= 3.6) & (Y < 6.0), plain("gold", GOLD, 0.02, 0.02, seed=54))
-    back = (ax < 2.3) & (z >= 18.5) & (z < 18.7) & (Y >= 3.6) & (Y < 6.0)
-    s.put(back, plain("cloth", PURPLE, 0.03, 0.1, seed=55))
-    s.put(back & (np.abs(np.mod(x + 0.25, 0.5) - 0.25) < 0.05), pack("gold", GOLD))
-    s.put((ax < 2.5) & (z >= 15.7) & (z < 18.7) & (Y >= 6.0) & (Y < 6.2), plain("cloth", PURPLE, 0.03, 0.08, seed=56))
-    val = (ax < 2.5) & (z >= 15.7) & (z < 15.8) & (Y >= 5.8) & (Y < 6.0)
-    s.put(val & (np.mod(np.floor(x / vs), 2) == 0), pack("gold", GOLD))
-    s.put(val & (Y >= 5.9) & (np.mod(np.floor(x / vs), 2) == 1), pack("cloth", PURPLE))
+    s.put(front & ((Y < 2.7) | (Y >= 3.3) | (ax >= 4.0) | (np.abs(np.mod(x + 0.75, 1.5) - 0.75) < 0.06)), pack("gold", GOLD))
 
     # -- the arcade: columns, arches, the cornice on top, the flagpoles.
     ci = np.round(th / (2 * math.pi / COLS))
@@ -516,6 +509,9 @@ def build_arena():
     s.put(band(23.7, 24.5) & (Y >= 9.6) & (Y < 9.9), ashlar("marble", MARBLE, 1.4, 0.3, 0.04, seed=62, mortar=0.9))
     s.put(band(23.6, 24.6) & (Y >= 9.9) & (Y < 10.0), pack("marble", MARBLE))
     s.put(band(23.65, 24.55) & (Y >= 9.6) & (Y < 9.7), pack("plaster", RED))
+    # A gilt shield on the arcade's face over every column (the bronze clipei of the attic), seen from the sand as a string of gold.
+    s.put((d < 0.27) & band(23.8, 23.9) & (Y >= 9.05) & (Y < 9.5), pack("gold", GOLD))
+    s.put((d < 0.12) & band(23.75, 23.8) & (Y >= 9.2) & (Y < 9.4), pack("bronze", BRONZE))
     fi = np.round(th / (2 * math.pi / 16)) * 2 * math.pi / 16
     fd = np.sqrt((x - np.sin(fi) * 24.4) ** 2 + (z - np.cos(fi) * 24.4) ** 2)
     s.put((fd < 0.07) & (Y >= 10.0) & (Y < 12.0), pack("bronze", BRONZE))
@@ -565,6 +561,36 @@ def brazier(s):
     x, y, z = s.grids()
     lump = (y < 1.42 + 0.08 * vnoise(x, 0 * y, z, 0.08, 73)) & s.lathe_mask((0, 0, 0), lambda t: 0.14 + 0.24 * np.sqrt(t) - 0.04, 1.25, 1.52)
     s.put(lump, coals)
+
+
+def stain(s, mask, k=0.68):
+    """Weathering that is a stain and not a hole: the voxels of `mask` that exist keep their own material and colour, darkened by `k`
+    (a constant dark colour reads as black against pale marble in the game's sun, and a carved hole is a black fleck as well)."""
+    def f(ix, iy, iz, x_, y_, z_):
+        v = s.c[ix, iy, iz]
+        ch = [np.round(np.clip(((v >> sh) & 255).astype(np.float32) / 255.0 * k * w, 0.0, 1.0) * 255.0).astype(np.uint32) for sh, w in ((16, 1.0), (8, 0.96), (0, 0.9))]
+        return (v & np.uint32(0xFF000000)) | (ch[0] << 16) | (ch[1] << 8) | ch[2]
+    s.recolor(mask, f)
+
+
+def fire_pit(s):
+    """A sacrificial fire pit let into the paving (1.7 m across, 0.36 high): a ring of dark travertine blocks with a pale coping round a bed of glowing coals."""
+    x, y, z = s.grids()
+    r = np.sqrt(x * x + z * z)
+    ring = (r < 0.84) & (r > 0.54) & (y < 0.3)
+    s.put(ring, ashlar("stone", TRAV_DARK, 0.45, 0.17, 0.06, seed=480, mortar=0.8, radial=True, vs=0.05, dirt=0.8, damp=0.2))
+    s.put((r < 0.88) & (r > 0.5) & (y >= 0.3) & (y < 0.36), pack("stone", (0.62, 0.57, 0.48)))
+
+    def coals(ix, iy, iz, x_, y_, z_):
+        h = hash3(ix, iy, iz, 481)
+        c = np.where((h > 0.5)[:, None], np.array([[1.0, 0.42, 0.08]]), np.array([[0.12, 0.08, 0.06]]))
+        c = c * (0.7 + 0.6 * hash3(ix, iy, iz, 482))[:, None]
+        hot = h > 0.5
+        out = pack("stone", c)
+        out[hot] = pack("ember", c[hot])
+        return out
+    bed = (r <= 0.56) & (y < 0.24 + 0.07 * vnoise(x, 0 * y, z, 0.1, 483))
+    s.put(bed, coals)
 
 
 def gate_door(s):
@@ -1891,8 +1917,232 @@ def forge_sacks(s):
     _put(s, ore, ore_c)
 
 
+def low_wall(s):
+    """A low wall of travertine ashlar, 3 m long, 0.9 high, half a metre thick (the cover of the temple court
+    and of the circus's track): courses of dressed blocks, a capping course standing a little proud, chips out
+    of the corners and a block gone from the top, damp at the foot and the sand splashed up it."""
+    x, y, z = s.grids()
+    stone = ashlar("stone", TRAVERTINE, 0.5, 0.2, 0.07, seed=400, mortar=0.84, radial=False, vs=0.05, dirt=0.5, damp=0.4, streak=0.35)
+    body = (np.abs(x) < 1.48) & (np.abs(z) < 0.25) & (y < 0.82)
+    s.put(body, stone)
+    s.put((np.abs(x) < 1.52) & (np.abs(z) < 0.28) & (y < 0.1), pack("stone", TRAV_DARK))
+    cap = (np.abs(x) < 1.55) & (np.abs(z) < 0.3) & (y >= 0.82) & (y < 0.92)
+    s.put(cap, ashlar("stone", TRAV_DARK, 0.75, 0.1, 0.06, seed=401, mortar=0.86, radial=False, vs=0.05))
+    # The wear: a block gone from the cap at one end, chips out of the corners and along the top.
+    s.carve((x > 0.95) & (x < 1.3) & (y >= 0.86) & (np.abs(z) < 0.2))
+    s.carve((x > 1.3) & (x < 1.5) & (y >= 0.7) & (np.abs(z) > 0.1))
+    ch = (hash3(np.floor(x / 0.05).astype(np.int64), np.floor(y / 0.05).astype(np.int64), np.floor(z / 0.05).astype(np.int64), 402) < 0.04)
+    stain(s, ch & ((np.abs(x) > 1.4) | (np.abs(z) > 0.22)) & (y > 0.12) & (y < 0.8), 0.74)
+    # (The top's chips are stained stone and not holes: a hole in a one-voxel cap is a black fleck in the game's light.)
+    stain(s, ch & (y >= 0.8), 0.8)
+
+
+def altar(s):
+    """The temple's altar, 5 m by 2.6 and 1.45 high: a marble plinth and two steps, a body with a red panel in a gold
+    frame on each long face, a cornice with a horn at every corner, and a bronze bowl of glowing coals on top."""
+    x, y, z = s.grids()
+    mb = ashlar("marble", (0.88, 0.85, 0.79), 0.8, 0.2, 0.05, seed=410, mortar=0.88, radial=False, vs=0.05, dirt=0.3, streak=0.3)
+    s.put((np.abs(x) < 2.5) & (np.abs(z) < 1.3) & (y < 0.2), ashlar("marble", (0.80, 0.77, 0.70), 0.8, 0.2, 0.05, seed=411, mortar=0.88, radial=False, vs=0.05, dirt=0.5, damp=0.3))
+    s.put((np.abs(x) < 2.2) & (np.abs(z) < 1.05) & (y >= 0.2) & (y < 0.45), mb)
+    body = (np.abs(x) < 1.75) & (np.abs(z) < 0.78) & (y >= 0.45) & (y < 1.0)
+    s.put(body, mb)
+    # The panels: red, in a gold frame, on both long faces, and the same on the ends.
+    for sg in (-1, 1):
+        face = (np.abs(x) < 1.35) & (y > 0.58) & (y < 0.9) & (sg * z > 0.7) & (sg * z < 0.8)
+        s.carve(face)
+        s.put(face & (np.abs(x) < 1.35), plain("plaster", RED, 0.03, 0.08, seed=412))
+        frame = face & ((np.abs(x) > 1.27) | (y < 0.64) | (y > 0.84))
+        s.put(frame, pack("gold", GOLD))
+        # a gold laurel wreath in the middle of the panel: a ring.
+        ring = face & (np.abs(np.sqrt(x * x + (y - 0.74) ** 2) - 0.2) < 0.045)
+        s.put(ring, pack("gold", GOLD))
+    for sg in (-1, 1):
+        end = (sg * x > 1.67) & (sg * x < 1.78) & (np.abs(z) < 0.5) & (y > 0.58) & (y < 0.9)
+        s.put(end, plain("plaster", RED, 0.03, 0.08, seed=413))
+    s.put((np.abs(x) < 1.88) & (np.abs(z) < 0.9) & (y >= 1.0) & (y < 1.12), pack("marble", (0.86, 0.83, 0.77)))
+    s.put((np.abs(x) < 1.8) & (np.abs(z) < 0.82) & (y >= 1.12) & (y < 1.2), pack("marble", (0.9, 0.87, 0.81)))
+    # The horns at the four corners, gilt at the tip.
+    for hx in (-1.72, 1.72):
+        for hz in (-0.72, 0.72):
+            s.put(s.cyl_mask((hx, 0, hz), 0.12, 1.2, 1.42), pack("marble", (0.9, 0.87, 0.81)))
+            s.put(s.cyl_mask((hx, 0, hz), 0.12, 1.42, 1.48), pack("gold", GOLD))
+    # The bowl and its coals.
+    br = patina(BRONZE, seed=414, amount=0.2)
+    bowl = s.lathe_mask((0, 0, 0), lambda t: 0.5 + 0.2 * np.sqrt(t), 1.2, 1.38, thick=0.05)
+    s.put(bowl, br)
+    s.put(s.cyl_mask((0, 0, 0), 0.7, 1.36, 1.42, r_in=0.6), pack("gold", GOLD))
+
+    def coals(ix, iy, iz, xx, yy, zz):
+        h = hash3(ix, iy, iz, 415)
+        c = np.where((h > 0.5)[:, None], np.array([[1.0, 0.42, 0.08]]), np.array([[0.12, 0.08, 0.06]]))
+        c = c * (0.7 + 0.6 * hash3(ix, iy, iz, 416))[:, None]
+        out = pack("stone", c)
+        hot = h > 0.5
+        out[hot] = pack("ember", c[hot])
+        return out
+    s.put((y < 1.33 + 0.07 * vnoise(x, 0 * y, z, 0.1, 417)) & s.lathe_mask((0, 0, 0), lambda t: 0.5 + 0.2 * np.sqrt(t) - 0.05, 1.22, 1.4), coals)
+
+
+def column_broken(s):
+    """A fluted marble column broken off at about 2 m, the stump jagged, its base worn; cover on the sand."""
+    x, y, z = s.grids()
+    d = np.sqrt(x * x + z * z)
+    ang = np.arctan2(x, z)
+    top = 1.75 + 0.55 * vnoise(x, 0 * y, z, 0.35, 420) + 0.25 * np.sin(ang * 3.0)
+    shaft = (d < 0.33) & (y >= 0.35) & (y < top)
+    mb = ashlar("marble", (0.84, 0.81, 0.75), 3.0, 0.9, 0.06, seed=421, mortar=0.88, radial=False, vs=0.05, dirt=0.35, streak=0.3)
+    s.put(shaft, mb)
+    flute = np.abs(np.mod(ang * 12 / (2 * math.pi), 1.0) - 0.5) < 0.18
+    s.carve(shaft & flute & (d > 0.28) & (y > 0.6) & (y < top - 0.05))
+    s.put((np.maximum(np.abs(x), np.abs(z)) < 0.45) & (y < 0.2), ashlar("marble", (0.78, 0.75, 0.68), 0.5, 0.2, 0.05, seed=422, radial=False, vs=0.05, dirt=0.5, damp=0.3))
+    s.put((d < 0.4) & (y >= 0.2) & (y < 0.35), pack("marble", (0.82, 0.79, 0.73)))
+    ch = (hash3(np.floor(x / 0.05).astype(np.int64), np.floor(y / 0.05).astype(np.int64), np.floor(z / 0.05).astype(np.int64), 423) < 0.045) & (d > 0.28)
+    stain(s, ch & (y > 0.3), 0.78)
+
+
+def precinct_wall(s):
+    """A length of the temple precinct's wall (2.9 m wide, 3.9 high, a metre thick, its inner face toward +z): travertine
+    ashlar on a plinth, a marble pilaster at each end, a recessed panel of red plaster between them, a cornice with dentils
+    and a course of terracotta tiles on top, weathered, with sand splashed up its foot."""
+    x, y, z = s.grids()
+    stone = ashlar("stone", TRAVERTINE, 0.6, 0.3, 0.07, seed=470, mortar=0.84, radial=False, vs=0.05, dirt=0.5, damp=0.4, streak=0.4)
+    plinth = ashlar("stone", TRAV_DARK, 0.9, 0.25, 0.06, seed=471, mortar=0.86, radial=False, vs=0.05, dirt=0.7, damp=0.5)
+    mar = ashlar("marble", (0.88, 0.85, 0.79), 3.0, 0.6, 0.04, seed=472, mortar=0.9, radial=False, vs=0.05, dirt=0.3, streak=0.3)
+    s.put((np.abs(x) < 1.5) & (z > -0.5) & (z < 0.56) & (y < 0.5), plinth)
+    body = (np.abs(x) < 1.5) & (z > -0.46) & (z < 0.46) & (y >= 0.5) & (y < 3.3)
+    s.put(body, stone)
+    # The pilasters at the ends, with a base and a capital.
+    for sx in (-1, 1):
+        pil = (np.abs(x - sx * 1.3) < 0.2) & (z > 0.4) & (z < 0.58) & (y >= 0.5) & (y < 3.3)
+        s.put(pil, mar)
+        s.put((np.abs(x - sx * 1.3) < 0.25) & (z > 0.38) & (z < 0.62) & (((y >= 0.5) & (y < 0.62)) | ((y >= 3.2) & (y < 3.35))), pack("marble", (0.86, 0.83, 0.77)))
+    # The recessed panel between them: red plaster in a marble frame.
+    panel = (np.abs(x) < 0.95) & (y > 0.95) & (y < 2.85) & (z > 0.3) & (z < 0.5)
+    s.carve(panel & (z > 0.38))
+    s.put(panel & (z > 0.3) & (z <= 0.38), plain("plaster", (0.52, 0.13, 0.1), 0.04, 0.1, seed=473))
+    fr = (np.abs(x) < 1.02) & (y > 0.88) & (y < 2.92) & (z > 0.38) & (z < 0.5) & ~((np.abs(x) < 0.95) & (y > 0.95) & (y < 2.85))
+    s.put(fr, pack("marble", (0.86, 0.83, 0.77)))
+    # A gilt rosette in the middle of the panel.
+    s.put(((x * x + (y - 1.9) ** 2) < 0.16 ** 2) & (z > 0.3) & (z < 0.44), pack("gold", GOLD))
+    s.put(((np.abs(x) - 0.0) ** 2 + (y - 1.9) ** 2 < 0.3 ** 2) & ((x * x + (y - 1.9) ** 2) > 0.26 ** 2) & (z > 0.3) & (z < 0.42), pack("gold", GOLD))
+    # The cornice, dentils under it, and the tiles on top.
+    s.put((np.abs(x) < 1.5) & (z > -0.5) & (z < 0.68) & (y >= 3.3) & (y < 3.55), ashlar("marble", (0.84, 0.81, 0.75), 0.8, 0.25, 0.05, seed=474, mortar=0.9, radial=False, vs=0.05, dirt=0.3))
+    s.put((np.abs(x) < 1.45) & (z > 0.45) & (z < 0.62) & (y >= 3.12) & (y < 3.3) & (np.mod(np.floor(x / 0.1), 2) == 0), pack("marble", (0.82, 0.79, 0.73)))
+    roof = (np.abs(x) < 1.52) & (z > -0.52) & (z < 0.7) & (y >= 3.55) & (y < 3.9 - 0.25 * (z + 0.52) / 1.22)
+    tile = plain("terracotta", TERRA, 0.08, 0.08, seed=475)
+    s.put(roof, tile)
+    s.put(roof & (np.mod(np.floor(x / 0.2), 2) == 0) & (y > 3.7 - 0.25 * (z + 0.52) / 1.22), pack("terracotta", (0.62, 0.32, 0.18)))
+    # The wear: chips from the corners, a block gone now and then.
+    ch = (hash3(np.floor(x / 0.05).astype(np.int64), np.floor(y / 0.05).astype(np.int64), np.floor(z / 0.05).astype(np.int64), 476) < 0.03) & (z > 0.3)
+    stain(s, ch & ~panel & (y > 0.4) & (y < 3.6), 0.78)   # (none on the plaster)
+
+
+def temple_front(s):
+    """The temple the court is the forecourt of (17 m wide, 9.6 high, its face toward +z): three steps, six fluted
+    marble columns, an architrave, a frieze of red metopes between dark triglyphs, a cornice and a pediment with a
+    gilt sun on red, and behind it the cella's wall with the temple's great door, a gilt frame round its dark."""
+    x, y, z = s.grids()
+    mb = ashlar("marble", (0.88, 0.85, 0.79), 0.9, 0.3, 0.05, seed=430, mortar=0.9, radial=False, vs=0.1, dirt=0.35, streak=0.35, damp=0.25)
+    mb2 = ashlar("marble", (0.82, 0.79, 0.72), 0.9, 0.3, 0.06, seed=431, mortar=0.9, radial=False, vs=0.1, dirt=0.5, streak=0.3, damp=0.3)
+    trav = ashlar("stone", TRAVERTINE, 0.9, 0.3, 0.07, seed=432, mortar=0.86, radial=False, vs=0.1, dirt=0.4, streak=0.35)
+    # The steps (the lowest the longest) and the platform they lead to.
+    for k in range(3):
+        s.put((np.abs(x) < 8.4 - 0.15 * k) & (z > -3.1) & (z < 3.1 - 0.35 * k) & (y >= 0.3 * k) & (y < 0.3 * (k + 1)), mb2)
+    top = 0.9
+    # The cella: its wall behind the columns, with the door.
+    cella = (np.abs(x) < 6.2) & (z > -3.0) & (z < 0.7) & (y >= top) & (y < 7.2)
+    door_arch = (x * x + (y - 3.2) ** 2) < 1.4 * 1.4
+    door = (np.abs(x) < 1.4) & ((y < 3.2) | door_arch) & (z > -0.5)
+    s.put(cella & ~door, mb)
+    s.put(door & cella, pack("stone", (0.06, 0.045, 0.04)))
+    s.put(door & (z > 0.45) & (z < 0.7) & (np.abs(x) < 1.4) & (np.abs(x) > 1.15) & (y < 3.2), pack("gold", GOLD))
+    s.put(door & (z > 0.45) & (z < 0.7) & (y > 3.2) & (np.abs(np.sqrt(x * x + (y - 3.2) ** 2) - 1.27) < 0.12), pack("gold", GOLD))
+    # Pilasters on the cella's face between the door and the ends.
+    for px in (-4.5, -2.8, 2.8, 4.5):
+        s.put((np.abs(x - px) < 0.3) & (z > 0.6) & (z < 0.75) & (y >= top) & (y < 6.4), mb2)
+    # The columns: six, fluted, with a base, a capital and an abacus.
+    for cx in (-6.25, -3.75, -1.25, 1.25, 3.75, 6.25):
+        d = np.sqrt((x - cx) ** 2 + (z - 1.7) ** 2)
+        ang = np.arctan2(x - cx, z - 1.7)
+        r_at = 0.5 - 0.07 * np.clip((y - top) / 5.2, 0, 1)
+        shaft = (d < r_at) & (y >= top + 0.2) & (y < 6.1)
+        s.put(shaft, ashlar("marble", (0.9, 0.87, 0.81), 3.0, 1.2, 0.05, seed=433 + int(cx * 4), mortar=0.9, radial=False, vs=0.1, dirt=0.3, streak=0.4))
+        flute = np.abs(np.mod(ang * 16 / (2 * math.pi), 1.0) - 0.5) < 0.2
+        s.carve(shaft & flute & (d > r_at - 0.09) & (y > top + 0.7) & (y < 5.8))
+        s.put((d < 0.66) & (y >= top) & (y < top + 0.2), pack("marble", (0.84, 0.81, 0.75)))
+        s.put((d < 0.52) & (y >= 6.1) & (y < 6.3), pack("marble", (0.86, 0.83, 0.77)))
+        s.put((np.maximum(np.abs(x - cx), np.abs(z - 1.7)) < 0.62) & (y >= 6.3) & (y < 6.55), pack("marble", (0.9, 0.87, 0.81)))
+    # The entablature: the architrave, the frieze (triglyphs and metopes), the cornice.
+    s.put((np.abs(x) < 7.4) & (z > 0.9) & (z < 2.5) & (y >= 6.55) & (y < 7.15), mb)
+    fr = (np.abs(x) < 7.4) & (z > 0.9) & (z < 2.4) & (y >= 7.15) & (y < 7.95)
+    s.put(fr, mb)
+    tri = np.abs(np.mod(x + 0.625, 1.25) - 0.625) < 0.22
+    s.put(fr & (z > 2.3) & tri, pack("stone", (0.45, 0.4, 0.34)))
+    s.put(fr & (z > 2.2) & ~tri, plain("plaster", RED, 0.05, 0.1, seed=434))
+    s.put((np.abs(x) < 7.6) & (z > 0.9) & (z < 2.8) & (y >= 7.95) & (y < 8.3), mb2)
+    s.put((np.abs(x) < 7.5) & (z > 2.7) & (z < 2.85) & (y >= 7.95) & (y < 8.05), pack("gold", GOLD))
+    # The pediment: a gable over the whole temple, its face a tympanum of deep red with a gilt sun, and the roof behind.
+    ped_h = 8.3 + 1.9 * np.clip(1.0 - np.abs(x) / 7.6, 0.0, 1.0)
+    gable = (np.abs(x) < 7.6) & (z > -3.0) & (z < 2.8) & (y >= 8.3) & (y < ped_h)
+    s.put(gable, mb2)
+    tym = gable & (z > 2.2) & (y < ped_h - 0.3) & (np.abs(x) < 6.9)
+    s.carve(tym & (z > 2.45))
+    s.put(tym & (z > 2.2), plain("plaster", (0.45, 0.1, 0.09), 0.04, 0.08, seed=435))
+    sun = (x * x + (y - 9.0) ** 2) < 0.75 ** 2
+    s.put(tym & sun & (z > 2.2), pack("gold", GOLD))
+    for k in range(12):
+        a = k * math.pi / 6
+        s.put(tym & (z > 2.2) & (np.abs(x * math.cos(a) + (y - 9.0) * math.sin(a)) < 0.06) & ((x * math.sin(a) - (y - 9.0) * math.cos(a)) > 0.9) & ((x * math.sin(a) - (y - 9.0) * math.cos(a)) < 1.25), pack("gold", GOLD))
+    # The raking cornice along the pediment, and gilt acroteria at its ends and top.
+    edge = (np.abs(x) < 7.7) & (z > 2.3) & (z < 2.9) & (y >= ped_h - 0.3) & (y < ped_h + 0.12) & (y >= 8.3)
+    s.put(edge, ashlar("stone", TRAV_DARK, 0.9, 0.1, 0.05, seed=436, radial=False, vs=0.1))
+    for ax_, ay in ((-7.4, 8.5), (7.4, 8.5), (0.0, 10.4)):
+        s.put(s.cyl_mask((ax_, 0, 2.6), 0.3, ay, ay + 0.8), pack("gold", GOLD))
+    # Weathering: chips out of the edges of the stone.
+    chp = (hash3(np.floor(x / 0.1).astype(np.int64), np.floor(y / 0.1).astype(np.int64), np.floor(z / 0.1).astype(np.int64), 437) < 0.025) & (z > 2.0)
+    stain(s, chp & (y > 0.4), 0.78)
+
+
+def spina(s):
+    """The circus's spina (8.8 m long, a barrier down the middle of the track, 0.9 high with rounded ends): travertine
+    with a marble cap, a red granite obelisk 5.7 m tall in the middle on a marble base with gilt bands and tip, and at each
+    end a pillar with three bronze cones, the turning posts of the race, a gilt dolphin spout on its side."""
+    x, y, z = s.grids()
+    ax = np.abs(x)
+    plan = ((ax <= 3.5) & (np.abs(z) < 0.8)) | (((ax - 3.5) ** 2 + z * z) < 0.8 * 0.8)
+    plan_in = ((ax <= 3.5) & (np.abs(z) < 0.66)) | (((ax - 3.5) ** 2 + z * z) < 0.66 * 0.66)
+    s.put(plan & (y < 0.18), ashlar("stone", TRAV_DARK, 0.7, 0.18, 0.06, seed=440, radial=False, vs=0.05, dirt=0.6, damp=0.5))
+    s.put(plan_in & (y >= 0.18) & (y < 0.78), ashlar("stone", TRAVERTINE, 0.7, 0.2, 0.07, seed=441, mortar=0.84, radial=False, vs=0.05, dirt=0.4, streak=0.4, damp=0.3))
+    s.put(plan & (y >= 0.78) & (y < 0.9), ashlar("marble", (0.9, 0.87, 0.81), 0.9, 0.12, 0.04, seed=442, mortar=0.9, radial=False, vs=0.05))
+    # A red band of plaster along the barrier's flank.
+    s.put(plan_in & (y > 0.5) & (y < 0.62) & ((np.abs(z) > 0.6) | (ax > 3.5)), plain("plaster", RED, 0.03, 0.08, seed=443))
+    # The obelisk.
+    half = 0.5 - 0.22 * np.clip((y - 1.3) / 4.2, 0, 1)
+    ob = (np.abs(x) < half) & (np.abs(z) < half) & (y >= 1.3) & (y < 5.5)
+    g = ashlar("stone", (0.50, 0.26, 0.22), 3.0, 1.4, 0.05, seed=444, mortar=0.96, radial=False, vs=0.05, streak=0.3)
+    s.put(ob, g)
+    pyr = (np.maximum(np.abs(x), np.abs(z)) < (0.28 - 0.28 * np.clip((y - 5.5) / 0.55, 0, 1))) & (y >= 5.5) & (y < 6.05)
+    s.put(pyr, pack("gold", GOLD))
+    s.put((np.maximum(np.abs(x), np.abs(z)) < 0.6) & (y >= 0.9) & (y < 1.3), ashlar("marble", (0.88, 0.85, 0.79), 0.6, 0.2, 0.05, seed=445, mortar=0.9, radial=False, vs=0.05))
+    s.put((np.maximum(np.abs(x), np.abs(z)) < 0.66) & (y >= 1.25) & (y < 1.33), pack("gold", GOLD))
+    for by in (2.3, 3.4, 4.5):
+        s.put(ob & (np.abs(y - by) < 0.07) & (np.maximum(np.abs(x), np.abs(z)) > half - 0.045), pack("gold", GOLD))
+    s.put(ob & (np.mod(np.floor(y / 0.18), 2) == 0) & (np.abs(np.mod(x * 8, 1.0) - 0.5) < 0.12) & (np.abs(z) > half - 0.045) & (y > 1.6) & (y < 5.2) & (np.abs(x) < half - 0.1), pack("gold", (0.8, 0.6, 0.25)))
+    # The turning posts: a marble pillar and three bronze cones at each end.
+    for ex in (-3.9, 3.9):
+        s.put(s.cyl_mask((ex, 0, 0), 0.32, 0.9, 2.5), ashlar("marble", (0.88, 0.85, 0.79), 3.0, 0.5, 0.05, seed=446 + int(ex), mortar=0.9, radial=False, vs=0.05, dirt=0.3))
+        s.put(s.cyl_mask((ex, 0, 0), 0.4, 2.5, 2.65), pack("marble", (0.86, 0.83, 0.77)))
+        for k in range(3):
+            a = k * 2 * math.pi / 3
+            cx, cz = ex + math.sin(a) * 0.18, math.cos(a) * 0.18
+            cone = s.lathe_mask((cx, 0, cz), lambda t: 0.16 * (1.0 - t) + 0.01, 2.65, 3.45)
+            s.put(cone, patina(BRONZE, seed=450 + k, amount=0.15))
+        s.put(s.cyl_mask((ex, 0, 0), 0.2, 3.1, 3.2), pack("gold", GOLD))
+
+
 PROPS = {
     "brazier": ((-0.45, 0, -0.45), (0.45, 1.6, 0.45), brazier),
+    "fire_pit": ((-0.9, 0, -0.9), (0.9, 0.4, 0.9), fire_pit),
     "gate_door": ((-0.25, 0, -0.05), (0.25, 2.45, 2.65), gate_door),
     "ludus_gate": ((-2.1, 0, -0.65), (2.1, 4.45, 0.8), ludus_gate),
     "statue": ((-0.5, 0, -0.5), (0.5, 3.0, 0.5), statue),
@@ -1909,6 +2159,12 @@ PROPS = {
     "physician": ((-0.95, 0, -0.45), (0.95, 1.7, 0.45), physician),
     "column": ((-0.5, 0, -0.5), (0.5, 6.0, 0.5), column),
     "banner": ((-0.75, 0, -0.1), (0.75, 2.45, 0.1), banner),
+    "low_wall": ((-1.58, 0, -0.33), (1.58, 0.95, 0.33), low_wall),
+    "precinct_wall": ((-1.55, 0, -0.55), (1.55, 3.95, 0.72), precinct_wall),
+    "altar": ((-2.6, 0, -1.35), (2.6, 1.55, 1.35), altar),
+    "column_broken": ((-0.5, 0, -0.5), (0.5, 2.5, 0.5), column_broken),
+    "temple_front": ((-8.6, 0, -3.2), (8.6, 10.6, 3.2), temple_front, 0.1),
+    "spina": ((-4.5, 0, -1.0), (4.5, 6.2, 1.0), spina),
     "spike_plate": ((-0.55, 0, -0.55), (0.55, 0.05, 0.55), spike_plate),
     "bomb": ((-0.16, -0.16, -0.16), (0.16, 0.25, 0.16), bomb, 0.025),
     "forge_anvil": ((-0.3, -0.15, -0.2), (0.3, 0.15, 0.2), forge_anvil),

@@ -41,6 +41,8 @@ func beasts() -> Array:
 		_beasts_key = key
 	return _beasts
 var loose_weapons: Array = [] # weapons nobody holds (thrown, dropped)
+var world_hits: Array = []       # the step's hard touches of a thing that shatters on the world, each [the weapon, its shape, where, the impulse] (report)
+const SHATTER_WORLD_J := 6.0     # N s: the least of them that breaks it (an amphora thrown, or let fall from a hand's height; not one set down, or lying)
 var pending: Array = []          # the step's contacts that may be a blow, each [a, b, a's shape, b's shape, where, the impulse] (report; a list each, not a table of six names: 140 a step in a melee)
 var touch_q: Array = []          # [part, part, impulse] reported this step, noted at the next (see _settle)
 ## Contacts handled in an order of their own (see _in_order), not the physics' (off in play: the
@@ -254,6 +256,14 @@ func report(body: RigidBody3D, state: PhysicsDirectBodyState3D) -> void:
 		var op := other is VoxelPart
 		var ow := not op and other is Weapon
 		if not (op or ow):
+			# A prop of a map that can be broken (Breakable) feels a weapon's blow by the impulse the contact gave it.
+			if bw and not Breakable.all.is_empty() and other is Breakable:
+				(other as Breakable).note(state.get_contact_collider_position(i), state.get_contact_impulse(i).length(), -state.get_contact_local_normal(i))
+			# A thing that shatters (a clay amphora, a marble bust: MapProps) breaks on what it is thrown at or brought down on: the ground, a wall, a column.
+			if bw and body.shatters:
+				var wj := state.get_contact_impulse(i).length()
+				if wj >= SHATTER_WORLD_J:
+					world_hits.append([body, state.get_contact_local_shape(i), state.get_contact_local_position(i), wj])
 			continue
 		var of = other.fighter if op else null   # (the other part's man, read once of the five times it was)
 		if told:
@@ -628,6 +638,19 @@ func process_contacts(_dt: float) -> Array:
 		var h := _blow(g)
 		if not h.is_empty():
 			out.append(h)
+	# What shatters and struck the world this step: it breaks where it struck (stone is what it met).
+	for wh in world_hits:
+		var sw = wh[0]
+		if not is_instance_valid(sw) or not (sw is Weapon) or not _cooldown("shatter:%d" % (sw as Object).get_instance_id(), float(wh[3]), 0.1):
+			continue
+		var sbox: Dictionary = sw.box_for_shape(int(wh[1]))
+		if sbox.is_empty():
+			continue
+		var smat := String(sbox.get("mat", "wood"))
+		var sk: Dictionary = sw.knock(sw.voxel_near(sbox, wh[2]), Weapon.chip_score(float(wh[3]) * maxf(0.25, float(Data.material(smat).get("brittle", 0.0))) * chip_mult, float(Data.material(smat).get("hardness", 0.5)), 0.9))
+		if not sk.is_empty():
+			out.append({"kind": "chip", "weapon": sw, "indices": sk.indices, "voxels": sk.voxels, "p": wh[2], "broke": sk.broke})
+	world_hits.clear()
 	return out
 
 ## Which metal-on-metal sound (ClashSound) two weapons' touch is: "" where they did not meet at steel (a haft, a board, a grip), or a box is not known.
