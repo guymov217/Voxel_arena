@@ -3581,7 +3581,7 @@ func _check_round(dt: float) -> void:
 	# the sand unable to stand (crawling at most) for UNFIT_OUT seconds.
 	var alive_h := humans().filter(func(x): return not x.f.is_beaten() and x.f.dying <= 0.0 and not _unfit(x, dt))
 	_lift_tick(dt)
-	var alive_e := enemies().filter(func(x): return not x.get("beaten", false) and not x.f.is_beaten() and not _unfit(x, dt) and not yielded_out(x))
+	var alive_e := enemies().filter(func(x): return _boss_fights_on(x) or (not x.get("beaten", false) and not x.f.is_beaten() and not _unfit(x, dt) and not yielded_out(x)))
 	if role != "guest" and not late_wave.is_empty() and (time >= late_at or (alive_e.is_empty() and coming == 0)):   # (not while the first wave is still being brought in)
 		_spawn_late()
 		return
@@ -3860,7 +3860,19 @@ func dying_friend_of(e: Dictionary):
 ## still let stand): a bout never hangs on men who cannot fight.
 const UNFIT_OUT := 5.0
 const DOWN_OUT := 12.0
+
+## A boss is in the fight till he dies (the owner: "a special case is the boss fights only: if the giant or the bosses are disabled and cannot walk, the fight goes on until the boss dies"):
+## a boss or a giant of a boss bout lying with his legs gone, crawling with nothing to hurt with, or out cold is not beaten for that, as any other man is (_unfit, is_beaten); only his death
+## ends it (a statue, which a boss may be made, is out of it as any man is).
+func _boss_fights_on(e: Dictionary) -> bool:
+	var f = e.get("f")
+	return bool(e.get("boss", false)) and is_instance_valid(f) and f.alive and not bool(f.get("petrified"))
+
 func _unfit(e: Dictionary, dt: float) -> bool:
+	if _boss_fights_on(e):
+		e.unfit_t = 0.0
+		e.down_t = 0.0
+		return false
 	var f = e.f
 	# A statue can fight no more, however whole he is (user: when every player is turned to stone, that is the end of the fight too): out of it at once, and counted fallen, as a man
 	# down for good is, in the modes that stand the fallen up again (his time runs from the stone).

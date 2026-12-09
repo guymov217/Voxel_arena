@@ -384,6 +384,22 @@ func danger_flee(pos: Vector3) -> Vector3:
 # ---- the race's picture: the team and the car (the models), the gate's doors, the dust, the horn
 
 const COATS := ["bay", "white", "black"]
+# Each horse put together from its jointed pieces (tools/gen_circus_art.py horse(): its hips, the root of its neck and its legs' lengths are these) and
+# galloping as the team goes (user: improve the horses' animation; four still frames shown in turn, a new one every 0.8 m, jerked from pose to pose).
+# A transverse gallop: the hinds land one after the other and then the fores; each hoof stays on the sand a quarter of the stride, going back under the
+# horse as fast as the team goes forward (still on the sand, not sliding), then is drawn up and swung forward, the leg straightening to reach, a
+# foreleg's knee folding forward and a hind leg's hock back; the body rises and falls once a stride and rocks, the head nodding as the fores land; the four horses out of step.
+const HORSE_HIPS := [Vector3(-0.17, 0.95, 0.38), Vector3(0.17, 0.95, 0.38), Vector3(-0.17, 0.95, -0.45), Vector3(0.17, 0.95, -0.45)]   # left fore, right fore, left hind, right hind
+const HORSE_THIGH := 0.40
+const HORSE_SHANK := 0.56
+const HORSE_NECK := Vector3(0.0, 1.3, 0.55)
+const HORSE_MIDDLE := Vector3(0.0, 1.1, 0.0)    # what the body rocks about
+const GALLOP_STRIDE := 2.4                      # metres the team goes a stride
+const GALLOP_ON := 0.25                         # of a stride, a hoof on the sand
+const GALLOP_LEGS := [0.42, 0.53, 0.0, 0.11]    # where in the stride each leg (as HORSE_HIPS) lands
+const GALLOP_FOLD := [0.6, 0.6, 0.7, 0.7]       # how near its hip each hoof is drawn up as it swings (the foreleg tucked up under the elbow)
+const GALLOP_HOOF := 0.08                       # a hoof's middle over the sand, on it
+const TEAM_STEP := [0.0, 0.31, 0.12, 0.47]      # each of the four horses' own place in the stride
 
 func _race_visual(h: Dictionary, s: Dictionary) -> void:
 	var vis := Node3D.new()
@@ -402,15 +418,7 @@ func _race_visual(h: Dictionary, s: Dictionary) -> void:
 		var hold := Node3D.new()
 		hold.position = Vector3(hx, 0.0, 3.4)
 		vis.add_child(hold)
-		var frames := {}
-		for coat in COATS:
-			for f in 4:
-				var m := VoxelArt.make("horse_%s%d" % [coat, f])
-				if m != null:
-					m.visible = false
-					hold.add_child(m)
-					frames["%s%d" % [coat, f]] = m
-		h.horses.append({"hold": hold, "frames": frames, "shown": ""})
+		h.horses.append({"hold": hold, "rig": {}})
 	h.vis = vis
 	var dust = Fx.current.emitter("dust", vis, 36, 0.7)
 	if dust != null:
@@ -438,6 +446,82 @@ func _process(dt: float) -> void:
 		if h.type == "race" and h.has("vis"):
 			_race_picture(h, dt)
 
+## A horse of `coat` put together on `hold` from its pieces: {root, coat, body, head, legs: [[hip, knee] each]}; empty when its body's model is missing.
+static func horse_rig(hold: Node3D, coat: String) -> Dictionary:
+	var bm := VoxelArt.make("horse_body_" + coat)
+	if bm == null:
+		return {}
+	var root := Node3D.new()
+	hold.add_child(root)
+	var body := Node3D.new()
+	body.position = HORSE_MIDDLE
+	root.add_child(body)
+	bm.position = -HORSE_MIDDLE
+	body.add_child(bm)
+	var head := Node3D.new()
+	head.position = HORSE_NECK - HORSE_MIDDLE
+	body.add_child(head)
+	var hm := VoxelArt.make("horse_head_" + coat)
+	if hm != null:
+		hm.position = -HORSE_NECK
+		head.add_child(hm)
+	var legs := []
+	for hp: Vector3 in HORSE_HIPS:
+		var hip := Node3D.new()
+		hip.position = hp - HORSE_MIDDLE
+		body.add_child(hip)
+		var tm := VoxelArt.make("horse_thigh_" + coat)
+		if tm != null:
+			hip.add_child(tm)
+		var knee := Node3D.new()
+		knee.position = Vector3(0.0, -HORSE_THIGH, 0.0)
+		hip.add_child(knee)
+		var sm := VoxelArt.make("horse_shank_" + coat)
+		if sm != null:
+			knee.add_child(sm)
+		legs.append([hip, knee])
+	return {"root": root, "coat": coat, "body": body, "head": head, "legs": legs}
+
+## Where in its stride a leg's hoof is, from its hip, as the horse stands (no rise or rock): on the sand a quarter of the stride and going back under
+## him as fast as he goes forward; then drawn up (tucked under the elbow, a foreleg) as it starts forward, and the leg straightened again over the
+## rest of the swing, reaching forward to land (lifted high on a straight path the foreleg pranced, the forearm level: a show horse's step, not a
+## gallop). `q`: 0 as the hoof lands.
+static func hoof_at(j: int, q: float) -> Vector3:
+	var half := GALLOP_ON * GALLOP_STRIDE * 0.5
+	var h: float = (HORSE_HIPS[j] as Vector3).y - GALLOP_HOOF
+	if q < GALLOP_ON:
+		return Vector3(0.0, -h, half - 2.0 * half * q / GALLOP_ON)
+	var s := (q - GALLOP_ON) / (1.0 - GALLOP_ON)
+	var back := atan2(-half, h)
+	var land := Vector2(half, h).length()
+	var a := lerpf(back, -back, smoothstep(0.0, 1.0, s))
+	var r := land - (land - float(GALLOP_FOLD[j])) * sin(PI * minf(s / 0.6, 1.0))
+	return Vector3(0.0, -r * cos(a), r * sin(a))
+
+## The horse `r` at `p` (0..1) of its stride: the body's rise and rock, the head's nod, and each leg reaching its hoof (two joints: the thigh from the
+## hip, the shank from the knee, the knee of a foreleg forward of the line from hip to hoof, the hock of a hind leg behind it).
+static func gallop(r: Dictionary, p: float) -> void:
+	var bob := 0.045 * cos(TAU * (p - 0.9))
+	var rock := 0.06 * sin(TAU * (p - 0.3))   # (the nose down as the fores land)
+	var body: Node3D = r.body
+	body.position = HORSE_MIDDLE + Vector3(0.0, bob, 0.0)
+	body.rotation.x = rock
+	(r.head as Node3D).rotation.x = 0.1 * sin(TAU * (p - 0.38))
+	var back := Basis(Vector3.RIGHT, -rock)
+	for j in 4:
+		var hip: Vector3 = HORSE_HIPS[j]
+		# (The hoof's place as he stands, into the rocked body's frame, from the hip there.)
+		var want := hip + hoof_at(j, fposmod(p - float(GALLOP_LEGS[j]), 1.0))
+		var d := back * (want - HORSE_MIDDLE - Vector3(0.0, bob, 0.0)) - (hip - HORSE_MIDDLE)
+		var reach := clampf(Vector2(d.z, d.y).length(), absf(HORSE_THIGH - HORSE_SHANK) + 0.01, HORSE_THIGH + HORSE_SHANK - 0.001)
+		var line := atan2(d.z, -d.y)
+		var bend := acos(clampf((HORSE_THIGH * HORSE_THIGH + reach * reach - HORSE_SHANK * HORSE_SHANK) / (2.0 * HORSE_THIGH * reach), -1.0, 1.0))
+		var up := line + bend if j < 2 else line - bend
+		var low := atan2(d.z - HORSE_THIGH * sin(up), -(d.y + HORSE_THIGH * cos(up)))
+		var leg: Array = r.legs[j]
+		(leg[0] as Node3D).rotation.x = -up
+		(leg[1] as Node3D).rotation.x = -(low - up)
+
 func _race_picture(h: Dictionary, dt: float) -> void:
 	var w: Weapon = h.w
 	if not is_instance_valid(w):
@@ -456,14 +540,12 @@ func _race_picture(h: Dictionary, dt: float) -> void:
 	var coat: String = COATS[maxi(int(h.k), 0) % COATS.size()]
 	for i in h.horses.size():
 		var hs: Dictionary = h.horses[i]
-		var f: int = (int(floor(h.travel / 0.8)) + [0, 1, 0, 2][i]) % 4
-		var key := "%s%d" % [coat, f]
-		if key != hs.shown:
-			if hs.frames.has(hs.shown):
-				hs.frames[hs.shown].visible = false
-			if hs.frames.has(key):
-				hs.frames[key].visible = true
-			hs.shown = key
+		if String((hs.rig as Dictionary).get("coat", "")) != coat:
+			if (hs.rig as Dictionary).has("root"):
+				(hs.rig.root as Node).queue_free()
+			hs.rig = horse_rig(hs.hold, coat)
+		if not parked and not (hs.rig as Dictionary).is_empty():
+			gallop(hs.rig, fposmod(h.travel / GALLOP_STRIDE + float(TEAM_STEP[i]), 1.0))
 	if h.dust != null:
 		h.dust.emitting = not parked
 	# The doors open while the team is behind the gate or passing, and shut when it is gone.

@@ -1,5 +1,5 @@
 """The Hippodrome: the track's floor, the spina with its obelisk, eggs and dolphins, the starting gates (carceres) with the tribune over them, the east end with the
-imperial box, the stands with their faction colours and awnings, the chariot, its horses in four frames of a gallop, and the city round it. Part of tools/gen_map_art.py."""
+imperial box, the stands with their faction colours and awnings, the chariot, its horses in jointed pieces (moved by the race), and the city round it. Part of tools/gen_map_art.py."""
 import math
 
 import numpy as np
@@ -450,50 +450,51 @@ def circus_door(s):
 
 # ====================================================================== the team
 
-def horse(s, frame, coat):
-    """A horse at full gallop (a frame of four), facing +z, 1.6 m at the withers: a deep chest, a neck arched, the head with its ears and its eye, the mane and the tail
-    streaming, legs swinging by the frame, red leather harness with gilt discs."""
+# The horse in jointed pieces, each its own model, put together and moved by the race (scripts/game/hazards.gd: a gallop drawn as it goes, not four
+# still frames in turn, user: improve the horses' animation): the body, the neck and head (turning at the neck's root), and each leg's upper piece
+# (from the hip) and lower piece with its hoof (from the knee). The hips, the neck's root and the pieces' lengths are the race's too.
+HORSE_COATS = {"bay": (0.58, 0.34, 0.18), "black": (0.2, 0.17, 0.17), "white": (0.92, 0.9, 0.84), "chestnut": (0.66, 0.38, 0.18)}
+HORSE_THIGH = 0.40
+HORSE_SHANK = 0.56
+
+
+def horse(s, part, coat):
+    """A piece of a racing horse, facing +z, 1.6 m at the withers: "body" a deep chest, the barrel and quarters, the tail streaming, red leather harness with a
+    gilt disc; "head" the neck arched with its mane, the head with its ears and its eye, a gilt cheek-piece (in the horse's frame: it turns about the neck's
+    root, (0, 1.3, 0.55)); "thigh" a leg's upper piece hanging from its joint at the origin, HORSE_THIGH long; "shank" its lower piece from the knee at the
+    origin, HORSE_SHANK down to the hoof."""
     x, y, z = s.grids()
-    vs = s.vs
-    col = {"bay": (0.58, 0.34, 0.18), "black": (0.2, 0.17, 0.17), "white": (0.92, 0.9, 0.84), "chestnut": (0.66, 0.38, 0.18)}[coat]
-    hide = G.plain("cloth", col, 0.05, 0.1, seed=1600 + frame)
+    col = HORSE_COATS[coat]
+    hide = G.plain("cloth", col, 0.05, 0.1, seed=1600)
     dark = G.plain("cloth", tuple(c * 0.45 for c in col), 0.06, 0.1, seed=1610)
-    bob = 0.04 * math.sin(frame * math.pi / 2.0)
-    s.put(s.sphere_mask((0, 1.12 + bob, -0.05), 1.0, (0.3, 0.33, 0.64)), hide)
-    s.put(s.sphere_mask((0, 1.2 + bob, 0.4), 1.0, (0.26, 0.32, 0.3)), hide)                   # the chest
-    s.put(s.sphere_mask((0, 1.15 + bob, -0.5), 1.0, (0.26, 0.3, 0.3)), hide)                  # the quarters
-    neck_a, neck_b = (0, 1.3 + bob, 0.55), (0, 1.78 + bob, 0.95)
-    s.put(s.seg_mask(neck_a, neck_b, 0.15), hide)
-    s.put(s.sphere_mask((0, 1.88 + bob, 1.12), 1.0, (0.1, 0.12, 0.18)), hide)
-    s.put(s.seg_mask((0, 1.84 + bob, 1.12), (0, 1.66 + bob, 1.4), 0.075), hide)               # the muzzle
-    s.put(s.sphere_mask((0, 1.64 + bob, 1.43), 0.07), dark)
-    for sg in (-1, 1):
-        s.put(s.seg_mask((sg * 0.07, 2.0 + bob, 1.04), (sg * 0.09, 2.14 + bob, 1.0), 0.03), hide)   # the ears
-        s.put(s.sphere_mask((sg * 0.095, 1.91 + bob, 1.2), 0.03), pack("stone", (0.04, 0.03, 0.03)))  # the eyes
-    # The mane along the neck, and the tail.
-    for t in np.linspace(0.0, 1.0, 9):
-        px = np.array(neck_a) * (1 - t) + np.array(neck_b) * t
-        s.put(s.sphere_mask((0, px[1] + 0.16, px[2] - 0.08), 0.06 + 0.02 * (1 - t)), dark)
-    for k in range(5):
-        a = (k - 2) * 0.12
-        s.put(s.seg_mask((0, 1.38 + bob, -0.62), (a, 1.0 - 0.04 * abs(k - 2), -1.25 - 0.1 * (k % 2)), 0.035 + 0.01 * (k == 2)), dark)
-    # The legs: the gait gives each its swing; fore (+z) and hind (-z), left and right.
-    legs = ((-1, 0.38, 0.0), (1, 0.38, 0.25), (-1, -0.45, 0.5), (1, -0.45, 0.75))
-    for sg, lz, ph in legs:
-        p = (frame / 4.0 + ph) % 1.0
-        sw = math.sin(p * math.tau)
-        lift = max(0.0, math.cos(p * math.tau))
-        hip = (sg * 0.17, 0.95 + bob, lz)
-        knee = (sg * 0.17, 0.62 + 0.1 * lift, lz + 0.3 * sw)
-        hoof = (sg * 0.17, 0.12 + 0.28 * lift, lz + 0.55 * sw + (0.1 if lz > 0 else -0.05))
-        s.put(s.seg_mask(hip, knee, 0.088), hide)
-        s.put(s.seg_mask(knee, hoof, 0.058), hide)
-        s.put(s.sphere_mask(hoof, 0.065, (1.0, 0.9, 1.3)), dark)
-    # Harness: a band over the chest and one round the barrel, gilt discs, blinkers.
-    red = G.plain("cloth", (0.55, 0.08, 0.07), 0.05, 0.08, seed=1620)
-    s.put((np.abs(z - 0.25) < 0.05) & (np.sqrt((x / 0.3) ** 2 + ((y - (1.2 + bob)) / 0.36) ** 2) < 1.06) & (np.sqrt((x / 0.27) ** 2 + ((y - (1.2 + bob)) / 0.3) ** 2) > 0.8), red)
-    s.put(s.sphere_mask((0, 1.15 + bob, 0.7), 0.06), pack("gold", K.GOLD))
-    s.put(s.seg_mask((0, 1.8 + bob, 1.05), (0, 1.88 + bob, 1.22), 0.025), pack("gold", K.GOLD))
+    if part == "body":
+        s.put(s.sphere_mask((0, 1.12, -0.05), 1.0, (0.3, 0.33, 0.64)), hide)
+        s.put(s.sphere_mask((0, 1.2, 0.4), 1.0, (0.26, 0.32, 0.3)), hide)                   # the chest
+        s.put(s.sphere_mask((0, 1.15, -0.5), 1.0, (0.26, 0.3, 0.3)), hide)                  # the quarters
+        for k in range(5):
+            a = (k - 2) * 0.12
+            s.put(s.seg_mask((0, 1.38, -0.62), (a, 1.0 - 0.04 * abs(k - 2), -1.25 - 0.1 * (k % 2)), 0.035 + 0.01 * (k == 2)), dark)   # the tail
+        red = G.plain("cloth", (0.55, 0.08, 0.07), 0.05, 0.08, seed=1620)
+        s.put((np.abs(z - 0.25) < 0.05) & (np.sqrt((x / 0.3) ** 2 + ((y - 1.2) / 0.36) ** 2) < 1.06) & (np.sqrt((x / 0.27) ** 2 + ((y - 1.2) / 0.3) ** 2) > 0.8), red)
+        s.put(s.sphere_mask((0, 1.15, 0.7), 0.06), pack("gold", K.GOLD))
+    elif part == "head":
+        neck_a, neck_b = (0, 1.3, 0.55), (0, 1.78, 0.95)
+        s.put(s.seg_mask((0, 1.22, 0.45), neck_b, 0.15), hide)                                # (its root down in the chest: no gap as it nods)
+        s.put(s.sphere_mask((0, 1.88, 1.12), 1.0, (0.1, 0.12, 0.18)), hide)
+        s.put(s.seg_mask((0, 1.84, 1.12), (0, 1.66, 1.4), 0.075), hide)                      # the muzzle
+        s.put(s.sphere_mask((0, 1.64, 1.43), 0.07), dark)
+        for sg in (-1, 1):
+            s.put(s.seg_mask((sg * 0.07, 2.0, 1.04), (sg * 0.09, 2.14, 1.0), 0.03), hide)   # the ears
+            s.put(s.sphere_mask((sg * 0.095, 1.91, 1.2), 0.03), pack("stone", (0.04, 0.03, 0.03)))  # the eyes
+        for t in np.linspace(0.0, 1.0, 9):
+            px = np.array(neck_a) * (1 - t) + np.array(neck_b) * t
+            s.put(s.sphere_mask((0, px[1] + 0.16, px[2] - 0.08), 0.06 + 0.02 * (1 - t)), dark)   # the mane
+        s.put(s.seg_mask((0, 1.8, 1.05), (0, 1.88, 1.22), 0.025), pack("gold", K.GOLD))
+    elif part == "thigh":
+        s.put(s.seg_mask((0, 0.08, 0), (0, -HORSE_THIGH, 0), 0.088), hide)                  # (up past its joint, into the body: no gap as it swings)
+    else:
+        s.put(s.seg_mask((0, 0.05, 0), (0, -HORSE_SHANK, 0), 0.058), hide)
+        s.put(s.sphere_mask((0, -HORSE_SHANK, 0.02), 0.065, (1.0, 0.9, 1.3)), dark)        # the hoof
 
 
 def chariot_body(s):
@@ -680,7 +681,9 @@ MODELS = {
     "circus_stand_green": ((-3.05, 0.0, -10.8), (3.05, 11.2, 0.8), lambda s: circus_stand(s, "green", 1430), 0.1, 0.001),
     "circus_awning": ((-3.05, 6.0, -9.2), (3.05, 11.0, -1.8), circus_awning, 0.1, -1e9),
     "circus_door": ((-0.05, 0.0, -0.2), (1.4, 3.8, 0.2), circus_door, 0.05, -1e9),
-    **{"horse_%s%d" % (coat, f): ((-0.6, 0.0, -1.5), (0.6, 2.3, 1.7), (lambda s, f=f, coat=coat: horse(s, f, coat)), 0.05, -1e9) for coat in ("bay", "white", "black") for f in range(4)},
+    **{"horse_%s_%s" % (part, coat): (box[0], box[1], (lambda s, part=part, coat=coat: horse(s, part, coat)), 0.05, -1e9) for coat in ("bay", "white", "black")
+       for part, box in (("body", ((-0.5, 0.6, -1.5), (0.5, 1.75, 1.0))), ("head", ((-0.4, 1.0, 0.25), (0.4, 2.3, 1.6))),
+                         ("thigh", ((-0.15, -0.55, -0.15), (0.15, 0.2, 0.15))), ("shank", ((-0.12, -0.72, -0.15), (0.12, 0.15, 0.2))))},
     "chariot_body": ((-3.0, 0.0, -1.6), (3.0, 2.3, 2.7), chariot_body, 0.05, -1e9),
     "insula_a": ((-4.6, 0.0, -3.6), (4.6, 15.0, 4.2), lambda s: insula(s, 4, 11), 0.25, 0.001),
     "insula_b": ((-4.6, 0.0, -3.6), (4.6, 12.0, 4.2), lambda s: insula(s, 3, 22), 0.25, 0.001),

@@ -23,7 +23,6 @@ uniform float jitter = 1.0;              // how far one voxel's shade is from th
 uniform float step_amt = 0.0;            // 0: all one level, no steps between patches (read as tiling)
 uniform float grain = 0.1;               // how much of the map's own fine grain shows over a voxel
 uniform float rake = 1.0;                // 0: no raked rings (paving, the other arenas' floors: ArenaMap)
-uniform float emblem = 0.0;              // 1: the colosseum's painted sand (a star of coloured sands in the middle)
 
 varying vec3 wpos;
 
@@ -154,28 +153,6 @@ void fragment() {
 	// Damp, darker sand along the foot of the wall, where the shade lies.
 	float damp = smoothstep(radius - 1.8, radius - 0.1, r) * (0.75 + 0.25 * fbm(p * 1.3));
 	col = mix(col, col * vec3(0.7, 0.66, 0.62), damp * 0.8);
-	// The games' painted sand: a star of twelve points in vermilion and ochre sands round a pale hub, ringed in cream, as the emperors had the arena strewn; laid on in the voxels' own steps, and trodden away in
-	// patches by the fights (the more so toward the middle).
-	if (emblem > 0.5) {
-		vec2 q = cp;
-		float rr = length(q);
-		float ang = atan(q.y, q.x);
-		float pts = 12.0;
-		float pk = pow(abs(cos(ang * pts * 0.5)), 3.0);
-		float star_r = mix(2.1, 4.8, pk);
-		float in_star = 1.0 - step(star_r, rr);
-		float sector = floor(ang / (TAU / pts) + 0.5);
-		vec3 point_col = mod(sector, 2.0) < 0.5 ? vec3(0.66, 0.2, 0.11) : vec3(0.94, 0.88, 0.7);
-		float hub = 1.0 - step(0.95, rr);
-		float ring_a = 1.0 - step(0.1, abs(rr - 5.35));
-		float ring_b = 1.0 - step(0.09, abs(rr - 1.3));
-		vec3 pat = mix(col, point_col, in_star);
-		pat = mix(pat, vec3(0.66, 0.2, 0.11), hub);
-		pat = mix(pat, vec3(0.94, 0.9, 0.78), max(ring_a, ring_b));
-		float used = max(max(in_star, hub), max(ring_a, ring_b));
-		float wear = smoothstep(0.3, 0.7, fbm(p * 0.9 + 21.0)) * (0.3 + 0.45 * (1.0 - smoothstep(0.0, 5.5, rr)));
-		col = mix(col, pat, used * 0.52 * (1.0 - wear));
-	}
 	// The fine detail fades with distance, where it would only shimmer.
 	float near = 1.0 - smoothstep(25.0, 45.0, length(wpos - CAMERA_POSITION_WORLD));
 	slope *= mix(0.35, 1.0, near);

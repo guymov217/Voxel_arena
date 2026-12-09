@@ -1,7 +1,7 @@
 class_name ArmourStage
 extends Node
-## The dressing room's view: the player's gladiator, in the new look, turning slowly on his
-## plinth in whatever armour is put on him (MenuMan). He is built a moment after the screen is
+## The dressing room's view: the player's gladiator, in the new look, on his plinth in whatever
+## armour is put on him (MenuMan), turned as he is dragged and only so. He is built a moment after the screen is
 ## drawn, and again each time what he wears changes (a fresh man is a work of a moment, so it is
 ## done on a click, never while a slider is dragged).
 
@@ -24,8 +24,9 @@ signal built
 static func make(tag: String) -> ArmourStage:
 	var s := ArmourStage.new()
 	s.stage = Stage3D.new()
-	s.stage.spin = 0.35
-	s.spin = 0.35
+	# (He stands as he is turned: the owner, of the fitting, "better that he can only be turned, and that's it": no wheel that took the view into his body, no tilt, no turning by himself.)
+	s.stage.spin = 0.0
+	s.spin = 0.0
 	s.frame = StationKit.stage_frame(s.stage, tag, "Drag to turn him")
 	s._wait = UIStyle.label("Dressing him…", 14, UIStyle.MUTED)
 	s._wait.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -65,7 +66,7 @@ func dress(new_ids: Array) -> void:
 				continue
 			break
 		man = made
-		stage.show_model(man, {"box": MAN_BOX, "centre": false, "orbit": true, "stand": "plinth", "yaw": yaw, "pitch": 0.08, "k": 1.12, "lift": -0.02, "spin": spin})
+		stage.show_model(man, {"box": MAN_BOX, "centre": false, "orbit": true, "stand": "plinth", "yaw": yaw, "pitch": 0.08, "k": 1.12, "lift": -0.02, "spin": spin, "turn_only": true})
 		_wait.visible = false
 		built.emit()
 		break

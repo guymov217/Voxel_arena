@@ -231,11 +231,13 @@ func test_the_way_round_the_cover() -> void:
 	# In the open: nothing to say.
 	var open_a := Vector3.ZERO
 	var open_b := Vector3.ZERO
-	for z in [-9.0, -8.5, 9.0, 8.5, 9.6, -9.6]:
-		if ArenaMap.line_clear(obs, Vector3(-9.0, 0, z), Vector3(-5.0, 0, z)):
-			open_a = Vector3(-9.0, 0, z)
-			open_b = Vector3(-5.0, 0, z)
-			break
+	# (A clear line along the court somewhere: the lanes by the long walls, where the braziers' stands and the heaps of rubble leave one.)
+	for k in 50:
+		var z := -9.8 + 0.4 * float(k)
+		for x0 in [-9.0, 5.0]:
+			if open_a == Vector3.ZERO and ArenaMap.line_clear(obs, Vector3(x0, 0, z), Vector3(x0 + 4.0, 0, z)):
+				open_a = Vector3(x0, 0, z)
+				open_b = Vector3(x0 + 4.0, 0, z)
 	var open := ArenaMap.way("temple", obs, open_a, open_b)
 	t.check(open_a != Vector3.ZERO and open == Vector3.ZERO, "and in the open he goes straight (%s)" % str(open))
 	# Following the way, a man gets to the other side.

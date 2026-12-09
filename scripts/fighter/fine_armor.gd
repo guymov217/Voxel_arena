@@ -71,7 +71,7 @@ static func build(f, p: VoxelPart, ad: Dictionary, staged := false) -> void:
 		if ad.has("shell"):
 			clear(ad)
 		return
-	var key := _key(p)
+	var key := _key(p) + _beside(p, ad)
 	var sh = ad.get("shell")
 	if sh is Dictionary and String(sh.key) == key and is_instance_valid(sh.mi):
 		sync_all(p, ad)
@@ -153,7 +153,7 @@ static func build(f, p: VoxelPart, ad: Dictionary, staged := false) -> void:
 ## a little a frame (build `staged`), and nothing kept if he is gone or drawn anew meanwhile.
 static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace := {}) -> Dictionary:
 	var n: int = ad.cells.size()
-	var lkey := "%s|%s|%d|%d|%d|%d|%s|%d" % [_key(p), id, n, hash(ad.cells), hash(ad.pts), hash(ad.get("kinds", [])), bare.to_html(), hash(ad.get("cols", []))]
+	var lkey := "%s|%s|%d|%d|%d|%d|%s|%d" % [_key(p), id, n, hash(ad.cells), hash(ad.pts), hash(ad.get("kinds", [])), bare.to_html(), hash(ad.get("cols", []))] + _beside(p, ad)
 	var lit := FineSmooth.live() and not Fighter._cosmetic(id)
 	if lit:
 		lkey += "|lit"
@@ -367,7 +367,7 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 			_down_to_brow(p, owner, ground, org, first, sp, float(style.down_to_brow))
 		_open_face(p, owner, o, sp, String(style.face), float(style.get("eye_r", 1.3)))
 	if style.get("crest", false) and p.fine.has("wc"):
-		_crest(p.fine.wc, owner, extra, o, sp, float(style.get("crest_h", 1.0)), float(style.get("plume_h", 2.0)) if style.has("plume") else 0.0, style.get("griffin", false))
+		_crest(p.fine.wc, owner, extra, o, sp, float(style.get("crest_h", 1.0)), float(style.get("plume_h", 2.0)) if style.has("plume") else 0.0, style.get("griffin", false), first)
 	if style.get("brim", false) and p.fine.has("wc"):
 		var at_y := INF
 		if style.get("brim_at", "") == "brow" and p.fine.has("brow_y"):
@@ -381,6 +381,12 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 		_iron_cap(p.fine.wc, owner, extra, o, sp, ground.within)
 	if style.get("curls", false) and p.fine.has("wc"):
 		_curls(p.fine.wc, owner, o, sp)
+	if style.get("jaw", false) and p.fine.has("eyes") and p.fine.has("wc"):
+		_jaw(p, ad, owner, extra, ground, org, first, o, sp)
+	if style.get("rim", false) and p.fine.has("wc"):
+		_edge_band(p.fine.wc, owner, extra, o, sp, ground.within)
+	if style.get("panels", false) and p.fine.has("wc"):
+		_panels(p.fine.wc, owner, extra, o, sp)
 	if staged and not await _pace(p, pace):
 		return {}
 	if p.fine.has("wtab"):
@@ -622,6 +628,16 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 				col = _lit(col, 1.18)
 			RIVET, KNOB:
 				col = BRASS
+			SLOT:
+				col = _lit(col, 0.26)
+			TRIM:
+				col = _lit(BRASS, 0.82)
+				kd = 4
+			SEAM:
+				col = _lit(col, 0.7)
+			STRAP:
+				col = _lit(LEATHER, (0.9 + 0.2 * _hash(kc)) * (0.8 if rim else 1.0))
+				kd = 2
 		buf[b + 12] = col.r
 		buf[b + 13] = col.g
 		buf[b + 14] = col.b
@@ -1462,7 +1478,12 @@ const BOSS := 4
 const BAND := 5
 const RIVET := 6
 const KNOB := 7
+const SLOT := 8
+const STRAP := 9
+const TRIM := 10
+const SEAM := 11
 const BRASS := Color(0.8, 0.6, 0.3)
+const LEATHER := Color(0.33, 0.2, 0.1)
 
 ## How a piece is drawn on the new look, as the arena saw it in its day (only the look: its plates,
 ## what they stop and weigh are the piece's own), every helmet with his eyes left open (user: what
@@ -1487,16 +1508,18 @@ static func _style(id: String, p: VoxelPart) -> Dictionary:
 		return {"seams": false}
 	match id:
 		"helmet":
-			return {"seams": false, "crest": true, "plume": Color(0.62, 0.07, 0.05), "brim": true, "brim_w": 1.0, "brim_arc": 0.45, "neck": 2.5, "face": "open"}
+			return {"seams": false, "crest": true, "plume": Color(0.62, 0.07, 0.05), "plume_h": 3.0, "brim": true, "brim_w": 1.0, "brim_arc": 0.45, "neck": 2.5, "face": "open", "rim": true}
 		"goldHelmet":
-			return {"seams": false, "crest": true, "crest_h": 1.5, "plume_h": 1.5, "griffin": true, "brim": true, "brim_w": 2.5, "plume": Color(0.93, 0.9, 0.84), "face": "open"}
+			return {"seams": false, "crest": true, "crest_h": 1.5, "plume_h": 1.5, "griffin": true, "brim": true, "brim_w": 2.0, "brim_arc": 0.45, "neck": 2.0, "plume": Color(0.93, 0.9, 0.84), "face": "open", "rim": true}
 		"murmilloHelm":
 			return {"seams": false, "crest": true, "crest_h": 3.0, "brim": true, "brim_w": 2.5, "brim_at": "brow", "face": "visor"}
 		"skullPlate":
 			return {"seams": false, "face": "open", "cap": true, "dark": 0.8, "down_to_brow": 2.0}
 		"leatherCap":
-			return {"seams": false, "face": "open"}
-		"ironJaw", "goldLorica", "cape_short":
+			return {"seams": false, "face": "open", "rim": true, "panels": true}
+		"ironJaw":
+			return {"seams": false, "jaw": true, "dark": 0.8}
+		"goldLorica", "cape_short":
 			return {"seams": false}
 		"lorica", "manica":
 			return {"seams": true}
@@ -1553,6 +1576,182 @@ static func _iron_cap(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vect
 			owner[kk] = add[kk][0]
 			extra[kk] = add[kk][1]
 
+## A band standing a voxel off a helmet round its edges, where it ends over his face and his neck,
+## as a smith rolls a helmet's edge over (user: the helmets at the smith looked bad; a bowl with a
+## bare edge, all of one colour, read as a head of hair): each the plate's it stands off.
+static func _edge_band(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vector3, sp: Vector3, within: Dictionary) -> void:
+	var add := {}
+	for kc in owner:
+		if extra.has(kc):
+			continue
+		var q := _mid(kc, o, sp)
+		var d := q - wc
+		if d.length() < 0.0001:
+			continue
+		var out := _at(q + d.normalized() * sp.x, o, sp)
+		if owner.has(out) or add.has(out):
+			continue
+		for dv in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+			if owner.get(kc + dv) == null and within.has(kc + dv):
+				add[out] = owner[kc]
+				break
+	for kk in add:
+		owner[kk] = add[kk]
+		extra[kk] = BAND
+
+## What else on his head a piece drawn under it gives way to (the jaw guard, _jaw): the other
+## pieces worn there, by name. Its drawing goes by them: laid out again when they change.
+static func _beside(p: VoxelPart, ad: Dictionary) -> String:
+	if not bool(_style(String(ad.id), p).get("jaw", false)):
+		return ""
+	var ids := PackedStringArray()
+	for od in p.get_meta("armor", []):
+		var oid := String(od.id)
+		if oid != String(ad.id) and not Fighter._cosmetic(oid):
+			ids.append(oid)
+	ids.sort()
+	return "|with:" + ",".join(ids)
+
+## A cap sewn of four panels: the seams over his crown, front to back and side to side, a line of
+## darker leather each (all of one brown, the cap read as a head of hair: user).
+static func _panels(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vector3, sp: Vector3) -> void:
+	for kc in owner:
+		if extra.has(kc):
+			continue
+		var q := _mid(kc, o, sp)
+		var d := q - wc
+		if d.y > 0.25 * d.length() and (absf(q.x) < sp.x or absf(q.z - wc.z) < sp.z * 0.5):
+			extra[kc] = SEAM
+
+## An iron guard over his jaw and chin as a smith makes one (user: the helmets at the smith looked
+## bad, "the Iron Jaw especially": a grey muzzle stuck on the front of his face, read as a beard).
+## The plate is taken back along his jaw on both sides to its ends under his ears; its top edge is a
+## level line under his nose, rolled over and edged in brass (a band standing a voxel off it, and
+## down its ends); it has slots over his mouth to breathe by and a brass rivet at each end where it
+## is hinged; and
+## from each end a leather strap runs round the back of his head to hold it on, low on the nape,
+## under where a helmet ends. Only its drawing: what the plates stop is theirs (data/armor.json).
+const JAW_TOP := 1.1      # its top edge, under his nose: this many of the head's cubes under the middle of his eyes
+const JAW_MOUTH := 1.5    # the middle of his mouth, so far under them
+const JAW_SLOTS := 1.1    # how far either side of his middle the slots run (cubes)
+const JAW_BACK := 0.15    # its ends, so far in front of his head's middle (cubes)
+const JAW_STRAP := 2.0    # the strap at the back of his head, so far under his head's middle (cubes)
+static func _jaw(p: VoxelPart, ad: Dictionary, owner: Dictionary, extra: Dictionary, ground: Dictionary, org: PackedVector3Array, first: PackedByteArray, o: Vector3, sp: Vector3) -> void:
+	var fine: Dictionary = p.fine
+	var wc: Vector3 = fine.wc
+	var cell := sp.x
+	var cube := p.vf * p.part_scale * float(Data.body_res)
+	var eye_y := ((fine.eyes[0] as AABB).get_center().y + (fine.eyes[1] as AABB).get_center().y) * 0.5
+	var top := eye_y - cube * JAW_TOP
+	var mouth := eye_y - cube * JAW_MOUTH
+	var back := wc.z + cube * JAW_BACK
+	var pts: PackedVector3Array = ground.pts
+	var idx: PackedInt32Array = ground.idx
+	var within: Dictionary = ground.within
+	var nearest := func(q: Vector3) -> int:
+		var best := INF
+		var who := -1
+		for ci in org.size():
+			if first[ci] == 1:
+				var dd := q.distance_squared_to(org[ci])
+				if dd < best:
+					best = dd
+					who = ci
+		return who
+	# Its top a level line, and the plate taken back along his jaw to its ends (not in under it, where
+	# his throat is).
+	for kc in owner.keys():
+		if _mid(kc, o, sp).y > top:
+			owner.erase(kc)
+	for s in pts.size():
+		var kc := Vector3i(idx[s * 3], idx[s * 3 + 1], idx[s * 3 + 2])
+		if owner.has(kc):
+			continue
+		var q := pts[s]
+		var d := q - wc
+		if q.y > top or q.z < back or d.y < -0.75 * d.length():
+			continue
+		var who: int = nearest.call(q)
+		if who >= 0:
+			owner[kc] = who
+	# Under a helmet worn with it: none of it where the helmet's shell lies (its cheeks come down over
+	# his jaw, its back over his nape): two drawn in one place flicker.
+	var others := PackedVector3Array()
+	for od in p.get_meta("armor", []):
+		var oid := String(od.id)
+		if oid == String(ad.id) or Fighter._cosmetic(oid):
+			continue
+		for ci in od.cells.size():
+			others.append(Physique.plate_xf(p, od.cells[ci], od.pts[ci] as Vector3, oid).origin)
+	var give := (cube * 0.5 + cell * 1.6) * (cube * 0.5 + cell * 1.6)
+	var clear_of := func(q: Vector3) -> bool:
+		for oq in others:
+			if q.distance_squared_to(oq) < give:
+				return false
+		return true
+	if not others.is_empty():
+		for kc in owner.keys():
+			if not clear_of.call(_mid(kc, o, sp)):
+				owner.erase(kc)
+	if owner.is_empty():
+		return
+	# Its ends: their top and bottom, the strap's height there between them.
+	var lo := INF
+	for kc in owner:
+		var q := _mid(kc, o, sp)
+		if q.z < back + cell * 1.5:
+			lo = minf(lo, q.y)
+	var end_y := (top + lo) * 0.5 if lo < INF else mouth
+	# The slots over his mouth, the bars between them as wide as they are, the same either side.
+	for kc in owner:
+		var q := _mid(kc, o, sp)
+		var d := q - wc
+		if d.z < 0.55 * d.length() or q.y > top - cell * 0.5 or absf(q.y - mouth) > cell * 1.6 or absf(q.x) > cube * JAW_SLOTS:
+			continue
+		if int(absf(q.x) / cell) % 2 == 1:
+			extra[kc] = SLOT
+	# The rolled edge along its top and down its ends, a rivet in it at each end.
+	var add := {}
+	for kc in owner:
+		if extra.has(kc):
+			continue
+		var q := _mid(kc, o, sp)
+		var h := Vector3(q.x - wc.x, 0.0, q.z - wc.z)
+		if h.length() < 0.0001:
+			continue
+		var up: Vector3i = kc + Vector3i(0, 1, 0)
+		var at_end := q.z < back + cell
+		if not (at_end or (not owner.has(up) and within.has(up))):
+			continue
+		var out := _at(q + h.normalized() * cell, o, sp)
+		if owner.has(out) or add.has(out):
+			continue
+		add[out] = [owner[kc], RIVET if at_end and absf(q.y - end_y) < cell * 0.75 else TRIM]
+	for kk in add:
+		owner[kk] = add[kk][0]
+		extra[kk] = add[kk][1]
+	# The strap: from each end round the back of his head, falling to his nape.
+	var nape := wc.y - cube * JAW_STRAP
+	var far := wc.z - cube * 2.5
+	var strap := {}
+	for s in pts.size():
+		var kc := Vector3i(idx[s * 3], idx[s * 3 + 1], idx[s * 3 + 2])
+		if owner.has(kc):
+			continue
+		var q := pts[s]
+		var d := q - wc
+		if q.z >= back or d.y < -0.8 * d.length():
+			continue
+		var f := clampf((back - q.z) / maxf(back - far, 0.001), 0.0, 1.0)
+		if absf(q.y - lerpf(end_y, nape, f)) > cell or not clear_of.call(q):
+			continue
+		var who: int = nearest.call(q)
+		if who >= 0:
+			strap[kc] = who
+	for kc in strap:
+		owner[kc] = strap[kc]
+		extra[kc] = STRAP
+
 ## A cap brought down all round his head to a level line `gap` of its voxels over his brows (over
 ## his ears at the sides), where its own plates stop higher: each voxel of the ground over that line
 ## the nearest plate's (the iron cap sat back on his crown, his whole forehead bare: user, it
@@ -1590,7 +1789,7 @@ static func _mid(kc: Vector3i, o: Vector3, sp: Vector3) -> Vector3:
 ## voxels, or the two either side of the middle: as wide each side), standing `high` voxels off the
 ## bowl, and on it the plume, `plume` more: each the plate's under it. `hook`: its front end
 ## curled forward and down over the brow, a thraex's griffin's head.
-static func _crest(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vector3, sp: Vector3, high := 1.0, plume := 2.0, hook := false) -> void:
+static func _crest(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vector3, sp: Vector3, high := 1.0, plume := 2.0, hook := false, first := PackedByteArray()) -> void:
 	var cell := sp.x
 	var fx := (wc.x - o.x) / sp.x - 0.5
 	var cols := []
@@ -1601,27 +1800,97 @@ static func _crest(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vector3
 	var front := -INF
 	var tip := Vector3.ZERO
 	var tip_k := Vector3i.ZERO
+	# The bowl's outside over the top of his head, seen from his side: how far out of his head's
+	# middle it lies each way (by the angle from straight up, in the plane down his middle), and the
+	# plate there. The crest is laid on it whole, every voxel of the lattice between the bowl and its
+	# top: a crest laid out along the bowl's ways, voxel by voxel, came apart in gaps toward its top
+	# where they spread (user: the helmets at the smith looked bad). The bowl is the plates lying on
+	# him (`first`), not a crest's own plates standing over it (the murmillo's row of them, drawn a
+	# few voxels over the bowl: laid on those, the crest stood over his head like a kettle's handle,
+	# open under it; laid on the bowl, it fills up to them).
+	var bowl := func(k: Vector3i) -> bool:
+		return owner.has(k) and (first.is_empty() or first[int(owner[k])] == 1)
+	var nb := 64
+	var rad := PackedFloat32Array()
+	rad.resize(nb)
+	var who := []
+	who.resize(nb)
 	for kc in owner:
-		if not cols.has(kc.x):
+		if not cols.has(kc.x) or not bowl.call(kc):
 			continue
 		var q := _mid(kc, o, sp)
 		var d := q - wc
 		if d.y < 0.3 * d.length():
 			continue   # (the top of the head: the crest runs over it, not down the face)
 		var dir := d.normalized()
-		if owner.has(_at(q + dir * cell, o, sp)):
+		if bowl.call(_at(q + dir * cell, o, sp)):
 			continue   # (from the bowl's outside)
-		var t := cell * 0.5
-		while t <= cell * (high + plume):
-			var kk := _at(q + dir * t, o, sp)
-			kk.x = kc.x
-			if not owner.has(kk) and not add.has(kk):
-				add[kk] = [owner[kc], CREST if t <= cell * high else PLUME]
-			t += cell * 0.5
+		var b := int((atan2(d.z, d.y) + PI) / TAU * float(nb)) % nb
+		var r := Vector2(d.y, d.z).length()
+		if r > rad[b]:
+			rad[b] = r
+			who[b] = owner[kc]
 		if d.z > front:
 			front = d.z
 			tip = q + dir * cell * high
 			tip_k = kc
+	var top := 0.0
+	for b in nb:
+		top = maxf(top, rad[b])
+	if top > 0.0:
+		# (A way between two the bowl was found at, as they are.)
+		for b in nb:
+			if rad[b] <= 0.0 and rad[(b + nb - 1) % nb] > 0.0 and rad[(b + 1) % nb] > 0.0:
+				rad[b] = (rad[(b + nb - 1) % nb] + rad[(b + 1) % nb]) * 0.5
+				who[b] = who[(b + 1) % nb]
+		# (Its top a smooth line over the bowl's bumps: the bowl's way and the two either side of it.)
+		var outer := PackedFloat32Array()
+		outer.resize(nb)
+		for b in nb:
+			var sum := 0.0
+			var cnt := 0.0
+			for b2 in [(b + nb - 1) % nb, b, (b + 1) % nb]:
+				if rad[b2] > 0.0:
+					sum += rad[b2]
+					cnt += 1.0
+			outer[b] = maxf(rad[b], sum / maxf(cnt, 1.0))
+		var reach := top + cell * (high + plume + 1.0)
+		var j0 := _at(wc - Vector3(0.0, 0.0, reach), o, sp)
+		var j1 := _at(wc + Vector3(0.0, reach, reach), o, sp)
+		for ix in cols:
+			for iy in range(j0.y, j1.y + 1):
+				for iz in range(j0.z, j1.z + 1):
+					var kk := Vector3i(ix, iy, iz)
+					if owner.has(kk) or add.has(kk):
+						continue
+					var d := _mid(kk, o, sp) - wc
+					if d.y <= 0.0:
+						continue
+					var b := int((atan2(d.z, d.y) + PI) / TAU * float(nb)) % nb
+					var r := Vector2(d.y, d.z).length()
+					if rad[b] <= 0.0 or r <= rad[b] or r > outer[b] + cell * (high + plume):
+						continue
+					add[kk] = [who[b], CREST if r <= outer[b] + cell * high else PLUME]
+	# Under a crest's own plates (the murmillo's row over the bowl), down to the bowl: the crest's
+	# metal, no gap under them.
+	var low := {}    # (column x, z): the lowest of those plates' voxels there
+	var high_b := {} # (column x, z): the bowl's highest there
+	for kc in owner:
+		if not cols.has(kc.x):
+			continue
+		var k2 := Vector2i(kc.x, kc.z)
+		if bowl.call(kc):
+			high_b[k2] = maxi(int(high_b.get(k2, -(1 << 30))), kc.y)
+		elif _mid(kc, o, sp).y > wc.y:
+			low[k2] = mini(int(low.get(k2, 1 << 30)), kc.y)
+	for k2: Vector2i in low:
+		if not high_b.has(k2):
+			continue
+		var y_top: int = low[k2]
+		for y in range(int(high_b[k2]) + 1, y_top):
+			var kk := Vector3i(k2.x, y, k2.y)
+			if not owner.has(kk):
+				add[kk] = [owner[Vector3i(k2.x, y_top, k2.y)], CREST]
 	if hook and front > -INF:
 		# Forward off the crest's front end and curled a little down: the beak (well above his brow:
 		# hung lower it shaded his face), drawn whole, half a voxel at a time along it (laid in steps,

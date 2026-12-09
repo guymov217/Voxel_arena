@@ -27,11 +27,12 @@ func test_the_models_the_look_is_made_of_are_there() -> void:
 		if n != null:
 			n.free()
 
-func test_the_painted_sand_is_the_colosseums_and_off_for_any_other_floor() -> void:
+func test_the_colosseums_sand_has_no_mark_in_the_middle() -> void:
+	# (The owner: "you can take the marking out of the middle of the colosseum": the star of coloured sands that was laid in the sand is gone, from the shader and from the material.)
 	var sand := Arena.sand_material() as ShaderMaterial
-	t.check(sand != null and float(sand.get_shader_parameter("emblem")) == 1.0, "the colosseum's sand is painted with its star")
+	t.check(sand != null and sand.get_shader_parameter("emblem") == null, "the colosseum's sand is asked for no emblem")
 	var sh := load("res://shaders/sand.gdshader") as Shader
-	t.check(sh.code.contains("uniform float emblem = 0.0"), "and the shader paints nothing unless it is asked to (the other floors)")
+	t.check(not sh.code.contains("emblem") and not sh.code.contains("star"), "and the shader has no star in it to paint")
 
 func test_the_look_adds_nothing_a_man_can_touch() -> void:
 	var a := Arena.new()

@@ -1,7 +1,7 @@
 class_name Stage3D
 extends SubViewportContainer
 ## A live 3D view inside a menu, the showcase of the stalls: a thing on a stand under warm light,
-## turning slowly by itself. Drag it to turn it, the wheel brings it nearer. It is drawn only
+## turning slowly by itself. Drag it to turn it, the wheel brings it nearer (not a man in his armour: `turn_only`, he is only turned). It is drawn only
 ## while it is on the screen (SubViewport.UPDATE_WHEN_VISIBLE), in a world of its own.
 ##
 ## show_model(node, {...}) puts a thing on it: a weapon (Thumbs.model), a ware (Items.visual), the
@@ -30,6 +30,7 @@ var look := Vector3.ZERO   # the point the camera looks at, in the pivot's space
 var box := AABB()
 var whole := AABB()        # the thing and its stand: what the view is framed on
 var orbit := false         # the view goes round the thing instead of the thing turning (a man, whose drawing stays where he stands)
+var turn_only := false     # dragged sideways it turns, and that is all: no wheel to bring it nearer, no tilt (the man in his armour: the owner, "better that he can only be turned")
 var _key: DirectionalLight3D
 var _rim: DirectionalLight3D
 
@@ -102,6 +103,7 @@ func show_model(m: Node3D, opts := {}) -> void:
 		pivot.add_child(st)
 		whole = whole.merge(st.get_meta("box"))
 	orbit = bool(opts.get("orbit", false))
+	turn_only = bool(opts.get("turn_only", false))
 	_exact = bool(opts.get("exact", false))
 	_k = float(opts.get("k", 1.08))
 	_lift = float(opts.get("lift", 0.04))
@@ -305,11 +307,12 @@ func _on_input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			dragging = e.pressed
 			idle = 0.0
-		elif e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
+		elif e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed and not turn_only:
 			zoom = maxf(0.45, zoom * 0.92)
-		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed and not turn_only:
 			zoom = minf(1.6, zoom * 1.08)
 	elif e is InputEventMouseMotion and dragging:
 		yaw += e.relative.x * 0.011
-		pitch = clampf(pitch + e.relative.y * 0.006, 0.0, 1.2)
+		if not turn_only:
+			pitch = clampf(pitch + e.relative.y * 0.006, 0.0, 1.2)
 		idle = 0.0

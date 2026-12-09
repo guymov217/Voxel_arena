@@ -579,7 +579,8 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 	_rect(obs, Vector3(0, 0, 0), 2.5, 1.3)
 	for p in pits_of("temple"):
 		_rect(obs, p, 0.9, 0.9)
-		obs[obs.size() - 1]["soft"] = true   # (the bots keep off the fire; nothing stands there to stop a man or a throw)
+		obs[obs.size() - 1]["soft"] = true   # (the bots keep off the fire; the fire is open to a man, but he steps over the pit's rim to it)
+		_rim(holder, p, 0.82, 0.16, 0.35, 10)
 	_wall(holder, obs, -1.55, 2.9, false, visuals)
 	_wall(holder, obs, 1.55, 2.9, false, visuals)
 	_wall(holder, obs, -2.45, -2.9, false, visuals)
@@ -604,6 +605,12 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 	# Jars in the corners of the north and south walls.
 	for a in [[Vector3(-13.6, 0, -9.6), 0.5], [Vector3(13.6, 0, 9.2), 3.4], [Vector3(-13.8, 0, 9.6), 1.9]]:
 		_prop_box(holder, obs, "amphora_stack", "clay", a[0], a[1], 0.7, 0.55, 0.9, visuals)
+	# The braziers' stands and the heaps of rubble are solid, seen or not.
+	for p in TEMPLE_BRAZIERS:
+		_pillar(holder, obs, Vector3(p.x, 0, p.y), BRAZIER_FOOT, BRAZIER_HEIGHT)
+	for r in TEMPLE_RUBBLE:
+		var sz: Vector3 = RUBBLE_SIZE[r[2]]
+		_block(holder, obs, Vector3(r[0], 0, r[1]), sz.x, sz.z, sz.y, r[3])
 	if not visuals:
 		return
 	var arena_floor := arena.get_node_or_null("Sand")
@@ -636,17 +643,40 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 		_fire_pit(arena, holder, p, 71 + int(absf(p.x) * 10.0))
 	# The tall braziers: at the gates, at the temple's steps and at the south wall's middle.
 	var bi := 0
-	for p in [Vector2(-13.3, 3.6), Vector2(13.3, -3.6), Vector2(-13.3, -3.6), Vector2(13.3, 3.6), Vector2(-5.6, 10.0), Vector2(5.6, 10.0), Vector2(-4.6, -10.3), Vector2(4.6, -10.3)]:
+	for p in TEMPLE_BRAZIERS:
 		_brazier(arena, holder, Vector3(p.x, 0, p.y), 91 + bi, "brazier_tall", 3.45)
 		bi += 1
 	# The colossi and the statues, the offerings, the fallen columns, the stones, the heaps of rubble and the jars.
 	for sx in [-1.0, 1.0]:
 		VoxelArt.place(holder, "colossus", Vector3(sx * 12.2, 0, 8.3), PI)
-	var rubble := [[-4.8, 5.2, "rubble_a", 0.4], [7.8, 5.6, "rubble_b", 2.0], [-11.0, -6.6, "rubble_b", 0.9], [3.2, -8.6, "rubble_a", 3.6], [12.2, -2.6, "rubble_a", 1.2], [-13.0, 0.4, "rubble_b", 5.0],
-		[-1.6, 9.4, "rubble_b", 2.6], [9.6, 8.6, "rubble_a", 4.4], [-8.0, -9.2, "rubble_a", 0.2]]
-	for r in rubble:
+	for r in TEMPLE_RUBBLE:
 		VoxelArt.place(holder, r[2], Vector3(r[0], 0, r[1]), r[3])
 	_backdrop_temple(arena, holder, half)
+
+## The heaps of rubble on the Temple Court's ground, [x, z, model, yaw], and the size of each model's pile (half its length, its height, half its width): low piles, solid to a man (he runs into one,
+## or over it as he does a low wall: the owner, "the things in the middle of the map are to be solid, and a man is to be able to bump into them").
+## (Solid, they keep a man's width off the places the fighters come in at, the hill and the loose things: the four of the nine that lay on places the fighters come in at, two of them in the
+## gates' mouths, are gone, and the rest moved a step or two or not at all.)
+const TEMPLE_RUBBLE := [[-4.8, 5.2, "rubble_a", 0.4], [7.6, 5.6, "rubble_b", 2.0], [3.7, -8.2, "rubble_a", 3.6], [-1.2, 7.8, "rubble_b", 2.6], [-8.0, -7.8, "rubble_a", 0.2]]
+const RUBBLE_SIZE := {"rubble_a": Vector3(0.8, 0.55, 0.6), "rubble_b": Vector3(0.9, 0.5, 0.55)}
+## The tall braziers at the Temple Court's gates, at the temple's steps and at the south wall's middle, and at the Hippodrome's gates: a stand a man runs into (a pillar of its foot's width).
+const TEMPLE_BRAZIERS := [Vector2(-13.3, 3.6), Vector2(13.3, -3.6), Vector2(-13.3, -3.6), Vector2(13.3, 3.6), Vector2(-5.6, 10.0), Vector2(5.6, 10.0), Vector2(-4.6, -10.3), Vector2(4.6, -10.3)]
+const HIPPODROME_BRAZIERS := [Vector2(-16.8, 2.6), Vector2(-16.8, -2.6), Vector2(16.8, 2.6), Vector2(16.8, -2.6)]   # (clear of the scythes' 2.9 m by the race's lane at z -6.2)
+const BRAZIER_FOOT := 0.4      # the stand's three legs at a man's knee and shin: the radius of its pillar (m)
+const BRAZIER_HEIGHT := 3.5
+
+## A pillar the footprint of which the bots steer round.
+static func _pillar(holder: Node3D, obs: Array, at: Vector3, r: float, h: float) -> void:
+	_column_body(holder, at, r, h)
+	_rect(obs, at, r, r)
+
+## A low rim round a fire pit (`n` boxes in a ring, the fire inside it open): a man comes at it from outside and steps over it into the fire.
+static func _rim(holder: Node3D, centre: Vector3, r: float, thick: float, h: float, n: int) -> void:
+	var seg := TAU * r / float(n) * 1.08
+	for k in n:
+		var a := TAU * float(k) / float(n)
+		var b := _box_body(holder, Vector3(centre.x + cos(a) * r, h * 0.5, centre.z + sin(a) * r), Vector3(thick, h, seg))
+		b.rotation.y = -a
 
 ## A solid footprint on the court (an `ax` yaw turns it): the collider, a footprint for the bots.
 static func _block(holder: Node3D, obs: Array, at: Vector3, hx: float, hz: float, h: float, yaw := 0.0) -> void:
@@ -741,8 +771,8 @@ static func _backdrop_temple(arena: Arena, holder: Node3D, half: Vector2) -> voi
 static func _hippodrome(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> void:
 	var half := half_of("hippodrome")
 	# The spina: its barrier 12.4 m long down the middle of the track with the obelisk, the two columns of the Victories and the metae at its ends; the track's lanes go round it.
-	_box_body(holder, Vector3(0, 0.5, 0), Vector3(12.4, 1.0, 1.9))
-	_rect(obs, Vector3(0, 0, 0), 6.2, 0.95)
+	_box_body(holder, Vector3(0, 0.5, 0), Vector3(12.6, 1.0, 2.1))   # (to the drawn ends and sides of the barrier: 12.6 m by 2.1)
+	_rect(obs, Vector3(0, 0, 0), 6.3, 1.05)
 	_box_body(holder, Vector3(0, 20.0, 0), Vector3(1.5, 40.0, 1.5))
 	for sx in [-1.0, 1.0]:
 		_column_body(holder, Vector3(sx * 2.4, 0, 0), 0.34, 5.0)
@@ -758,6 +788,8 @@ static func _hippodrome(arena: Arena, holder: Node3D, obs: Array, visuals: bool)
 			_prop_box(holder, obs, "hay_bale", "straw", Vector3(sx * 13.0, 0, sz * 10.0), 0.0, 1.0, 0.6, 0.9, visuals)
 	for sx in [-1.0, 1.0]:
 		_prop_box(holder, obs, "chariot_wreck", "wood", Vector3(sx * 16.7, 0, 8.9), 0.12 * sx, 1.35, 1.0, 1.1, visuals)
+	for p in HIPPODROME_BRAZIERS:
+		_pillar(holder, obs, Vector3(p.x, 0, p.y), BRAZIER_FOOT, BRAZIER_HEIGHT)
 	if not visuals:
 		return
 	var arena_floor := arena.get_node_or_null("Sand")
@@ -786,7 +818,7 @@ static func _hippodrome(arena: Arena, holder: Node3D, obs: Array, visuals: bool)
 			VoxelArt.place(holder, "circus_awning", Vector3(cx, 0, half.y + 0.5), PI)
 	_circus_crowd(arena, half)
 	# The braziers at the gates and the posts of the factions' pennants; the flames in the towers are in the models.
-	for p in [Vector2(-16.8, 2.9), Vector2(-16.8, -2.9), Vector2(16.8, 2.9), Vector2(16.8, -2.9)]:
+	for p in HIPPODROME_BRAZIERS:
 		_brazier(arena, holder, Vector3(p.x, 0, p.y), 111 + int(p.x + p.y * 3.0), "brazier_tall", 3.45)
 	_backdrop_circus(arena, holder, half)
 

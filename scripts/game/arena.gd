@@ -834,7 +834,6 @@ static func sand_material() -> Material:
 		for k in maps:
 			sm.set_shader_parameter(k, maps[k])
 		sm.set_shader_parameter("radius", RADIUS)
-		sm.set_shader_parameter("emblem", 1.0)
 		return sm
 	var old := surface_material("sand", 0.45, 1.0)
 	old.albedo_color = Color(1.0, 0.97, 0.93)

@@ -3470,6 +3470,24 @@ func bow_hands_ok() -> bool:
 ## works, else the free one (the left first), else whichever works. "" with no hand left. (The
 ## throw came from the left hand whatever happened to it: cut off by a crocodile, it left from
 ## the forearm lying on the sand, user.)
+## The hand a throw is made with when F is let go with no pot readied (Social.throw_side, which throws it): what the right hand holds first (the left once the right holds nothing), but a
+## thing of the arena's he has picked up (MapProps: an amphora, a stool, a bust) before any weapon, whichever hand holds it (the owner: "he picks up one of the things we added to the map
+## and wants to throw it, and throws the weapon instead"); the other hand when `other` asks (a tap of the left button while F is held), if it holds anything. `shield` false: a shield in
+## the right hand is passed over for the left (the arm drawn back while F is held: so it was drawn, and so it is).
+func throw_hand(other := false, shield := true) -> String:
+	var side := "R" if weapons.R and (shield or not weapons.R.is_shield) else "L"
+	var r_thing: bool = weapons.R != null and weapons.R.design.get("prop") != null
+	var l_thing: bool = weapons.L != null and weapons.L.design.get("prop") != null
+	if l_thing and not r_thing:
+		side = "L"
+	elif r_thing and not l_thing:
+		side = "R"
+	if other:
+		var o := "L" if side == "R" else "R"
+		if weapons[o]:
+			side = o
+	return side
+
 func item_hand() -> String:
 	if held_item != null and held_item.get("side", "") != "" and hand_works(held_item.side):
 		return held_item.side
@@ -6968,9 +6986,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 		thrust = 0.5
 	# Throwing: drawn back high behind the shoulder while F is held (further the longer it is
 	# held) or a bot winds up, then whipped forward and across in the follow-through.
-	var t_side := item_hand() if held_item != null else ("R" if weapons.R and not weapons.R.is_shield else "L")
-	if held_item == null and inp.get("throwOther", false) and weapons["L" if t_side == "R" else "R"]:
-		t_side = "L" if t_side == "R" else "R"
+	var t_side := item_hand() if held_item != null else throw_hand(bool(inp.get("throwOther", false)), false)
 	var ta = throw_anim
 	var charging := float(inp.get("charging", 0.0))
 	var winding: bool = (ta != null and ta.side == side and ta.phase == "wind") or (ta == null and side == t_side and charging > 0.0 and (state == "stand" or state == "down"))
