@@ -13,6 +13,7 @@ class_name GateChoice
 ## DOM-free: the gate's cards show the fights, the menu starts what is chosen.
 
 const BAND := 8   # a stretch of the ladder: two bosses, six bouts between
+const MAP_FROM := 2   # the first stage one of whose cards is fought on a map
 
 ## Bout `b` of the ladder is a boss's.
 static func boss_bout(b: int) -> bool:
@@ -36,8 +37,8 @@ static func _rng(run_seed: int, salt: Array) -> RandomNumberGenerator:
 	return r
 
 ## What the gate offers at `stage` of a run drawn by `run_seed`, with the ladder's bouts in `won`
-## won already this time round: [{"bout": n, "kind": "ladder" | "crowd" | "other" | "boss"}]. The
-## first is the one the gate itself leads to.
+## won already this time round: [{"bout": n, "kind": "ladder" | "crowd" | "other" | "boss", "arena"?: a map's id}]. The
+## first is the one the gate itself leads to; a card with no `arena` is fought in the colosseum.
 static func offers(stage: int, run_seed: int, won: Array) -> Array:
 	var n := Ladder.BOUTS.size()
 	stage = clampi(stage, 1, n)
@@ -71,6 +72,13 @@ static func offers(stage: int, run_seed: int, won: Array) -> Array:
 		out.append({"bout": crowd, "kind": "crowd"})
 	if other >= 0:
 		out.append({"bout": other, "kind": "other"})
+	# One card of a stage past the first is fought on one of the new maps, drawn by the run (the owner: the maps in the campaign, not at random in every bout; the ladder's own
+	# bout and the bosses' stay in the colosseum): the other bout's card, else the crowd's.
+	if stage >= MAP_FROM and out.size() > 1:
+		var maps := ArenaMap.choices().filter(func(m): return m != ArenaMap.COLOSSEUM)
+		if not maps.is_empty():
+			var card: Dictionary = out[out.size() - 1]
+			card["arena"] = String(maps[_rng(run_seed, ["map", stage]).randi_range(0, maps.size() - 1)])
 	return out
 
 ## Who leads bout `b` through the gate: its first foe's kind ("e" a man's, "beast" a beast's).

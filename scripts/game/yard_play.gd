@@ -291,15 +291,18 @@ func _send_picks(dt: float) -> void:
 		Net.send_all("gate_picks", {"v": now[0], "l": now[1]})
 
 ## The fights on offer as a guest is told them (the host's yard_next): the stage, the time round
-## and [bout, kind] a fight, made safe; {} when there is nothing to choose (the demo's end).
+## and [bout, kind] a fight ([bout, kind, map] for one on a map), made safe; {} when there is nothing to choose (the demo's end).
 static func clean_gate(v) -> Dictionary:
 	if not (v is Dictionary) or not (v.get("b") is Array):
 		return {}
 	var n := Ladder.BOUTS.size()
 	var b := []
 	for x in (v.b as Array).slice(0, MOST_FIGHTS):
-		if x is Array and (x as Array).size() == 2 and (x[0] is int or x[0] is float) and is_finite(float(x[0])) and ["ladder", "crowd", "other", "boss"].has(str(x[1])):
-			b.append({"bout": clampi(int(x[0]), 1, n), "kind": str(x[1])})
+		if x is Array and ((x as Array).size() == 2 or (x as Array).size() == 3) and (x[0] is int or x[0] is float) and is_finite(float(x[0])) and ["ladder", "crowd", "other", "boss"].has(str(x[1])):
+			var o := {"bout": clampi(int(x[0]), 1, n), "kind": str(x[1])}
+			if (x as Array).size() == 3 and ArenaMap.has(ArenaMap.clean_choice(x[2])):
+				o["arena"] = ArenaMap.clean_choice(x[2])   # the card's map (GateChoice.offers), one the game knows
+			b.append(o)
 	if b.is_empty():
 		return {}
 	var s = v.get("s", 1)

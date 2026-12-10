@@ -174,6 +174,61 @@ func test_the_gate_offers_its_fights() -> void:
 	menu.queue_free()
 	await get_tree().process_frame
 
+## The new maps in the campaign (the owner took the proposal: not at random in every bout): from the second stage one card of the gate's, the last (the other bout's,
+## else the crowd's), is fought on a map the run draws, its name on the card; the ladder's own card and a boss's day stay in the colosseum; the guests are told it.
+func test_one_card_of_a_stage_past_the_first_is_fought_on_a_map() -> void:
+	t.check(GateChoice.offers(1, 7, []).all(func(x): return not x.has("arena")), "the first stage: every card in the colosseum")
+	var bad := []
+	var seen := {}
+	for sd in 30:
+		for st in range(GateChoice.MAP_FROM, Ladder.BOUTS.size() + 1):
+			var oo: Array = GateChoice.offers(st, sd, [])
+			var on := oo.filter(func(x): return x.has("arena"))
+			if oo.size() == 1:
+				if not on.is_empty():
+					bad.append([sd, st, "boss on a map"])
+				continue
+			if on.size() != 1 or not oo[oo.size() - 1].has("arena") or oo[0].has("arena") or not ArenaMap.has(on[0].arena):
+				bad.append([sd, st, oo])
+			else:
+				seen[String(on[0].arena)] = true
+	t.check(bad.is_empty(), "past the first stage one card on a map, the last, never the ladder's or a boss's (%s)" % str(bad.slice(0, 3)))
+	t.eq(seen.keys().size(), ArenaMap.MAPS.size(), "every map is drawn by some run (%s)" % str(seen.keys()))
+	t.eq(GateChoice.offers(5, 7, []), GateChoice.offers(5, 7, []), "the same run, the same map")
+	var o: Array = GateChoice.offers(5, 7, [])
+	var card: Dictionary = o[o.size() - 1]
+	t.check(GateScreen.tags_of(card, []).has(ArenaMap.name_of(card.arena)), "the card names its map (%s)" % str(GateScreen.tags_of(card, [])))
+	t.check(not GateScreen.tags_of(o[0], []).has(ArenaMap.name_of(card.arena)), "the ladder's card names none")
+	# Told to the guests, and made safe there.
+	var g := YardPlay.clean_gate({"s": 5, "l": 1, "b": [[5, "ladder"], [6, "other", "temple"], [7, "crowd", "nowhere"]]})
+	t.eq((g.b as Array).map(func(x): return String(x.get("arena", ""))), ["", "temple", ""], "a guest is told the card's map, and only a map the game knows")
+	t.check(not (YardPlay.clean_gate({"s": 5, "l": 1, "b": [[3, "other", 9]]}).b[0] as Dictionary).has("arena"), "a map that is not a name is no map")
+	# Through the gate: the map card's fight is fought on its map, the ladder's in the colosseum.
+	CampaignRun.begin("legionary")
+	GateChoice.clear(false)
+	GateChoice.mark_won(1, false)
+	Save.set_value("stage", 2)
+	var offers := GateChoice.now(false)
+	var last := offers.size() - 1
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	for i in [last, 0]:
+		menu.enter_yard()
+		await get_tree().process_frame
+		menu._open_station("gate")
+		await get_tree().process_frame
+		if menu.gate_screen:
+			menu.gate_screen._focus(i)
+			menu.gate_screen._press(i)
+			await _through(menu)
+		var want := String((offers[i] as Dictionary).get("arena", ""))
+		t.check(menu.match_ != null and menu.match_.mode == "campaign" and menu.match_._map_id == want, "card %d fought %s (%s)" % [i, want if want != "" else "in the colosseum", menu.match_._map_id if menu.match_ else "no match"])
+		menu._end_match()
+	menu.queue_free()
+	await get_tree().process_frame
+
 ## (Through the gate: the screen goes dark, then the fight.)
 func _through(menu) -> void:
 	var t0 := Time.get_ticks_msec()

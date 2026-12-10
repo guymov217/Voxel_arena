@@ -48,6 +48,9 @@ const STATES := {
 	# The Temple Court (the Wrath of Mars): a procession to the altar at dusk. Slow war drums and a gong, the temple's finger cymbals, the double pipe's lament over a
 	# chorale of the cornu and the tuba, in Phrygian. The map's own tune (ArenaMap.MAPS, `music`), not one of the fights' in turn.
 	"temple": {"bpm": 108, "scale": PHRYGIAN, "root": 130.81, "drum": 0.5, "toms": 0.7, "toms_pat": [2, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 0, 1, 0, 1, 0], "zill": 0.75, "drone": 0.5, "pipe": 0.5, "choir": 0.5, "bass": 0.65, "strings": 0.4, "stab": 0.3, "toll": 0.6, "toll_every": 4, "fills": 0.8, "density": 0.34, "chords": [0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 1, 0, 3, 1, 0, 0], "bars": 16},
+	# The Hippodrome (the Race): a dark gallop. The hooves on the toms and in the bass, the double pipe's tune over low brass, in the hijaz; no tambourine and no
+	# cymbal (the owner). The map's own tune (ArenaMap.MAPS, `music`).
+	"hippodrome": {"bpm": 134, "scale": SCALE, "root": 164.81, "drum": 0.6, "toms": 0.75, "toms_pat": [2, 0, 1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 2, 1, 1, 1], "drone": 0.4, "pipe": 0.5, "choir": 0.4, "bass": 0.85, "strings": 0.5, "stab": 0.5, "fills": 1.0, "density": 0.42, "chords": [0, 0, 1, 1, 0, 0, 6, 6, 0, 0, 1, 1, 3, 1, 0, 0], "bars": 16},
 	"victory": {"bpm": 104, "drum": 0.6, "riq": 0.6, "drone": 0.4, "lyre": 0.6, "horn": 0.8, "density": 0.7, "bars": 2, "once": true},
 	# Defeat: a short lament, a bell's toll and the horn falling to the root.
 	"defeat": {"bpm": 58, "scale": AEOLIAN, "root": 146.83, "toll": 0.7, "drone": 0.4, "strings": 0.5, "horn": 0.6, "line": [[0, 4, 5], [6, 3, 4], [10, 2, 6], [16, 1, 5], [22, 0, 10]], "density": 0.0, "chords": [3, 0], "bars": 2, "once": true},
@@ -62,6 +65,7 @@ const MOODS := {
 	"boss": ["boss", "boss2"],
 	# A map's own fights (ArenaMap.mood_of): the tune of the place.
 	"temple": ["temple"],
+	"hippodrome": ["hippodrome"],
 	"victory": ["victory"],
 	"defeat": ["defeat"],
 }

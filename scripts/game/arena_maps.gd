@@ -60,6 +60,7 @@ const MAPS := {
 				"ground_color": Color(0.45, 0.4, 0.33), "cloud_light": Color(1.0, 0.99, 0.96), "cloud_shade": Color(0.52, 0.58, 0.7), "cover": 0.5, "wind": 0.012, "cirrus": 0.4,
 				"glow_amount": 0.3, "sun_size": 0.75, "rays": 0.1, "stars_amount": 0.0, "moon": 0.0, "haze": 0.7},
 		},
+		"music": "hippodrome",
 		"mods": {"footing": 1.1},
 		# Where the fighters come in (ArenaMap.spawn_at; tools: the places were searched for on the map's own footprints, every one a stride and more from the cover, the walls, the fire
 		# pits' and the god's gold, the chariot's track): `a` the west gate's eight (the players, the first side), `b` the east gate's (the foes, the second side), `big_a` and `big_b` two

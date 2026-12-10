@@ -948,11 +948,17 @@ func _through_gate(board: int) -> void:
 		return
 	if coop:
 		var co := _party_pick(board)
-		start({"mode": "coop", "role": "host", "bout": int(co.bout), "crowd": String(co.kind) == "crowd"})
+		start(_on_card({"mode": "coop", "role": "host", "bout": int(co.bout), "crowd": String(co.kind) == "crowd"}, co))
 		return
 	var offers := GateChoice.now(false)
 	var o: Dictionary = offers[clampi(board, 0, offers.size() - 1)]
-	start({"mode": "campaign", "stage": st, "bout": int(o.bout), "crowd": String(o.kind) == "crowd"})
+	start(_on_card({"mode": "campaign", "stage": st, "bout": int(o.bout), "crowd": String(o.kind) == "crowd"}, o))
+
+## A gate card's fight on the map the card names (GateChoice.offers, `arena`), if it names one.
+static func _on_card(opts: Dictionary, card: Dictionary) -> Dictionary:
+	if card.has("arena"):
+		opts.arena = ArenaMap.clean_choice(card.arena)
+	return opts
 
 func _gate(v: VBoxContainer) -> void:
 	v.add_child(UIStyle.title("The arena gate", 34))
@@ -4163,7 +4169,7 @@ func start(opts: Dictionary) -> void:
 	opts.build = FineBody.BUILDS[lk.build]
 	opts.color = CLOTH[lk.cloth]
 	opts.inventory = opts.get("inventory_override", kit())
-	# The arena: the campaign's bout may name a map of its own (Ladder.BOUTS, `arena`: none does yet), training names the one picked (training_opts); anything else is the colosseum.
+	# The arena: the gate's card may name a map (GateChoice.offers), and the campaign's bout one of its own (Ladder.BOUTS, `arena`: none does yet), training names the one picked (training_opts); anything else is the colosseum.
 	# Made safe here, before the guests are told it with the start, and fought under the map's own sky.
 	if String(opts.mode) == "campaign" and not opts.has("arena"):
 		opts.arena = Match.campaign_arena(int(opts.get("stage", 1)), int(opts.get("bout", 0)))

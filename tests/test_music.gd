@@ -112,6 +112,9 @@ func test_a_map_plays_its_own_tune() -> void:
 	t.eq(ArenaMap.mood_of("temple", "beast"), "temple", "a hunt there too")
 	t.eq(ArenaMap.mood_of("temple", "boss"), "boss", "a boss keeps his music")
 	t.eq(ArenaMap.mood_of("temple", "victory"), "victory", "and the end of a bout its own")
+	t.eq(ArenaMap.mood_of("hippodrome", "fight"), "hippodrome", "a fight in the Hippodrome: its tune (the owner's choice, B)")
+	t.eq(ArenaMap.mood_of("hippodrome", "beast"), "hippodrome", "a hunt there too")
+	t.check(Music.recorded("hippodrome") != null, "the Hippodrome's tune is recorded")
 	t.eq(ArenaMap.mood_of("colosseum", "fight"), "fight", "the colosseum: the fights' tunes in turn")
 	t.eq(ArenaMap.mood_of("no such place", "beast"), "beast", "a place nobody knows: as the colosseum")
 	for id in ArenaMap.MAPS:

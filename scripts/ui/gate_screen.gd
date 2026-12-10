@@ -127,6 +127,8 @@ static func tags_of(o: Dictionary, specs: Array) -> Array:
 		out.append("A second wave")
 	if specs.any(func(f): return bool((f.spec as Dictionary).get("boss", false))):
 		out.append("A boss")
+	if ArenaMap.has(o.get("arena", "")):
+		out.append(ArenaMap.name_of(o.arena))   # the map the card's fight is fought on (GateChoice.offers): its name only
 	return out
 
 # ---------- The screen ----------

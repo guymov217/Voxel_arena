@@ -59,6 +59,10 @@ STATES = {
     # The Temple Court (the Wrath of Mars): a procession to the altar at dusk. Slow war drums and a gong, the
     # temple's finger cymbals, the double pipe's lament over a chorale of the cornu and the tuba, in Phrygian.
     "temple": dict(bpm=108, scale=PHRYGIAN, root=C3, drum=0.5, toms=0.7, toms_pat=[2, 0, 0, 0, 1, 0, 0, 1, 2, 0, 0, 0, 1, 0, 1, 0], zill=0.75, drone=0.5, drone_kind="tremolo", pipe=0.5, choir=0.5, bass=0.65, strings=0.4, stab=0.3, toll=0.6, toll_every=4, fills=0.8, density=0.34, chords=[0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 1, 0, 3, 1, 0, 0], bars=16),
+    # The Hippodrome (the Race): a dark gallop. The hooves on the toms and in the bass, the double pipe's tune over low brass, in the hijaz; no tambourine and no
+    # suspended cymbal (the owner: the samples before had too much noise of cymbals). The map's own tune (ArenaMap.MAPS, `music`). `voice`: the name its
+    # tune and its human touches are drawn from (the sample the owner chose was made under that name).
+    "hippodrome": dict(bpm=134, scale=SCALE, root=E3, drum=0.6, toms=0.75, toms_pat=[2, 0, 1, 1, 2, 0, 1, 1, 2, 0, 1, 1, 2, 1, 1, 1], drone=0.4, drone_kind="tremolo", pipe=0.5, choir=0.4, bass=0.85, bass_pat=[0, 0, 0, 0, 4, 0, 4, 4, 0, 0, 0, 0, 7, 0, 4, 1], bass_on=[1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1], strings=0.5, stab=0.5, fills=1.0, density=0.42, chords=[0, 0, 1, 1, 0, 0, 6, 6, 0, 0, 1, 1, 3, 1, 0, 0], bars=16, crash=0.0, voice="hippodrome_b_clean"),
     "victory": dict(bpm=104, drum=0.6, riq=0.6, drone=0.4, lyre=0.6, horn=0.8, horn_kind="trumpet", density=0.7, bars=2, once=True, root=D3, scale=SCALE),
     "defeat": dict(bpm=58, scale=AEOLIAN, root=D3, toll=0.7, drone=0.4, strings=0.5, horn=0.6, line=[[0, 4, 5], [6, 3, 4], [10, 2, 6], [16, 1, 5], [22, 0, 10]], density=0.0, chords=[3, 0], bars=2, once=True),
 }
@@ -70,7 +74,7 @@ BASS_ON = [1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0]
 ARP = [0, 2, 4, 7, 4, 2, 4, 2]
 # How loud each piece sits (RMS of the mix), as the synthesised ones: the menu quiet, a boss loud.
 LOUD = {"menu": 0.045, "menu2": 0.05, "yard": 0.052, "yard2": 0.058, "yard3": 0.053, "forge": 0.04,
-        "fight": 0.13, "fight2": 0.145, "fight3": 0.14, "beast": 0.15, "boss": 0.155, "boss2": 0.165, "temple": 0.14,
+        "fight": 0.13, "fight2": 0.145, "fight3": 0.14, "beast": 0.15, "boss": 0.155, "boss2": 0.165, "temple": 0.14, "hippodrome": 0.145,
         "victory": 0.09, "defeat": 0.064}
 
 
@@ -274,7 +278,7 @@ def perform(name, st, B, rng):
                 ev.append((bar * bar_s, inst, midi(sc, rt, (c if inst != "contrabass" else 0) + d, octv), 0.35 + 0.4 * st["drone"], bar_s + 0.7))
     for bar in range(bars):
         c = chords[bar % len(chords)]
-        mel = phrase(bar * 7 + djb2(name) % 97, st["density"], c)
+        mel = phrase(bar * 7 + djb2(st.get("voice", name)) % 97, st["density"], c)
         for s in range(16):
             t0 = (bar * 16 + s) * step + (swing * step if s % 2 == 1 else 0.0)
             if drum > 0:
@@ -296,7 +300,8 @@ def perform(name, st, B, rng):
                 for sub in range(2):
                     ev.append((t0 + sub * step * 0.5, "roll", None, 0.4 + 0.5 * st["fills"] * (s - 11) / 4.0, None))
             if st.get("fills", 0.0) > 0 and bar % 4 == 0 and s == 0:
-                ev.append((t0, "crash", None, 0.5 * st["fills"], None))
+                if st.get("crash", 1.0) > 0:
+                    ev.append((t0, "crash", None, 0.5 * st["fills"] * st.get("crash", 1.0), None))
                 ev.append((t0, "timp", None, 0.7 * st["fills"], None))
             if st.get("stab", 0.0) > 0 and s in (8, 15) and bar % 2 == 1:
                 d = (0 if s == 8 else 1) + c
@@ -386,7 +391,7 @@ RING = {"dum": 2.5, "doum": 2.5, "tek": 1.5, "riq": 1.5, "roll": 1.0, "tom_hi": 
 
 def render(name, B, seed=1):
     st = STATES[name]
-    rng = random.Random(seed + djb2(name))
+    rng = random.Random(seed + djb2(STATES[name].get("voice", name)))
     step = 60.0 / st["bpm"] / 4.0
     n = int(st["bars"] * 16 * step * SR)
     once = st.get("once", False)

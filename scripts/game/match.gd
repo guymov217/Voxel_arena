@@ -1193,7 +1193,7 @@ func _send_yard_next() -> void:
 	if Net.active():
 		# (And the fights themselves, for a guest's gate screen to show: none at the demo's end.)
 		var cs := int(Save.get_value("coop_stage", 1))
-		var g := {"s": cs, "l": int(Save.get_value("coop_lap", 1)), "b": [] if Edition.demo_over(cs) else GateChoice.now(true).map(func(o): return [int(o.bout), String(o.kind)])}
+		var g := {"s": cs, "l": int(Save.get_value("coop_lap", 1)), "b": [] if Edition.demo_over(cs) else GateChoice.now(true).map(func(o): return [int(o.bout), String(o.kind)] + ([String(o.arena)] if o.has("arena") else []))}
 		Net.send_all("yard_next", {"t": yard.next_text, "o": yard.board_texts_now, "g": g})
 
 ## A guest who left: his fighter goes, here and on every guest's screen.
