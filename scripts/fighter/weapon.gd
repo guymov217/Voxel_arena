@@ -81,6 +81,7 @@ var shatters := false              # made of what bursts under a blow (clay, mar
 var is_hazard := false             # a trap: a weapon nobody holds, moved by the arena
 var hazard_vel := Vector3.ZERO
 var hazard_spin := Vector3.ZERO
+var on_struck := Callable()        # a trap that minds a man's weapon striking it (the race's team): (point, J, the man), the host's
 var last_side := ""
 var wscale := 1.0
 

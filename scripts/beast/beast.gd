@@ -25,6 +25,8 @@ const ROLL_TEAR := 60.0
 ## his sword arm is in its jaws' way bout after bout (user: it wrecked his arms far too easily;
 ## a man who fought by himself had his sword arm dead in six bouts of six).
 const BITE_PULL := {"crocodile": 0.7}
+## What of its harm a beast deals, by species: every blow of it (its bites, its tusks, its charge, its maul), not what it is struck with (user: the boars a fifth weaker).
+const HARM := {"boar": 0.8}
 ## A skull that is all bone under scute: a foot or a fist does this much of its harm to the head
 ## (user: the crocodile took real harm from kicks to the head too easily: its head is all of it a
 ## man can reach, so every kick landed there). A weapon's blow as it was.
@@ -57,6 +59,7 @@ var ride_adj := 0.0   # how far the body is let down so the feet stand on the sa
 var want_y := 0.0     # where the trunk should ride (world y): the legs are driven to hold it there
 var ik_legs := 0      # legs that stand on their feet (a lower part, not splayed): they carry the body
 var bite_power := 45.0
+var harm_k := 1.0   # (HARM)
 var hug = null
 var holds: Array = []                # the joints of a hold: jaws on a limb, fists on a man (freed with it)
 var down_t := 0.0
@@ -150,6 +153,7 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 	height = float(sp.height) * S
 	bite_power = float(sp.get("bite", 45.0)) * (HYDRA_BITE if species == "hydra" else 1.0)
 	base_bite = bite_power
+	harm_k = float(HARM.get(species, 1.0))
 	var yaw_q := Quaternion(UP, yaw)
 	# What a kind's voxels are listed as (its hide's marks, its organs, the bone in it) is the same
 	# for every beast of the kind (and gore): listed once, kept, with what each part works out of
@@ -377,6 +381,10 @@ var fury := 0.0   # 0..1: the injury, for a FURIES species; 0 for the rest
 ## the man after a lunge instead of backing off for a second (the hydra pecked and retreated:
 ## 89 damage in a 90 s bout); the dragon and the manticore back off less.
 const PRESS := {"hydra": 0.3, "cerberus": 0.55, "dragon": 0.6, "manticore": 0.7}
+## Any other boss tires (user: the Big Lion never stopped attacking): after BOSS_WIND lunges it backs off and stands BOSS_REST seconds, flanks heaving, before it comes on again: the
+## man's opening.
+const BOSS_WIND := 3
+const BOSS_REST := 3.0
 
 ## (Neither draws on the rng without fury: a beast that is whole, or none of the FURIES, rolls
 ## exactly as it did, seed for seed.)
@@ -1452,6 +1460,11 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 			want = to * spd * hurt * 0.8
 			if ai.t <= 0.0:
 				ai.mode = "recover"; ai.t = 0.5
+		"rest":
+			# Winded (BOSS_WIND): it backs off to three of its lengths and stands there, going slowly round him.
+			want = -to * spd * hurt * 0.5 if dist < 3.0 * S else side * 0.5
+			if ai.t <= 0.0:
+				ai.mode = "stalk"; ai.t = 0.8; ai.toil = 0
 		"room":
 			want = -to * spd * hurt * 0.9
 			if ai.t <= 0.0:
@@ -1507,6 +1520,8 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 				ai.t = 1.2 if ai.mode == "backstep" else 0.7
 				if on_roar.is_valid():
 					on_roar.call(self)
+			elif ai.t <= 0.0 and int(ai.get("toil", 0)) >= BOSS_WIND:
+				ai.mode = "rest"; ai.t = BOSS_REST
 			elif ai.t <= 0.0:
 				ai.mode = "crouch" if rng.randf() < (0.6 if species == "tiger" else 0.4) else "stalk"
 				ai.t = 0.45 if ai.mode == "crouch" else ((0.6 + rng.randf() * 0.8) if species == "tiger" else 1.0 + rng.randf() * 1.5)
@@ -1541,6 +1556,8 @@ func _legs_under() -> bool:
 	return true
 
 func _lunge(to: Vector3, mass: float, collapsed: bool) -> void:
+	if boss and not PRESS.has(species):
+		ai.toil = int(ai.get("toil", 0)) + 1
 	if fury > 0.0:
 		to = to.rotated(Vector3.UP, _aim_err())   # thrown wide, in its fury
 	var k: float = float(sp.lunge) * (0.15 if collapsed else 1.0) * (1.0 - 0.5 * injury * (1.0 - fury)) * (0.35 + 0.65 * hind_fn())
@@ -1586,7 +1603,7 @@ func _ram(dt: float) -> void:
 	ai.ram_t = 0.0
 	if float(ai.get("charge_t", 0.0)) > 0.0:
 		ai.charge_rammed = true
-	var J := clampf(_touch_force(t) * 0.005, 8.0, 28.0)
+	var J := clampf(_touch_force(t) * 0.005, 8.0, 28.0) * harm_k
 	var dir: Vector3 = (t.torso.global_position - torso.global_position)
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length_squared() > 0.01 else Vector3.FORWARD
@@ -1656,7 +1673,7 @@ func _coil(dt: float) -> void:
 		tgt.fall(2.0, true)
 	if hug.tick <= 0.0 and tgt.alive and _touching(tgt, 0.6):
 		hug.tick = 0.45
-		var J := clampf(pressure / 220.0, 3.0, 45.0)
+		var J := clampf(pressure / 220.0, 3.0, 45.0) * harm_k
 		# Where the coils bear on him hardest (the physics' contact), of the chest and the arms
 		# pinned to it that they are wound round; not a part picked at random.
 		var part: VoxelPart = Combat.current.touch_part(self, tgt, 0.6)
@@ -1708,7 +1725,7 @@ func _squeeze(dt: float) -> void:
 		hug.tick = 0.5
 		# The arms' force on him, read off the physics of their contacts.
 		var on: VoxelPart = Combat.current.touch_by(paws[0], tgt, 0.5) if Combat.current else tgt.torso
-		var J := clampf(_touch_force(tgt) * 0.004, 3.0, 20.0)
+		var J := clampf(_touch_force(tgt) * 0.004, 3.0, 20.0) * harm_k
 		var p: Vector3 = on.global_position
 		tgt.apply_hit(on, {"impulse": J, "type": "blunt", "hardness": 0.5, "sharpness": 0.0, "point": p, "dir": (torso.global_position - p).normalized()})
 		tgt.last_attacker = self
@@ -2091,7 +2108,7 @@ func _death_roll(dt: float) -> void:
 	if hug.tick <= 0.0 and gap < 0.12 * S:
 		hug.tick = 0.45
 		hug.bites = int(hug.bites) + 1
-		var J := bite_power * 0.7
+		var J := bite_power * 0.7 * harm_k
 		var dir: Vector3 = (part.global_position - mp).normalized()
 		var was: bool = tgt.alive
 		var res: Dictionary = tgt.apply_hit(part, {"impulse": J, "type": "point", "hardness": 0.9, "sharpness": 1.0, "point": mp, "dir": dir, "axis": dir, "crush": 0.07, "wsz": S, "bite": true, "pull": ROLL_WRENCH})
@@ -2147,7 +2164,7 @@ func _trample(dt: float, lv: Vector3) -> void:
 		var part: VoxelPart = Combat.current.touch_part(self, f, 0.3)
 		if part == null or part.severed:
 			continue
-		var J := clampf(_touch_force(f) * 0.006, 8.0, 30.0)
+		var J := clampf(_touch_force(f) * 0.006, 8.0, 30.0) * harm_k
 		var at: Vector3 = part.global_position + Vector3(0, part.half_ext.y * 0.5, 0)
 		var was: bool = f.alive
 		var res: Dictionary = f.apply_hit(part, {"impulse": J, "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": at, "dir": Vector3.DOWN, "crush": minf(0.1, 0.003 * J * sqrt(S)), "heavy": 0.9})
@@ -3256,7 +3273,7 @@ func _sting_reach() -> void:
 	stg.set_meta("stung", true)
 	var tip: Vector3 = stg.global_transform * Vector3(0, -stg.half_ext.y, stg.half_ext.z)
 	var dir: Vector3 = (q.global_position - tip).normalized()
-	var J := bite_power * 0.8
+	var J := bite_power * 0.8 * harm_k
 	var was: bool = target.alive
 	var res: Dictionary = target.apply_hit(q, {"impulse": J, "type": "point", "hardness": 0.9, "sharpness": 1.0, "point": tip, "dir": dir, "axis": dir})
 	target.last_attacker = self

@@ -11620,6 +11620,13 @@ func _fracture(part: VoxelPart, lp: Vector3, J: float, res: Dictionary, level :=
 			level = 1
 		elif Engine.get_physics_frames() - int(part.get_meta("crack_f", -1000000)) < int((ARM_CRACK_GRACE if sturdy_arm(part) else giant_crack_grace) * Engine.physics_ticks_per_second):
 			return
+		elif not sturdy_arm(part):
+			# A giant's cracked bone gives way only under GIANT_BREAK_BLOWS separate blows after the crack, each a flurry of its own.
+			var n := int(part.get_meta("crack_blows", 0)) + 1
+			part.set_meta("crack_blows", n)
+			if n < GIANT_BREAK_BLOWS:
+				part.set_meta("crack_f", Engine.get_physics_frames())
+				return
 	# Out through the skin only in an arm or a leg (user): anywhere else broken through at worst.
 	if level >= 3 and not can_break_open(part):
 		level = 2
@@ -11719,6 +11726,9 @@ const ARM_CRACK_CUT := 0.25
 ## A giant's limb bone (sturdy_giant_limb): how long after the crack a blow may break it through (s), the knob of how many blows a giant's legs take (alternate shins, a hammer's blow at J 55, the
 ## troll and the titan): 1.5 s, down at the 4th blow a second apart and at the 5th or 6th 0.6 s apart (it was the 2nd); 2.5 s, the 5th or 6th and the 7th or 8th.
 static var giant_crack_grace := 1.5
+## And how many such blows after the crack break it through (user: the giants still went down too easily from blows to the legs: four hammer blows, two to each leg, felled any
+## of them; three now, eight blows to put him on the sand).
+const GIANT_BREAK_BLOWS := 3
 ## An open break, as it happens (user): a bone broken out through the skin is the work of many
 ## blunt blows on the one limb (OPEN_AFTER of them at least, each past BLOW_COUNTS_J: the bone
 ## cracked, then broken under them), ended by a very hard one (OPEN_J) that drives the broken
@@ -11812,6 +11822,7 @@ func bind_wounds() -> void:
 ## A broken bone set: straight, whole, its joint and its swing as they were before it broke.
 func _unbreak(part: VoxelPart) -> void:
 	part.fracture = 0
+	part.remove_meta("crack_blows")
 	part.fractured = false
 	part.set_kink(Vector3.ZERO, 0.0, 0)
 	var j = part.joint

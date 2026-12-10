@@ -42,6 +42,7 @@ func beasts() -> Array:
 	return _beasts
 var loose_weapons: Array = [] # weapons nobody holds (thrown, dropped)
 var world_hits: Array = []       # the step's hard touches of a thing that shatters on the world, each [the weapon, its shape, where, the impulse] (report)
+var prop_hits: Array = []        # the step's blows of a weapon on a prop of a map (Breakable), each [the weapon, its shape, where, the impulse, the prop's material] (report)
 const SHATTER_WORLD_J := 6.0     # N s: the least of them that breaks it (an amphora thrown, or let fall from a hand's height; not one set down, or lying)
 var pending: Array = []          # the step's contacts that may be a blow, each [a, b, a's shape, b's shape, where, the impulse] (report; a list each, not a table of six names: 140 a step in a melee)
 var touch_q: Array = []          # [part, part, impulse] reported this step, noted at the next (see _settle)
@@ -258,7 +259,12 @@ func report(body: RigidBody3D, state: PhysicsDirectBodyState3D) -> void:
 		if not (op or ow):
 			# A prop of a map that can be broken (Breakable) feels a weapon's blow by the impulse the contact gave it.
 			if bw and not Breakable.all.is_empty() and other is Breakable:
-				(other as Breakable).note(state.get_contact_collider_position(i), state.get_contact_impulse(i).length(), -state.get_contact_local_normal(i))
+				var pj := state.get_contact_impulse(i).length()
+				(other as Breakable).note(state.get_contact_collider_position(i), pj, -state.get_contact_local_normal(i))
+				# (And the weapon feels it: a blade on stone is blunted and chipped as on another blade, the harder the stone the more. User: striking and breaking a map's
+				# things can harm the weapon.)
+				if pj >= Breakable.J_MIN and not body.is_hazard and (body.holder != null or body.thrown_t > 0.0):
+					prop_hits.append([body, state.get_contact_local_shape(i), state.get_contact_local_position(i), pj, String((other as Breakable).kind)])
 			# A thing that shatters (a clay amphora, a marble bust: MapProps) breaks on what it is thrown at or brought down on: the ground, a wall, a column.
 			if bw and body.shatters:
 				var wj := state.get_contact_impulse(i).length()
@@ -345,8 +351,9 @@ func report(body: RigidBody3D, state: PhysicsDirectBodyState3D) -> void:
 			if op and holder != null and of == holder:
 				continue   # a weapon on the man holding it
 			if ow:
+				# (Of two weapons the one with the lower id reports the touch, but a trap reports none of its own: the weapon that met it does.)
 				var oobj: Object = other
-				if bid > oobj.get_instance_id():
+				if bid > oobj.get_instance_id() and not other.is_hazard:
 					continue
 			pending.append([body, other, state.get_contact_local_shape(i), state.get_contact_collider_shape(i), state.get_contact_local_position(i), state.get_contact_impulse(i).length()])
 
@@ -510,6 +517,9 @@ func process_contacts(_dt: float) -> Array:
 			continue
 		var cj: float = c[5]
 		if a is Weapon and b is Weapon:
+			if (a.is_hazard and a.on_struck.is_valid()) or (b.is_hazard and b.on_struck.is_valid()):
+				_trap_struck(a, b, c[4])
+				continue
 			if cj <= 1.2:
 				continue
 			var k := "clang:%d:%d" % [a.get_instance_id(), b.get_instance_id()]
@@ -651,7 +661,35 @@ func process_contacts(_dt: float) -> Array:
 		if not sk.is_empty():
 			out.append({"kind": "chip", "weapon": sw, "indices": sk.indices, "voxels": sk.voxels, "p": wh[2], "broke": sk.broke})
 	world_hits.clear()
+	# What struck a prop of the map: worn and chipped by it as by another weapon of that hardness (_clang).
+	for ph in prop_hits:
+		var pw = ph[0]
+		if not is_instance_valid(pw) or not (pw is Weapon) or not _cooldown("prop:%d" % (pw as Object).get_instance_id(), float(ph[3]), 0.12):
+			continue
+		var pbox: Dictionary = pw.box_for_shape(int(ph[1]))
+		if pbox.is_empty():
+			continue
+		var own_h := float(Data.material(String(pbox.get("mat", "wood"))).get("hardness", 0.5))
+		var prop_h: float = PROP_HARD.get(String(ph[4]), 0.5)
+		pw.wear_edge(minf(0.05, float(ph[3]) * prop_h * 0.0007))
+		var pk: Dictionary = pw.knock(pw.voxel_near(pbox, ph[2]), Weapon.chip_score(float(ph[3]) * chip_mult, own_h, prop_h))
+		if not pk.is_empty():
+			out.append({"kind": "chip", "weapon": pw, "indices": pk.indices, "voxels": pk.voxels, "p": ph[2], "broke": pk.broke})
+	prop_hits.clear()
 	return out
+
+## How hard a map's prop is to a weapon that strikes it, by its material (Breakable.KINDS), as Data's materials are: stone and marble as stone, wood as wood, a bale of straw next to nothing.
+const PROP_HARD := {"stone": 0.6, "marble": 0.5, "wood": 0.35, "clay": 0.2, "straw": 0.03}
+
+## A man's weapon, held or thrown, met a trap that minds being struck (the race's team: Hazards._race_struck): it is told of the blow, as hard as the weapon's
+## mass at the speed the two met (a trap is moved, not pushed: the physics' impulse against it is next to none). Every touch is told: the trap knows which of its
+## places count and how often one weapon's touches make a blow.
+func _trap_struck(a: Weapon, b: Weapon, p: Vector3) -> void:
+	var hz := a if a.is_hazard else b
+	var by := b if hz == a else a
+	if by.is_hazard or not (by.holder != null or by.thrown_t > 0.0):
+		return
+	hz.on_struck.call(p, by.mass * (_vel_at(by, p) - _vel_at(hz, p)).length(), by)
 
 ## Which metal-on-metal sound (ClashSound) two weapons' touch is: "" where they did not meet at steel (a haft, a board, a grip), or a box is not known.
 static func _clash_key(a: Weapon, b: Weapon, ba: Dictionary, bb: Dictionary, p: Vector3, J: float) -> String:
@@ -676,7 +714,7 @@ func _clang(g: Dictionary, out: Array) -> void:
 		return
 	for pair in [[a, ba, ha, hb], [b, bb, hb, ha]]:
 		var w: Weapon = pair[0]
-		if pair[1].is_empty():
+		if pair[1].is_empty() or (w.is_hazard and w.on_struck.is_valid()):   # (a trap whose picture is a model takes no chip)
 			continue
 		var idx := w.voxel_near(pair[1], g.p)
 		# Steel on steel takes the edge off both blades, the harder the other the more.
@@ -1013,6 +1051,7 @@ func _blow(g: Dictionary) -> Dictionary:
 	var pull := 1.0
 	if bite and att.fighter is Beast:
 		pull = float(Beast.BITE_PULL.get(att.fighter.species, 1.0))
+		J *= float(att.fighter.harm_k)   # (Beast.HARM: a beast's bite and tusk as weak as its kind is)
 	# The trainer's blow: a man taught to put his weight behind it hits harder; and strength
 	# (the arm's drive) puts half of itself behind every blow too.
 	if attacker and "mods" in attacker and not bite:

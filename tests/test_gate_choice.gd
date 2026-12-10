@@ -6,15 +6,26 @@ extends Node
 
 var t
 
-## Two or three of the stretch's bouts: the ladder's own first, the crowd's fight of it, another of
+## Two or three of the stretch's bouts: the ladder's own first, the crowd's fight of a third, another of
 ## the stretch (beasts for a bout of men); a boss's day one boss, of the stretch's two.
 func test_the_boards_offer_the_stretchs_bouts() -> void:
 	var o: Array = GateChoice.offers(1, 7, [])
 	t.eq(o.map(func(x): return String(x.kind)), ["ladder", "crowd", "other"], "the first bout: the ladder's, the crowd's and another")
 	t.eq(int(o[0].bout), 1, "the ladder's own bout first")
-	t.eq(int(o[1].bout), 1, "the crowd's fight is that bout")
 	var other := int(o[2].bout)
 	t.check(other >= 2 and other <= 8 and not GateChoice.boss_bout(other) and GateChoice.beasts(other), "the other is a beast hunt of the same stretch, no boss's (bout %d)" % other)
+	var crowd := int(o[1].bout)
+	t.check(crowd >= 2 and crowd <= 8 and crowd != other and not GateChoice.boss_bout(crowd), "the crowd's fight is a third bout of the stretch (bout %d)" % crowd)
+	# Every stage of every run: the three cards three different foes, wherever the stretch has three left (user: variety among the three).
+	var same := []
+	for sd in 30:
+		for st in range(1, Ladder.BOUTS.size() + 1):
+			var oo: Array = GateChoice.offers(st, sd, [])
+			if oo.size() == 3:
+				var leads := oo.map(func(x): return GateChoice.foe_of(int(x.bout)))
+				if leads[0] == leads[1] or leads[1] == leads[2] or leads[0] == leads[2]:
+					same.append([sd, st, leads])
+	t.check(same.is_empty(), "no stage offers the same foe on two of its three cards (%s)" % str(same.slice(0, 4)))
 	t.eq(GateChoice.offers(1, 7, []), o, "the same run offers the same")
 	# Won already this time round: never offered again; the first of the stretch still to win leads.
 	var o2: Array = GateChoice.offers(2, 7, [1, 2])

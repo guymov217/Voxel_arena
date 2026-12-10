@@ -2,9 +2,9 @@ class_name GateChoice
 ## The fight chosen at the gate (the campaign a different way each run, user). Before every bout
 ## the yard's gate offers two or three of the ladder's bouts (Ladder) from the stretch
 ## of eight the campaign has reached, none of them won yet this time round: the ladder's own (or,
-## won already, the first of the stretch still to win); the crowd's fight, that bout with one more
-## of its foes for double the prize; and another of the stretch's bouts drawn by the run (a beast
-## hunt for a bout of men, men for a bout of beasts). Each bout is won once a time round, the
+## won already, the first of the stretch still to win); the crowd's fight, a third bout of the stretch
+## (other foes than the other two cards': user) with one more of its foes for double the prize; and
+## another of the stretch's bouts drawn by the run (a beast hunt for a bout of men, men for a bout of beasts). Each bout is won once a time round, the
 ## stretches keep their order (their gear, their pay and their checkpoints are the stage's:
 ## Data.stage), and every run takes its own way through them. A boss's bout is no choice: which
 ## of the stretch's two bosses comes first is the run's draw (never in the last stretch: the
@@ -55,14 +55,31 @@ static func offers(stage: int, run_seed: int, won: Array) -> Array:
 		free = [stage]
 	var first: int = stage if free.has(stage) else int(free[0])
 	var out := [{"bout": first, "kind": "ladder"}]
-	if crowd_ok(first):
-		out.append({"bout": first, "kind": "crowd"})
 	var others := free.filter(func(b): return b != first)
+	var other := -1
 	if not others.is_empty():
 		var unlike := others.filter(func(b): return beasts(b) != beasts(first))
 		var pool: Array = unlike if not unlike.is_empty() else others
-		out.append({"bout": int(pool[_rng(run_seed, ["other", stage]).randi_range(0, pool.size() - 1)]), "kind": "other"})
+		other = int(pool[_rng(run_seed, ["other", stage]).randi_range(0, pool.size() - 1)])
+	# The crowd's fight: of a third bout of the stretch, other foes than the other two cards' (user: variety among the three, not the same foes twice), when the stretch has one left;
+	# else of the ladder's own bout, as it was.
+	var crowd := first
+	var thirds := others.filter(func(b): return b != other and crowd_ok(b) and foe_of(b) != foe_of(first) and (other < 0 or foe_of(b) != foe_of(other)))
+	if not thirds.is_empty():
+		crowd = int(thirds[_rng(run_seed, ["crowd", stage]).randi_range(0, thirds.size() - 1)])
+	if crowd_ok(crowd):
+		out.append({"bout": crowd, "kind": "crowd"})
+	if other >= 0:
+		out.append({"bout": other, "kind": "other"})
 	return out
+
+## Who leads bout `b` through the gate: its first foe's kind ("e" a man's, "beast" a beast's).
+static func foe_of(b: int) -> String:
+	var foes: Array = Ladder.bout(b).get("foes", [])
+	if foes.is_empty():
+		return ""
+	var f: Dictionary = foes[0]
+	return String(f.get("e", f.get("beast", "")))
 
 ## The fight most of a party picked. `stands`: the fight each picked (-1 for none), the host's
 ## first. As many by two: the host's if his is one of them, else the first of them; nobody's

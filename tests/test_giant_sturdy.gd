@@ -80,10 +80,13 @@ func test_the_bone_breaks_under_a_second_blow_not_in_the_same_flurry() -> void:
 		_hammer(f, shin, 60.0)
 		await _steps(20)
 		t.check(shin.fracture == 1 and not shin.fractured, "%s: a second blow a second after the first is the same flurry: the bone is cracked still" % kind)
-		await _steps(int((Fighter.giant_crack_grace + 0.5) * 120.0))
-		_hammer(f, shin, 60.0)
-		await _steps(20)
-		t.check(shin.fractured, "%s: a blow after it breaks the bone through (fracture %d)" % [kind, shin.fracture])
+		var blows := 0
+		while not shin.fractured and blows < 8:
+			await _steps(int((Fighter.giant_crack_grace + 0.5) * 120.0))
+			_hammer(f, shin, 60.0)
+			await _steps(20)
+			blows += 1
+		t.check(shin.fractured and blows == Fighter.GIANT_BREAK_BLOWS, "%s: it breaks through under %d separate blows after the crack (%d, fracture %d)" % [kind, Fighter.GIANT_BREAK_BLOWS, blows, shin.fracture])
 		m.queue_free()
 		await _steps(4)
 
@@ -93,14 +96,14 @@ func test_a_giant_takes_a_few_blows_to_the_legs_to_crawl_not_two() -> void:
 	var f := _giant(m, "troll")
 	await _steps(150)
 	var crawl_at := -1
-	for k in 10:
+	for k in 14:
 		_hammer(f, f.by_name["shinR" if k % 2 == 0 else "shinL"], 60.0)
 		await _steps(130)   # (a hammer's swing: a second and a bit)
 		if crawl_at < 0 and (f.state == "down" or f.crawling or not f.can_stand()):
 			crawl_at = k + 1
 			break
-	t.check(crawl_at >= 4, "a troll is on his feet through the first three blows to his legs, one after the other (down at blow %d)" % crawl_at)
-	t.check(crawl_at != -1 and crawl_at <= 8, "but the legs go in the end, a few blows on (down at blow %d)" % crawl_at)
+	t.check(crawl_at >= 7, "a troll is on his feet through the first six blows to his legs, one after the other (down at blow %d)" % crawl_at)
+	t.check(crawl_at != -1 and crawl_at <= 10, "but the legs go in the end, a few blows on (down at blow %d)" % crawl_at)
 	m.queue_free()
 
 func test_a_mans_leg_breaks_as_it_did() -> void:

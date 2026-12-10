@@ -37,7 +37,10 @@ const BARE_GLOW := 0.5    # how much of its own colour a beast's bared flesh giv
 ## A man's wound that bares this many voxels is a crater (an anvil's, a giant's blow), and what it bares gives off CRATER_GLOW of its own colour in the shade of it, as a beast's wound does all the
 ## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
 const CRATER_VOXELS := 150
-const CRATER_GLOW := 0.35
+const CRATER_GLOW := 0.5
+## And every wound of a man, a stab or a cut too, gives off this much in the shade of it, as a beast's does (user, a gladiator stabbed in the nape: "he looks really hollow inside": the walls
+## of a stab's channel in the shade of his head were black).
+const MAN_BARE_GLOW := 0.7
 ## A beast's wound that has grown to a crater (the anvil's, a blast's, a dozen heavy blows') gives off more than its small wounds do, as a man's does (user: the gorilla looks hollow after a hit in the
 ## shoulder: the far wall of a deep cavity in the shade of its own rim was black).
 const CRATER_GLOW_BEAST := 0.8
@@ -1784,9 +1787,8 @@ static func _wound_mm(p: VoxelPart) -> MultiMesh:
 	p.draw_with.append(mi)
 	mi.global_transform = p.global_transform
 	mi.transparency = p.see_through
-	# (A beast's wound is never a black hole: the shader's bare_glow.)
-	if fine.get("beast", false):
-		mi.set_instance_shader_parameter("bare_glow", BARE_GLOW)
+	# (A wound is never a black hole: the shader's bare_glow.)
+	mi.set_instance_shader_parameter("bare_glow", BARE_GLOW if fine.get("beast", false) else MAN_BARE_GLOW)
 	fine.wmm = wm
 	fine.wmi = mi
 	return wm

@@ -72,8 +72,6 @@ func test_everything_standing_on_the_court_is_solid() -> void:
 			if int(hc[1]) < 20:
 				continue
 			var named := String(n.name)
-			if ArenaMap.pits_of(map).any(func(q): return Vector2(q.x - p.x, q.z - p.z).length() < 0.1):
-				continue   # (the fire pits: the rim alone, below)
 			seen += 1
 			var share := float(hc[0]) / float(hc[1])
 			t.check(share >= 0.75, "%s: %s at (%.1f, %.1f) is solid where it is drawn (%.0f%% of %d cells)" % [map, named, p.x, p.z, share * 100.0, int(hc[1])])
@@ -93,7 +91,7 @@ func _solid_at(m: Match, p: Vector3) -> bool:
 	q.collision_mask = VoxelPart.LAYER_WORLD
 	return not m.me.f.torso.get_world_3d().direct_space_state.intersect_point(q, 1).is_empty()
 
-## The fire pit: its rim is solid all round, the fire inside it open (a man stands in it and burns, tests/test_arena_maps.gd); the stands and the heaps, solid, are told to the bots.
+## The fire pit: its ring of stones is solid all through and its bed of coals too, the fire over them open (a man stands in it and burns, tests/test_arena_maps.gd); the stands and the heaps, solid, are told to the bots.
 func test_the_pits_rim_the_stands_and_the_heaps() -> void:
 	var m := _match("temple")
 	for i in 4:
@@ -102,10 +100,12 @@ func test_the_pits_rim_the_stands_and_the_heaps() -> void:
 		var rim := 0
 		for k in 20:
 			var a := TAU * float(k) / 20.0
-			if _solid_at(m, p + Vector3(cos(a) * 0.82, 0.15, sin(a) * 0.82)):
-				rim += 1
-		t.check(rim >= 18, "the pit at (%.1f, %.1f) has its rim all round (%d of 20)" % [p.x, p.z, rim])
-		t.check(not _solid_at(m, p + Vector3(0, 0.15, 0)) and not _solid_at(m, p + Vector3(0.4, 0.15, 0)), "and the fire inside it is open")
+			for r in [0.56, 0.69, 0.84]:
+				if _solid_at(m, p + Vector3(cos(a) * r, 0.15, sin(a) * r)) and _solid_at(m, p + Vector3(cos(a) * r, 0.32, sin(a) * r)):
+					rim += 1
+		t.check(rim >= 57, "the pit at (%.1f, %.1f) has its ring of stones solid all through, as it is drawn (%d of 60)" % [p.x, p.z, rim])
+		t.check(_solid_at(m, p + Vector3(0, 0.12, 0)) and _solid_at(m, p + Vector3(0.4, 0.12, 0)), "the bed of coals inside it is solid")
+		t.check(not _solid_at(m, p + Vector3(0, 0.45, 0)) and not _solid_at(m, p + Vector3(0.3, 0.45, 0)), "and the fire over the coals is open")
 	var obs := ArenaMap.obstacles_of(m.arena)
 	var told := func(p: Vector3) -> bool:
 		return obs.any(func(o): return p.x >= o.min.x and p.x <= o.max.x and p.z >= o.min.y and p.z <= o.max.y)

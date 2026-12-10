@@ -89,9 +89,13 @@ func test_the_marble_is_slippery_the_track_is_hard_and_the_braziers_burn() -> vo
 	await _steps(60)
 	t.check(not Fire.is_burning(man), "away from the braziers he does not burn")
 	var pit: Vector3 = ArenaMap.pits_of("temple")[1]
-	man.teleport(Vector3(pit.x, 0.1, pit.z))
+	man.teleport(Vector3(pit.x, ArenaMap.PIT_BED_H + 0.02, pit.z))
 	await _steps(30)
 	t.check(Fire.is_burning(man), "in the brazier's fire he burns")
+	var lit := func(part: VoxelPart) -> bool:
+		return part.spots.any(func(s): return s.kind == "fire" and float(s.t) > 0.0)
+	t.check(lit.call(man.by_name["shinL"]) and lit.call(man.by_name["shinR"]), "both his legs in the fire burn, not the left alone (user)")
+	t.check(not lit.call(man.head), "and his head, well over the flames, does not")
 	m.queue_free()
 	await _steps(4)
 	var h := _match("hippodrome")
@@ -142,6 +146,63 @@ func test_the_race_is_a_trap_of_its_own_with_a_clock() -> void:
 		m.hazards.update(0.05)
 	var wp: Vector3 = (h.w as Weapon).global_position
 	t.check(h.state == "run" and absf(wp.z + float(sp.track.r)) < 0.01 and wp.x > -float(sp.track.a) and wp.x < float(sp.track.a), "four seconds into the run it is on the south straight (%s)" % str(wp))
+	m.queue_free()
+	await _steps(4)
+
+## The team's two scythes are both there to hurt (a block mirrored to the left side was written backwards and was none), the driver stands in the car, and the horses and the driver
+## can be struck: spears thrown at the oncoming team bring it down where it is, the next cycle's team comes out of the gate, and a guest is told where the team stands.
+func test_the_race_team_can_be_struck_and_stopped() -> void:
+	var vox := Hazards.race_voxels()
+	var left := 0
+	var right := 0
+	var driver := 0
+	for v in vox:
+		if String(v[3]) == "steel" and String(v[4]) == "edge":
+			if int(v[0]) < 0:
+				left += 1
+			elif int(v[0]) > 0:
+				right += 1
+		if String(v[3]) == "leather":
+			driver += 1
+	t.check(left > 0 and left == right, "both scythes' edges are voxels, the same on each side (%d, %d)" % [left, right])
+	t.check(driver > 0, "the driver is in the car (%d voxels)" % driver)
+	var vs := 0.04 * Hazards.RACE_SCALE
+	t.check(Hazards.race_mark(Vector3(0, 12 * vs, -4.5 * vs)) == Hazards.RACE_DRIVER_K and Hazards.race_mark(Vector3(0, 7 * vs, 28 * vs)) == 1.0 and Hazards.race_mark(Vector3(15 * vs, 4.5 * vs, -7 * vs)) == 0.0, "a blow counts on the driver and on a horse, and none on a scythe")
+	var m := _match("hippodrome")
+	await _steps(10)
+	m.me.drive = func(_e): return {}
+	m.me.f.teleport(Vector3(0, 0.1, 8))
+	var race: Dictionary = m.hazards.list.filter(func(h): return h.type == "race")[0]
+	var r := float(race.sp.track.r)
+	race.t = float(race.sp.first) + float(race.sp.tele) + 0.5
+	var thrown := 0
+	var next_t := 0.0
+	var tt := 0.0
+	for i in 120 * 5:
+		await _steps(1)
+		tt += 1.0 / 120.0
+		var cx: float = (race.w as Weapon).global_position.x
+		if race.state == "run" and cx > -22.0 and tt >= next_t and thrown < 10:
+			next_t = tt + 0.4
+			thrown += 1
+			var sp: Weapon = m.spawn_loose_weapon(Data.preset("spear"), Vector3(cx + 6.5, 0.95, -r + 0.35 * float(thrown % 3 - 1)))
+			sp.rotation = Vector3(0, -PI / 2, 0)
+			sp.linear_velocity = Vector3(-6, 0, 0)
+			sp.thrown_t = 1.0
+		if race.state == "down":
+			break
+	t.check(race.state == "down" and thrown <= 8, "spears at the horses bring the team down (%d thrown)" % thrown)
+	var at := (race.w as Weapon).global_position
+	await _steps(120)
+	t.check((race.w as Weapon).global_position.distance_to(at) < 0.05 and (race.w as Weapon).hazard_vel.length() < 0.1, "and it stands where it fell, harmless but for its still blades")
+	t.check(m.hazards.chariot_flee(Vector3(at.x, 0, at.z + 1.0)) == Vector3.ZERO, "the bots do not flee a team that is down")
+	var snap: Array = m.hazards.snapshot()
+	var row: Array = snap[m.hazards.list.find(race)]
+	t.check(row.size() >= 10 and int(row[8]) == int(race.k), "the host tells the guests the team is down (%s)" % str(row.slice(7)))
+	# The cycle after it is over: a team of its own out of the gate.
+	race.t = float(race.sp.first) + Hazards.race_interval(race.sp, 0) + float(race.sp.tele) + 1.0
+	await _steps(3)
+	t.check(race.state != "down" and int(race.stop_k) == -1, "the next cycle brings a new team (%s)" % race.state)
 	m.queue_free()
 	await _steps(4)
 

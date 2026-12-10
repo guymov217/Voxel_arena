@@ -22,9 +22,11 @@ static func random_specs(types: Array, rng: RandomNumberGenerator) -> Array:
 	return specs
 
 static func _vox(out: Array, x0: int, x1: int, y0: int, y1: int, z0: int, z1: int, mat: String, type: String) -> void:
-	for x in range(x0, x1 + 1):
-		for y in range(y0, y1 + 1):
-			for z in range(z0, z1 + 1):
+	# (Either way round: a block mirrored to the other side, sgn * 9 to sgn * 24, was none at all, and the race's left scythe, the blade's
+	# second arm and the chariot's left scythe were not there to hurt anyone, user.)
+	for x in range(mini(x0, x1), maxi(x0, x1) + 1):
+		for y in range(mini(y0, y1), maxi(y0, y1) + 1):
+			for z in range(mini(z0, z1), maxi(z0, z1) + 1):
 				out.append([x, y, z, mat, type])
 
 func _hazard(name_: String, voxels: Array, scale_ := 1.0) -> Weapon:
@@ -144,8 +146,8 @@ func chariot_flee(pos: Vector3, lead := 7.0) -> Vector3:
 	for h in list:
 		if (h.type != "chariot" and h.type != "race") or not is_instance_valid(h.w):
 			continue
-		if h.w.global_position.y < -10.0:
-			continue   # (the race's team is waiting behind its gate)
+		if h.w.global_position.y < -10.0 or h.get("state", "") == "down":
+			continue   # (the race's team is waiting behind its gate, or brought down)
 		var t: Transform3D = h.w.global_transform
 		var rel := Vector3(pos.x - t.origin.x, 0.0, pos.z - t.origin.z)
 		var ahead := rel.dot(t.basis.z)
@@ -224,6 +226,8 @@ func snapshot() -> Array:
 		var row := [snappedf(t.origin.x, 0.001), snappedf(t.origin.y, 0.001), snappedf(t.origin.z, 0.001), snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)]
 		if h.type == "race":
 			row.append(snappedf(h.t, 0.01))   # (the race's clock: the horn, the gate and the team are a function of it on every peer)
+			row.append(int(h.stop_k))         # (and the team the host's men brought down, and where)
+			row.append(snappedf(float(h.stop_u), 0.001))
 		out.append(row)
 	return out
 
@@ -238,6 +242,11 @@ func apply_snapshot(rows: Array) -> void:
 			var tr := float(r[7])
 			if is_finite(tr) and absf(tr - float(list[i].t)) > RACE_CLOCK_SLACK:
 				list[i].t = clampf(tr, 0.0, 86400.0)
+			if r.size() >= 10:
+				var sk := int(r[8]) if (r[8] is int or r[8] is float) and is_finite(float(r[8])) else -1
+				var su := float(r[9]) if (r[9] is int or r[9] is float) else NAN
+				list[i].stop_k = sk if sk >= 0 and sk < 100000 and is_finite(su) else -1
+				list[i].stop_u = clampf(su, 0.0, 1000.0) if is_finite(su) else 0.0
 		if r is Array and r.size() >= 7 and list[i].type != "wrath":
 			list[i].w.global_transform = Transform3D(Basis(Quaternion(r[3], r[4], r[5], r[6]).normalized()), Vector3(r[0], r[1], r[2]))
 			if list[i].type == "spikes":
@@ -251,6 +260,12 @@ func apply_snapshot(rows: Array) -> void:
 const RACE_CLOCK_SLACK := 0.08            # s: a guest's race clock is set to the host's when it is further off than this (a snapshot's own delay is no more)
 const RACE_SCALE := 3.0                    # the race chariot's voxel is 3 x 4 cm = 12 cm
 const RACE_PARK := Vector3(0, -60, 0)      # where the team is while it is behind its gate (out of the world: nothing it touches is there)
+# The team can be brought down (user: the horses and the driver can be struck, and the chariot stopped from running round): the blows of men's weapons on the horses add up, one on the
+# driver counts RACE_DRIVER_K times, and at RACE_TEAM_HP the team stops where it is and stands there, harmless but for its still blades, till the next team comes out of the gate.
+const RACE_BLOW_J := 6.0                   # a lighter touch is no blow
+const RACE_TEAM_HP := 60.0                 # (five or six spears thrown at the horses, two at the driver)
+const RACE_DRIVER_K := 3.0
+const RACE_BLOW_EVERY := 0.25              # s: one weapon's touches of the team that make one blow
 
 ## The scythed chariot with its four horses, in voxels of RACE_SCALE: the car, the wheels, a scythe at each hub (2.9 m out from the car's side), the pole, four horses abreast ahead.
 static func race_voxels() -> Array:
@@ -264,7 +279,17 @@ static func race_voxels() -> Array:
 	_vox(vox, -1, 1, 6, 7, 0, 20, "wood", "blunt")
 	for hx in [-8, -3, 3, 8]:
 		_vox(vox, hx - 2, hx + 2, 3, 11, 20, 36, "wood", "blunt")
+	_vox(vox, -2, 2, 9, 16, -6, -3, "leather", "blunt")   # the driver standing in the car (race_mark)
 	return vox
+
+## What a blow on the team at `l` (the race body's own frame, metres) counts for: RACE_DRIVER_K on the driver, 1 on a horse, 0 on the car, the wheels, the scythes or the pole.
+static func race_mark(l: Vector3) -> float:
+	var v := 0.04 * RACE_SCALE
+	if absf(l.x) <= 2.5 * v and l.y >= 8.5 * v and l.z >= -6.5 * v and l.z <= -2.5 * v:
+		return RACE_DRIVER_K
+	if l.z >= 19.5 * v and l.y >= 2.5 * v and absf(l.x) <= 10.5 * v:
+		return 1.0
+	return 0.0
 
 ## How long the path of a lap is, from the gate to the far gate: in along the south straight to the track, once round, out along it.
 static func race_length(sp: Dictionary) -> float:
@@ -316,7 +341,8 @@ func _race(s: Dictionary) -> void:
 		"gate_x": float(s.get("gate_x", -26.0)), "exit_x": float(s.get("exit_x", 26.0))}
 	var w := _hazard(Loc.t("Chariot scythe"), race_voxels(), RACE_SCALE)
 	w.global_transform = Transform3D(Basis.IDENTITY, RACE_PARK)
-	var h := {"type": "race", "w": w, "sp": sp, "t": 0.0, "state": "idle", "k": -1, "u": 0.0, "travel": 0.0, "doors": [], "open": [0.0, 0.0]}
+	var h := {"type": "race", "w": w, "sp": sp, "t": 0.0, "state": "idle", "k": -1, "u": 0.0, "travel": 0.0, "doors": [], "open": [0.0, 0.0], "harm": 0.0, "stop_k": -1, "stop_u": 0.0}
+	w.on_struck = _race_struck.bind(h)
 	list.append(h)
 	if Fx.current != null and not Fx.current.headless:
 		_race_visual(h, s)
@@ -325,14 +351,44 @@ func _race_step(h: Dictionary, dt: float) -> void:
 	h.t += dt
 	var st := race_state(h.sp, h.t)
 	var was: String = h.state
-	h.state = st.state
+	if int(st.k) != int(h.k):
+		h.harm = 0.0
+		h.blows = {}
+	if int(h.stop_k) >= 0 and int(h.stop_k) != int(st.k):
+		h.stop_k = -1   # (the team brought down is gone with its cycle: the next one comes out of the gate)
 	h.k = st.k
-	h.u = st.u
 	var w: Weapon = h.w
+	if int(h.stop_k) >= 0:
+		h.state = "down"
+		h.u = h.stop_u
+		w.global_transform = race_pose(h.sp, float(h.stop_u))
+		return
+	h.state = st.state
+	h.u = st.u
 	if st.state == "run":
 		w.global_transform = race_pose(h.sp, st.u)
 	elif was == "run" or w.global_position.y > -10.0:
 		w.global_transform = Transform3D(Basis.IDENTITY, RACE_PARK)
+
+## Host: a man's weapon, held or thrown, touched the team (Combat._trap_struck: J as hard as its mass at the speed they met, at the world point `p`). A touch of a horse or
+## of the driver is a blow, one a weapon each RACE_BLOW_EVERY; the car, the wheels, the scythes and the pole feel none.
+func _race_struck(p: Vector3, J: float, by: Weapon, h: Dictionary) -> void:
+	if h.state != "run" or J < RACE_BLOW_J or not is_instance_valid(h.w):
+		return
+	var k := race_mark((h.w as Weapon).global_transform.affine_inverse() * p)
+	if k <= 0.0:
+		return
+	var id := (by as Object).get_instance_id()
+	var blows: Dictionary = h.get("blows", {})
+	if blows.has(id) and float(h.t) - float(blows[id]) < RACE_BLOW_EVERY:
+		return
+	blows[id] = float(h.t)
+	h["blows"] = blows
+	h.harm = float(h.harm) + J * k
+	if float(h.harm) >= RACE_TEAM_HP:
+		h.stop_k = int(h.k)
+		h.stop_u = float(h.u)
+		h.state = "down"
 
 ## The wrath (a node of its own: the clock and the fire).
 func _wrath(s: Dictionary) -> void:
@@ -503,15 +559,31 @@ static func hoof_at(j: int, q: float) -> Vector3:
 static func gallop(r: Dictionary, p: float) -> void:
 	var bob := 0.045 * cos(TAU * (p - 0.9))
 	var rock := 0.06 * sin(TAU * (p - 0.3))   # (the nose down as the fores land)
+	(r.head as Node3D).rotation.x = 0.1 * sin(TAU * (p - 0.38))
+	var wants := []
+	for j in 4:
+		wants.append((HORSE_HIPS[j] as Vector3) + hoof_at(j, fposmod(p - float(GALLOP_LEGS[j]), 1.0)))
+	_legs_to(r, wants, bob, rock)
+
+## The horse `r` standing still, his hooves under his hips and his head low (a team brought down).
+static func stand(r: Dictionary) -> void:
+	(r.head as Node3D).rotation.x = 0.35
+	var wants := []
+	for j in 4:
+		var hip: Vector3 = HORSE_HIPS[j]
+		wants.append(Vector3(hip.x, GALLOP_HOOF, hip.z))
+	_legs_to(r, wants, 0.0, 0.0)
+
+## The body risen `bob` and rocked `rock`, and each leg reaching its hoof to `wants[j]` (as he stands: no rise or rock).
+static func _legs_to(r: Dictionary, wants: Array, bob: float, rock: float) -> void:
 	var body: Node3D = r.body
 	body.position = HORSE_MIDDLE + Vector3(0.0, bob, 0.0)
 	body.rotation.x = rock
-	(r.head as Node3D).rotation.x = 0.1 * sin(TAU * (p - 0.38))
 	var back := Basis(Vector3.RIGHT, -rock)
 	for j in 4:
 		var hip: Vector3 = HORSE_HIPS[j]
 		# (The hoof's place as he stands, into the rocked body's frame, from the hip there.)
-		var want := hip + hoof_at(j, fposmod(p - float(GALLOP_LEGS[j]), 1.0))
+		var want: Vector3 = wants[j]
 		var d := back * (want - HORSE_MIDDLE - Vector3(0.0, bob, 0.0)) - (hip - HORSE_MIDDLE)
 		var reach := clampf(Vector2(d.z, d.y).length(), absf(HORSE_THIGH - HORSE_SHANK) + 0.01, HORSE_THIGH + HORSE_SHANK - 0.001)
 		var line := atan2(d.z, -d.y)
@@ -545,9 +617,12 @@ func _race_picture(h: Dictionary, dt: float) -> void:
 				(hs.rig.root as Node).queue_free()
 			hs.rig = horse_rig(hs.hold, coat)
 		if not parked and not (hs.rig as Dictionary).is_empty():
-			gallop(hs.rig, fposmod(h.travel / GALLOP_STRIDE + float(TEAM_STEP[i]), 1.0))
+			if h.state == "down":
+				stand(hs.rig)
+			else:
+				gallop(hs.rig, fposmod(h.travel / GALLOP_STRIDE + float(TEAM_STEP[i]), 1.0))
 	if h.dust != null:
-		h.dust.emitting = not parked
+		h.dust.emitting = not parked and h.state != "down"
 	# The doors open while the team is behind the gate or passing, and shut when it is gone.
 	var west_open: bool = h.state == "tele" or (not parked and p.x < -9.5)
 	var east_open: bool = not parked and p.x > 6.0

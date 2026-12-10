@@ -169,7 +169,9 @@ func _swing_at_stone(key: String) -> Dictionary:
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(0.9, 1.9, 0.5)
 	var prop := Breakable.make(m, "stele", "stone", at, 0.0, shape, Vector3(0, 0.95, 0), obs, obs[0], false)
-	var res := {"blows": 0, "J": 0.0, "broken": false, "hp": prop.hp_max, "hp_max": prop.hp_max}
+	var res := {"blows": 0, "J": 0.0, "broken": false, "hp": prop.hp_max, "hp_max": prop.hp_max, "dull": 0.0, "lost": 0}
+	var wpn = f.weapons.R
+	var n0: int = wpn.alive_count() if wpn != null else 0
 	prop.hit.connect(func(p, _a, J, _d):
 		res.blows += 1
 		res.J = maxf(res.J, J)
@@ -189,6 +191,9 @@ func _swing_at_stone(key: String) -> Dictionary:
 			st.y = lerpf(1.4, -1.6, minf(1.0, i / 40.0))
 			st.power = true
 			await get_tree().physics_frame
+	if wpn != null and is_instance_valid(wpn):
+		res.dull = float(wpn.dull)
+		res.lost = n0 - int(wpn.alive_count())
 	m.queue_free()
 	await _steps(4)
 	return res
@@ -201,6 +206,7 @@ func test_a_swung_war_hammer_breaks_a_stone_and_a_dagger_does_not() -> void:
 	t.check(dagger.hp == dagger.hp_max and not dagger.broken, "a dagger's swings leave it whole (%.0f of %.0f)" % [dagger.hp, dagger.hp_max])
 	var sword := await _swing_at_stone("gladius")
 	t.check(sword.blows >= 1 and sword.hp < sword.hp_max and not sword.broken, "a sword chips it, no more in three swings (%.0f of %.0f left, %d blows)" % [sword.hp, sword.hp_max, sword.blows])
+	t.check(float(sword.dull) > 0.0 or int(sword.lost) > 0, "and the stone takes the edge off the sword, or a chip of it (dulled %.3f, %d voxels off: user, striking a map's things harms the weapon)" % [float(sword.dull), int(sword.lost)])
 
 ## The pieces, made as they would be in a drawing match (the renderer of this run draws nothing, so the pieces have no volume of their own, but they are named, and they are bodies).
 func test_what_nothing_holds_up_falls_and_the_pieces_lie_where_they_are_let() -> void:
@@ -241,9 +247,10 @@ func test_what_nothing_holds_up_falls_and_the_pieces_lie_where_they_are_let() ->
 	t.check(unheld_ever == 0 and prop._alive_count() == 0, "after each piece knocked out, every piece left is held up by the ground; the last goes (%d times one was not)" % unheld_ever)
 	var wrong := 0
 	for p in Breakable.pieces:
-		if p.collision_layer != Breakable.LAYER_RUBBLE or (p.collision_mask & (VoxelPart.LAYER_BODY | VoxelPart.LAYER_WEAPON | VoxelPart.LAYER_CORPSE | VoxelPart.LAYER_DEBRIS)) != 0:
+		var solid := VoxelPart.LAYER_BODY | VoxelPart.LAYER_WEAPON | VoxelPart.LAYER_CORPSE
+		if p.collision_layer != Breakable.LAYER_RUBBLE or (p.collision_mask & solid) != solid or (p.collision_mask & VoxelPart.LAYER_DEBRIS) != 0:
 			wrong += 1
-	t.check(Breakable.pieces.size() >= 20 and wrong == 0, "%d pieces lie about, none on a layer a man, a blade or the dead meet (%d do)" % [Breakable.pieces.size(), wrong])
+	t.check(Breakable.pieces.size() >= 20 and wrong == 0, "%d pieces lie about, each solid to a man, a blade and the dead (user: not see-through), not to the small debris (%d are not)" % [Breakable.pieces.size(), wrong])
 	t.check((Breakable.LAYER_RUBBLE & (VoxelPart.LAYER_WORLD | VoxelPart.LAYER_BODY | VoxelPart.LAYER_WEAPON | VoxelPart.LAYER_DEBRIS | VoxelPart.LAYER_CORPSE)) == 0, "(the layer is no other's)")
 	m.queue_free()
 	await _steps(4)

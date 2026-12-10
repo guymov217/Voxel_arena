@@ -86,3 +86,61 @@ func test_a_beast_boss_is_a_boss() -> void:
 	t.check(m._boss_fights_on(b) and not m._boss_fights_on(c), "the boss lion is in the fight on any account, the other is a beast like any")
 	m.queue_free()
 	await get_tree().physics_frame
+
+## A man down on the sand who still lands blows, or whom a foe keeps striking (a boar that knocks him down again the second he is up), is in the fight: neither count runs
+## (user: he lost a bout to a boar, "None of you can stand", while he still struck it). Lying there unharried and striking nothing, he is out of it as before.
+func test_a_man_down_who_still_fights_is_not_counted_out() -> void:
+	var m := _bout()
+	await get_tree().physics_frame
+	var e: Dictionary = m.me
+	var f: Fighter = e.f
+	f.fall(60.0, true)
+	t.check(f.state != "stand", "he is down (%s)" % f.state)
+	var dt := 0.1
+	var ticks := int((Match.DOWN_OUT + Match.UNFIT_OUT + 2.0) / dt)
+	for mode_ in ["landing blows", "struck", "neither"]:
+		e.down_t = 0.0
+		e.unfit_t = 0.0
+		f.remove_meta("landed_at")
+		m.last_hit_of.erase(f)
+		var out := false
+		for i in ticks:
+			if mode_ == "landing blows":
+				f.set_meta("landed_at", m.time)
+			elif mode_ == "struck":
+				m.last_hit_of[f] = {"at": m.time}
+			out = m._unfit(e, dt) or out
+		if mode_ == "neither":
+			t.check(out, "lying there, striking nothing and struck by nothing, he is out of it after %.0f s" % Match.DOWN_OUT)
+		else:
+			t.check(not out and float(e.down_t) < 0.5, "%s from the sand, he is still in the fight (down %.1f s)" % [mode_, float(e.down_t)])
+	m.queue_free()
+	await get_tree().physics_frame
+
+## A boss tires (user: the Big Lion never stopped attacking): after Beast.BOSS_WIND lunges it backs off and stands Beast.BOSS_REST seconds, lunging at nobody, then comes on again.
+## A lion of no boss bout fights as it did.
+func test_a_boss_beast_tires_and_gives_him_an_opening() -> void:
+	for boss in [true, false]:
+		var m := _bout()
+		var be = m.spawn_beast({"beast": "lion", "team": Match.ENEMY_TEAM, "pos": Vector3(0, 0.1, 6.0), "yaw": PI, "boss": boss, "scale": 2.0 if boss else 1.0})
+		var b: Beast = be.f
+		var rests := 0
+		var lunges_in_rest := 0
+		var was := ""
+		var toil_at := 0
+		for i in 120 * 30:
+			m.me.f.blood = 100.0
+			await get_tree().physics_frame
+			var mode_ := String(b.ai.get("mode", ""))
+			if mode_ == "rest" and was != "rest":
+				rests += 1
+				toil_at = int(b.ai.get("toil", 0))
+			if mode_ == "rest" and int(b.ai.get("toil", 0)) > toil_at:
+				lunges_in_rest += 1
+			was = mode_
+		if boss:
+			t.check(rests >= 1 and lunges_in_rest == 0, "the boss lion stops to rest between its attacks (%d rests, %d lunges in them)" % [rests, lunges_in_rest])
+		else:
+			t.check(rests == 0, "a lion of no boss bout never does (%d)" % rests)
+		m.queue_free()
+		await get_tree().physics_frame

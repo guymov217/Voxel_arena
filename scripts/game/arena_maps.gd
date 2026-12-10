@@ -77,6 +77,8 @@ const MAPS := {
 	},
 }
 
+const PIT_BED_R := 0.52  # m: the bed of coals inside the ring, solid
+const PIT_BED_H := 0.24
 const PIT_R := 0.55      # m: how near a fire pit's middle a man's trunk is to be burnt by it (the bed of coals is 0.56 across the half)
 const WALL_H := 40.0     # the colliders' height (the colosseum's ring is as high: nothing flung sails out of the map)
 const WALL_T := 1.3      # and their thickness
@@ -580,7 +582,10 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 	for p in pits_of("temple"):
 		_rect(obs, p, 0.9, 0.9)
 		obs[obs.size() - 1]["soft"] = true   # (the bots keep off the fire; the fire is open to a man, but he steps over the pit's rim to it)
-		_rim(holder, p, 0.82, 0.16, 0.35, 10)
+		# (Solid where it is drawn, user: he stood inside its stones. The ring of stones and its coping, 0.5 to 0.88 out, and the bed of coals inside it, a man's ankle high: he
+		# steps up onto the coals and burns there.)
+		_rim(holder, p, 0.69, 0.38, 0.36, 14)
+		_column_body(holder, p, PIT_BED_R, PIT_BED_H)
 	_wall(holder, obs, -1.55, 2.9, false, visuals)
 	_wall(holder, obs, 1.55, 2.9, false, visuals)
 	_wall(holder, obs, -2.45, -2.9, false, visuals)
@@ -945,26 +950,44 @@ static func tick(m, dt: float) -> void:
 		if f.state == "dead":
 			continue
 		if hz != null and is_instance_valid(hz):
-			# The god's fire: whoever stands on the gold when it burns is set alight at the foot (the same fire the pits burn with).
+			# The god's fire: whatever of a man is in it when it burns, on the gold and low, is set alight (the same fire the pits burn with).
 			var wt: float = float(f.get_meta("wrath_t", 0.0)) - dt
 			f.set_meta("wrath_t", wt)
-			if wt <= 0.0 and hz.wrath_hot(f.torso.global_position) and f.torso.global_position.y < 3.0 * maxf(1.0, float(f.S)):
-				f.set_meta("wrath_t", 1.5)
-				var part0: VoxelPart = f.by_name.get("shinL") if f.by_name.has("shinL") else f.torso
-				m.add_spot(f, part0, "fire", 4.0, null, part0.global_position)
+			if wt <= 0.0:
+				var hot := _in_fire(f, func(q: Vector3) -> bool: return hz.wrath_hot(q))
+				if not hot.is_empty():
+					f.set_meta("wrath_t", 1.5)
+					for part: VoxelPart in hot:
+						m.add_spot(f, part, "fire", 4.0, null, part.global_position)
 		if pits.is_empty():
 			continue
 		var t: float = float(f.get_meta("pit_t", 0.0)) - dt
 		f.set_meta("pit_t", t)
 		if t > 0.0:
 			continue
-		var p: Vector3 = f.torso.global_position
-		for pit in pits:
-			if Vector2(p.x - pit.x, p.z - pit.z).length() < PIT_R * maxf(1.0, float(f.S)) and p.y < 3.0 * maxf(1.0, float(f.S)):
-				f.set_meta("pit_t", 1.5)
-				var part: VoxelPart = f.by_name.get("shinL") if f.by_name.has("shinL") else f.torso
+		var in_pit := _in_fire(f, func(q: Vector3) -> bool:
+			for pit in pits:
+				if Vector2(q.x - pit.x, q.z - pit.z).length() < PIT_R:
+					return true
+			return false)
+		if not in_pit.is_empty():
+			f.set_meta("pit_t", 1.5)
+			for part: VoxelPart in in_pit:
 				m.add_spot(f, part, "fire", 4.0, null, part.global_position)
-				break
+
+## Every part of `f` the fire `inside` (a point on the ground: is it burning there) reaches: in it, and no higher over the sand than FIRE_HIGH of a man (a giant's, as tall as he is). Both his
+## legs, standing in it; all of him lying in it (user: the fire burnt only his left leg, whatever stood in it).
+const FIRE_HIGH := 0.7
+static func _in_fire(f, inside: Callable) -> Array:
+	var out := []
+	var high := FIRE_HIGH * maxf(1.0, float(f.S))
+	for part: VoxelPart in f.parts:
+		if part == null or not is_instance_valid(part) or part.severed or part.missing:
+			continue
+		var q := part.global_position
+		if q.y < high and inside.call(q):
+			out.append(part)
+	return out
 
 # ---------------------------------------------------------------------------------------------------------
 # The bots' way round the cover. The court is a grid of CELL metres; a cell is shut when a footprint of the cover (grown by what a man's middle keeps from it, WAY_PAD) or the wall is in it; from the cell

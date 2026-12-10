@@ -3860,6 +3860,9 @@ func dying_friend_of(e: Dictionary):
 ## still let stand): a bout never hangs on men who cannot fight.
 const UNFIT_OUT := 5.0
 const DOWN_OUT := 12.0
+## One down on the sand who has landed a blow within this many seconds is still fighting, as one crawling at his foe is: neither count runs (user: he lost a bout to a boar
+## while still striking it from the sand, "None of you can stand").
+const FIGHTING_T := 4.0
 
 ## A boss is in the fight till he dies (the owner: "a special case is the boss fights only: if the giant or the bosses are disabled and cannot walk, the fight goes on until the boss dies"):
 ## a boss or a giant of a boss bout lying with his legs gone, crawling with nothing to hurt with, or out cold is not beaten for that, as any other man is (_unfit, is_beaten); only his death
@@ -3887,11 +3890,16 @@ func _unfit(e: Dictionary, dt: float) -> bool:
 	# Only standing a while counts as being up again: one who keeps half rising and falling
 	# back is still down.
 	e.stand_t = 0.0 if down else float(e.get("stand_t", 0.0)) + dt
+	# (Still landing blows from where he lies: FIGHTING_T.)
+	var fighting: bool = down and time - float(f.get_meta("landed_at", -1.0e9)) < FIGHTING_T
 	if down:
 		# One crawling at his foe is still fighting, not down for good: the count does not run
 		# while he crawls (a giant with a leg blown off would crawl and swing until the twelve
-		# seconds were up and then be out: user).
-		e.down_t = 0.0 if f.crawling else float(e.get("down_t", 0.0)) + dt
+		# seconds were up and then be out: user), nor while he still lands blows from the sand.
+		# And it stands still while a foe is at him: a man a boar keeps knocking down, up a second and down again, is in the fight, not lying out of it (the count
+		# ran on over the second he stood between its charges: user).
+		var harried: bool = last_hit_of.has(f) and time - float((last_hit_of[f] as Dictionary).get("at", -1.0e9)) < FIGHTING_T
+		e.down_t = 0.0 if (f.crawling or fighting) else float(e.get("down_t", 0.0)) + (0.0 if harried else dt)
 	elif float(e.stand_t) > 2.0:
 		e.down_t = 0.0
 	# Nothing left to hurt anyone with, he is out of it whether he crawls or not: a man with
@@ -3899,7 +3907,7 @@ func _unfit(e: Dictionary, dt: float) -> bool:
 	# horn, claw, sting or fire and no legs to run a man down with (user: one of them could
 	# not fight any more, nor could the other, and the bout went on).
 	var spent := _spent(f, e)
-	if (down and not f.can_stand() and (not f.crawling or spent)) or (spent and not down):
+	if (down and not f.can_stand() and (not (f.crawling or fighting) or spent)) or (spent and not down):
 		e.unfit_t = float(e.get("unfit_t", 0.0)) + dt
 	else:
 		e.unfit_t = 0.0
@@ -4314,6 +4322,10 @@ func _on_hit(h: Dictionary) -> void:
 	if h.get("char"):
 		h["at"] = time
 		last_hit_of[h.char] = h
+		# (When a man last landed a blow on another: one down who still lands them is fighting, not out of it: _unfit.)
+		var by = h.get("attacker")
+		if by is Fighter and is_instance_valid(by) and by != h.char and float(h.get("J", 0.0)) >= 4.0:
+			by.set_meta("landed_at", time)
 	if tut:
 		tut.on_hit(h)
 	# A fist or a foot landing on the player jolts his view (camera_rig.jolt).

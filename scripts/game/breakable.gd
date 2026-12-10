@@ -5,12 +5,12 @@ extends StaticBody3D
 ## pieces its model was made in beforehand (tools/gen_map_art.py, art/voxel/<model>_chunks.glb: irregular lumps, lighter where they were bare inside), which tumble away and lie.
 ##
 ## What the pieces are is read off their node names (`c07_l42_g1_n3-5-9`: piece 7, 42 litres, standing on the ground, touching pieces 3, 5 and 9). A piece that nothing holds up any more
-## (the one under it was knocked out) falls too. The pieces are a thing to look at: their own physics layer meets the sand and each other, no man and no weapon, so a man's fight is
-## the same with the rubble or without it, and in a headless match, which draws none, the prop goes just the same (its shape and its footprint for the bots).
+## (the one under it was knocked out) falls too. The pieces are solid: they meet the sand, each other, the men, their weapons and the dead (user: a man walked through them). In a
+## headless match, which draws none, the prop goes just the same (its shape and its footprint for the bots), and there is no rubble.
 ##
 ## Struck by a weapon the host feels it in Combat.report (the contact's impulse in N s). A guest does not break a thing itself: it is told (signal `hit`).
 
-## The pieces' own layer: the sand and the other pieces, nothing else (not a man, not a blade, not the dead).
+## The pieces' own layer (they meet the sand, each other, the men, the blades and the dead).
 const LAYER_RUBBLE := 32
 ## A blow of less than this (N s) only taps: a blade's flat, a fist, a man leaning on it.
 const J_MIN := 7.0
@@ -20,13 +20,14 @@ const DAMAGE_K := 0.1
 const CAP := 220
 const CAP_LOW := 70
 
-## Per material: hit points (N s of blow it takes), density (kg per litre), the colours of its dust and its chips, and what it sounds like.
+## Per material: hit points (N s of blow it takes), density (kg per litre), the colours of its dust and its chips, and what it sounds like. (Twice what they were: user, the scenery
+## broke far too easily. A sword's blows take a wooden table in ten, a stone in thirty; a war hammer's, a stone in three.)
 const KINDS := {
-	"marble": {"hp": 150.0, "density": 2.7, "dust": Color(0.86, 0.83, 0.77, 0.5), "chip": Color(0.9, 0.87, 0.8), "snd": ["crunch", "thud"]},
-	"stone": {"hp": 210.0, "density": 2.5, "dust": Color(0.66, 0.62, 0.55, 0.5), "chip": Color(0.62, 0.58, 0.5), "snd": ["crunch", "thud"]},
-	"wood": {"hp": 70.0, "density": 0.6, "dust": Color(0.6, 0.46, 0.3, 0.35), "chip": Color(0.55, 0.38, 0.2), "snd": ["chop", "crunch"]},
-	"straw": {"hp": 28.0, "density": 0.15, "dust": Color(0.85, 0.72, 0.4, 0.4), "chip": Color(0.88, 0.75, 0.3), "snd": ["thump", "slap"]},
-	"clay": {"hp": 16.0, "density": 1.6, "dust": Color(0.78, 0.5, 0.35, 0.4), "chip": Color(0.8, 0.42, 0.25), "snd": ["shatter", "shatter"]},
+	"marble": {"hp": 300.0, "density": 2.7, "dust": Color(0.86, 0.83, 0.77, 0.5), "chip": Color(0.9, 0.87, 0.8), "snd": ["crunch", "thud"]},
+	"stone": {"hp": 420.0, "density": 2.5, "dust": Color(0.66, 0.62, 0.55, 0.5), "chip": Color(0.62, 0.58, 0.5), "snd": ["crunch", "thud"]},
+	"wood": {"hp": 140.0, "density": 0.6, "dust": Color(0.6, 0.46, 0.3, 0.35), "chip": Color(0.55, 0.38, 0.2), "snd": ["chop", "crunch"]},
+	"straw": {"hp": 56.0, "density": 0.15, "dust": Color(0.85, 0.72, 0.4, 0.4), "chip": Color(0.88, 0.75, 0.3), "snd": ["thump", "slap"]},
+	"clay": {"hp": 32.0, "density": 1.6, "dust": Color(0.78, 0.5, 0.35, 0.4), "chip": Color(0.8, 0.42, 0.25), "snd": ["shatter", "shatter"]},
 }
 
 static var all: Array = []        # every whole or part-broken prop of the scene
@@ -382,7 +383,9 @@ func _release(i: int, at: Vector3, dir: Vector3, J: float, spread: float) -> voi
 	var com: Vector3 = c.c
 	var piece := Piece.new()
 	piece.collision_layer = LAYER_RUBBLE
-	piece.collision_mask = VoxelPart.LAYER_WORLD | LAYER_RUBBLE
+	# (Solid to a man, a weapon and the dead too, as the prop was: user, the pieces were "transparent", a man walked through the rubble. Still a piece at rest is fixed, a static
+	# body: what lies about costs the solver what a step on the sand does.)
+	piece.collision_mask = VoxelPart.LAYER_WORLD | LAYER_RUBBLE | VoxelPart.LAYER_BODY | VoxelPart.LAYER_WEAPON | VoxelPart.LAYER_CORPSE
 	piece.mass = kg
 	piece.continuous_cd = true
 	piece.linear_damp = 0.4
