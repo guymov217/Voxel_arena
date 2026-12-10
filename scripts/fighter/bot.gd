@@ -160,6 +160,12 @@ var hold_side := "L"            # the hand a man is held in (the hoist and throw
 const CRUSH_RAISE := 0.9        # the fist drawn up over his head before it comes down (s)
 const CRUSH_HOLD := 0.5         # and how long he stands after it has come down (s)
 const CRUSH_STAND := 0.36       # how near the man he stands for it (x S)
+const COLOSSUS_CRUSH_FROM := 0.8  # how far off a man standing (x S) he begins a crush (stepping in to CRUSH_STAND as the fist goes up)
+const COLOSSUS_PUNT_FROM := 0.72  # and a punt
+const BOULDER_FROM := 1.1             # a man further off than this (x S) has a rock thrown at him
+const BOULDER_RANGE := 16.0           # (m) and no further
+const BOULDER_EVERY := Vector2(3.5, 6.0)
+var boulder_t := 2.0
 var cmove := ""                 # the colossus's move under way: "crush", "stamp" or "punt" ("": none)
 var cmove_t := 0.0              # how long it has been under way (s)
 var cmove_fired := false        # the blow of the move sent (the fist let go, the knee's kick asked for)
@@ -324,6 +330,19 @@ func _lerp_hand(x: float, y: float, k: float) -> void:
 	hand.y += (y - hand.y) * k
 
 const DUAL_MAX_S := 1.4   # (from this size up a man is a giant: his blows are his own)
+var down_reach := -1.0   # a giant's: how far out from him his blow's head comes down on the sand (learnt from his blows at a man down)
+var low_seen := INF       # (the lowest the head has come in the blow under way, and how far out it was then)
+var low_h := 0.0
+const DOWN_REACH_LEARN := 0.6
+const GIANT_STAMP_S := 1.5     # a giant this big stamps on a man down under his foot, between his blows
+const GIANT_STAMP_RATE := 1.6  # how often (per second, a man under the foot) he does
+const GIANT_SHOVE_IN := 0.55   # a man nearer a giant than this (x S), on his feet, is shoved off (he is under the swing)
+const GIANT_SHOVE_RATE := 0.6  # (per second; a giant big enough to pick a man up reaches for him as well, GRAB_CLOSE_RATE)
+const GRAB_CLOSE_RATE := 0.9
+const RUN_DOWN_GAP := 1.0      # a man this far (x S) past a giant's blow, not coming in, is run down at a stride
+const GIANT_CLOSE_KICK_RATE := 0.8
+const GRAB_STOOP_IN := 0.6     # a man nearer than this (x S) is reached for down where he is (grabAt), not out at the giant's shoulder
+const HOLD_SLAM_BARE := 0.75   # a bare-handed giant's share of slams among his grabs (the rest thrown)
 
 ## A weapon in each hand (no shield, not both hands on one haft) and the left arm good for it:
 ## he fights with both.
@@ -671,6 +690,14 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		# man for twenty seconds without a blow. He comes in inside it.)
 		ideal = minf(hand_fwd + horiz * 0.65, swing_reach - 0.35)
 		aim_small = clampf(atan2(dy, maxf(0.3, dist - hand_fwd)) / 0.92, -1.5, 0.6)
+		# Over a man down on the sand his blow comes down flat along it, the head far out ahead of him: he stands
+		# where his last blows brought the head down (down_reach, learnt from them), not on the man's knees (the
+		# Cyclops stood a metre off a man lying there, his hammer coming down two metres past him: the owner's #137).
+		if foe_down:
+			if down_reach < 0.0:
+				down_reach = hand_fwd + w.reach * 0.9
+			ideal = down_reach
+			swing_reach = down_reach + 0.4
 	var keep_away = p.get("keepAway")
 	if keep_away != null and p.get("bow", false) and w != null and str(w.design.get("shoots", "")) == "arrow" and not c.bow_hands_ok():
 		keep_away = null   # (an archer who can no longer draw his bow, an arm broken or gone, comes in and fights: Fighter.bow_hands_ok)
@@ -692,6 +719,16 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		# same one, and only then came on to fight: user).
 		inp.mx = strafe * (0.6 if dist < reach * 1.8 else 0.0) * (0.5 if p.get("shield", false) else 1.0)
 		inp.sprint = dist > 2.5 if p.get("sprint", false) else dist > 6.0
+		# A man who backs away before a giant at the giant's own walk, a step outside his blow, is run down: he strides out after
+		# him (a spearman backing off kept a Titan at 4.8 m for thirty seconds, the two of them walking, the owner's #137).
+		var run_from: float = swing_reach if big else (COLOSSUS_CRUSH_FROM * S if colossal else INF)
+		if state != "attack" and c.state == "stand" and dist > run_from and dist < run_from + RUN_DOWN_GAP * S:
+			var away_v: Vector3 = target.torso.linear_velocity - c.torso.linear_velocity
+			var to_t: Vector3 = tp - me
+			to_t.y = 0.0
+			if away_v.dot(to_t.normalized()) > -0.3:
+				inp.mz = 1.0
+				inp.sprint = c.stamina > 30.0
 		# A short blade is fought inside the other man's reach, where a long one has no room to
 		# swing: past the end of his weapon in one rush, then kept there.
 		if STYLES.get(style, {}).get("close_in", false) and tw_reach(target) > reach * 1.2 and dist > reach * 0.8 and dist < tw_reach(target) + 1.6 and c.state == "stand":
@@ -904,6 +941,12 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			_aim_for(target, me, big)
 		if dist < (1.3 if rage else 1.0) * S and rng.randf() < dt * 0.15 * diff * float(p.get("kick", 1.0)) * (8.0 if rage else 1.0):
 			inp.kick = true
+		# A giant over a man down on the sand stamps on him between his blows, whenever the man lies
+		# under his foot (the owner's #137: the giants hardly touched a man lying down; the Cyclops took
+		# one bite of him in thirty seconds, swinging his hammer over him the whole time).
+		if S >= GIANT_STAMP_S and String(target.get("state")) != "stand" and c.state == "stand" and c.kick_timer <= 0.0 and dist < 0.9 * S \
+				and rng.randf() < dt * GIANT_STAMP_RATE * (0.6 + 0.6 * diff) and c.stomp_ready():
+			inp.kick = true
 		if S > 1.2 and dist < ideal * (0.5 if big else 0.7) and target.state == "stand":
 			inp.mz = -1.0
 			if rng.randf() < dt * 2.5:
@@ -924,6 +967,12 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			var mk := _point_on(w, stab_mark(target, stab_at), dt, key == attack.size() - 1 and key_t > 0.35, foe_down)
 			x = mk.x
 			y = mk.y
+		if big and foe_down and key == attack.size() - 1 and w != null:
+			# (Where the head comes down, and how far out from him: down_reach.)
+			var hd0: Vector3 = w.global_position + PD.quat_of(w) * Vector3(0, w.reach * 0.85, 0)
+			if hd0.y < low_seen:
+				low_seen = hd0.y
+				low_h = Vector2(hd0.x - me.x, hd0.z - me.z).length()
 		if aim_small != null and giant_kind != "" and giant_kind != "chop" and giant_kind != "thrust":
 			# A sweep: drawn out to the side and round through him at his own height.
 			y = clampf(float(aim_small) + y, -1.5, 0.6)
@@ -983,6 +1032,11 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		if key_t >= settle:
 			key += 1
 			key_t = 0.0
+			if key >= attack.size() and low_seen < INF:
+				# (The blow done: where its head came down to the sand, taken into down_reach.)
+				if low_seen < tp.y + 0.35 * tS:
+					down_reach = lerpf(down_reach, low_h, DOWN_REACH_LEARN) if down_reach > 0.0 else low_h
+				low_seen = INF
 			if key >= attack.size():
 				# Two blades string their blows together, hand after hand, more than one does.
 				var flurry: bool = dual() and not desperate and c.stamina > 30.0 and rng.randf() < (0.25 + 0.4 * diff) * (1.0 - wary)
@@ -1006,6 +1060,18 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# Close in: a shove now and then, more when the other man is off balance or tired.
 	if dist < 0.9 * S + 0.4 and c.state == "stand" and state != "attack" and rng.randf() < dt * diff * float(p.get("shove", 1.0)) * (3.0 if rage else (4.0 if style == "spear" else 1.0)) * (0.25 + (0.9 if float(target.get("stagger")) > 0.4 or float(target.get("stamina")) < 35.0 else 0.0)):
 		inp.shove = true
+	# A giant with a man in against him, under the swing of his weapon, puts him off with a shove, a blow or no (a man as near as
+	# that has nothing to fear of the weapon: a Minotaur swung at a man pressed to his belly for fifteen seconds and never touched
+	# him, the owner's #137, "that they have an answer to everything").
+	# (Not the colossus: his crush, punt and stamp are his answer to a man that near, and a shove cut his fist off before it fell.)
+	var close_answers: bool = S >= GIANT_STAMP_S and not bool(c.mods.get("colossus", false))
+	if close_answers and c.state == "stand" and String(target.get("state")) == "stand" and dist < GIANT_SHOVE_IN * S and c.stamina > 40.0 \
+			and rng.randf() < dt * GIANT_SHOVE_RATE * (0.6 + 0.6 * diff):
+		inp.shove = true
+	# (Or a kick: it shoves him off as well, and may take his legs from under him: a man down is under his foot.)
+	if close_answers and c.state == "stand" and String(target.get("state")) == "stand" and dist < GIANT_SHOVE_IN * S and c.kick_timer <= 0.0 \
+			and rng.randf() < dt * GIANT_CLOSE_KICK_RATE * (0.6 + 0.6 * diff):
+		inp.kick = true
 	# A throwing weapon in hand and the man in range: let it fly.
 	if w and w.design.get("throwable", false) and dist > 2.8 and dist < 8.0 and c.state == "stand" and rng.randf() < dt * 0.5:
 		inp.throw = true
@@ -1096,6 +1162,15 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 		cmove = ""
 		return
 	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
+	# A man who keeps out of his reach (backing off before him, a spear held out at him, standing off to throw) has a rock
+	# thrown at him: torn up and hurled two-handed at his head (the owner's #137: Polyphemus took next to nothing of a man
+	# who kept away from him, and he is the one who threw rocks after Odysseus's ship).
+	boulder_t -= dt
+	if cmove == "" and boulder_t <= 0.0 and dist > BOULDER_FROM * S and dist < BOULDER_RANGE and c.stamina > 30.0:
+		inp.ability = {"type": "boulder", "target": target}
+		c.stamina -= 12.0
+		boulder_t = rng.randf_range(BOULDER_EVERY.x, BOULDER_EVERY.y)
+		return
 	if cmove == "":
 		cmove_t = 0.0
 		if think > 0.0 or c.stamina < 25.0:
@@ -1107,9 +1182,11 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 			if dist < 0.6 * S:
 				opts["crush"] = 1.0
 		else:
-			if dist < 0.6 * S:
+			# (The fist steps in as it goes up (CRUSH_STAND): he stood at 0.65 to 0.75 of his size off a man before him,
+			# where only a stamp was asked, and took 17 voxels of him in thirty seconds, #137.)
+			if dist < COLOSSUS_CRUSH_FROM * S:
 				opts["crush"] = 1.5
-			if dist < 0.62 * S:
+			if dist < COLOSSUS_PUNT_FROM * S:
 				opts["punt"] = 1.0
 			if dist < 0.78 * S:
 				opts["stamp"] = 1.0
@@ -1245,7 +1322,10 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 	# on him), and takes longer about the reach (bent over).
 	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
 	var down_rate := GRAB_DOWN_RATE if not c.weapons.R and not c.weapons.L else GRAB_DOWN_RATE_ARMED
-	if S >= 1.8 and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (0.3 if bool(c.mods.get("colossus", false)) else 0.12))):
+	# A man in against him, under the swing of his weapon, is there for the taking too: he reaches for him (#137: a Cyclops swung
+	# over a man at his belly ten seconds and never touched him).
+	var in_close: bool = dist < GIANT_SHOVE_IN * S and String(target.get("state")) == "stand" and not bool(c.mods.get("colossus", false))
+	if S >= 1.8 and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down or in_close) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (GRAB_CLOSE_RATE if in_close else (0.3 if bool(c.mods.get("colossus", false)) else 0.12)))):
 		grab_cool = 4.0
 		grab_reach = GRAB_REACH * (GRAB_DOWN_REACH if foe_down else 1.0)
 		hold_t = 0.0
@@ -1266,8 +1346,8 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 		var reach_to := {"x": 0.0, "y": clampf((tp.y - c.torso.global_position.y) / (0.45 * S), -1.4, 0.4)}
 		# A man down on the sand: the hand goes right down onto him, and he stoops to it (the
 		# fighter's `grabAt`; stood upright, the hand stopped a metre over him and closed on air).
-		if foe_down or bool(c.mods.get("colossus", false)):
-			inp.grabAt = tp   # (a colossus stoops to a man standing too: his hand does not reach down to one else)
+		if foe_down or bool(c.mods.get("colossus", false)) or dist < GRAB_STOOP_IN * S:
+			inp.grabAt = tp   # (a colossus stoops to a man standing too: his hand does not reach down to one else; nor any giant's to a man in at his belly, #137)
 		# Out at arm's length and a step in, so the hand comes onto him (a hold now has to be
 		# a touch, and a half-reach closed a hand's breadth short).
 		if gs == "R":
@@ -1286,7 +1366,9 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 		inp.mz = 0.0
 		inp.mx = 0.0
 		if hold_move == "":
-			hold_move = "slam" if rng.randf() < 0.5 else "throw"
+			# (A man picked up off the sand by a giant with no weapon is slammed down at his feet more often than thrown: thrown, he lay
+			# ten metres off and the giant walked five seconds to him again, #137.)
+			hold_move = "slam" if rng.randf() < (HOLD_SLAM_BARE if not c.weapons.R and not c.weapons.L else 0.5) else "throw"
 		var T := hold_t
 		var lift := minf(1.0, T / 0.9)
 		inp.off = {"x": -0.2 + 0.3 * lift, "y": -1.6 + 3.1 * lift}

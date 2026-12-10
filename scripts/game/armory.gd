@@ -53,8 +53,15 @@ static func protection(id: String) -> float:
 
 ## What the weight of armour worn does: breath spent sprinting and swinging is multiplied by
 ## `breath`, the pace by `pace`. Light leather hardly shows; a full kit of steel tells.
-static func burden(kg_worn: float) -> Dictionary:
-	return {"breath": 1.0 + maxf(0.0, kg_worn) / 35.0, "pace": 1.0 - clampf((kg_worn - 6.0) / 100.0, 0.0, 0.3)}
+static func burden(kg_worn: float, strength := 1.0) -> Dictionary:
+	var kg := felt_kg(kg_worn, strength)
+	return {"breath": 1.0 + maxf(0.0, kg) / 35.0, "pace": 1.0 - clampf((kg - 6.0) / 100.0, 0.0, 0.3)}
+
+## The weight `kg` as a man of `strength` (his mods.strength: the trainer's Vis) feels it: the same armour
+## weighs on a stronger man less (Fighter.load_kg). (FELT_STRENGTH: how much of the strength counts.)
+const FELT_STRENGTH := 1.5
+static func felt_kg(kg: float, strength := 1.0) -> float:
+	return kg / maxf(0.4, 1.0 + (strength - 1.0) * FELT_STRENGTH)
 
 static func price(id: String) -> int:
 	if custom(id):

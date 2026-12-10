@@ -51,6 +51,13 @@ const CLOT_K := 0.06
 ## 160 s of cuts and a giant next to none, and none of them could bleed to death; user.)
 func blood_lost(bleed: float, dt: float) -> float:
 	return bleed * BLEED_RATE * float(mods.bleed) / S * dt
+## A giant (not a beast) stands on what would fell a man: legs as worked as GIANT_STAND_LEGS of their two, and his blood
+## down to GIANT_STAND_BLOOD (a man's 14). He bled down to 14 in under a minute of a greatsword's cuts, 3% of his body gone,
+## and went down for it, where he still had the strength to fight on until he bled out (the owner's #137: "the giants are
+## hurt and fall off their legs far too easily"; and he still bleeds to death as everyone can, test_bleed_out).
+const GIANT_BLEED_S := 1.2
+const GIANT_STAND_LEGS := 0.2
+const GIANT_STAND_BLOOD := 5.0
 ## How hard a cut artery bleeds (before BLEED_RATE): the throat's and the trunk's great vessels
 ## more than a limb's. At 6 for every one (and slow to close) a nick in a thigh bled a gladiator
 ## white in under half a minute, and the fight was over by it (user: one of them always bleeds
@@ -2096,6 +2103,12 @@ func carried_kg() -> float:
 			kg += w.mass
 	return kg
 
+## What he carries as his body feels it: the same armour weighs less on a stronger man (the trainer's
+## Vis: the owner's #138, "make sure STRENGTH trained in the campaign lets him move more easily with
+## heavier armour"; his pace, his breath and how low the weight bears him down went by the kilos alone).
+func load_kg() -> float:
+	return Armory.felt_kg(carried_kg(), float(mods.get("strength", 1.0)))
+
 ## The armour's weight on him, kg (Armory.kg for each piece, the plates still on it).
 func armor_weight() -> float:
 	if _armor_dirty:
@@ -3561,7 +3574,9 @@ func can_stand() -> bool:
 	var r := leg_func("R")
 	if bool(mods.get("cyclops", false)) and (l <= 0.0 or r <= 0.0):
 		return false
-	return state != "dead" and (l > 0.15 or r > 0.15) and (l + r) * 0.5 > 0.3 and blood > 14.0 and (concussion < 0.85 or enraged)
+	# (A giant stands on legs a man would go down on: his weight on bones as thick as a man's thigh; the owner's #137.)
+	var giant: bool = S > GIANT_BLEED_S and not (self is Beast)
+	return state != "dead" and (l > (0.1 if giant else 0.15) or r > (0.1 if giant else 0.15)) and (l + r) * 0.5 > (GIANT_STAND_LEGS if giant else 0.3) and blood > (GIANT_STAND_BLOOD if giant else 14.0) and (concussion < 0.85 or enraged)
 
 ## Down for good on the sand, his legs broken or cut from under him, but awake: he fights on from
 ## where he lies, his weapon swung from the ground (user: a man lying with his legs ruined keeps
@@ -4186,7 +4201,7 @@ func _ground_ride(hit: Dictionary, t_pos: Vector3, t_rot: Quaternion, rising: bo
 	# His weight is on his legs: the knees give a little under what he carries (armour, a
 	# heavy weapon), and for a moment under every footfall and landing (land_sag), more the
 	# harder he came down (user: he floated, the legs carried nothing).
-	var burden_k := clampf(carried_kg() / 25.0, 0.0, 1.0)
+	var burden_k := clampf(load_kg() / 25.0, 0.0, 1.0)
 	var desired := torso_y * (0.95 - run_low - 0.035 * burden_k) * (1.0 - crouch_h * 0.22 - stoop * 0.24 - (0.12 if one_leg else 0.0)) * (0.7 + 0.3 * support) * (0.55 + 0.45 * e2 if rising else 1.0) + bob
 	# The weight is on the leg that is down: the hips ride as high as that leg, a little bent,
 	# reaches from the foot planted on the sand to the hip (an inverted pendulum: up as the body
@@ -4302,7 +4317,7 @@ func _ground_ride_native(hit: Dictionary, t_pos: Vector3, t_rot: Quaternion, ris
 	_ride_k[6] = hop_phase
 	_ride_k[7] = jump_t
 	_ride_k[8] = walk_amt
-	_ride_k[9] = clampf(carried_kg() / 25.0, 0.0, 1.0)
+	_ride_k[9] = clampf(load_kg() / 25.0, 0.0, 1.0)
 	_ride_k[10] = torso_y
 	_ride_k[11] = crouch_h
 	_ride_k[12] = stoop
@@ -4946,7 +4961,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	if move_local.length_squared() > 1.0:
 		move_local = move_local.normalized()
 	var sprint: bool = inp.get("sprint", false) and stamina > 5.0 and move_local.z > 0.3
-	var load_pace := 1.0 - clampf((carried_kg() - 6.0) / 100.0, 0.0, 0.3)   # (Armory.burden's pace, by its own line: the call made a dictionary of pace and breath for the one)
+	var load_pace := 1.0 - clampf((load_kg() - 6.0) / 100.0, 0.0, 0.3)   # (Armory.burden's pace, by its own line: the call made a dictionary of pace and breath for the one)
 	var speed := (3.8 if sprint else 2.1) * (1.0 - 0.55 * minf(1.0, daze_t / 0.3)) * (1.0 - CONC_SLOW * ringing_now) * (1.0 + LUNGE_BOOST * lunge_burst) * sqrt(S) * float(mods.speed) * load_pace * (0.3 if one_leg else 0.4 + 0.6 * leg_avg) * blood_f * heavy * (1.0 - crouch * 0.45) / (1.0 + carrying * 0.9 + 0.05 * stuck_load) * (slow_factor if slow_timer > 0.0 else 1.0) * (0.25 if net_timer > 0.0 else 1.0)
 	pace_now = speed / (3.8 if sprint else 2.1)
 	var dir_f = (1.0 + 0.35 * move_local.z if move_local.z < 0.0 else 1.0) * (1.0 - 0.15 * abs(move_local.x))
@@ -5383,7 +5398,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		stamina_use += 0.35 * maxf(0.0, tip - 3.0) * (WEIGHT_BREATH_TIP.x + WEIGHT_BREATH_TIP.y * minf(6.0, sw.mass) / maxf(0.5, float(mods.get("strength", 1.0)))) * dt
 	# Armour is carried: every exertion (sprinting, swinging, the struggle) costs more breath
 	# the more he has on.
-	stamina_use *= 1.0 + maxf(0.0, carried_kg()) / 35.0   # (Armory.burden's breath, by its own line)
+	stamina_use *= 1.0 + maxf(0.0, load_kg()) / 35.0   # (Armory.burden's breath, by its own line)
 	# A giant's lungs and muscle go with his size: the same swing of a weapon scaled to him
 	# costs him no more breath than a man's costs the man.
 	if S > 1.2:
@@ -8595,16 +8610,24 @@ func _stomp_spot(yaw_q: Quaternion):
 	var colossus: bool = bool(mods.get("colossus", false))
 	var q := PhysicsRayQueryParameters3D.create(hip, hip, VoxelPart.LAYER_BODY, _own_rids())
 	# (A colossus's rays are closer together: a man a third his size between two of them was missed.)
+	# (And a giant's go out to each side of the leg's line too: the foot is aimed at what it finds, and a man lying a hand
+	# off that one line was not stamped on at all; Polyphemus stood over a man on the sand thirty seconds and took
+	# two bites of him, the owner's #137: "giants have a hard time attacking a man on the ground".)
+	var side: Vector3 = Vector3.UP.cross(fwd).normalized()
+	var wide: Array = STOMP_WIDE if S > STOMP_WIDE_S else [0.0]
 	for k in ([0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8] if colossus else [0.3, 0.45, 0.6, 0.75]):
-		var at: Vector3 = hip + fwd * k * S
-		q.from = at
-		q.to = at + Vector3(0, -2.0 * S, 0)
-		var h := space.intersect_ray(q)
-		if h and h.collider is VoxelPart:
-			var o = (h.collider as VoxelPart).fighter
-			if o != null and o != self and o is Fighter and (o as Fighter).alive and ((o as Fighter).state != "stand" or (colossus and S > float((o as Fighter).S) * COLOSSUS_SMALL)) and float(h.position.y) < hip.y - STOMP_BELOW * S:
-				return h.position
+		for w in wide:
+			var at: Vector3 = hip + fwd * k * S + side * float(w) * S
+			q.from = at
+			q.to = at + Vector3(0, -2.0 * S, 0)
+			var h := space.intersect_ray(q)
+			if h and h.collider is VoxelPart:
+				var o = (h.collider as VoxelPart).fighter
+				if o != null and o != self and o is Fighter and (o as Fighter).alive and ((o as Fighter).state != "stand" or (colossus and S > float((o as Fighter).S) * COLOSSUS_SMALL)) and float(h.position.y) < hip.y - STOMP_BELOW * S:
+					return h.position
 	return null
+const STOMP_WIDE_S := 1.4                            # (a giant: the stamp looks to each side of the leg's line as well)
+const STOMP_WIDE := [0.0, -0.08, 0.08, -0.16, 0.16]  # (x S: how far to each side)
 
 ## Whether a kick begun now would come down on a man (a stamp): one lies, sits or kneels on the line of
 ## the kicking leg, or (for a colossus) stands there, a man a third his size.

@@ -309,6 +309,21 @@ struct FinePart {
 				}
 			}
 		}
+		// FineBody._custom: skin darkened by a blow, how much darker than it was (custom .b below nought, the shader's BRUISE_GLOW).
+		if ((double)g.y <= 0.0 && k == 0) {
+			const Variant bv = base.get(j, Variant());
+			if (bv.get_type() == Variant::COLOR) {
+				const Color b0 = bv;
+				const Color cj = colors[j];
+				if (cj != b0) {
+					const double la = b0.r * 0.2126 + b0.g * 0.7152 + b0.b * 0.0722;
+					const double lb = cj.r * 0.2126 + cj.g * 0.7152 + cj.b * 0.0722;
+					double d = 1.0 - lb / (la > 0.001 ? la : 0.001);
+					d = d < 0.0 ? 0.0 : (d > 1.0 ? 1.0 : d);
+					c.b = (float)(-d);
+				}
+			}
+		}
 		return c;
 	}
 

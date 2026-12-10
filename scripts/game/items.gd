@@ -8,7 +8,7 @@ extends Node3D
 const RADIUS := 15.0
 const TYPES := {
 	"bread": {"size": 0.16}, "wine": {"size": 0.18}, "tomato": {"size": 0.1}, "banana": {"size": 0.12}, "coin": {"size": 0.06},
-	"rock": {"size": 0.12, "projectile": true}, "net": {"size": 0.3, "projectile": true, "net": [1.3, 5]},
+	"rock": {"size": 0.12, "projectile": true}, "boulder": {"size": 0.34, "projectile": true}, "net": {"size": 0.3, "projectile": true, "net": [1.3, 5]},
 	"pot_thunder": {"size": 0.16, "projectile": true, "pot": 0x6a4a8a}, "pot_nail": {"size": 0.16, "projectile": true, "pot": 0x5b5f66},
 	"torch": {"size": 0.12, "projectile": true}, "gauntlet": {"size": 0.2}, "waterskin": {"size": 0.16},
 	"pot_fire": {"size": 0.16, "projectile": true, "pot": 0xff7a1a},
@@ -131,6 +131,9 @@ static func visual(type: String) -> Node3D:
 			_box(g, 0.12, 0.03, 0.12, 0xffc62a)
 		"rock":
 			_box(g, 0.12, 0.1, 0.11, 0x777068); _box(g, 0.06, 0.05, 0.06, 0x8a837a, 0.03, 0.05, 0)
+		"boulder":
+			# (A giant's rock, torn out of the arena's edge: a lump of grey stone, its knobs lighter.)
+			_box(g, 0.36, 0.3, 0.33, 0x6f6960); _box(g, 0.2, 0.16, 0.2, 0x857e74, 0.1, 0.15, 0.02); _box(g, 0.16, 0.14, 0.18, 0x5e5850, -0.12, -0.1, 0.06)
 		"net", "pot_bignet":
 			# A net gathered up for the throw: the heap of rope, and the lead weights of its rim hanging out of it.
 			var k := 1.0 if type == "net" else 1.35

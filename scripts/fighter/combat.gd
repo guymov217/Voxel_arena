@@ -19,6 +19,13 @@ const STRIKING := ["forearmR", "forearmL", "shinR", "shinL", "head"]
 ## An elephant's or a mammoth's tusk (_tusk): the weight behind it, and the most a blow of it is.
 const TUSK_M := 10.0
 const TUSK_CAP := 85.0
+## A giant's stamp on a man lying on the sand crushes what it comes down on, between the foot and the ground (the owner's #137: "the giants have a hard time
+## attacking a man on the floor, mostly the one without a weapon": Polyphemus's stamps landed as a man's kick, J 37 and no voxel of him taken). The crater's
+## radius, as a big beast's bite: (STAMP_CRUSH_BASE + J x 0.0012) x the root of his size, to STAMP_CRUSH_MAX. (A colossus's on a man a third his size standing too: it came
+## down on his head and took two voxels of it.)
+const STAMP_CRUSH_S := 1.5
+const STAMP_CRUSH_BASE := 0.035
+const STAMP_CRUSH_MAX := 0.08
 
 static var current: Combat = null
 
@@ -1038,6 +1045,8 @@ func _blow(g: Dictionary) -> Dictionary:
 	var was_alive: bool = vic_char.alive
 	# A bite takes a mouthful: the teeth close on a lump the size of the jaws, and tear it out.
 	var crush := minf(0.11, (0.035 + J * 0.0012) * sqrt(float(att.fighter.S))) if bite and not tusk and J > 6.0 and not att.def.get("claw", false) and not att.def.get("fist", false) else 0.0
+	if kick and att.fighter.get("stomp_at") != null and float(att.fighter.S) >= STAMP_CRUSH_S and vic_char.get("state") != null and (String(vic_char.state) != "stand" or bool(att.fighter.mods.get("colossus", false))):
+		crush = minf(STAMP_CRUSH_MAX, (STAMP_CRUSH_BASE + J * 0.0012) * sqrt(float(att.fighter.S)))
 	var thrust_k := 0.0
 	if is_weapon and att.holder and "thrust_amt" in att.holder:
 		thrust_k = clampf(float(att.holder.thrust_amt.get("R" if att.holder.weapons.R == att else "L", 0.0)), 0.0, 1.0)

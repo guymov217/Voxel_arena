@@ -572,9 +572,11 @@ static func guests(p: VoxelPart, indices: Array) -> void:
 ## was cut off; none may, for any figure and any part cut off). Not the skin over what the cut left
 ## on him as the limb's stump (sever): those voxels are gone from the limb already.
 static func parted(c: VoxelPart) -> void:
+	inner_flesh_on(c)
 	var q: VoxelPart = c.parent_part
 	if q == null or not is_instance_valid(q):
 		return
+	inner_flesh_on(q)
 	if not q.fine.is_empty() and q.fine.has("xf"):
 		var m: Dictionary = _hosts(q).get(String(c.part_name), {})
 		for j: int in m:
@@ -1583,7 +1585,20 @@ static func _custom(p: VoxelPart, s: int, j: int, g: Vector2) -> Color:
 			var t := _toward(b0, p.colors[j], VoxelPart.SMEAR)
 			if t > 0.12 and _near((b0 as Color).lerp(VoxelPart.SMEAR, t), p.colors[j]):
 				c.g = -WET_SMEAR * t
+	# Skin darkened by a blow (a bruise, blood dried on it), not poisoned: how much darker than it was (custom .b below nought,
+	# `voxel_body.gdshader`'s BRUISE_GLOW): in the shade of his own shoulders a bruised back was drawn black, a square of it,
+	# and read as a hole into him (the owner's video, #129).
+	if g.y <= 0.0 and j >= 0 and k == 0:
+		var b1 = (p.fine.base as Dictionary).get(j)
+		if b1 != null and p.colors[j] != b1:
+			c.b = -_darker(b1, p.colors[j])
 	return c
+
+## How much darker `b` is than `a` (0..1), by their light.
+static func _darker(a: Color, b: Color) -> float:
+	var la := a.r * 0.2126 + a.g * 0.7152 + a.b * 0.0722
+	var lb := b.r * 0.2126 + b.g * 0.7152 + b.b * 0.0722
+	return clampf(1.0 - lb / maxf(0.001, la), 0.0, 1.0)
 
 ## `xf` (the part's voxels as a look draws them) with those under the skin not drawn, nor those a
 ## wound bared (drawn as their eight cells).
@@ -1793,6 +1808,27 @@ static func _wound_mm(p: VoxelPart) -> MultiMesh:
 	fine.wmi = mi
 	return wm
 
+## A part wounded, or parted from the one it hung from (or that hung from it): its skin seen from
+## inside it is drawn as the flesh (the shader's inner_flesh). Only then: a whole man's joints, as
+## they bend, may show a sliver of the underside of his skin, which is skin.
+const INNER_FLESH := 0.7
+static func inner_flesh_on(p: VoxelPart) -> void:
+	if p.fine.is_empty() or p.fine.get("inner_on", false):
+		return
+	p.fine.inner_on = true
+	# (A head's fine look: its neck where the trunk's neck stands round it, FineHead.flesh_inside.)
+	if not p.fine.has("body") and p.fine.has("mm") and p.parent_part != null:
+		FineHead.flesh_inside(p, p.parent_part)
+	for k in ["mi", "far_mi", "jaw_mi"]:
+		var o = p.fine.get(k)
+		if o != null and is_instance_valid(o):
+			(o as GeometryInstance3D).set_instance_shader_parameter("inner_flesh", INNER_FLESH)
+	# (A trunk wounded: up its neck what is seen is the underside of the head's skin as well.)
+	if p.parent_part == null and p.get_parent() != null:
+		for q in p.get_parent().get_children():
+			if q is VoxelPart and (q as VoxelPart).parent_part == p and String((q as VoxelPart).part_name).to_lower().ends_with("head"):
+				inner_flesh_on(q)
+
 ## Voxel `i` bared by a wound: drawn as its cells as deep in him as they lie (skin, fat, flesh,
 ## organ or bone), the box it is drawn as (if any) put away.
 static func _expose(p: VoxelPart, i: int, write := true) -> void:
@@ -1800,6 +1836,7 @@ static func _expose(p: VoxelPart, i: int, write := true) -> void:
 	var wound: Dictionary = fine.wound
 	if wound.has(i):
 		return
+	inner_flesh_on(p)
 	var slot := -1
 	var free: Array = fine.wfree
 	if not free.is_empty():
@@ -2232,6 +2269,8 @@ static func dangle_on(p: VoxelPart) -> void:
 	p.add_child(mi)
 	fine.far_mm = far
 	fine.far_mi = mi
+	if fine.get("inner_on", false):
+		mi.set_instance_shader_parameter("inner_flesh", INNER_FLESH)
 	fine.far_slot = fslot
 	fine.rows = rows
 	fine.ix = ix

@@ -59,6 +59,14 @@ uniform float sky_hold : hint_range(0.0, 1.0) = 0.0;     // ARMOUR_LIGHT: how fa
 instance uniform float held_item = 0.0;   // a weapon (Weapon._build_mesh): its leather grip is stitched
 instance uniform float sweat = 0.0;       // the sheen of sweat on the skin, 0..1 (Physique.live)
 instance uniform float bare_glow = 0.0;   // a beast's wound (FineBody._wound_mm): what it bares shows as itself in the shade too
+// A wounded part's skin seen from inside the body (FineBody.inner_flesh_on): a face of a cell that
+// looks into the body, away from the way the body faces there, is never seen on a whole man; seen
+// through a wound (up the neck under his head, under the skin of a beast that stands off its flesh)
+// it was the dark underside of his skin, and he read as hollow (the owner). It is drawn as the
+// flesh, lit in the shade as the wound is.
+instance uniform float inner_flesh = 0.0;
+const vec3 WOUND_RED_FLOOR = vec3(0.16, 0.012, 0.009);   // (linear: the least red a wound's flesh shows by in the shade, times bare_glow)
+const float BRUISE_GLOW = 0.7;   // how much of its own colour a bruise shows by in the deepest shade
 // A knee or an elbow under the smooth skin (Fighter._bend_drawing): the two parts that meet there
 // are drawn as one skin bent round the joint, not as two stiff pieces turned on one another. All
 // that is drawn with the part within bend_at.w of the joint along its length is turned about the
@@ -110,6 +118,7 @@ varying flat vec2 status;   // INSTANCE_CUSTOM.g: burning, .b: poisoned (0..1)
 varying flat float ao_code; // the corner bits (an integer held exactly in a float)
 varying flat float taper_code;
 varying flat float spike_code; // a point's place on a run of points (bits 0..3) and the run's length (4..7)
+varying float inward;           // 1: a face that looks into the body (inner_flesh)
 #ifdef ARMOUR_LIGHT
 // A piece of armour lit by its shape (FineArmor.lit_material: this shader with ARMOUR_LIGHT set).
 // Lit by the way the shape faces, a piece's top (a cuirass over his shoulders, a helmet's crown)
@@ -141,6 +150,8 @@ bool in_limb(vec3 p, vec4 a, vec4 b) {
 void vertex() {
 	box_pos = VERTEX;
 	float way_code = COLOR.a;
+	vec3 n_face = NORMAL;
+	inward = 0.0;
 #ifdef ARMOUR_LIGHT
 	vec3 face_n = NORMAL;
 #endif
@@ -150,7 +161,7 @@ void vertex() {
 		VERTEX += cd.xyz * (abs(VERTEX.x) * 2.0 / 1.04) * smooth_geo;
 		way_code = cd.a;
 	}
-	if (smooth_shade > 0.0 && way_code > 1.5) {
+	if ((smooth_shade > 0.0 || inner_flesh > 0.0) && way_code > 1.5) {
 		float code = floor(way_code - 2.0 + 0.5);
 		vec2 e = vec2(floor(code / 32.0), mod(code, 32.0)) / 31.0 * 2.0 - 1.0;
 		vec3 way = vec3(e, 1.0 - abs(e.x) - abs(e.y));
@@ -162,6 +173,9 @@ void vertex() {
 		// at all, and the belly seen from below, the arm raised, was a net of lit lines on a black ape: the owner's "hollow from underneath"). Where it turns from the face's own by more than a right
 		// angle (taken to the full up to 84 degrees from it, not at all from 96), the face is lit as the cube's. (On a smooth body it is never so far: a man's, a giant's, as they were.)
 		float agree = smoothstep(-0.1, 0.1, dot(way, NORMAL));
+		if (inner_flesh > 0.0) {
+			inward = 1.0 - smoothstep(-0.55, -0.3, dot(way, n_face));
+		}
 		if (IN_SHADOW_PASS) {
 			VERTEX -= way * abs(VERTEX.x) * 2.0 * smooth_inset * smooth_shade * agree;
 		}
@@ -459,6 +473,11 @@ void fragment() {
 		hone *= (k == 3 || k == 4 || k == 7) ? 1.0 : 0.35;
 		c = mix(c, c * 1.22 + vec3(0.025), hone * 0.6);
 	}
+	if (inward > 0.5) {
+		// (Skin seen from inside him: the flesh, in its fibres. inner_flesh.)
+		c = to_linear(vec3(0.72, 0.08, 0.065)) * (0.85 + 0.3 * seed);
+		k = 9;
+	}
 	ALBEDO = c;
 	ROUGHNESS = clamp(ROUGH[k] + 0.08 * (seed - 0.5) - 0.1 * hone, 0.02, 1.0);
 	METALLIC = METAL[k] * (k == 3 ? iron_metal : 1.0);
@@ -478,6 +497,14 @@ void fragment() {
 		// The flesh and the bone a beast's wound bares are never a black hole: in the shade of the
 		// wound they still show as themselves, red or ivory (user: the boar looks hollow).
 		EMISSION += c * bare_glow * (k == 9 ? 1.0 : 0.55);
+		// (Flesh darkened by the blood and the bruise of a crushing blow still shows red in the shade, not a black pit: the owner's
+		// "looks hollow". At least this much of the flesh's own red.)
+		if (k == 9) {
+			EMISSION += max(vec3(0.0), WOUND_RED_FLOOR - c) * bare_glow;
+		}
+	}
+	if (inward > 0.5) {
+		EMISSION += c * inner_flesh;
 	}
 	if (k == 0) {
 		// Skin: light through the thin edges, warm.
@@ -501,6 +528,12 @@ void fragment() {
 		float f = 0.65 + 0.35 * sin(TIME * (9.0 + seed * 7.0) + seed * 40.0) + 0.15 * sin(TIME * 23.0 + seed * 11.0);
 		vec3 fire = mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.62, 0.18), seed);
 		EMISSION += fire * status.x * f * 3.0;
+	}
+	if (status.y < 0.0 && k == 0) {
+		// Skin darkened by a blow (a bruise, blood dried on it: FineBody._custom, how much) shows as itself in the shade, a deep
+		// red-purple, as a wound's flesh does (bare_glow): in the shade of his own shoulders a bruised back was drawn black, and
+		// read as a hole into him (the owner's video, #129).
+		EMISSION += c * BRUISE_GLOW * clamp(-status.y * 2.0, 0.0, 1.0);
 	}
 	if (status.y > 0.0) {
 		// Poisoned: a slow sickly green pulse, wet.

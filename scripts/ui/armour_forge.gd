@@ -12,6 +12,7 @@ const TURN := 0.6
 var def: Dictionary                # {name, mat, parts: {part: [[x, y, z], ...]}}
 var region := "torso"
 var worn_kg := 0.0                 # what else he wears, for the burden
+var strength := 1.0                # and how strong he is (Armory.burden)
 var purse := -1                    # the denarii to hand (-1: no buying, only designing)
 var done: Callable                 # done.call(def) when it is made, done.call(null) to leave
 
@@ -47,7 +48,7 @@ var shell_due := -1.0
 var plates_mi: MultiMeshInstance3D = null
 
 ## Opens the bench for `d` (Armory.design_piece's shape) on `reg` (Armory.REGIONS).
-func open(d: Dictionary, reg: String, cb: Callable, kg_worn := 0.0, coins := -1) -> void:
+func open(d: Dictionary, reg: String, cb: Callable, kg_worn := 0.0, coins := -1, strength_ := 1.0) -> void:
 	add_to_group("bench")   # (the HUD keeps off it)
 	if Sfx.music:
 		Sfx.music.bench(true)   # (the forge's own tune; the one before it when it closes)
@@ -55,6 +56,7 @@ func open(d: Dictionary, reg: String, cb: Callable, kg_worn := 0.0, coins := -1)
 	region = reg if Armory.REGIONS.has(reg) else "torso"
 	done = cb
 	worn_kg = kg_worn
+	strength = strength_
 	purse = coins
 	var first: String = Armory.REGIONS[region].parts[0]
 	var dd := Armory._dims(first)
@@ -381,7 +383,7 @@ func _update_info() -> void:
 	var d := design_now()
 	var mat := String(d.mat)
 	var kg := Armory.design_kg(d)
-	var with := Armory.burden(worn_kg + kg)
+	var with := Armory.burden(worn_kg + kg, strength)
 	var prot := float(Data.material(mat).get("hardness", 0.5))
 	info.add_child(UIStyle.label(Loc.t("%d plates") % _cells_total(), 15, UIStyle.TEXT))
 	info.add_child(UIStyle.label(Loc.t("Protection %d%%") % int(round(prot * 100.0)), 15, UIStyle.TEXT))

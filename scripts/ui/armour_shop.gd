@@ -309,7 +309,7 @@ func _total() -> void:
 	var kg := 0.0
 	for id in worn:
 		kg += Armory.kg(id)
-	var with: Dictionary = Armory.burden(kg)
+	var with: Dictionary = Armory.burden(kg, menu.felt_strength())
 	var l := UIStyle.label(Loc.t("%d piece · %.1f kg" if worn.size() == 1 else "%d pieces · %.1f kg") % [worn.size(), kg], 14, UIStyle.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	col.add_child(l)

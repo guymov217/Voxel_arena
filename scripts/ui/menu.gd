@@ -2207,7 +2207,7 @@ func _armour_worn_column(worn: Array, take_off: Callable, empty_text: String) ->
 		b.tooltip_text = Loc.t("Take off the %s") % Loc.t(String(Data.armor[id].name))
 		row.add_child(b)
 		left.add_child(row)
-	var with := Armory.burden(kg)
+	var with := Armory.burden(kg, felt_strength())
 	left.add_child(UIStyle.label(Loc.t("%d piece · %.1f kg" if worn.size() == 1 else "%d pieces · %.1f kg") % [worn.size(), kg], 14, UIStyle.TEXT))
 	left.add_child(UIStyle.label(Loc.t("Breath ×%.2f · pace %d%%") % [float(with.breath), int(round(float(with.pace) * 100.0))], 13, UIStyle.MUTED))
 	return left
@@ -2353,7 +2353,7 @@ func _plate_bench(def: Dictionary, worn_kg: float) -> void:
 		elif bench_mode != "smith":
 			_bench_keep(final)
 		else:
-			_forge_armour(final), worn_kg, coins() if bench_mode == "smith" else -1)
+			_forge_armour(final), worn_kg, coins() if bench_mode == "smith" else -1, felt_strength())
 
 ## A designed piece made at the smith and put on, paid for less what it replaces fetches.
 func _forge_armour(final: Dictionary) -> void:
@@ -2870,6 +2870,10 @@ func _physician(v: VBoxContainer) -> void:
 ## (it was kept under "training", with the training ground's own choices, and each wrote over the
 ## other: a session bought threw away the training ground's bag, and the training ground put back
 ## what a death had taken).
+## How strong the man is whose armour the screens weigh (Armory.burden): what he was taught in the campaign's yard, the most a man can be anywhere else (Training.mods_for).
+func felt_strength() -> float:
+	return float(Training.mods_for("yard" if in_yard() else "training", Save.arena(), training_stats()).get("strength", 1.0))
+
 func training_stats() -> Dictionary:
 	var raw = Save.get_value("trainer")
 	if not (raw is Dictionary):

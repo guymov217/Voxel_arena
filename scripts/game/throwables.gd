@@ -952,6 +952,13 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 		"rock":
 			if hit_char and hit_part:
 				_hit(hit_char, hit_part, 9.0 * arm_blow(owner_), "blunt", p, dir if dir != null else Vector3.DOWN, owner_, {"hardness": 0.7})
+		"boulder":
+			# A giant's rock (Polyphemus's, at a man who keeps out of his reach): a heavy blow, and a man on his feet is
+			# knocked down by it as often as not.
+			if hit_char and hit_part:
+				_hit(hit_char, hit_part, BOULDER_J * arm_blow(owner_), "blunt", p, dir if dir != null else Vector3.DOWN, owner_, {"hardness": 0.8})
+				if hit_char.state == "stand" and float(hit_char.get("S")) < 1.5 and randf() < BOULDER_FELL:
+					hit_char.fall(1.2)
 
 ## The hail of a nail pot: every nail a real little iron body (user: the nail is a physical
 ## body, flying through the air), let go from all round the burst, every way, up, down and all
@@ -1441,7 +1448,7 @@ func _burn_items() -> void:
 		var acid := inside("acid", p)
 		if not fire and not acid:
 			continue
-		var metal: bool = str(it.type) in ["coin", "rock", "nail", "caltrop", "pot_anvil", "pot_discus"]
+		var metal: bool = str(it.type) in ["coin", "rock", "boulder", "nail", "caltrop", "pot_anvil", "pot_discus"]
 		var e := BurnFx.make(n, "metal" if metal else "cloth", fire, 0.5)
 		if e:
 			n.set_meta("burning", true)
@@ -2414,6 +2421,9 @@ static func throw_speed_k(power: float) -> float:
 ## it lands, as into a weapon's (Combat._blow).
 static func arm_speed(c) -> float:
 	return float(c.mods.get("strength", 1.0)) if is_instance_valid(c) and "mods" in c else 1.0
+
+const BOULDER_J := 34.0     # a giant's thrown rock (before arm_blow)
+const BOULDER_FELL := 0.5   # the chance it knocks a man standing down
 
 static func arm_blow(c) -> float:
 	return 1.0 + 0.5 * (arm_speed(c) - 1.0)

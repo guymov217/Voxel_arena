@@ -394,8 +394,13 @@ static func fly(host: Control, tex: Texture2D, from: Rect2, to: Rect2, then := C
 	tw.tween_property(t, "global_position", mid, 0.22)
 	tw.tween_property(t, "global_position", end, 0.26)
 	tw.parallel().tween_property(t, "scale", Vector2(0.45, 0.45), 0.26)
+	# (Held by a weak reference: the screen may have been drawn anew while it flew, and a freed node
+	# caught in the callback stopped the owner's game in the debugger, #139.)
+	var tref := weakref(t)
 	tw.tween_callback(func():
-		t.queue_free()
+		var tt = tref.get_ref()
+		if tt != null:
+			(tt as Node).queue_free()
 		if then.is_valid():
 			then.call())
 
@@ -406,7 +411,7 @@ static func tick() -> void:
 
 ## Lifts a control a moment and settles it (the slot that took a ware).
 static func pulse(c: Control) -> void:
-	if not c.is_inside_tree():
+	if c == null or not is_instance_valid(c) or not c.is_inside_tree():
 		return
 	c.pivot_offset = c.size * 0.5
 	var tw := c.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

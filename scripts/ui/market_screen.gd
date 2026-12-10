@@ -410,7 +410,10 @@ func _buy() -> void:
 	var k := bar.find(id)
 	if k >= 0 and k < slots.size():
 		var slot: Control = slots[k]
-		StationKit.fly(menu, tex, from, slot.get_global_rect(), func(): StationKit.pulse(slot))
+		# (The slot by a weak reference: a second purchase draws the bag anew while the first flies to
+		# it; the freed slot caught in the callback stopped the game in the debugger, the owner's #139.)
+		var sref := weakref(slot)
+		StationKit.fly(menu, tex, from, slot.get_global_rect(), func(): StationKit.pulse(sref.get_ref()))
 
 # ---------- The trader's road ----------
 

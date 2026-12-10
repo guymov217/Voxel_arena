@@ -189,7 +189,7 @@ func _detail(def: Dictionary) -> void:
 	var worn_kg := 0.0
 	for id in worn:
 		worn_kg += Armory.kg(id)
-	var with: Dictionary = Armory.burden(worn_kg + kg)
+	var with: Dictionary = Armory.burden(worn_kg + kg, menu.felt_strength())
 	var price := Armory.design_price(def)
 	var l1 := UIStyle.label(Loc.t("Protection %s") % menu._dots(float(Data.material(String(def.mat)).get("hardness", 0.5))), 14, UIStyle.TEXT)
 	l1.autowrap_mode = TextServer.AUTOWRAP_OFF

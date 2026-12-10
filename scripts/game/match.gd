@@ -2425,12 +2425,14 @@ static func _any_spots(f) -> bool:
 
 ## A bot's ranged trick (ai.js abilities): a rock or a net at the head, a pot at the feet, or a
 ## medicus patching up a friend.
+const BOULDER_SPEED := 15.0   # m/s: a giant's rock
+
 func use_ability(c, ab: Dictionary) -> void:
 	if not c.alive or ab.get("target") == null or not is_instance_valid(ab.target):
 		return
 	var t = ab.target
 	var type: String = ab.type
-	if type == "rock" or type == "net" or type.begins_with("pot_"):
+	if type == "rock" or type == "boulder" or type == "net" or type.begins_with("pot_"):
 		var from: Vector3 = c.hand_world("R") + Vector3(0, 0.3, 0)
 		var aim: Vector3
 		if type.begins_with("pot_"):
@@ -2440,7 +2442,7 @@ func use_ability(c, ab: Dictionary) -> void:
 		if type == "net":
 			items.throw_net(type, from, aim, c, 9.0)
 		else:
-			items.throw_at(type, from, aim, c, 10.0 if type.begins_with("pot_") else 13.0)
+			items.throw_at(type, from, aim, c, 10.0 if type.begins_with("pot_") else (BOULDER_SPEED if type == "boulder" else 13.0))
 		sfx("whoosh", from)
 	elif type == "heal" and t.alive:
 		t.blood = minf(100.0, t.blood + 25.0)

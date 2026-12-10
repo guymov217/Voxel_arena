@@ -1051,6 +1051,55 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 			FineBody.put_cell(buf, lining[at], _flesh(hash(at)), FLESH_DATA)
 	return {"buf": buf, "mesh": mm.mesh} if not buf.is_empty() else {}
 
+## The head's neck where the trunk's neck stands round it (its fine voxels with the trunk's skin
+## drawn on every side of them, as he is now): drawn as the flesh it is, lit in the shade as a
+## wound is (FineBody.inner_flesh_on, once his trunk is wounded). Never seen on a whole man; seen
+## through a stab in his nape it was the skin of the head's neck in the shade of his head, a black
+## hole up his neck (the owner's #129: "he looks really hollow inside").
+const COVER_REACH := 0.12   # how far round a cell of the head's neck the trunk's skin is looked for (m, at a man's size)
+static func flesh_inside(p: VoxelPart, trunk: VoxelPart) -> int:
+	var fine: Dictionary = p.fine
+	var tf: Dictionary = trunk.fine
+	if fine.is_empty() or not fine.has("mm") or fine.has("covered") or not tf.has("xf"):
+		return 0
+	var tfs: float = float(tf.get("fsz", trunk.vf * trunk.part_scale * 0.5))
+	var occ := {}
+	for t: Transform3D in (tf.xf as Array):
+		var o := t.origin
+		occ[Vector3i(roundi(o.x / tfs), roundi(o.y / tfs), roundi(o.z / tfs))] = true
+	var to_trunk := trunk.global_transform.affine_inverse() * p.global_transform
+	var reach := maxi(2, ceili(COVER_REACH * trunk.part_scale / tfs))
+	var mm: MultiMesh = fine.mm
+	var own: PackedColorArray = fine.own
+	var cxf: Array = fine.xf
+	var covered := PackedInt32Array()
+	for s in cxf.size():
+		var q: Vector3 = to_trunk * (cxf[s] as Transform3D).origin
+		var c := Vector3i(roundi(q.x / tfs), roundi(q.y / tfs), roundi(q.z / tfs))
+		var all := true
+		for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+			var hit := false
+			for k in range(1, reach + 1):
+				if occ.has(c + d * k):
+					hit = true
+					break
+			if not hit:
+				all = false
+				break
+		if all:
+			covered.append(s)
+	fine.covered = covered
+	for s in covered:
+		var col := _flesh(s)
+		col.a = own[s].a   # (the way it faces: FineSmooth)
+		own[s] = col
+		mm.set_instance_color(s, col)
+		mm.set_instance_custom_data(s, FLESH_DATA)
+	var mi = fine.get("mi")
+	if not covered.is_empty() and mi != null and is_instance_valid(mi):
+		(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", FineBody.MAN_BARE_GLOW)
+	return covered.size()
+
 ## Flesh cut open, wet (a shade of its own by `seed`), and what it is for the shader.
 static var FLESH_DATA := Color(9.0 / 16.0, -0.9, 0.0, 1.0)
 static func _flesh(seed: int) -> Color:
