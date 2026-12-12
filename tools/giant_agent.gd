@@ -59,6 +59,12 @@ func bout(foe: String, sd: int) -> Dictionary:
 	var in_range := 0
 	var lowest := g.stamina
 	var ticks := 0
+	var detailed := OS.get_environment("GIANT_RECOVERY") == "1"
+	var previous_state := hero.state
+	var off_feet := 0
+	var longest_off := 0
+	if detailed:
+		row.merge({"able": 0, "blood": 0, "concussion": 0, "legs": 0, "rising": 0, "interruptions": 0, "stood": 0})
 	while ticks < HZ * LIMIT and hero.alive and g.alive and not m.over:
 		await get_tree().physics_frame
 		ticks += 1
@@ -67,6 +73,27 @@ func bout(foe: String, sd: int) -> Dictionary:
 		longest = maxi(longest, down)
 		mobile_down = mobile_down + 1 if down > 0 and hero.can_stand() else 0
 		stuck = maxi(stuck, mobile_down)
+		if detailed:
+			# One reason per tick. A low blood level can coexist with an injured leg.
+			if down > 0:
+				if mobile_down > 0:
+					row.able += 1
+				elif hero.blood <= 14.0:
+					row.blood += 1
+				elif hero.concussion >= 0.85 and not hero.enraged:
+					row.concussion += 1
+				else:
+					row.legs += 1
+			if hero.state == "rising":
+				row.rising += 1
+			if previous_state == "rising":
+				if hero.state == "down":
+					row.interruptions += 1
+				elif hero.state == "stand":
+					row.stood += 1
+			previous_state = hero.state
+			off_feet = off_feet + 1 if down > 0 or hero.state == "rising" else 0
+			longest_off = maxi(longest_off, off_feet)
 		var gap := hero.torso.global_position - g.torso.global_position
 		gap.y = 0
 		var near := g.state == "stand" and gap.length() <= 1.5 * g.S
@@ -77,6 +104,8 @@ func bout(foe: String, sd: int) -> Dictionary:
 		if idle > HZ:
 			idle_total += 1
 		idle_max = maxi(idle_max, idle)
+	if detailed:
+		row.off_max = float(longest_off) / HZ
 	row.result = "draw" if hero.alive == g.alive else ("win" if hero.alive else "loss")
 	row.seconds = m.time
 	row.ticks = ticks

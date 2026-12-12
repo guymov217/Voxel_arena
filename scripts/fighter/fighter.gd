@@ -9708,6 +9708,15 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	var sharpness: float = hit.get("sharpness", 0.0)
 	var heavy: float = clampf(hit.get("heavy", 0.0), 0.0, 1.0)
 	var J: float = float(hit.get("impulse", 0.0)) * HIT_SCALE
+	# On the same difficulties where a player's arms resist the first break,
+	# ease the giant's blunt follow-ups until the player can act. Keep the
+	# full damage for a fighter who is down for good or chooses to go limp.
+	if by_giant and sturdy_arms and type == "blunt":
+		if (state == "down" and not limp and can_stand()) or _recovering_from_fall():
+			J *= 0.4
+		elif state == "stand" and part == torso:
+			# A single hit through the pelvis can disable two uninjured legs.
+			J *= 0.65
 	if type == "blunt" and bool(hit.get("weapon", false)):
 		J *= soft_share(float(hit.get("weapon_h", hardness)))
 	var inv := part.global_transform.affine_inverse()

@@ -21,6 +21,7 @@ For a quick check or a specific seed, select the desired opponents and seed rang
 python3 tools/giant_agent.py --run quick.log --foes troll giant --first-seed 5 --seeds 1
 python3 tools/giant_agent.py --read quick.log --foes troll giant --first-seed 5 --seeds 1
 python3 tools/giant_agent.py --read after.log --before before.log
+python3 tools/giant_agent.py --run recovery.log --foes giant talos --seeds 6 --recovery
 ```
 
 Godot can also run the probe directly. Its optional environment variables are `FIRST_SEED`, `SEEDS`, and `FOES` (a comma-separated list). Set one worker in the project override for consistent comparisons.
@@ -38,5 +39,7 @@ godot --headless --fixed-fps 120 --path . -- --probe giant_agent > trials.log
 * **Idle %** counts pauses beyond the first second as a share of all in-range ticks. Range here means a standing giant with horizontal torso distance at most 1.5 times its size scale, in meters. Attacking, a colossus move, reaching for a grab, carrying someone, shoving or kicking interrupts a pause. Guarding, repositioning, waiting and standalone jabs outside those actions can count. This proximity radius is not a measurement of weapon reach. **Max pause** includes the first second. These are behavioral proxies, not proof that a pause was caused by exhaustion. **Min stamina** is the lowest observed giant stamina on the normalized meter.
 * **Down >12s** counts bouts with a continuous stretch of more than 12 seconds in the player's `down` state. **Able >12s** requires `can_stand()` throughout that stretch. This distinguishes repeated delays from injury or blood loss. Neither measure includes the separate `rising` animation. A failed rise starts a fresh interval.
 * The summary uses seconds and percentages from 0 to 100. A dash means there was no observation. The CSV includes seed, outcome, recorded death causes, ticks, range and pause counts, longest down durations, stamina and body loss for every bout.
+
+For a closer look at knockdowns, use `--recovery` on both builds (or `GIANT_RECOVERY=1` for the direct Godot command). This counts transitions from rising to standing or back down. `off_max` measures the longest combined stretch of `down` and `rising`, in seconds. The additional CSV fields `able`, `blood`, `concussion` and `legs` count down ticks by reason in that priority order. The last category is inferred by elimination for the standard human fighter. `rising` counts ticks spent in the recovery animation. Divide ticks by 120 to get seconds.
 
 This is an automated balance check. It cannot judge enjoyment, visual framing or sound quality, and twenty bouts per foe give a noisy estimate of win rate.

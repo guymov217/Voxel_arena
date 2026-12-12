@@ -146,3 +146,25 @@ func test_repeated_stuns_cannot_block_the_start_of_the_rise() -> void:
 	f.brain_floor = 0.9
 	f.control(STEP, {})
 	t.eq(f.state, "down", "permanent injury still prevents standing")
+
+func _torso_damage(f: Fighter, from_giant: bool) -> float:
+	var hit := {"impulse": 7.0, "hardness": 0.7, "type": "blunt",
+		"point": f.torso.global_position, "dir": Vector3.BACK, "by_giant": from_giant}
+	return f.apply_hit(f.torso, hit).dmg
+
+func test_followup_damage_is_reduced_only_for_a_recovering_player() -> void:
+	var f := _player()
+	f.sturdy_arms = true
+	var normal := _torso_damage(f, false)
+	t.check(is_equal_approx(_torso_damage(f, true), 0.65 * normal), "a giant's trunk hit has less chance to disable both legs")
+	f.fall(1.8, true)
+	t.check(is_equal_approx(_torso_damage(f, true), 0.4 * normal), "a follow-up still deals damage")
+	t.check(is_equal_approx(_torso_damage(f, false), normal), "another player's hit has its ordinary force")
+	f.blood = 10.0
+	t.check(is_equal_approx(_torso_damage(f, true), normal), "a fighter unable to get up does not receive indefinite damage reduction")
+	f.blood = 100.0
+	f.limp = true
+	t.check(is_equal_approx(_torso_damage(f, true), normal), "choosing to go limp cannot reduce incoming hits")
+	f.limp = false
+	f.sturdy_arms = false
+	t.check(is_equal_approx(_torso_damage(f, true), normal), "Extreme keeps full damage")

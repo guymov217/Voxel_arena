@@ -32,6 +32,7 @@ def run(args):
             created = True
         with tempfile.TemporaryDirectory() as tmp, args.run.open("x", encoding="utf8") as out:
             env = dict(os.environ, FIRST_SEED=str(args.first_seed), SEEDS=str(args.seeds), FOES=",".join(args.foes))
+            env["GIANT_RECOVERY"] = "1" if args.recovery else "0"
             for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
                 env[key] = str(Path(tmp) / key)
             cmd = [args.godot, "--headless", "--fixed-fps", "120", "--path", str(ROOT),
@@ -100,6 +101,7 @@ def main():
     parser.add_argument("--before", type=Path, help="Include this matched baseline log")
     parser.add_argument("--csv", type=Path, help="Export all per-bout measurements into a new CSV")
     parser.add_argument("--godot", default=os.environ.get("GODOT", "godot"))
+    parser.add_argument("--recovery", action="store_true", help="Track interrupted rises and reasons for staying down")
     parser.add_argument("--foes", nargs="+", choices=FOES, default=FOES)
     parser.add_argument("--first-seed", type=int, default=1)
     parser.add_argument("--seeds", type=int, default=20)
@@ -123,9 +125,19 @@ def main():
     for foe in [*args.foes, "all"]:
         for label, rows in groups.items():
             summary(label, foe, [r for r in rows if foe == "all" or r["foe"] == foe])
+    if args.recovery:
+        print("\n| Build | Foe | Completed rises | Interrupted rises | Off feet >12s |")
+        print("|---|---|---:|---:|---:|")
+        for foe in [*args.foes, "all"]:
+            for label, rows in groups.items():
+                bouts = [r for r in rows if foe == "all" or r["foe"] == foe]
+                if any("off_max" not in r for r in bouts):
+                    raise ValueError("Run both builds with --recovery for the extra metrics")
+                print("|", label, "|", foe, "|", sum(r["stood"] for r in bouts), "|",
+                      sum(r["interruptions"] for r in bouts), "|", sum(r["off_max"] > 12 for r in bouts), "|")
     if args.csv:
         with args.csv.open("x", newline="", encoding="utf8") as out:
-            fields = ["build", *next(iter(groups.values()))[0]]
+            fields = ["build", *dict.fromkeys(key for rows in groups.values() for row in rows for key in row)]
             writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
             writer.writeheader()
             for label, rows in groups.items():
