@@ -43,16 +43,17 @@ static func pending(player: String, run: int, revision: int) -> Dictionary:
 			return row
 	return {}
 
-static func acknowledge(player: String, id: String, run: int, revision: int) -> void:
+static func acknowledge(player: String, id: String, run: int, revision: int) -> bool:
 	if attempt(id, run, revision) == 0:
-		return
+		return false
 	var records := outbox()
 	for index in records.size():
 		var row = records[index]
 		if row is Dictionary and row.get("player") == player and row.get("id") == id:
 			# It is safe to persist this deletion with the next normal save. A crash may resend it.
 			records.remove_at(index)
-			return
+			return true
+	return false
 
 static func paid_ids() -> Array:
 	var ids = Save.get_value(PAID, [])

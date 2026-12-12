@@ -397,7 +397,11 @@ func set_ready(on: bool) -> void:
 ## a guest keeps the gladiator of that run, as he left it, or begins a new one's.
 func announce_room() -> void:
 	if is_host():
-		send_all("room", {"k": room_kind, "run": coop_run})
+		send_all("room", _room_identity())
+
+func _room_identity() -> Dictionary:
+	return {"k": room_kind, "run": coop_run, "evo": room_kind == KIND_CAMPAIGN and Save.evolution_active(true),
+		"rev": Save.evolution_revision(true), "restore": Save.get_value("coop_evo_restore", [])}
 
 func send_roster() -> void:
 	if not active() or not is_host():
@@ -1559,6 +1563,10 @@ func _receive(type: String, data, from: int) -> void:
 			room_kind = clean_kind(data.get("k"))
 			coop_run = clampi(int(num(data.get("run", 0))), 0, 2147483647)
 			room_kind_known.emit(room_kind)
+			if Save.coop() and room_kind == KIND_CAMPAIGN and Save.box_run == coop_run:
+				Save.accept_host_rules(data.get("evo") == true, coop_run, int(num(data.get("rev"))))
+				if data.get("restore") is Array:
+					message.emit("evo_checkpoint", data.restore, from)
 		return
 	if type == "roster":
 		if not is_host():
@@ -1641,7 +1649,7 @@ func _receive(type: String, data, from: int) -> void:
 					info.body = Body.sanitize({})
 					peers[from] = info
 					_presence_size()
-					send_to(from, "room", {"k": room_kind, "run": coop_run})
+					send_to(from, "room", _room_identity())
 					send_to(from, "plan", {"p": room_plan})
 					for ce in chat_log.slice(-12):
 						send_to(from, "chat", ce)

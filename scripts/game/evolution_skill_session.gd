@@ -2,6 +2,7 @@ extends RefCounted
 ## Campaign save and party authority for personal experimental skills.
 
 const Skills = preload("res://scripts/game/evolution_skills.gd")
+const Receipts = preload("res://scripts/game/evolution_receipts.gd")
 const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
 const PROFILE := "evo_skills"
 const PLAYER_SECRET := "evo_skill_owner"
@@ -10,6 +11,7 @@ const MESSAGE := "evo_skills"
 
 var menu
 var _links := {}
+var _links_run := 0
 var _sync_key := ""
 var _send_at := 0.0
 var _seen_receipt := ""
@@ -27,6 +29,11 @@ func run() -> int:
 
 func revision() -> int:
 	return Save.evolution_revision(Save.coop())
+
+func _scope_links(run_id: int) -> void:
+	if _links_run != run_id:
+		_links.clear()
+		_links_run = run_id
 
 func profile() -> Dictionary:
 	return Skills.state(Save.get_value(PROFILE), run())
@@ -59,6 +66,7 @@ func prepare(opts: Dictionary) -> void:
 	var run_id := run()
 	if run_id <= 0:
 		return
+	_scope_links(run_id)
 	var local_id := player_id(_secret())
 	var loadouts := {1: Skills.equipped(Save.get_value(PROFILE), run_id)}
 	var roster := {1: local_id}
@@ -162,6 +170,15 @@ func _publish_peer(peer: int, player: String, profiles: Dictionary) -> void:
 func _peer_state(player: String, profiles: Dictionary) -> Dictionary:
 	return {"op": "state", "run": run(), "revision": revision(), "player": player, "state": Skills.state(profiles.get(player), run())}
 
+func receipt_saved(id: String) -> void:
+	if Net.active() and not Net.is_host():
+		_send("receipt_ack", {"id": id})
+
+func _send_pending(peer: int, player: String) -> void:
+	var pending := Receipts.pending(player, run(), revision())
+	if not pending.is_empty():
+		Net.send_to(peer, MESSAGE, {"op": "receipt", "run": run(), "revision": revision(), "player": player, "result": pending})
+
 func accept_result(packet) -> void:
 	if packet is Dictionary and packet.get("run") == run() and packet.get("revision") == revision() and packet.get("player") == player_id(_secret()):
 		Save.set_value(PROFILE, Skills.state(packet.get("state"), run()))
@@ -173,7 +190,15 @@ func receive(packet, peer: int) -> void:
 		return
 	var op := str(packet.get("op", ""))
 	if not Net.is_host():
-		if peer == 1 and op == "state" and packet.get("player") == player_id(_secret()):
+		if peer != 1 or packet.get("player") != player_id(_secret()):
+			return
+		if op == "receipt" and packet.get("result") is Dictionary:
+			if menu._recover_evo_receipt(packet.result):
+				receipt_saved(str(packet.result.id))
+			else:
+				_sync_key = ""
+			return
+		if op == "state":
 			Save.begin_result()
 			accept_result(packet)
 			if not Save.commit_result():
@@ -188,6 +213,7 @@ func receive(packet, peer: int) -> void:
 		return
 	if not Net.peers.has(peer):
 		return
+	_scope_links(run())
 	var player := player_id(Skills.participant(packet.get("secret")))
 	if player.is_empty() or player == player_id(_secret()) or _links.get(peer, player) != player:
 		return
@@ -199,8 +225,13 @@ func receive(packet, peer: int) -> void:
 		_links[peer] = player
 		var match_ = menu.match_
 		if is_instance_valid(match_) and match_.evolution and match_.evo_skill_run == run() and match_.evo_skill_revision == revision():
-			match_.evo_skill_resume(peer, player)
+			match_.evo_skill_resume(peer, player, Skills.equipped(profiles.get(player), run()))
 		_publish_peer(peer, player, profiles)
+		_send_pending(peer, player)
+		return
+	if op == "receipt_ack" and _links.get(peer) == player and packet.get("data") is Dictionary:
+		if Receipts.acknowledge(player, str(packet.data.get("id", "")).left(96), run(), revision()):
+			_send_pending(peer, player)
 		return
 	if _links.get(peer) != player or not menu.in_yard() or not (packet.get("data") is Dictionary):
 		return

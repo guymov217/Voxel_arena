@@ -28,7 +28,7 @@ func _on(type: String, data, _from: int) -> void:
 			add_child(m)
 			m.stage_always = true
 			var arena_id := ArenaMap.clean_choice(data.get("arena"))
-			m.setup({"mode": data.mode, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "headless": true, "autopilot": true, "sky": ArenaMap.sky_of(arena_id, Arena.clean_sky(data.get("sky"))), "arena": arena_id})
+			m.setup({"mode": data.mode, "stage": data.stage, "evolution": data.get("evolution") == true, "coop": bool(data.get("coop", false)), "role": "guest", "headless": true, "autopilot": true, "sky": ArenaMap.sky_of(arena_id, Arena.clean_sky(data.get("sky"))), "arena": arena_id})
 			Net.push_me()
 		"spawn":
 			if m:
@@ -62,9 +62,12 @@ func _on(type: String, data, _from: int) -> void:
 			for pid in data.get("gone", []):
 				if ArenaMap.breakable(m.arena, int(pid)) != null:
 					gone_ok = false
-			var hurt := ArenaMap.breakable(m.arena, int(data.get("hurt", -1)))
+			var hurt := ArenaMap.breakable(m.arena, int(data.hurt)) if int(data.get("hurt", -1)) >= 0 else null
 			var hurt_ok: bool = hurt != null and hurt.hp < hurt.hp_max
 			print("GUEST map ", m._map_id, " breakables ", all.size(), " loose things ", props.size(), " ", props, "; the host's gone ", data.get("gone", []), " gone here too ", gone_ok, "; the hurt one is hurt ", hurt_ok)
-			var ok: bool = m._map_id == data.get("map", "") and all.size() == int(data.get("breakables", -1)) and props == data.get("props", []) and gone_ok and hurt_ok and first_ok and (data.get("gone", []) as Array).size() >= 1
+			var cover_ok: bool = gone_ok and hurt_ok and (data.get("gone", []) as Array).size() >= 1
+			if m._map_id in ["marsh", "lava_cave", "frozen_lake"]:
+				cover_ok = all.is_empty() and data.gone.is_empty() and m._evolution_terrain != null
+			var ok: bool = m._map_id == data.get("map", "") and all.size() == int(data.get("breakables", -1)) and props == data.get("props", []) and cover_ok and first_ok
 			print("GUEST ", "ok" if ok else "FAIL")
 			get_tree().quit(0 if ok else 1)

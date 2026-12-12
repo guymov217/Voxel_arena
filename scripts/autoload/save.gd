@@ -71,8 +71,22 @@ func load_save() -> void:
 			for k in d:
 				data[k] = d[k]
 			if source != path:
+				if source != EXPERIMENT_PATH:
+					_mark_legacy_runs(data)
 				save()
 			return
+
+## A group already at its first gate is still a real campaign. Only a brand
+## new party gets the rules selector. Touch the experimental copy exclusively.
+static func _mark_legacy_runs(profile: Dictionary) -> void:
+	if not profile.has("evolution"):
+		profile.evolution = false
+	if int(profile.get("coop_run", 0)) > 0 and not profile.has("coop_evolution"):
+		profile.coop_evolution = false
+	if profile.get("coop_slots") is Dictionary:
+		for slot in profile.coop_slots.values():
+			if slot is Dictionary and slot.get("state") is Dictionary and not slot.state.has("coop_evolution"):
+				slot.state.coop_evolution = false
 
 static func _read(p: String):
 	if not FileAccess.file_exists(p):
@@ -162,7 +176,7 @@ func new_rules(enabled: bool, party := false) -> void:
 	data[prefix + "evolution_revision"] = 0
 	if not party:
 		data["evolution_run"] = randi_range(1, 2147483000)
-	for suffix in ["intro_seen", "story", "result_id", "last_map", "evo_lesson"]:
+	for suffix in ["intro_seen", "story", "result_id", "last_map", "evo_lesson", "evo_outbox", "evo_restore"]:
 		data.erase(prefix + suffix)
 	for key in ["personal_story", "evo_skills"]:
 		if party and coop():
@@ -207,7 +221,7 @@ const UNLIMITED := 999999      # (the friends' purse: no limit, shown as an infi
 const BOX_KEY := "arena_profile"
 const COOP_KEY := "coop_profiles"
 const COOP_KEPT := 40          # (runs of the party's campaign whose gladiator is kept: one for each group of friends the host plays with, and the oldest goes only past this many)
-const BOX_KEYS := ["personal_story", "coins", "arms", "kit", "armor_worn", "armor_wear", "body", "trainer", "virtus", "oddities_sold", "missions", "rep", "market_open", "coop_market_open", "evo_skills", "evo_skill_owner", "evo_guest_result_id", "evo_own_checkpoint"]
+const BOX_KEYS := ["personal_story", "coins", "arms", "kit", "armor_worn", "armor_wear", "body", "trainer", "virtus", "oddities_sold", "missions", "rep", "market_open", "coop_market_open", "evo_skills", "evo_skill_owner", "evo_guest_result_id", "evo_own_checkpoint", "evo_guest_receipts_paid", "evo_checkpoint_revision"]
 var boxed := false
 var box_kind := ""             # "arena" | "coop" while a profile is open
 var box_run := 0               # (the party's campaign: the run whose gladiator it is)

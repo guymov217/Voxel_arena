@@ -1,5 +1,5 @@
 extends Node
-## Two-process network test on a map, host side (`-- --probe net_map_host`, NET_MAP=temple|hippodrome|ruined_temple): the host names the arena in the start, plays a party bout on it with the
+## Two-process network test on a map, host side (`-- --probe net_map_host`, NET_MAP=temple, hippodrome, or an Evolution arena): the host names the arena in the start, plays a party bout on it with the
 ## arena's loose things lying about, breaks one prop outright and chips another; tests/net_map_guest.gd must then see the same arena, the same loose things, the same prop gone and
 ## the other one hurt, and a place of the map's under his own feet.
 
@@ -22,10 +22,10 @@ func _ready() -> void:
 	for id in Net.peers:
 		peers.append({"id": id, "name": Net.peers[id].name, "loadout": {"main": "gladius"}})
 	var sky := ArenaMap.sky_of(map)
-	Net.send_all("start", {"mode": "campaign", "stage": 1, "coop": true, "arena": map, "sky": sky})
+	Net.send_all("start", {"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "arena": map, "sky": sky})
 	m = Match.new()
 	add_child(m)
-	m.setup({"mode": "campaign", "stage": 1, "coop": true, "role": "host", "headless": true, "autopilot": true, "peers": peers, "seed": 9, "arena": map, "sky": sky, "props": true})
+	m.setup({"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "role": "host", "headless": true, "autopilot": true, "peers": peers, "seed": 9, "arena": map, "sky": sky, "props": true})
 	# Where the two stand as the bout opens: his place and the guest's, both the map's own (side a).
 	for i in 24:
 		await get_tree().physics_frame
@@ -67,21 +67,27 @@ func _ready() -> void:
 		elif hurt_pid < 0:
 			hurt_pid = k
 			break
-	var b1 := ArenaMap.breakable(m.arena, gone_pid)
+	var fixed_cover := map in ["marsh", "lava_cave", "frozen_lake"]
+	var b1 := ArenaMap.breakable(m.arena, gone_pid) if gone_pid >= 0 else null
 	var tries := 0
 	while is_instance_valid(b1) and not b1.broken and tries < 240:
 		b1.struck(b1.global_position + Vector3(0, 0.8, 0), 260.0, Vector3(1, 0.2, 0))
 		await get_tree().physics_frame
 		tries += 1
-	var b2 := ArenaMap.breakable(m.arena, hurt_pid)
+	var b2 := ArenaMap.breakable(m.arena, hurt_pid) if hurt_pid >= 0 else null
 	var hp_before := b2.hp if b2 else 0.0
 	if b2:
-		b2.struck(b2.global_position + Vector3(0, 0.8, 0), 40.0, Vector3(0, 0.2, 1))
+		# A tree has less than half the integrity of a stone column.
+		var chip := minf(40.0, sqrt(hp_before * 0.5 / Breakable.DAMAGE_K))
+		b2.struck(b2.global_position + Vector3(0, 0.8, 0), chip, Vector3(0, 0.2, 1))
 	print("HOST prop ", gone_pid, " removed after ", tries, " steps: ", m.props_gone.has(gone_pid), "; prop ", hurt_pid, " hp ", snappedf(hp_before, 0.1), " -> ", snappedf(b2.hp if b2 else -1.0, 0.1), "; gone ", m.props_gone)
 	for i in 120 * 2:
 		await get_tree().physics_frame
 	Net.send_all("bye", {"map": map, "breakables": all.size(), "props": props, "gone": m.props_gone.duplicate(), "hurt": hurt_pid})
 	await get_tree().create_timer(0.5).timeout
-	var ok: bool = m._map_id == map and all.size() >= (3 if evolution_map else 10) and props.size() >= (4 if evolution_map else 5) and m.props_gone.has(gone_pid) and near_slot >= 2 and b2 != null and b2.hp < hp_before
+	var cover_ok: bool = all.size() >= (2 if evolution_map else 10) and m.props_gone.has(gone_pid) and b2 != null and b2.hp < hp_before
+	if fixed_cover:
+		cover_ok = all.is_empty() and m.props_gone.is_empty() and m._evolution_terrain != null
+	var ok: bool = m._map_id == map and cover_ok and props.size() >= (4 if evolution_map else 5) and near_slot >= 2
 	print("HOST ", "ok" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)

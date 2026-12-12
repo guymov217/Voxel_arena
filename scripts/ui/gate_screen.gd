@@ -53,6 +53,7 @@ var arena: Arena
 var fade: ColorRect
 var glows: Array = []      # the torchlight in the corners
 var ring_requested := false
+var ring_switch: CheckBox
 var done := false
 var lead_to := -1          # the card the party is led to (a room)
 var _t := 0.0
@@ -129,6 +130,8 @@ static func tags_of(o: Dictionary, specs: Array) -> Array:
 		out.append(Match.Pace.wave_hint(int(o.bout)) if evolved_wave else "A second wave")
 	if specs.any(func(f): return bool((f.spec as Dictionary).get("boss", false))):
 		out.append("A boss")
+	if o.get("evolution") == true and not o.has("arena"):
+		out.append("The Colosseum")
 	if ArenaMap.has(o.get("arena", "")):
 		out.append(ArenaMap.name_of(o.arena))   # the map the card's fight is fought on (GateChoice.offers): its name only
 	return out
@@ -496,8 +499,10 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	info.add_child(description)
 	if o.get("ring_offer", false) and (not party or host):
 		var accept := CheckBox.new()
+		ring_switch = accept
 		accept.name = "CentreChallenge"
-		accept.text = Loc.t("Ask the party") if party else Loc.t("Try for the bonus")
+		accept.focus_mode = Control.FOCUS_NONE
+		accept.text = (Loc.t("Ask the party") if party else Loc.t("Try for the bonus")) + "   [C / Y]"
 		accept.button_pressed = false
 		accept.toggled.connect(func(on): ring_requested = on)
 		info.add_child(accept)
@@ -1133,7 +1138,10 @@ func _exit_tree() -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if done:
 		return
-	if e.is_action_pressed("ui_left") or e.is_action_pressed("va_left"):
+	var toggle: bool = (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_C) or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y)
+	if toggle and is_instance_valid(ring_switch) and at == 0:
+		ring_switch.button_pressed = not ring_switch.button_pressed
+	elif e.is_action_pressed("ui_left") or e.is_action_pressed("va_left"):
 		_focus(at - 1)
 	elif e.is_action_pressed("ui_right") or e.is_action_pressed("va_right"):
 		_focus(at + 1)

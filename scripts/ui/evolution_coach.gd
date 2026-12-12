@@ -28,7 +28,7 @@ static func _heading(parent: Control, text: String) -> void:
 	parent.add_child(UIStyle.label(text, 18, UIStyle.GOLD))
 
 static func _body(parent: Control, text: String) -> void:
-	var label := UIStyle.label(text, 14, UIStyle.MUTED)
+	var label := UIStyle.label(text, 15, UIStyle.TEXT)
 	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
@@ -74,15 +74,25 @@ static func _offer(body: VBoxContainer, personal: Dictionary, session) -> void:
 	if personal.equipped.size() >= Skills.slots(personal.receipts.size()):
 		pick = _replacement(body, personal.equipped)
 	for id in receipt.offer:
+		var option := HBoxContainer.new()
+		option.add_theme_constant_override("separation", 14)
+		body.add_child(option)
+		var effect := VBoxContainer.new()
+		effect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		effect.add_theme_constant_override("separation", 2)
+		option.add_child(effect)
 		if Skills.SKILLS.has(id):
-			_card(body, id, int(personal.ranks.get(id, 0)) + 1)
+			_card(effect, id, int(personal.ranks.get(id, 0)) + 1)
 		else:
-			_heading(body, String(Skills.FINISHES.get(id, "Trophy finish")))
-			_body(body, Loc.t("A cosmetic finish for this boss and campaign lap."))
+			_heading(effect, String(Skills.FINISHES.get(id, "Trophy finish")))
+			_body(effect, Loc.t("A cosmetic finish for this boss and campaign lap."))
 		var select := func():
 			var replace_id := "" if pick == null or pick.selected <= 0 else str(pick.get_item_metadata(pick.selected))
 			session.request("choose", {"id": id, "receipt": receipt.id, "replace": replace_id})
-		body.add_child(UIStyle.button("Choose", select, true))
+		var choose := UIStyle.button("Choose", select, true)
+		choose.custom_minimum_size.x = 126
+		choose.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		option.add_child(choose)
 
 static func _collection(body: VBoxContainer, personal: Dictionary, session) -> void:
 	var slots := Skills.slots(personal.receipts.size())

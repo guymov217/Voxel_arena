@@ -2,6 +2,7 @@ extends Node
 ## Integration coverage for run isolation, cards, warning timing and authoritative payout.
 const Vote := preload("res://scripts/game/centre_vote.gd")
 const Pace := preload("res://scripts/game/campaign_pace.gd")
+const Receipts := preload("res://scripts/game/evolution_receipts.gd")
 var t
 
 func test_all_routes_keep_one_of_every_bout_and_an_optional_centre() -> void:
@@ -161,6 +162,9 @@ func test_bout_purse_adds_only_the_base_and_saves_before_report_once() -> void:
 	t.check(m.over and m.result_saved, "synchronous result")
 	t.eq(m.bout_purse.ring, roundi(0.15 * m.bout_purse.base), "single base share")
 	t.eq(int(Save._read(Save.path).stage), 50, "durable before reading the report")
+	var persisted: Dictionary = Save._read(Save.path)
+	t.eq(int(persisted.evo_unread.stage), 49, "report survives a normal process restart")
+	t.eq(int(BoutReport.clean(persisted.evo_unread.report).purse.ring), int(m.bout_purse.ring), "stored report preserves the bonus")
 	var money := int(Save.get_value("coins"))
 	menu._settle_evolution({"won":true, "stage":49, "pay":999})
 	t.eq(int(Save.get_value("coins")), money, "second delivery never pays again")
@@ -211,15 +215,50 @@ func test_guest_receipt_is_saved_before_replay_and_scoped_to_attempt() -> void:
 	t.eq(Save._read(Save.path).coop_profiles["223"].evo_guest_result_id, guest.result_id, "guest receipt is durable in the correct box")
 	guest.guest_evo_result(receipt)
 	t.eq(Save.get_value("coins"), 200, "reliable retransmission cannot pay twice")
+	menu.match_ = null
+	var recovered := {"id": "223/1/5/5/0/3", "won": true, "pay": 40, "stage": 5, "bout": 5, "lap": 1, "gear": {"kit": {"bandage": 3}}}
+	t.check(menu._recover_evo_receipt(recovered), "a previously earned reward can apply with no active match")
+	t.check(menu._recover_evo_receipt(recovered), "recovering the same receipt again acknowledges it")
+	t.eq(Save.get_value("coins"), 240, "receipt recovery pays once")
+	var older := {"id": "223/1/5/5/0/2", "won": true, "pay": 25, "stage": 5, "bout": 5, "lap": 1, "gear": {"kit": {"bandage": 1}}}
+	t.check(menu._recover_evo_receipt(older), "a missing older payout can be recovered")
+	t.eq(Save.get_value("coins"), 265, "a late unpaid attempt is granted exactly once")
+	t.eq(Save.get_value("kit").bandage, 3, "older equipment cannot overwrite newer gear")
+	Save.accept_host_rules(true, 223, 1)
+	t.check(not menu._recover_evo_receipt(older), "a superseded checkpoint revision cannot pay")
 	# A lap-one snapshot from a different visit must never be applied in lap two.
 	CampaignRun.keep_own(5, 99, 1)
 	Save.set_value("coins", 320)
 	t.check(not CampaignRun.fall_back_own(5, 99, 2), "checkpoint identity includes the lap")
-	t.check(CampaignRun.fall_back_own(5, 99, 1), "exact checkpoint restored")
-	t.eq(Save.get_value("coins"), 200, "restore applies the saved equipment and purse")
-	menu.match_ = null
+	t.check(menu._sync_evo_checkpoint([5, 99, 1, 1]), "a guest who missed the loss resyncs from the host's current checkpoint")
+	t.eq(Save.get_value("coins"), 265, "restore applies the saved equipment and purse")
+	Save.set_value("coins", 300)
+	t.check(menu._sync_evo_checkpoint([5, 99, 1, 1]), "a duplicate restore marker can be received harmlessly")
+	t.eq(Save.get_value("coins"), 300, "rejoining again cannot undo progress after the restore")
 	menu.queue_free()
 	await get_tree().process_frame
+
+func test_host_receipt_recovery_survives_save_and_is_limited_to_its_guest() -> void:
+	Save.coop_open(223)
+	Save.begin_result()
+	var packet := {"id": "223/1/4/4/0/1", "won": true, "pay": 40}
+	Receipts.keep({"alice": packet}, 223, 0)
+	t.check(Save.commit_result(), "committed alongside host settlement")
+	Save.load_save()
+	t.eq(int(Receipts.pending("alice", 223, 0).pay), 40, "disk reload recovers the unpaid purse")
+	t.eq(Receipts.pending("another-alice", 223, 0), {}, "same display name with another identity cannot see it")
+	t.eq(Receipts.pending("alice", 223, 1), {}, "previous checkpoint's payouts cannot be replayed")
+	t.eq(Receipts.pending("alice", 224, 0), {}, "a different co-op run cannot see it")
+	Receipts.acknowledge("another-alice", packet.id, 223, 0)
+	t.check(not Receipts.pending("alice", 223, 0).is_empty(), "a different identity cannot acknowledge it")
+	Receipts.acknowledge("alice", packet.id, 223, 0)
+	t.eq(Receipts.pending("alice", 223, 0), {}, "only the owning guest advances the queue")
+	var m := Match.new()
+	add_child(m)
+	m.pace.ring = true
+	m.bout_purse = {"ring": 15}
+	t.eq(m._settlement_packet({"fell": false}, {}, 115, true, true).pay, 115, "eligible starter receives challenge pay")
+	t.eq(m._settlement_packet({"fell": false}, {}, 115, true, false).pay, 100, "late joiner receives regular pay")
 
 func test_gate_flag_is_visual_only_and_expires() -> void:
 	var court := Node3D.new()
@@ -230,3 +269,31 @@ func test_gate_flag_is_visual_only_and_expires() -> void:
 	for i in 125:
 		await get_tree().physics_frame
 	t.eq(court.get_child_count(), 0, "flag cleared")
+
+func test_existing_party_and_unused_slots_retain_their_original_rules() -> void:
+	var profile := {"coop_run": 3, "coop_stage": 1, "coop_slots": {"4": {"state": {"coop_stage": 1}}}}
+	Save._mark_legacy_runs(profile)
+	t.eq(profile.evolution, false, "solo original")
+	t.eq(profile.coop_evolution, false, "old active group before first victory")
+	t.eq(profile.coop_slots["4"].state.coop_evolution, false, "old inactive group before first victory")
+	Save.data.merge(profile, true)
+	Save.coop_open(4)
+	t.eq(Save.get_value("coop_evolution"), false, "old party is never prompted into new rules")
+	Save.coop_open(9)
+	t.check(not Save.data.has("coop_evolution"), "a new party may choose")
+
+func test_the_centre_choice_works_with_keyboard_or_controller() -> void:
+	Save.new_rules(true)
+	var holder := Control.new()
+	add_child(holder)
+	var screen := GateScreen.open(holder, GateChoice.at(49, false), 49, 1, {"previews": false})
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_C
+	screen._unhandled_input(key)
+	t.check(screen.ring_requested and screen.ring_switch.button_pressed, "keyboard opt in")
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_Y
+	pad.pressed = true
+	screen._unhandled_input(pad)
+	t.check(not screen.ring_requested and not screen.ring_switch.button_pressed, "pad opt out")

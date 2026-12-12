@@ -43,6 +43,8 @@ var presentation: PerformanceShow
 var evo_skill_loadouts := {}    # stable equipped ranks, copied when a fight begins
 var evo_skill_roster := {}      # initial peer ids mapped to persistent, non-secret participant ids
 var evo_skill_participated := {} # retained after a fighter disconnects or falls
+var _pending_skill_peers := {}  # original peers whose registration is still in flight
+var _departed_guests := {}
 var evo_skill_run := 0
 var evo_skill_revision := 0
 var evolution_bout := 0
@@ -384,6 +386,10 @@ func _setup(opts: Dictionary) -> void:
 		evo_skill_roster = opts.get("evo_skill_roster", {}).duplicate(true)
 		evo_skill_run = int(opts.get("evo_skill_run", 0))
 		evo_skill_revision = int(opts.get("evo_skill_revision", 0))
+		if opts.get("role") == "host" and evo_skill_run > 0:
+			for peer in opts.get("peers", []):
+				if not evo_skill_roster.has(int(peer.id)):
+					_pending_skill_peers[int(peer.id)] = false
 	evolution_bout = clampi(int(opts.get("bout", 0)) if int(opts.get("bout", 0)) > 0 else stage, 1, Ladder.BOUTS.size())
 	party_rules = evolution or (mode == "yard" and opts.get("evolution") == true)
 	result_id = String(opts.get("result_id", ""))
@@ -1292,7 +1298,7 @@ static func clean_worn(raw) -> Dictionary:
 func add_peer(id: int, p: Dictionary) -> void:
 	if role != "host":
 		return
-	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
+	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "restore": Save.get_value("coop_evo_restore", []), "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
 		"arena": ArenaMap.clean_choice(_map_id), "sky": arena.time_of_day})
 	if evolution:
 		Net.send_to(id, "fstat", fight_status().left(120))
@@ -1341,8 +1347,14 @@ func _send_yard_next() -> void:
 
 ## A guest who left: his fighter goes, here and on every guest's screen.
 func drop_peer(id: int) -> void:
+	_pending_skill_peers.erase(id)
 	for e in entities.duplicate():
 		if e.kind == "remote" and int(e.get("peer", -1)) == id and is_instance_valid(e.f):
+			var player: String = evo_skill_roster.get(id, "")
+			if evolution and role == "host" and not over and evo_skill_participated.has(player):
+				var body_now: Dictionary = e.get("fell_body", Body.merge(e.f.body, Body.snapshot(e.f)).body)
+				_departed_guests[player] = {"gear": _settlement_gear(e, body_now), "bonus": pace.eligible.has(e.id),
+					"story": story_lesson.verdict(self, e) if story_lesson else {}}
 			feed.emit(Loc.t("%s left") % e.f.display_name)
 			_remove_entity(e)
 			if role == "host":
@@ -1853,7 +1865,7 @@ func _evo_skill_nearby(f, input_: Dictionary) -> void:
 
 ## A participant returning on a new connection resumes the original match slot and ranks.
 ## A new guest has no original slot, so cannot add a reward candidate mid-bout.
-func evo_skill_resume(peer: int, player: String) -> void:
+func evo_skill_resume(peer: int, player: String, ranks := {}) -> void:
 	for old in evo_skill_roster.keys():
 		if int(old) == 1 or evo_skill_roster[old] != player:
 			continue
@@ -1866,6 +1878,15 @@ func evo_skill_resume(peer: int, player: String) -> void:
 				if e.kind == "remote" and int(e.peer) == peer:
 					e.f.configure_evolution_skills(evo_skill_loadouts[peer])
 		return
+	if _pending_skill_peers.has(peer) and not over:
+		if _pending_skill_peers[peer]:
+			evo_skill_participated[player] = true
+		_pending_skill_peers.erase(peer)
+		evo_skill_roster[peer] = player
+		evo_skill_loadouts[peer] = ranks
+		for e in humans():
+			if e.kind == "remote" and int(e.peer) == peer:
+				e.f.configure_evolution_skills(ranks)
 
 func _evo_skill_participation(e: Dictionary) -> void:
 	if not evolution or e.kind not in ["local", "remote"]:
@@ -1874,6 +1895,8 @@ func _evo_skill_participation(e: Dictionary) -> void:
 	var player: String = evo_skill_roster.get(peer, "")
 	if not player.is_empty():
 		evo_skill_participated[player] = true
+	elif _pending_skill_peers.has(peer):
+		_pending_skill_peers[peer] = true
 
 func _physics_process(dt: float) -> void:
 	if social == null:
@@ -2937,7 +2960,7 @@ func guest_evo_result(data: Dictionary) -> void:
 	if data.get("skills") is Dictionary:
 		_guest_result["skills"] = data.skills
 	var restore = data.get("restore")
-	if restore is Array and restore.size() == 3:
+	if restore is Array and restore.size() == 4:
 		_guest_result["checkpoint_restore"] = restore.map(func(value): return int(Net.num(value)))
 	campaign_decided.emit(_guest_result)
 	if _guest_result.get("_save_failed", false):
@@ -2972,6 +2995,9 @@ func guest_end(data: Dictionary) -> void:
 	var gr := _guest_result if settled else {"won": bool(data.get("won", false)), "stage": stage, "pay": int(data.get("pay", 0)), "fell": me != null and is_instance_valid(me.f) and not me.f.alive}
 	if data.get("report") is Dictionary:
 		gr["report"] = BoutReport.clean(data.report)   # (the host's report of the bout: made safe)
+		if settled and int(gr.report.purse.each) > int(gr.pay):
+			gr.report.purse.each = int(gr.pay)
+			gr.report.purse.erase("ring")
 	if story_lesson and not settled:
 		gr["bout"] = evolution_bout
 		gr["story"] = StoryLesson.clean(data.story.get(str(Net.my_id()))) if data.get("story") is Dictionary else {}
@@ -4545,6 +4571,17 @@ func _send_fstat() -> void:
 		_fstat_sent = s
 		Net.send_all("fstat", s.left(120))
 
+func _settlement_gear(e: Dictionary, body_now: Dictionary) -> Dictionary:
+	var wear := wear_of(e)
+	var armor: Dictionary = wear.get("armor", {})
+	wear.erase("armor")
+	return {"body": body_now, "armor": armor, "weapons": wear, "kit": Net.sanitize_kit(e.get("inventory", {})), "fell": fell(e)}
+
+func _settlement_packet(gear: Dictionary, fact: Dictionary, pay: int, won: bool, bonus: bool) -> Dictionary:
+	var ring := int(bout_purse.get("ring", 0)) if pace.ring and not bonus else 0
+	return {"id": result_id, "won": won, "pay": maxi(0, pay - ring), "gear": gear, "fell": gear.fell,
+		"story": fact, "stage": stage, "bout": evolution_bout, "lap": lap}
+
 func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> void:
 	if attract:
 		return   # (the fight behind the menus never ends: the fallen are replaced one at a time)
@@ -4563,7 +4600,8 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 	var wear := my_wear()
 	var result := {"won": won, "stage": stage, "bout": int(stage_info.get("bout", stage)), "coop": coop, "pay": pay, "checkpoint": stage_info.get("checkpoint"), "wear": wear, "kills": kills.duplicate(), "boss": stage_info.get("boss", false)}
 	var saved_bout := evolution and mode == "campaign"
-	var guest_gear := {}
+	var guest_packets := {}
+	var earned := {}
 	if (coop or mode == "campaign") and role != "guest":
 		result["party"] = party_tallies()
 	if mode == "campaign" and role != "guest":
@@ -4601,20 +4639,28 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 			for e in humans():
 				if e.kind == "remote":
 					var body_now := bodies.get(e.id, Body.empty()) as Dictionary
-					var parts_wear := wear_of(e)
-					var armor := parts_wear.get("armor", {}) as Dictionary
 					if saved_bout:
-						parts_wear.erase("armor")
-						guest_gear[int(e.peer)] = {"body": body_now, "armor": armor, "weapons": parts_wear, "kit": Net.sanitize_kit(e.get("inventory", {})), "fell": fell(e)}
+						var fact: Dictionary = result.get("story_guests", {}).get(str(e.peer), {})
+						var packet := _settlement_packet(_settlement_gear(e, body_now), fact, pay, won, pace.eligible.has(e.id))
+						guest_packets[int(e.peer)] = packet
+						var player: String = evo_skill_roster.get(int(e.peer), "")
+						if won and not player.is_empty():
+							earned[player] = packet
 					else:
 						Net.send_to(int(e.peer), "body", body_now)
-						Net.send_to(int(e.peer), "armor_wear", armor)
+						Net.send_to(int(e.peer), "armor_wear", wear_of(e).get("armor", {}))
 	if me and is_instance_valid(me.f) and me.f.alive:
 		mission_event("survive")
 		if won and me.f.blood > 66.0:
 			mission_event("clean")
 	result["missions"] = mcount.duplicate()
 	if saved_bout and role != "guest":
+		if won and role == "host" and coop:
+			for player in _departed_guests:
+				if not earned.has(player):
+					var prior: Dictionary = _departed_guests[player]
+					earned[player] = _settlement_packet(prior.gear, prior.story, pay, true, prior.bonus)
+			result["earned_guest_receipts"] = earned
 		campaign_decided.emit(result)
 		if result.get("_save_failed", false):
 			if role == "host":
@@ -4622,11 +4668,12 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 			finished.emit(result)
 			return
 		if role == "host":
-			for peer in guest_gear:
+			for peer in guest_packets:
 				if Net.peers.has(peer):
-					var gear: Dictionary = guest_gear[peer]
-					Net.send_to(peer, "evo_result", {"id": result_id, "won": won, "pay": pay, "gear": gear, "fell": gear.fell,
-						"story": result.get("story_guests", {}).get(str(peer)), "restore": result.get("checkpoint_restore", []), "skills": result.get("skills_guests", {}).get(peer)})
+					var packet: Dictionary = guest_packets[peer]
+					packet.restore = result.get("checkpoint_restore", [])
+					packet.skills = result.get("skills_guests", {}).get(peer)
+					Net.send_to(peer, "evo_result", packet)
 	if mode == "campaign" and role != "guest" and not won:
 		lost.emit(result)
 	if mode == "circus":
