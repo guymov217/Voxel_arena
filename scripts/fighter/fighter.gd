@@ -143,6 +143,62 @@ var build_pref := ""   # the build he chose to be drawn in (Your gladiator; Phys
 var main_id := ""      # the weapon he came in with (Physique.build_of: a heavy one, a heavy man)
 var boss := false
 
+## The match opts enemies in at spawn. A zero phase keeps sparring partners,
+## escorts and the player's own bot out of boss AI, even on the same species.
+signal boss_warning(fighter: Fighter)
+const BOSS_PRESS_AT := 0.70
+const BOSS_FURY_AT := 0.35
+var boss_key := ""
+var boss_phase := 0
+var boss_contact := 0
+var boss_warn_kind := ""
+var boss_warn_t := 0.0
+var boss_warn_len := 0.0
+var boss_open_t := 0.0
+
+func boss_warn(move: String, duration: float) -> void:
+	if duration <= 0.0:
+		if move.is_empty() or boss_warn_kind == move:
+			boss_warn_kind = ""
+			boss_warn_t = 0.0
+			boss_warn_len = 0.0
+		return
+	if boss_phase == 0 or not alive or petrified or boss_open_t > 0.0 or move.is_empty():
+		return
+	boss_warn_kind = move
+	boss_warn_len = duration
+	boss_warn_t = duration
+	boss_warning.emit(self)
+
+func boss_open(seconds: float) -> void:
+	if boss_phase == 0 or not alive or petrified or seconds <= 0.0:
+		return
+	boss_warn("", 0.0)
+	boss_open_t = maxf(boss_open_t, seconds)
+
+## Only the host advances phases. A healing Hydra cannot cycle the
+## transitions. A single deep hit may jump straight to the final phase.
+func boss_step(dt: float, authority := true) -> bool:
+	if boss_phase == 0:
+		return false
+	if not alive or petrified:
+		boss_open_t = 0.0
+		boss_warn("", 0.0)
+		return false
+	boss_open_t = maxf(0.0, boss_open_t - dt)
+	if boss_warn_t > 0.0:
+		boss_warn_t -= dt
+		if boss_warn_t <= 0.0:
+			boss_warn("", 0.0)
+	if not authority or boss_phase == 3:
+		return false
+	var life := vitality()
+	var next := 3 if life <= BOSS_FURY_AT else (2 if life <= BOSS_PRESS_AT else 1)
+	if next <= boss_phase or life <= 0.0:
+		return false
+	boss_phase = next
+	return true
+
 var yaw := 0.0
 var state := "stand":          # stand | down | rising | dead
 	set(v):
@@ -10195,6 +10251,10 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	dmg *= part.mult / soak * (0.75 if part == torso or part == head else 1.0)
 	if boss:
 		dmg *= 0.4 if melee_point and part == torso else 0.6
+	# Countering a furious boss rewards timing. Apply before the per-hit
+	# ceiling so a counter does not bypass armour or a special hide.
+	if boss_phase == 3 and boss_open_t > 0.0 and (held or hit.get("unarmed", false)):
+		dmg *= 1.25
 	# What one blow of a held edge or crushing weapon can do at the most is the share of its ceiling that the hand's effort gives (the owner: "the moment a player takes the greatsword the campaign is too
 	# easy: he swings it fast and strong, and every monster dies at once", "the fix must hold for every weapon"): the ceilings below are reached by any heavy or long weapon at 6 m/s of the hand, where a
 	# gladius needs 9 to 12 (a Big Lion's head dies in 8 blows of a greatsword, a longsword or an executioner's axe from 7 m/s, in 17 of a gladius at 6 and 11 at 7). The hand's speed over EFFORT_FULL
@@ -12124,30 +12184,65 @@ func apply_snapshot(s) -> void:
 func status() -> Dictionary:
 	return {"blood": snappedf(blood, 0.1), "stamina": snappedf(stamina, 0.1), "state": state, "hp": parts.map(func(p): return snappedf(p.hp, 0.1))}
 
-## The same on the wire: [blood, stamina, state, hp of each part], a fraction of the bytes.
+## Compact snapshot status. Active phased bosses append one optional field after fracture data.
 func status_packed() -> Array:
 	var hp := PackedFloat32Array()
 	hp.resize(parts.size())
 	for i in parts.size():
 		hp[i] = parts[i].hp
+	var packed := [snappedf(blood, 0.1), snappedf(stamina, 0.1), state, hp, snappedf(dying, 0.1), _held_bits(), 0]
 	# Broken bones, three bytes a part: how badly, and where and which way it is drawn bent.
 	# (Nothing but a 0 while no bone is broken: most rows, most of the time.)
 	var any := false
 	for p in parts:
 		any = any or p.fracture > 0
-	if not any:
-		return [snappedf(blood, 0.1), snappedf(stamina, 0.1), state, hp, snappedf(dying, 0.1), _held_bits(), 0]
-	var fb := PackedByteArray()
-	fb.resize(parts.size() * 3)
-	for i in parts.size():
-		var p: VoxelPart = parts[i]
-		fb[i * 3] = p.fracture
-		if not p.kink.is_empty():
-			var ax: int = p.kink[0]
-			fb[i * 3] = p.fracture | (clampi(roundi(float(p.kink[5]) / 1.4 * 63.0), 1, 63) << 2)
-			fb[i * 3 + 1] = int(p.kink[4]) & 255
-			fb[i * 3 + 2] = clampi(roundi((float(p.kink[1]) / maxf(1e-4, p.half_ext[ax]) * 0.5 + 0.5) * 255.0), 0, 255)
-	return [snappedf(blood, 0.1), snappedf(stamina, 0.1), state, hp, snappedf(dying, 0.1), _held_bits(), fb]
+	if any:
+		var fb := PackedByteArray()
+		fb.resize(parts.size() * 3)
+		for i in parts.size():
+			var p: VoxelPart = parts[i]
+			fb[i * 3] = p.fracture
+			if not p.kink.is_empty():
+				var ax: int = p.kink[0]
+				fb[i * 3] = p.fracture | (clampi(roundi(float(p.kink[5]) / 1.4 * 63.0), 1, 63) << 2)
+				fb[i * 3 + 1] = int(p.kink[4]) & 255
+				fb[i * 3 + 2] = clampi(roundi((float(p.kink[1]) / maxf(1e-4, p.half_ext[ax]) * 0.5 + 0.5) * 255.0), 0, 255)
+		packed[6] = fb
+	if boss_phase > 0:
+		packed.append(_pack_boss_status())
+	return packed
+
+const BOSS_STATUS_HEADER := 7
+const BOSS_WARNING_KEY_BYTES := 24
+
+static func _boss_wire_time(seconds: float) -> int:
+	return roundi(clampf(seconds, 0.0, 65.535) * 1000.0) if is_finite(seconds) else 0
+
+## Phase, three uint16 durations in milliseconds, then the ASCII warning identifier, if any.
+func _pack_boss_status() -> PackedByteArray:
+	var bs := PackedByteArray()
+	bs.resize(BOSS_STATUS_HEADER)
+	bs[0] = clampi(boss_phase, 1, 3)
+	bs.encode_u16(1, _boss_wire_time(boss_warn_t))
+	bs.encode_u16(3, _boss_wire_time(boss_warn_len))
+	bs.encode_u16(5, _boss_wire_time(boss_open_t))
+	if boss_warn_t > 0.0:
+		bs.append_array(boss_warn_kind.left(BOSS_WARNING_KEY_BYTES).to_ascii_buffer())
+	return bs
+
+func _apply_boss_status(bs) -> void:
+	if bs is PackedByteArray and bs.size() >= BOSS_STATUS_HEADER and bs.size() <= BOSS_STATUS_HEADER + BOSS_WARNING_KEY_BYTES and bs[0] >= 1 and bs[0] <= 3:
+		boss_phase = bs[0]
+		boss_warn_t = float(bs.decode_u16(1)) / 1000.0
+		boss_warn_len = float(bs.decode_u16(3)) / 1000.0
+		boss_open_t = float(bs.decode_u16(5)) / 1000.0
+		boss_warn_kind = bs.slice(BOSS_STATUS_HEADER).get_string_from_ascii() if boss_warn_t > 0.0 else ""
+		return
+	boss_phase = 0
+	boss_warn_t = 0.0
+	boss_warn_len = 0.0
+	boss_open_t = 0.0
+	boss_warn_kind = ""
 
 ## What he holds, in a number for the wire: bit 0 both hands on one haft, bit 1 it is the left hand's,
 ## the bits above the number of the special arrow picked for his bow (Throwables.ARROW_IDS).
@@ -12193,7 +12288,12 @@ func apply_status(s) -> void:
 				if lv == 3 and can_break_open(p):
 					p.set_meta("open_break", true)
 					p.show_bone(at)
+		var boss_pos := 8 if self is Beast else 7 # (a beast's jaw occupies slot 7)
+		if s.size() > boss_pos or boss_phase > 0:
+			_apply_boss_status(s[boss_pos] if s.size() > boss_pos else null)
 		return
+	if boss_phase > 0:
+		_apply_boss_status(null)
 	blood = s.get("blood", blood)
 	stamina = s.get("stamina", stamina)
 	state = s.get("state", state)

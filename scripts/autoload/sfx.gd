@@ -10,6 +10,8 @@ var volume := 0.8
 var backdrop_mul := 1.0   # 0 while the menu shows the attract fight: the fight behind the menus is silent
 var _cache := {}
 var _players: Array = []
+const BOSS_CUE_LENGTHS := {"boss_warn": 0.40, "boss_fury": 0.88}
+var _boss_players: Dictionary = {}
 const TAKES := 3
 const MAX_TAKES := 8        # rendered voices: as many takes as there are files (men have six)
 var _last_take := {}        # voice key -> the take heard last, never played twice running
@@ -40,13 +42,21 @@ func _ready() -> void:
 		p.bus = "SFX"
 		add_child(p)
 		_players.append(p)
+	for kind in BOSS_CUE_LENGTHS:
+		# The warning needs a voice even when a busy arena has filled the usual pool.
+		var p := AudioStreamPlayer3D.new()
+		p.max_distance = 40.0
+		p.unit_size = 6.0
+		p.bus = "SFX"
+		add_child(p)
+		_boss_players[kind] = p
 	_bank_thread = Thread.new()
 	_bank_thread.start(_fill_bank, Thread.PRIORITY_LOW)
 
 ## Every sound made before it is first heard (user: the frame rate drops in a fight). Made when
 ## first played, a blow's sound took the frame the blow landed in: 30 to 80 ms each, at the first
 ## cut, the first stab, the first bone broken of every session and at each take of each. A
-## thread of its own makes them all from the game's start, the blows first; one asked for before
+## thread of its own makes them all from the game's start, with the boss cues and blows first; one asked for before
 ## its turn is made then and there, as it was. (The same sounds: each is made of its kind and
 ## its take alone.)
 const BANK := ["tick", "murmur", "thud", "slash", "chop", "flat", "stab", "crunch", "scrape", "whoosh", "clang", "slap", "thump", "pickup", "horn", "cheer", "boo", "bell", "draw", "twang", "shatter", "boom", "buzz", "crack", "hum", "zap", "thunder", "boing", "honk", "squeak", "freeze", "giggle", "grunt", "pain", "scream", "growl", "hiss", "trumpet", "screech", "roar"]
@@ -56,7 +66,7 @@ var _cache_lock := Mutex.new()   # the sounds made (_cache), read and written fr
 var _make_lock := Mutex.new()    # one sound made at a time (the making keeps its filters' state here)
 
 func _fill_bank() -> void:
-	for kind in BANK:
+	for kind in BOSS_CUE_LENGTHS.keys() + BANK:
 		for take in (1 if kind == "murmur" else TAKES):
 			if _bank_stop:
 				return
@@ -212,7 +222,8 @@ func _make(kind: String, take := 0) -> AudioStreamWAV:
 	return got
 
 func _render(kind: String, take: int) -> AudioStreamWAV:
-	var n := int(RATE * float(LENGTH.get(kind, 0.25)))
+	var length := float(BOSS_CUE_LENGTHS.get(kind, LENGTH.get(kind, 0.25)))
+	var n := int(RATE * length)
 	var data := PackedByteArray()
 	data.resize(n * 2)
 	if BLOWS.has(kind):
@@ -384,6 +395,20 @@ func _render(kind: String, take: int) -> AudioStreamWAV:
 			"horn":
 				var v := sin(TAU * 196.0 * t) + 0.5 * sin(TAU * 392.0 * t) + 0.3 * sin(TAU * 588.0 * t)
 				s = v * 0.25 * minf(1.0, t * 8.0) * minf(1.0, (1.0 - t) * 6.0)
+			"boss_warn":
+				# A rising bronze scrape, with a dry initial tap to mark the start of the tell.
+				ph += TAU * (242.0 + 490.0 * t) * tone / RATE
+				var swell := minf(1.0, t * 27.0) * minf(1.0, (length - t) * 24.0)
+				var ring := sin(ph) + 0.34 * sin(ph * 2.06) + 0.18 * sin(ph * 3.41)
+				s = 0.31 * ring * swell + 0.14 * sin(TAU * 1260.0 * t) * exp(-t * 60.0)
+			"boss_fury":
+				# A low two-note call and the weight of a drum under its onset.
+				var step := smoothstep(0.24, 0.30, t)
+				ph += TAU * (112.0 + 39.0 * step) * tone / RATE
+				var breath := minf(1.0, t * 21.0) * minf(1.0, (length - t) * 5.0)
+				var brass := sin(ph) + 0.4 * sin(ph * 2.0) + 0.2 * sin(ph * 3.0)
+				var drum := sin(TAU * t * (85.0 - 31.0 * minf(t * 6.0, 1.0))) * exp(-t * 15.0)
+				s = 0.29 * brass * breath + 0.32 * drum
 			_:
 				var k := _lp_k(600.0)
 				lp += (rng.randf_range(-1, 1) - lp) * k
@@ -840,13 +865,22 @@ func play(kind: String, at: Vector3, gain := 1.0) -> void:
 	if lp != null and now - int(lp[0]) < int(REPEAT_S * 1000.0) and (lp[1] as Vector3).distance_to(at) < 1.5:
 		return
 	_last_play[kind] = [now, at]
-	for p in _players:
-		if not p.playing:
-			p.stream = _make(kind, _vary.randi() % TAKES)
-			p.global_position = at
-			p.volume_db = linear_to_db(clampf(gain * volume * backdrop_mul, 0.01, 1.0)) + _vary.randf_range(-1.5, 1.5)
-			p.pitch_scale = _vary.randf_range(0.88, 1.12)
-			if kind == "horn" or kind == "bell":
-				duck(1.4)
-			p.play()
-			return
+	var player: AudioStreamPlayer3D = _boss_players.get(kind)
+	if player != null and volume <= 0.0:
+		return
+	if player == null:
+		for p in _players:
+			if not p.playing:
+				player = p
+				break
+	if player == null:
+		return
+	player.stream = _make(kind, _vary.randi() % TAKES)
+	player.global_position = at
+	player.volume_db = linear_to_db(clampf(gain * volume * backdrop_mul, 0.01, 1.0)) + _vary.randf_range(-1.5, 1.5)
+	player.pitch_scale = _vary.randf_range(0.88, 1.12)
+	match kind:
+		"horn", "bell": duck(1.4)
+		"boss_warn": duck(0.45)
+		"boss_fury": duck(0.8)
+	player.play()

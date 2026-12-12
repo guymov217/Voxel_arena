@@ -709,6 +709,13 @@ static func _clash_key(a: Weapon, b: Weapon, ba: Dictionary, bb: Dictionary, p: 
 func _clang(g: Dictionary, out: Array) -> void:
 	var a: Weapon = g.a
 	var b: Weapon = g.b
+	# A solid parry or shield block connects without producing a body hit.
+	# Count it for the boss's combo decision. Resting contact is still a miss.
+	if g.J >= 4.0 and a.holder is Fighter and b.holder is Fighter and a.holder.team != b.holder.team:
+		if a.holder.boss_phase > 0 and not a.is_shield:
+			a.holder.boss_contact += 1
+		if b.holder.boss_phase > 0 and not b.is_shield:
+			b.holder.boss_contact += 1
 	var ba := a.box_for_shape(g.sa)
 	var bb := b.box_for_shape(g.sb)
 	var ha: float = Data.material(ba.get("mat", "wood")).get("hardness", 0.5)
@@ -790,6 +797,12 @@ func _blow(g: Dictionary) -> Dictionary:
 	var p: Vector3 = g.p
 	var att = g.att
 	var is_weapon: bool = att is Weapon
+	# A large backswing can cross a nearby player's head while the gauge
+	# still promises time to react. Preserve physical contact and parries,
+	# but deal no damage from drawing back or lowering the arms to recover.
+	var owner_ = att.holder if is_weapon else att.fighter
+	if owner_ is Fighter and owner_.boss_phase > 0 and (owner_.boss_warn_t > 0.0 or owner_.boss_open_t > 0.0):
+		return {}
 	var rel := _vel_at(att, p) - _vel_at(vic, p)
 	var speed := rel.length()
 	var dir := rel.normalized()
@@ -1067,6 +1080,8 @@ func _blow(g: Dictionary) -> Dictionary:
 		J *= float(attacker.mods.get("blow", 1.0)) * (1.0 + 0.5 * (float(attacker.mods.get("strength", 1.0)) - 1.0))
 	# A foe of a party's bout lands a little harder for each friend (Data.duel), a bite and a kick as a blade (and the cap on what a blow may take with it: "might").
 	var foe_k := clampf(float(attacker.foe_dmg), 1.0, 3.0) if attacker != null and "foe_dmg" in attacker else 1.0
+	if attacker is Fighter and attacker.boss_phase == 3:
+		foe_k = minf(3.0, foe_k * 1.10)
 	J *= foe_k
 	# Both arms behind the haft: a fifth more behind the blow.
 	if attacker and "two_handed" in attacker and attacker.two_handed and not bite and att is Weapon:

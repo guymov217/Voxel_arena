@@ -386,6 +386,63 @@ const PRESS := {"hydra": 0.3, "cerberus": 0.55, "dragon": 0.6, "manticore": 0.7}
 const BOSS_WIND := 3
 const BOSS_REST := 3.0
 
+var _boss_attack := ""
+var _boss_attack_left := 0.0
+var _boss_contact_at_start := 0
+
+func boss_attack_live() -> bool:
+	return _boss_attack != ""
+
+func _boss_can_start() -> bool:
+	return boss_phase <= 0 or (not boss_attack_live() and boss_open_t <= 0.0 and boss_warn_t <= 0.0 and not has_meta("gaze_held"))
+
+func _boss_begin(kind_: String, warning: float, active: float) -> void:
+	if boss_phase <= 0 or not _boss_can_start():
+		return
+	_boss_attack = kind_
+	_boss_attack_left = warning + active
+	_boss_contact_at_start = boss_contact
+	boss_warn(kind_, warning)
+
+func _boss_attack_tick(dt: float) -> void:
+	if not boss_attack_live():
+		return
+	_boss_attack_left -= dt
+	if _boss_attack_left > 0.0:
+		return
+	var missed := boss_contact == _boss_contact_at_start
+	var ranged := _boss_attack in ["breath", "venom", "volley"]
+	_boss_attack = ""
+	if missed or ranged or boss_phase == 3:
+		var pause := (1.3 if boss_phase == 3 else 0.9) if missed else (0.55 if boss_phase == 3 else 0.35)
+		if flying:
+			ai.mode = "landing"; ai.alt = 0.3; ai.t = 0.65
+			pause += 0.55
+		boss_open(pause)
+
+## Reuse the hunter/charger wind-ups and turn them into one readable attack at a time.
+func _boss_mode_warning(to: Vector3) -> void:
+	var mode_now := String(ai.mode)
+	if not _boss_can_start():
+		return
+	if mode_now == "aim" and sp.ai == "charger":
+		ai.t = maxf(0.55, float(ai.t))
+		ai.boss_charge_dir = to
+		_boss_begin("charge", float(ai.t), 1.6)
+	else:
+		match mode_now:
+			"crouch":
+				ai.t = maxf(0.46 if boss_phase == 3 else 0.6, float(ai.t))
+				ai.boss_charge_dir = to
+				_boss_begin("pounce", float(ai.t), 3.0)
+			"breathe":
+				ai.t = maxf(0.7, float(ai.t))
+				_boss_begin("venom" if sp.breath == "venom" else "breath", float(ai.t), 2.6)
+			"swoop":
+				ai.swoop_wind = 0.65 if boss_phase < 3 else 0.5
+				ai.t = float(ai.t) + float(ai.swoop_wind)
+				_boss_begin("breath" if ai.swoop_kind == "fire" else "dive", float(ai.swoop_wind), 2.4)
+
 ## (Neither draws on the rng without fury: a beast that is whole, or none of the FURIES, rolls
 ## exactly as it did, seed for seed.)
 func _aim_err() -> float:
@@ -996,7 +1053,7 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 	var collapsed: bool = (legs.size() > 0 and legs_left <= legs.size() / 2.0) or (legs.size() > 0 and blood < 22.0)
 	collapsed_now = collapsed
 	var missing := legs.size() - legs_left
-	var crouching := 0.93 if ai.mode == "crouch" else ((1.08 if float(ai.t) > 0.4 else 0.96) if ai.mode == "breathe" else 1.0)
+	var crouching := (0.84 if boss_phase > 0 else 0.93) if ai.mode == "crouch" else ((1.08 if float(ai.t) > 0.4 else 0.96) if ai.mode == "breathe" else 1.0)
 	if strikes.has(head) and head.parent_part != torso:
 		crouching = 0.8   # a long-necked beast drops its forequarters into a downward strike
 		if target != null and is_instance_valid(target) and target.get("torso") and head.global_position.y > target.torso.global_position.y + 1.5 * S:
@@ -1156,6 +1213,8 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 	elif species == "crocodile":
 		hurt *= 0.6 + 0.4 * fn_of(["tail"])                       # the tail drives it through the water and the sand
 	var t := target if heads_left().size() > 0 and (sp.get("multiHead", false) or part_ok(head, 0.1)) else null
+	if boss_phase > 0 and t and not t.alive:
+		t = null
 	var to := Vector3.ZERO
 	var dist := INF
 	if t and t.alive:
@@ -1169,7 +1228,10 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 	var rolling: bool = hug != null and hug.get("roll", false) and is_instance_valid(hug.target)
 	if rolling:
 		_death_roll(dt)
-	match "" if coiling or rolling else String(sp.ai):
+	if boss_phase > 0:
+		_boss_attack_tick(dt)
+		ai.heads_gap = maxf(0.0, float(ai.get("heads_gap", 0.0)) - dt)
+	match "" if coiling or rolling or (boss_phase > 0 and boss_open_t > 0.0 and not (flying and ai.mode == "landing")) else String(sp.ai):
 		"hunter":
 			want = _hunt(dt, t, to, dist, hurt, collapsed, legs_left, grounded, h_want, dist_g, mass)
 			if float(ai.get("volley", 0.0)) > 0.0:
@@ -1185,14 +1247,20 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 				var reach_c: float = torso.half_ext.z + head.half_ext.z * 2.0 + 0.5
 				var press: bool = ai.mode != "charge" and dist < 2.8 * S and dist > reach_c * 0.75 and _ready_to_strike(head) and horn_fn() > 0.2 and part_ok(head)
 				if ai.mode == "aim":
+					var planned: Vector3 = ai.get("boss_charge_dir", to) if boss_phase > 0 else to
 					if press:
 						want = to * float(sp.speed) * 0.4 * hurt
-					if ai.t <= 0.0:
+					if ai.t <= 0.0 and (boss_phase <= 0 or _boss_attack == "charge"):
 						# Broken horns shorten the run; hurt forelegs make it slower and wobblier.
-						ai.mode = "charge"; ai.t = 1.6 * (0.55 + 0.45 * horn_fn()); ai.charge_yaw = atan2(to.x, to.z) + (1.0 - front_fn()) * rng.randf_range(-0.35, 0.35) + _aim_err()
-					yaw = atan2(to.x, to.z)
+						ai.mode = "charge"; ai.t = (1.9 if boss_phase >= 2 and species == "rhino" else 1.6) * (0.55 + 0.45 * horn_fn()); ai.charge_yaw = atan2(planned.x, planned.z) + (1.0 - front_fn()) * rng.randf_range(-0.35, 0.35) + _aim_err()
+						if boss_phase > 0:
+							ai.charge_rammed = false
+							_boss_attack_left = float(ai.t) + 0.12
+					yaw = atan2(planned.x, planned.z)
 				elif ai.mode == "charge":
 					want = Vector3(sin(ai.charge_yaw), 0, cos(ai.charge_yaw)) * float(sp.speed) * hurt * (0.3 + 0.7 * front_fn())
+					if boss_phase > 0 and not ai.get("charge_rammed", false) and Vector2(lv.x, lv.z).length() > 2.0:
+						ai.ram_t = 0.1
 					if ai.t <= 0.0:
 						ai.mode = "recover"; ai.t = 1.4 * (1.0 - 0.5 * fury)
 						if dist < 2.4 * S:
@@ -1234,14 +1302,15 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 						ai.bite_cool = 1.2
 				else:
 					want = to * float(sp.speed) * hurt * (0.4 + 0.6 * nerve)
-					if (species == "bear" or species == "gorilla") and dist < 1.4 * S and float(ai.get("rear_cool", 0.0)) <= 0.0 and hind_fn() > 0.5 and front_fn() > 0.35:
+					if (species == "bear" or species == "gorilla") and dist < 1.4 * S and float(ai.get("rear_cool", 0.0)) <= 0.0 and hind_fn() > 0.5 and front_fn() > 0.35 and _boss_can_start():
 						ai.rear = 1.15
+						_boss_begin("slam", 0.75, 0.5)
 						ai.rear_cool = (4.0 + rng.randf() * 2.0) / nerve * (1.0 - 0.4 * fury)
 						ai.slammed = false
 						for n in ["legFL", "legFR"]:
 							if by_name.has(n) and not leg_gone(by_name[n]):
 								_strike(by_name[n], 0.7, 0.0, [], 0.0)
-					elif dist < 1.5 * S and ai.bite_cool <= 0.0 and front_fn() > 0.35 and part_ok(head, 0.15) and not _paws_on(t, 0.05).is_empty():
+					elif dist < 1.5 * S and ai.bite_cool <= 0.0 and front_fn() > 0.35 and part_ok(head, 0.15) and not _paws_on(t, 0.05).is_empty() and _boss_can_start():
 						if rng.randf() > nerve:
 							ai.bite_cool = 0.6   # (cowed, it does not dare take hold this time)
 						else:
@@ -1271,24 +1340,42 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 			# and now and then charges, trumpeting, tusks first.
 			if (species == "mammoth" or species == "elephant") and t and dist < 18.0 * S:
 				ai.charge_t = float(ai.get("charge_t", 0.0)) - dt
-				if float(ai.charge_t) < -3.5 * (1.0 - 0.5 * fury) and dist > 0.8 * S:
-					ai.charge_t = 2.2
+				if float(ai.get("charge_wind", 0.0)) > 0.0:
+					ai.charge_wind = float(ai.charge_wind) - dt
+					if float(ai.charge_wind) <= 0.0:
+						ai.charge_t = 2.2
+				elif float(ai.charge_t) < -(2.7 if boss_phase >= 2 and species == "mammoth" else 3.5) * (1.0 - 0.5 * fury) and dist > 0.8 * S and _boss_can_start():
 					ai.charge_err = _aim_err()
 					ai.charge_rammed = false
+					if boss_phase > 0:
+						ai.charge_wind = 0.75
+						ai.boss_charge_dir = to.rotated(Vector3.UP, float(ai.charge_err))
+						_boss_begin("charge", float(ai.charge_wind), 2.25)
+					else:
+						ai.charge_t = 2.2
 					if on_roar.is_valid():
 						on_roar.call(self)
 				var spd := float(sp.speed) * (2.5 if float(ai.charge_t) > 0.0 else 1.5)
 				want = (to.rotated(Vector3.UP, float(ai.get("charge_err", 0.0))) if float(ai.charge_t) > 0.0 else to) * spd * hurt
 				yaw = atan2(to.x, to.z)
+				if float(ai.get("charge_wind", 0.0)) > 0.0:
+					want = Vector3.ZERO
+					var locked: Vector3 = ai.get("boss_charge_dir", to)
+					yaw = atan2(locked.x, locked.z)
+				elif boss_phase > 0 and float(ai.charge_t) > 0.0:
+					var locked: Vector3 = ai.get("boss_charge_dir", to)
+					want = locked * spd * hurt
+					yaw = atan2(locked.x, locked.z)
 				# A charge at full tilt that meets him knocks him off his feet, once (it shoved
 				# him on ahead of its head, never under it, and the feet never came down on him).
 				if float(ai.charge_t) > 0.0 and not ai.get("charge_rammed", false) and Vector2(lv.x, lv.z).length() > 2.0:
 					ai.ram_t = maxf(float(ai.get("ram_t", 0.0)), 0.1)
 			# Close enough that the forefeet, coming down ahead of the chest, land on him.
-			if t and float(ai.get("charge_t", 0.0)) <= 0.0 and dist < torso.half_ext.z * 1.5 + 0.9 * S * 0.5 and ai.bite_cool <= 0.0 and Vector3(sin(cur), 0, cos(cur)).dot(to) > 0.3 and leg_power() > 0.4:
-				ai.bite_cool = 4.5 * (1.0 - 0.4 * fury)
+			if t and float(ai.get("charge_t", 0.0)) <= 0.0 and dist < torso.half_ext.z * 1.5 + 0.9 * S * 0.5 and ai.bite_cool <= 0.0 and Vector3(sin(cur), 0, cos(cur)).dot(to) > 0.3 and leg_power() > 0.4 and _boss_can_start():
+				ai.bite_cool = (3.1 if boss_phase >= 2 and species == "elephant" else 4.5) * (1.0 - 0.4 * fury)
 				ai.stomp = STOMP_T   # up on the hind legs, forefeet and trunk raised: then it comes down
 				ai.stomped = false
+				_boss_begin("stomp", STOMP_T - STOMP_HIT, STOMP_HIT + 0.1)
 				if on_strike.is_valid():
 					on_strike.call(self, head)
 			if ai.get("stomp", 0.0) > 0.0:
@@ -1301,19 +1388,26 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 					ai.stomped = true
 					torso.apply_central_impulse(Vector3(0, -1.0, 0) * mass * 2.5)   # the whole weight brought down
 					_stomp()
-			_trample(dt, lv)
+			if boss_phase <= 0 or float(ai.get("charge_t", 0.0)) > 0.0:
+				_trample(dt, lv)
+	if boss_phase > 0:
+		if t and t.alive and not down:
+			_boss_mode_warning(to)
+		if boss_phase == 3:
+			want *= 1.12
 	# Every beast that runs can run a man down, and one that has no bite, sting or fire left
 	# still has its weight: it charges and rams him with it.
-	if sp.ai != "path" and legs.size() > 0 and disarmed():
+	if sp.ai != "path" and legs.size() > 0 and disarmed() and (boss_phase <= 0 or (_boss_attack == "pounce" and ai.mode == "recover" and boss_open_t <= 0.0)):
 		_trample(dt, lv)
-	_ram(dt)
+	if boss_phase <= 0 or boss_open_t <= 0.0:
+		_ram(dt)
 	var moving := want.length_squared() > 0.05
 	if grounded and stagger < 0.5 and not down:
 		var kk := ((6.5 if float(ai.get("charge_t", 0.0)) > 0.0 else 3.0) if sp.ai == "path" else 6.0) * (0.6 if legs.size() > 0 and not collapsed else 1.0)
 		torso.apply_central_impulse(Vector3(want.x - lv.x, 0, want.z - lv.z) * mass * kk * dt)
 	_abilities(dt, t, to, dist, cur)
 	_animate(dt, moving, yaw_rate, to, dist, cur)
-	if species == "hydra":
+	if species == "hydra" and boss_phase != 3:
 		_regrow(dt)
 	_drive_legs(dt, Vector2(lv.x, lv.z).length(), collapsed, down, moving)
 	# The legs step as fast as the ground goes by: each foot down covers the ground the body
@@ -1329,10 +1423,12 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 	if t == null:
 		return want
 	yaw = atan2(to.x, to.z)
+	if boss_phase > 0 and not boss_attack_live() and (boss_warn_t > 0.0 or has_meta("gaze_held")):
+		return want   # another ability, such as the Basilisk's gaze, is winding up
 	var spd: float = float(sp.speed)
 	if sp.get("flies", false) and not flying:
 		ai.fly_cool -= dt
-		if not collapsed and legs_left == legs.size() and can_fly() and (ai.mode == "stalk" or ai.mode == "recover") and ai.fly_cool <= 0.0:
+		if not collapsed and legs_left == legs.size() and can_fly() and (ai.mode == "stalk" or ai.mode == "recover") and ai.fly_cool <= 0.0 and _boss_can_start():
 			flying = true
 			ai.mode = "fly"; ai.t = 2.0; ai.alt = 2.4 * S; ai.fly_t = (4.0 + rng.randf() * 2.0) if species == "dragon" else (6.0 + rng.randf() * 3.0)   # a short flight: it is down on him again soon (the dragon's shortest: one swoop)
 			return want
@@ -1349,18 +1445,29 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 			var tangent := Vector3(-to.z, 0, to.x) * float(ai.circle)
 			want = tangent * spd * 0.9 + to * (3.0 if dist > r * 1.3 else (-3.0 if dist < r * 0.8 else 0.0))
 			ai.alt = 2.4 * S * minf(1.0, 0.4 + minf(wfl.x, wfl.y))
-			if ai.t <= 0.0 and dist < r * 1.5:
+			if ai.t <= 0.0 and dist < r * 1.5 and _boss_can_start():
 				ai.mode = "swoop"; ai.t = 2.2
 				ai.swoop_kind = "fire" if sp.breath != null and ai.breath_cool <= 0.0 and can_breathe() else "dive"
-			if ai.fly_t <= 0.0:
+			if ai.fly_t <= 0.0 and (boss_phase <= 0 or ai.mode != "swoop"):
 				ai.mode = "landing"; ai.alt = 0.3; ai.t = 2.0
 		elif ai.mode == "swoop":
+			if float(ai.get("swoop_wind", 0.0)) > 0.0:
+				ai.swoop_wind = float(ai.swoop_wind) - dt
+				return want
 			want = to * spd * 1.4
 			ai.alt = (1.6 if ai.swoop_kind == "fire" else 0.75) * S
 			if ai.swoop_kind == "fire" and dist < float(sp.breathRange) * S * 0.7:
 				ai.breath_cool = 6.0
+				if _boss_attack == "breath":
+					_boss_attack_left = 2.6
 				_breathe()
 				ai.mode = "fly"; ai.t = 2.0 + rng.randf() * 2.0; ai.circle = -ai.circle
+			elif boss_phase > 0 and ai.swoop_kind == "dive" and dist < 1.8 * S and torso.global_position.y - t.torso.global_position.y < 1.35 * S:
+				_lunge(to, mass, collapsed)
+				flying = false
+				ai.mode = "recover"; ai.t = 0.95
+				ai.fly_cool = 10.0 if boss_phase >= 2 else 16.0
+				_boss_attack_left = 0.7
 			elif ai.t <= 0.0:
 				ai.mode = "fly"; ai.t = 2.0 + rng.randf() * 2.0; ai.circle = -ai.circle
 		elif ai.mode == "landing":
@@ -1374,6 +1481,10 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 	var swing: float = tw.linear_velocity.length() if tw else 0.0
 	if (ai.mode == "charge" or ai.mode == "crouch" or ai.mode == "feint") and stagger > 0.3:
 		ai.mode = "recover"; ai.t = 0.7 + rng.randf() * 0.6; ai.circle = -ai.circle
+		if _boss_attack == "pounce":
+			_boss_attack_left = minf(_boss_attack_left, 0.2)
+	if not _boss_can_start() and ai.mode in ["stalk", "recover", "rest", "snarl", "dodge"]:
+		return to * spd * hurt * (0.4 if _boss_attack == "pounce" else 0.1)
 	# A man under its chest a dragon cannot bite (no neck folds back beneath itself: a man with
 	# a sword stood there and cut at it a whole bout, bitten once): it backs off a stride to
 	# have him in front of its jaws, then goes for him.
@@ -1443,7 +1554,11 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 				# (A furious beast neither feints nor snarls.)
 				var feint_k := (0.1 if species == "dragon" or species == "tiger" else 0.25) * (1.0 - fury)
 				var snarl_k := feint_k + (0.0 if species == "dragon" else (0.05 if species == "tiger" else 0.15)) * (1.0 - fury)
-				if roll < feint_k:
+				if boss_phase >= 2 and species in ["lion", "nemean", "griffin", "phoenix"] and roll < 0.45:
+					# Show a side step before the crouch. The real pounce still has its own tell.
+					ai.mode = "feint"; ai.t = 0.42
+					ai.boss_feint = true
+				elif roll < feint_k:
 					ai.mode = "feint"; ai.t = 0.3
 				elif roll < snarl_k:
 					ai.mode = "snarl"; ai.t = 0.5
@@ -1457,9 +1572,12 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 				else:
 					ai.mode = "crouch"; ai.t = 0.45
 		"feint":
-			want = to * spd * hurt * 0.8
+			var follow_through := bool(ai.get("boss_feint", false))
+			want = (side * 0.75 + to * 0.3) * spd * hurt if follow_through else to * spd * hurt * 0.8
 			if ai.t <= 0.0:
-				ai.mode = "recover"; ai.t = 0.5
+				ai.mode = "crouch" if follow_through else "recover"; ai.t = 0.5
+				if follow_through:
+					ai.boss_feint = false
 		"rest":
 			# Winded (BOSS_WIND): it backs off to three of its lengths and stands there, going slowly round him.
 			want = -to * spd * hurt * 0.5 if dist < 3.0 * S else side * 0.5
@@ -1468,7 +1586,7 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 		"room":
 			want = -to * spd * hurt * 0.9
 			if ai.t <= 0.0:
-				ai.mode = "charge"; ai.t = 1.5
+				ai.mode = "crouch" if boss_phase > 0 else "charge"; ai.t = 0.5 if boss_phase > 0 else 1.5
 				ai.bite_cool = minf(float(ai.bite_cool), 0.0)
 		"backstep":
 			want = -to * spd * hurt * 0.8
@@ -1483,14 +1601,19 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 			# It fills its chest standing, then comes on a step with the fire; close in it stands
 			# and pours (over a man at its feet it would only fold its neck under itself).
 			want = to * spd * hurt * (0.0 if ai.t > 0.4 or dist < 2.2 * S else 0.5)
-			if ai.t <= 0.0:
+			if ai.t <= 0.0 and (boss_phase <= 0 or _boss_attack in ["breath", "venom"]):
 				ai.mode = "stalk"; ai.t = (0.5 + rng.randf() * 0.5) if species == "dragon" else (1.0 + rng.randf()); ai.breath_cool = 4.5 if species == "dragon" else 7.0
+				if boss_phase >= 2 and species in ["basilisk", "chimera", "dragon"]:
+					ai.breath_cool *= 0.72
 				_breathe()
 		"snarl":
 			if ai.t <= 0.0:
 				ai.mode = "stalk"; ai.t = (0.6 + rng.randf() * 0.8) if species == "tiger" else 1.0 + rng.randf() * 1.5
 		"crouch":
-			if ai.t <= 0.0:
+			if _boss_attack == "pounce":
+				var tell_dir: Vector3 = ai.get("boss_charge_dir", to)
+				yaw = atan2(tell_dir.x, tell_dir.z)
+			if ai.t <= 0.0 and (boss_phase <= 0 or _boss_attack == "pounce"):
 				ai.mode = "charge"; ai.t = 2.5
 				if species == "dragon" and on_roar.is_valid() and rng.randf() < 0.6:
 					on_roar.call(self)
@@ -1499,18 +1622,27 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 			if ai.t <= 0.0:
 				ai.mode = "stalk"; ai.t = 0.6 + rng.randf()
 		"charge":
-			want = to * spd * hurt
+			var charge_dir: Vector3 = ai.get("boss_charge_dir", to) if boss_phase > 0 else to
+			want = charge_dir * spd * hurt
+			if boss_phase > 0:
+				yaw = atan2(charge_dir.x, charge_dir.z)
 			# A man down is let be a moment (a chance to get up); one who cannot stand at all
 			# (his legs gone) is prey still: the beast goes in, else it circled a legless man
 			# for ever.
 			if t.state != "stand" and t.alive and (t.can_stand() if t.has_method("can_stand") else true):
 				ai.mode = "stalk"; ai.t = 1.0 + rng.randf(); ai.bite_cool = maxf(ai.bite_cool, 1.2); ai.circle = -ai.circle
+				if _boss_attack == "pounce":
+					_boss_attack_left = 0.15
 			elif _in_bite_reach(t, dist) and ai.bite_cool <= 0.0:
-				_lunge(to, mass, collapsed)
+				_lunge(charge_dir, mass, collapsed)
+				if _boss_attack == "pounce":
+					_boss_attack_left = 0.7
 				# A hurt hunter backs off longer; a furious one sooner; a boss that presses, less (PRESS).
 				ai.mode = "recover"; ai.t = (1.1 * (1.0 + injury * 1.5) if fury <= 0.0 else 1.1 * (1.0 - 0.5 * fury)) * float(PRESS.get(species, 1.0))
 			elif ai.t <= 0.0:
 				ai.mode = "stalk"; ai.t = 1.0 + rng.randf() * 1.5
+				if _boss_attack == "pounce":
+					_boss_attack_left = 0.15
 		_:
 			want = to * spd * hurt * 0.6 if ai.t > 0.7 else to * -2.0 + side * 1.2
 			if ai.t <= 0.0 and species == "dragon" and sp.breath != null and ai.breath_cool <= 0.0 and can_breathe() and dist > 0.6 * S and dist < float(sp.breathRange) * S * 0.8:
@@ -1601,7 +1733,7 @@ func _ram(dt: float) -> void:
 	if part == null or part.severed:
 		return
 	ai.ram_t = 0.0
-	if float(ai.get("charge_t", 0.0)) > 0.0:
+	if float(ai.get("charge_t", 0.0)) > 0.0 or (_boss_attack == "charge" and ai.mode == "charge"):
 		ai.charge_rammed = true
 	var J := clampf(_touch_force(t) * 0.005, 8.0, 28.0) * harm_k
 	var dir: Vector3 = (t.torso.global_position - torso.global_position)
@@ -1614,7 +1746,7 @@ func _ram(dt: float) -> void:
 	# Off his feet under a beast RAM_FELLS times his weight (a boar, a lion, a bear) or a charge at
 	# full tilt; a lighter one's ram (a hyena's, a wolf's, its jaws gone) rocks him, and blow on blow
 	# may yet put him down (a hyena felled him at every touch: user).
-	var heavy: bool = _weight(self) >= RAM_FELLS * _weight(t) or float(ai.get("charge_t", 0.0)) > 0.0
+	var heavy: bool = _weight(self) >= RAM_FELLS * _weight(t) or float(ai.get("charge_t", 0.0)) > 0.0 or (_boss_attack == "charge" and ai.mode == "charge")
 	if t.has_method("fall") and t.state == "stand":
 		if heavy:
 			t.fall(1.2, true)
@@ -1624,6 +1756,8 @@ func _ram(dt: float) -> void:
 				t.daze(0.25)
 	Combat.current.hit.emit({"kind": "hit", "p": at, "dir": dir, "J": J, "type": "blunt", "char": t, "part": part, "attacker": self, "res": res, "killed": was and not t.alive, "ram": true})
 	ai.bite_cool = maxf(float(ai.bite_cool), 1.0)
+	if boss_phase >= 2 and species in ["mammoth", "bull"] and _boss_attack == "charge":
+		ai.bite_cool = 0.0   # these two follow a successful rush with the head or forefeet
 
 ## A python round a man (character.js has no constrictor; this is new): its coils wrap the
 ## body and close on it. The squeeze is a force, the snake's weight and the pull of its muscle,
@@ -2777,10 +2911,10 @@ func status() -> Dictionary:
 	s.jaw = snappedf(maxf(jaw_t, breath_t), 0.01)
 	return s
 
-## On the wire: the man's packed status and the jaw after it.
+## Keep the jaw in its original slot, before the optional boss data.
 func status_packed() -> Array:
 	var a := super.status_packed()
-	a.append(snappedf(maxf(jaw_t, breath_t), 0.01))
+	a.insert(7, snappedf(maxf(jaw_t, breath_t), 0.01))
 	return a
 
 func apply_status(s) -> void:
@@ -2946,7 +3080,7 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 	if life:
 		_dragon_tick(dt, dist)
 	_breath_track(dt)
-	var threat: bool = ai.mode == "crouch" or ai.mode == "snarl" or ai.mode == "breathe" or ai.mode == "aim"
+	var threat: bool = ai.mode == "crouch" or ai.mode == "snarl" or ai.mode == "breathe" or ai.mode == "aim" or float(ai.get("charge_wind", 0.0)) > 0.0
 	for a in anim:
 		var p: VoxelPart = a.part
 		if p.severed or p.hanging or p.parent_part.severed:
@@ -2982,7 +3116,7 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 				if p == breath_part():
 					off.y += clampf(breath_yaw * 0.6, -0.5, 0.5)   # the jaws turned onto the mark
 				off.x = 0.03 * breath + (0.35 if ai.mode == "aim" or ai.mode == "charge" and sp.ai == "charger" else 0.0)
-				if sp.ai == "path" and float(ai.get("charge_t", 0.0)) > 0.0:
+				if sp.ai == "path" and (float(ai.get("charge_t", 0.0)) > 0.0 or float(ai.get("charge_wind", 0.0)) > 0.0):
 					off.x += 0.4   # head down, tusks levelled at him
 				elif _stomping():
 					off.x -= 0.35 if float(ai.stomp) > STOMP_DOWN else -0.2   # the head thrown up, then down
@@ -3002,6 +3136,8 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 						off.z = -side * (0.95 * clampf(1.0 - (gl - GUST_BEAT) / maxf(0.2, float(ai.get("gust_wind", 0.9))), 0.0, 1.0) + 0.04 * sin(time * 30.0)) * wfn
 					else:
 						off.z = (side * sin(time * 17.0) * 0.95 - side * 0.15) * wfn
+				elif float(ai.get("swoop_wind", 0.0)) > 0.0:
+					off.z = -side * 0.75 * wfn
 				elif flying:
 					off.z = side * sin(time * 6.5) * 0.8 * wfn
 				elif species == "ostrich":
@@ -3177,6 +3313,13 @@ func _strike(p: VoxelPart, t_: float, cool: float, imp: Array = [], wind_s := -1
 	var w: float = wind_s
 	if w < 0.0:
 		w = float(WINDUP.get("leg" if p.def.get("leg", false) else _role_of(p), 0.25))
+	if boss_phase > 0 and w > 0.0:
+		w = maxf(w, 0.43 if boss_phase == 3 else 0.55)
+		if _boss_can_start():
+			var move := "swipe" if p.def.get("leg", false) else ("sting" if p == by_name.get("stinger") else "bite")
+			if p == head and species in ["bull", "rhino", "elephant", "mammoth"]:
+				move = "gore"
+			_boss_begin(move, w, t_ + 0.12)
 	strikes[p] = t_ + w
 	wind[p] = w
 	p.set_meta("stung", false)
@@ -3292,7 +3435,7 @@ func _tick_strikes(dt: float) -> void:
 		if wind.has(p) and is_instance_valid(p):
 			wind[p] -= dt
 			if wind[p] <= 0.0:
-				if p.get_meta("strike_lead", false):
+				if p.get_meta("strike_lead", false) and (boss_phase <= 0 or not p.severed):
 					_strike_go(p)
 				else:
 					wind.erase(p)   # a neck or a tail segment carried along with the strike
@@ -3415,18 +3558,20 @@ func _tusk_reach(tp: Vector3) -> float:
 ## not the head's).
 const TUSKERS := ["elephant", "mammoth", "boar"]
 func strikes_with(p: VoxelPart) -> bool:
+	if boss_phase > 0 and boss_open_t > 0.0:
+		return false
 	if strikes.has(p) or (p.parent_part != null and strikes.has(p.parent_part)):
-		return true
+		return boss_phase <= 0 or (float(wind.get(p, 0.0)) <= 0.0 and float(wind.get(p.parent_part, 0.0)) <= 0.0)
 	if TUSKERS.has(species):
 		var q := p.parent_part
 		while q != null and String(q.part_name).begins_with("tusk"):
 			q = q.parent_part
 			if q != null and strikes.has(q):
-				return true
+				return boss_phase <= 0 or float(wind.get(q, 0.0)) <= 0.0
 	return false
 
 func _ready_to_strike(p: VoxelPart) -> bool:
-	return strike_cool.get(p, 0.0) <= 0.0 and not strikes.has(p)
+	return _boss_can_start() and strike_cool.get(p, 0.0) <= 0.0 and not strikes.has(p)
 
 ## (The dragon rakes with its foreclaws a man who has got in under its chest, where no neck
 ## can bring the jaws down: a man with a sword stood there a whole bout and was bitten once.)
@@ -3442,15 +3587,23 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 	var facing := Vector3(sin(cur), 0, cos(cur)).dot(to)
 	var reach: float = torso.half_ext.z + head.half_ext.z * 2.0 + 0.5
 	var tp: Vector3 = _wild(t.torso.global_position)
+	if boss_phase > 0:
+		if species == "manticore":
+			_volley(dt, tp, dist, facing)
+		if not _boss_can_start() or ai.mode in ["aim", "charge", "crouch", "breathe", "backstep", "room", "feint"]:
+			return
 	# Many heads: each snaps on its own, when it is in reach and ready, so the bites come staggered.
 	if sp.get("multiHead", false):
-		ai.heads_gap = maxf(0.0, float(ai.get("heads_gap", 0.0)) - dt)
+		if boss_phase <= 0:
+			ai.heads_gap = maxf(0.0, float(ai.get("heads_gap", 0.0)) - dt)
 		for h in heads:
 			if float(ai.heads_gap) > 0.0:
 				break   # (one head at a time: HEADS_GAP)
 			var reach_h: float = (h.parent_part.half_ext.y * 2.0 if h.parent_part != torso else 0.0) + h.half_ext.z * 2.0 + 0.4
 			if h.def.get("bite", false) and part_ok(h, 0.2) and h.can_bite() and _ready_to_strike(h) and Vector2(h.global_position.x - tp.x, h.global_position.z - tp.z).length() < reach_h:
 				_strike(h, 0.5, 1.4 + rng.randf() * 1.7, [h, Vector3.ZERO, "aim"])   # (fewer snaps, now that they land: about the old bites a minute)
+				if boss_phase >= 2 and species in ["hydra", "cerberus", "chimera"]:
+					_boss_following_head(h, tp)
 				ai.heads_gap = HEADS_GAP
 				# The body comes on behind the striking head, so the next heads reach too (a hydra
 				# backing off after its lunge snapped at the air a yard short).
@@ -3486,7 +3639,7 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 		elif species == "manticore" and part_ok(stg, 0.2) and chain_ok and _ready_to_strike(stg) and stg.global_position.distance_to(tp) < 1.3 * S \
 				and (torso.global_transform.affine_inverse() * tp).z < -torso.half_ext.z * 0.15:
 			_strike(stg, 0.7, 2.2 + rng.randf(), [stg, (tp + Vector3(0, 0.3, 0) - stg.global_position).normalized() * maxf(30.0 * S, 4.0 * stg.mass)])
-	if species == "manticore":
+	if species == "manticore" and boss_phase <= 0:
 		_volley(dt, tp, dist, facing)
 	# Pincers snap at whatever is in front of them.
 	for n in ["clawL", "clawR"]:
@@ -3532,7 +3685,7 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 	# them across him, low. The blow is the tusks' own (strikes_with), as heavy and as fast as
 	# they come.
 	if (species == "elephant" or species == "mammoth") and horn_fn() > 0.2 and part_ok(head) and _ready_to_strike(head) and facing > 0.4 and (_tusk_reach(tp) < GORE_REACH or dist < reach * 0.95):
-		ai.gore = facing > 0.75 and rng.randf() < 0.75
+		ai.gore = facing > 0.75 and rng.randf() < (0.9 if boss_phase >= 2 and species == "mammoth" else 0.75)
 		ai.sweep = -1.0 if rng.randf() < 0.5 else 1.0
 		var flat := Vector3(to.x, 0.0, to.z).normalized()
 		var drive := (flat + Vector3(0.0, 0.45, 0.0)).normalized() * maxf(30.0 * S, 2.5 * head.mass) * horn_fn()
@@ -3545,6 +3698,26 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 		# The toss is the head's own swing (see _strike_pose); only a small lift on top of it, so a
 		# man is thrown about like by a bull, not launched into the air.
 		_strike(head, 0.25 if species == "rhino" else 0.35, (1.1 if close_in else 1.8) + rng.randf() * (0.6 if close_in else 1.0), [head, Vector3(0, 4.0 * S * horn_fn(), 0)] if species != "rhino" else [])
+
+## The Hydra reaches across the arena with a second head; the Hound uses
+## the nearer jaws and the Chimera favors its serpent. A distant or broken head cannot join.
+func _boss_following_head(first: VoxelPart, at: Vector3) -> void:
+	var next: VoxelPart = null
+	for h in heads:
+		if h == first or not part_ok(h, 0.2) or not h.can_bite() or strikes.has(h) or float(strike_cool.get(h, 0.0)) > 0.0:
+			continue
+		var reach: float = h.parent_part.half_ext.y * 2.0 + h.half_ext.z * 2.0 + 0.4
+		if Vector2(h.global_position.x - at.x, h.global_position.z - at.z).length() > reach:
+			continue
+		if species == "chimera" and String(h.part_name).to_lower().contains("snake"):
+			next = h
+			break
+		if next == null or (h.global_position.distance_squared_to(first.global_position) > next.global_position.distance_squared_to(first.global_position) if species == "hydra" else h.global_position.distance_squared_to(at) < next.global_position.distance_squared_to(at)):
+			next = h
+	if next != null:
+		var follow_wind := float(wind.get(first, 0.55)) + (0.4 if species == "hydra" else 0.28)
+		_strike(next, 0.5, 2.2, [next, Vector3.ZERO, "aim"], follow_wind)
+		_boss_attack_left = follow_wind + 0.62
 
 ## The manticore's volley (the beast of Ctesias, its tail set with stings it shoots like
 ## arrows): a man out of reach of its claws, it stands, raises the tail high over its back with a
@@ -3560,12 +3733,17 @@ func _volley(dt: float, tp: Vector3, dist: float, facing: float) -> void:
 		ai.volley = float(ai.volley) - dt
 		if float(ai.volley) <= 0.0 and on_volley.is_valid() and part_ok(stg, 0.2):
 			on_volley.call(self, stg.global_position, tp)
-	elif float(ai.volley_cool) <= 0.0 and part_ok(stg, 0.2) and fn_of(["tail"]) > 0.3 and dist > 1.6 * S and dist < 5.0 * S and facing > 0.5:
+	elif float(ai.volley_cool) <= 0.0 and part_ok(stg, 0.2) and fn_of(["tail"]) > 0.3 and dist > 1.6 * S and dist < 5.0 * S and facing > 0.5 and _boss_can_start():
 		_start_volley()
 
 func _start_volley() -> void:
+	if not _boss_can_start():
+		return
 	ai.volley = VOLLEY_WIND
 	ai.volley_cool = 5.0 + rng.randf() * 2.5
+	if boss_phase >= 2:
+		ai.volley_cool *= 0.72
+	_boss_begin("volley", VOLLEY_WIND, 1.15)
 	if on_roar.is_valid():
 		on_roar.call(self)
 

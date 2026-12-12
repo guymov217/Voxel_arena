@@ -138,6 +138,15 @@ static var map_aware := true  # (the cover of a map and its chariot are gone rou
 static var open_on := true    # (a man with armour on him is struck where it is gone: open_regions)
 static var tempo_on := true   # (the recovery of a blow follows the weight of what the arm holds: tempo_of)
 var giant_kind := ""   # which of the GIANT blows is under way ("": a man's blow)
+var boss_draw := 0.0          # duration fixed when a blow is announced, even across a phase change
+var boss_contacts := 0        # the contact count at release, before the weapon moves through the target
+var boss_mark := Vector3.ZERO
+var boss_chain := 0
+var boss_grab_t := 0.0
+var boss_reaching := false
+var boss_shove_t := 0.0
+var boss_shove_after := 0.0
+var titan_moves := []         # exhaust the five lines of attack before repeating them
 var rng := RandomNumberGenerator.new()
 var grab_cool := 4.0            # the first grab waits: the weapon comes first
 var lodged_t := 0.0             # how long his blade has been stuck in the man he struck
@@ -168,6 +177,7 @@ const BOULDER_EVERY := Vector2(3.5, 6.0)
 var boulder_t := 2.0
 var cmove := ""                 # the colossus's move under way: "crush", "stamp" or "punt" ("": none)
 var cmove_t := 0.0              # how long it has been under way (s)
+var cmove_wind := 0.0           # when to release the advertised move
 var cmove_fired := false        # the blow of the move sent (the fist let go, the knee's kick asked for)
 var cmove_locked := false       # a crush laid on its mark: where the man was as the body went down, and no more
 var cmove_at := Vector3.ZERO    # that mark
@@ -517,6 +527,14 @@ func _pick_styled() -> Array:
 
 ## A giant's next blow (GIANT): an executioner chops more often, a berserker sweeps.
 func _giant_pick() -> Array:
+	if c.boss_phase > 0 and c.boss_key == "titan":
+		if titan_moves.is_empty():
+			titan_moves = GIANT.keys()
+		var i := rng.randi_range(0, titan_moves.size() - 1)
+		if titan_moves[i] == giant_kind:
+			i = (i + 1) % titan_moves.size()
+		giant_kind = titan_moves.pop_at(i)
+		return GIANT[giant_kind]
 	var odds: Dictionary = GIANT_ODDS.duplicate()
 	if p.get("attacks", []) == ["overhead"]:
 		odds.chop = 0.45
@@ -534,6 +552,44 @@ func _giant_pick() -> Array:
 			return GIANT[k]
 	giant_kind = "chop"
 	return GIANT.chop
+
+## An opening is a real pause at the end of a missed blow. Both hands stay
+## low and the boss stays put so a step aside buys time to close the gap.
+func _boss_rest(dt: float, inp: Dictionary) -> Dictionary:
+	_lerp_hand(0.55, -0.7, dt * 4.0)
+	inp.main = hand.duplicate()
+	inp.off = {"x": -0.55, "y": -0.65}
+	return inp
+
+func _boss_missed() -> void:
+	var seconds := 0.8
+	if c.boss_key == "talos":
+		seconds = 1.2
+	elif c.boss_key == "giant":
+		seconds = 1.45
+	c.boss_open(seconds + (0.2 if c.boss_phase == 3 else 0.0))
+
+func _boss_draw_time(normal: float) -> float:
+	var pace := 1.14 if c.boss_key == "minotaur" else 1.0
+	if c.boss_phase == 3:
+		pace *= 0.82
+	return maxf(0.52 if c.S >= GIANT_STAMP_S else 0.36, normal * pace)
+
+## One stroke to learn at first. Later a hit or a block lets the boss
+## follow through from another angle. A miss always ends the series.
+func _boss_follow(big: bool) -> Array:
+	if not big:
+		return _stab_for(ATTACKS.slashL if attack != ATTACKS.slashL else ATTACKS.thrust)
+	match c.boss_key:
+		"titan":
+			return _giant_pick()
+		"minotaur":
+			giant_kind = "sweepL" if giant_kind != "sweepL" else "sweepR"
+		"talos":
+			giant_kind = "chop" if giant_kind != "chop" else "low"
+		_:
+			giant_kind = "thrust" if giant_kind != "thrust" else "sweepR"
+	return GIANT[giant_kind]
 
 ## The input for this step against `target` (a Fighter or a Beast).
 ## `world`: {"loose": weapons lying about}.
@@ -553,6 +609,22 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	_react_clock(dt0)
 	if not c.alive:
 		return inp
+	var boss := c.boss_phase > 0
+	if boss:
+		# A staggered or distracted boss must wind up again on resuming.
+		if target == null or c.swarmed > 0.0 or c.bee_timer > 0.0 or c.state == "rising" or c.boss_open_t > 0.0:
+			if boss_draw > 0.0 or cmove != "" or boss_reaching or boss_shove_t > 0.0:
+				state = "guard"
+				boss_draw = 0.0
+				cmove = ""
+				grab_reach = 0.0
+				boss_reaching = false
+				boss_shove_t = 0.0
+				c.boss_warn("", 0.0)
+		if c.boss_open_t > 0.0:
+			return _boss_rest(dt, inp)
+		if c.boss_warn_kind == "gaze" or (c.boss_key == "medusa" and c.has_meta("gaze_held")) or c.state == "rising":
+			return inp
 	# Covered in bees (a honey pot's swarm, a mystery amphora's): he swats at them, his blade and his
 	# free hand swung about his head this way and that, backing off (what goes through a bee kills
 	# it: Throwables).
@@ -592,6 +664,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	gave_up_t = maxf(0.0, gave_up_t - dt)
 	var ls: String = c.lodged_side() if c.has_method("lodged_side") else ""
 	if ls != "":
+		if boss_draw > 0.0:
+			boss_draw = 0.0
+			state = "guard"
+			c.boss_warn("", 0.0)
 		lodged_t += dt
 		inp.faceAt = target.torso.global_position
 		inp.mz = -0.8
@@ -631,6 +707,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			gave_up = stub
 			gave_up_t = 999.0
 	var w: Weapon = c.weapons.R
+	if boss_draw > 0.0 and not w:
+		state = "guard"
+		boss_draw = 0.0
+		c.boss_warn("", 0.0)
 	# (A weapon freed since the style was read off it, a spear thrown and swept off the sand, compares equal to the empty hand: `w != style_w` was false for a man with nothing in it,
 	# the spear's style stayed and `w.reach` of the next line was read off nothing: the game crashed in the forge's backdrop fight, user. So the weapon is asked after by its life.)
 	var style_gone: bool = typeof(style_w) == TYPE_OBJECT and not is_instance_valid(style_w)
@@ -812,7 +892,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# and seldom does anything about it. A master breaks off his own stroke to do it.
 	var see_t := see_time(skill, c.ringing())
 	var shield_w = c.weapons.L if c.weapons.L and c.weapons.L.is_shield else null
-	if incoming > 0.0 and not threat_met and threat_t >= see_t and not rage and c.state == "stand" and dodge_cool <= 0.0 and (state != "attack" or (skill > 0.75 and key == 0)):
+	if incoming > 0.0 and not threat_met and threat_t >= see_t and not rage and c.state == "stand" and dodge_cool <= 0.0 and (state != "attack" or (skill > 0.75 and key == 0 and not boss)):
 		threat_met = true
 		if rng.randf() < dodge_chance(skill, c.wound(), c.ringing()) + float(p.get("dodge", 0.0)):
 			dodge_t = 0.45
@@ -923,11 +1003,11 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			ready = false
 		if ready and think <= 0.0:
 			air_t = rng.randf_range(1.5, 3.0)
-			giant_kind = ""
 			if big:
 				attack = _giant_pick()
 				feint_to = []
 			else:
+				giant_kind = ""
 				var thrusts: bool = float((STYLES.get(style, STYLES.sword).attacks as Dictionary).get("thrust", 0.0)) > 0.0
 				attack = _stab_for(ATTACKS.thrust if thrusts and dist > reach and rng.randf() < 0.5 else _pick_styled())
 				feint_to = _pick(p.attacks) if diff > 0.6 and rng.randf() < (diff - 0.6) * 0.4 else []
@@ -939,6 +1019,9 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			key = 0
 			key_t = 0.0
 			state = "attack"
+			if boss:
+				boss_chain = 0
+				feint_to = []
 			lunge = dist > reach * 1.05
 			_aim_for(target, me, big)
 		if dist < (1.3 if rage else 1.0) * S and rng.randf() < dt * 0.15 * diff * float(p.get("kick", 1.0)) * (8.0 if rage else 1.0):
@@ -992,7 +1075,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			# and comes down through the middle of him, not past his shoulder: turned in from the
 			# hand that holds it (laid straight ahead, a titan's blow went down a body's width
 			# beside a man standing still before him, the width of its shoulders; as _point_on).
-			var to_him: Vector3 = tp - w.grip_world() if w else Vector3.ZERO
+			var to_him: Vector3 = (boss_mark if boss_draw > 0.0 and not rage else tp) - w.grip_world() if w else Vector3.ZERO
 			x = clampf(-wrapf(atan2(to_him.x, to_him.z) - c.yaw, -PI, PI) / (PI / 4.0), -0.9, 0.9) if w else 0.0
 		var windup: float = (float(p.get("windup", 1.0)) if key == 0 else 1.0) * (0.6 if rage else (1.3 if desperate else 1.0)) * (1.25 - 0.4 * skill)
 		if style == "spear" and key == 0 and not big:
@@ -1003,11 +1086,28 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			# A giant's weapon is long and heavy: the stroke takes longer to come round, and the
 			# blow is held at its end until the blade has finished its arc onto the man.
 			windup *= 1.0 + (0.25 if key == 0 else 0.55) * (S - 1.0)
-		key_t += dt / (dur * windup * 1.15)
+		var duration := dur * windup * 1.15
+		if boss and w != null and key == 0:
+			if boss_draw == 0.0:
+				key_t = 0.0
+				boss_draw = _boss_draw_time(duration)
+				c.boss_warn(giant_kind if big else ("thrust" if stab_at != "" else "slash"), boss_draw)
+			duration = boss_draw
+			# Draw the point back at the shoulder instead of leaving it
+			# level at the target for the whole warning.
+			if giant_kind == "thrust" or stab_at != "":
+				x = 0.72
+				y = 0.35
+				th = -0.45
+		if boss_draw > 0.0 and key > 0 and not rage:
+			inp.faceAt = boss_mark
+		key_t += dt / duration
 		var kk := minf(1.0, key_t)
 		_lerp_hand(x, y, kk * kk)
 		inp.thrust = th * kk
 		inp.power = p.get("power", false) or key == attack.size() - 1 or rage or desperate
+		if boss_draw > 0.0 and key == 0:
+			inp.power = false
 		if lunge and c.state == "stand" and dist > reach * (1.05 if style == "spear" else SWEET_STOP):
 			inp.mz = 1.0
 			inp.mx = 0.0
@@ -1032,6 +1132,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			# stabs stopped half drawn, the point never reaching the man (duel.gd).
 			settle = maxf(settle, 0.5 + (Fighter.THRUST_DRAW + Fighter.THRUST_DRIVE + 0.1) / maxf(0.05, dur * windup * 1.15))
 		if key_t >= settle:
+			if boss_draw > 0.0 and key == 0:
+				boss_mark = tp
+				boss_contacts = c.boss_contact
+				c.boss_warn("", 0.0)
 			key += 1
 			key_t = 0.0
 			if key >= attack.size() and low_seen < INF:
@@ -1040,10 +1144,26 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 					down_reach = lerpf(down_reach, low_h, DOWN_REACH_LEARN) if down_reach > 0.0 else low_h
 				low_seen = INF
 			if key >= attack.size():
-				# Two blades string their blows together, hand after hand, more than one does.
-				var flurry: bool = dual() and not desperate and c.stamina > 30.0 and rng.randf() < (0.25 + 0.4 * diff) * (1.0 - wary)
-				if flurry or (rage and c.stamina > maxf(15.0, reserve + 8.0) and rng.randf() < 0.85) or (diff > 0.5 and not desperate and rng.randf() < ((diff - 0.4) * 0.7 + float(p.get("combo", 0.0))) * (1.0 - wary) and c.stamina > 50.0):
-					attack = _giant_pick() if big else _stab_for(_pick_styled())
+				var chain := false
+				if boss_draw > 0.0:
+					boss_draw = 0.0
+					if c.boss_contact == boss_contacts:
+						_boss_missed()
+						state = "guard"
+						think = 0.0
+						recover_t = 0.0
+						return _boss_rest(dt, {"mx": 0.0, "mz": 0.0, "thrust": 0.0, "power": false})
+					chain = boss_chain < c.boss_phase - 1 and not foe_down and c.state == "stand" and w != null and attack_breath
+					if chain:
+						boss_chain += 1
+						attack = _boss_follow(big)
+				else:
+					# Two blades string their blows together, hand after hand, more than one does.
+					var flurry: bool = dual() and not desperate and c.stamina > 30.0 and rng.randf() < (0.25 + 0.4 * diff) * (1.0 - wary)
+					chain = flurry or (rage and c.stamina > maxf(15.0, reserve + 8.0) and rng.randf() < 0.85) or (diff > 0.5 and not desperate and rng.randf() < ((diff - 0.4) * 0.7 + float(p.get("combo", 0.0))) * (1.0 - wary) and c.stamina > 50.0)
+					if chain:
+						attack = _giant_pick() if big else _stab_for(_pick_styled())
+				if chain:
 					key = 0
 					feint_to = []
 					if dual():
@@ -1058,16 +1178,25 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 					var brisk: bool = w != null and not big
 					recover_t = ((0.25 + rng.randf() * 0.3) if brisk else (0.35 + rng.randf() * 0.4)) * (tempo_of(c.carry_share(w)) if w != null and tempo_on else 1.0)
 					think = (1.75 - 1.25 * diff) * ((0.35 + 0.7 * rng.randf()) if brisk else (0.5 + rng.randf())) * float(p.get("think", 1.0)) * (1.0 + 0.6 * wary)
+	# Once the weapon is committed he cannot replace the announced move with
+	# a close kick, shove or jab from the spare hand during the same swing.
+	if boss and state == "attack" and w != null and not rage:
+		inp.erase("kick")
+		inp.main = hand.duplicate()
+		if dual():
+			_dual_hands(inp, gy, dt)
+		_react(dt0, inp)
+		return inp
 	# Bare-handed: jab when in reach.
 	# Close in: a shove now and then, more when the other man is off balance or tired.
-	if dist < 0.9 * S + 0.4 and c.state == "stand" and state != "attack" and (reserve <= 0.0 or c.can_spare_shove_breath()) and rng.randf() < dt * diff * float(p.get("shove", 1.0)) * (3.0 if rage else (4.0 if style == "spear" else 1.0)) * (0.25 + (0.9 if float(target.get("stagger")) > 0.4 or float(target.get("stamina")) < 35.0 else 0.0)):
+	if (not boss or not big) and dist < 0.9 * S + 0.4 and c.state == "stand" and state != "attack" and (reserve <= 0.0 or c.can_spare_shove_breath()) and rng.randf() < dt * diff * float(p.get("shove", 1.0)) * (3.0 if rage else (4.0 if style == "spear" else 1.0)) * (0.25 + (0.9 if float(target.get("stagger")) > 0.4 or float(target.get("stamina")) < 35.0 else 0.0)):
 		inp.shove = true
 	# A giant with a man in against him, under the swing of his weapon, puts him off with a shove, a blow or no (a man as near as
 	# that has nothing to fear of the weapon: a Minotaur swung at a man pressed to his belly for fifteen seconds and never touched
 	# him, the owner's #137, "that they have an answer to everything").
 	# (Not the colossus: his crush, punt and stamp are his answer to a man that near, and a shove cut his fist off before it fell.)
 	var close_answers: bool = S >= GIANT_STAMP_S and not bool(c.mods.get("colossus", false))
-	if close_answers and c.state == "stand" and String(target.get("state")) == "stand" and dist < GIANT_SHOVE_IN * S and (c.can_spare_shove_breath() if reserve > 0.0 else c.stamina > 40.0) \
+	if (not boss or not big) and close_answers and c.state == "stand" and String(target.get("state")) == "stand" and dist < GIANT_SHOVE_IN * S and (c.can_spare_shove_breath() if reserve > 0.0 else c.stamina > 40.0) \
 			and rng.randf() < dt * GIANT_SHOVE_RATE * (0.6 + 0.6 * diff):
 		inp.shove = true
 	# (Or a kick: it shoves him off as well, and may take his legs from under him: a man down is under his foot.)
@@ -1155,12 +1284,17 @@ func _round_the_cover(inp: Dictionary, world: Dictionary, me: Vector3, tp: Vecto
 ## the knee up and the foot behind), planted on his feet while it goes, then a short rest.
 func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Dictionary) -> void:
 	var S := c.S
+	var boss := c.boss_phase > 0
 	# (None of the bare-handed man's jabs and kicks: his blows are these.)
 	inp.erase("jabR")
 	inp.erase("jabL")
 	inp.erase("jabAt")
 	inp.erase("kick")
-	if c.state != "stand" or c.holding != null or grab_reach > 0.0 or follow_t > 0.0 or c.stamina < 12.0:
+	if boss:
+		inp.erase("shove")
+	if c.state != "stand" or c.holding != null or grab_reach > 0.0 or follow_t > 0.0 or c.stamina < 12.0 or c.boss_open_t > 0.0:
+		if boss and cmove != "":
+			c.boss_warn(cmove, 0.0)
 		cmove = ""
 		return
 	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
@@ -1168,11 +1302,16 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 	# thrown at him: torn up and hurled two-handed at his head (the owner's #137: Polyphemus took next to nothing of a man
 	# who kept away from him, and he is the one who threw rocks after Odysseus's ship).
 	boulder_t -= dt
-	if cmove == "" and boulder_t <= 0.0 and dist > BOULDER_FROM * S and dist < BOULDER_RANGE and c.stamina > 30.0:
-		inp.ability = {"type": "boulder", "target": target}
-		c.spend_breath(12.0)
-		boulder_t = rng.randf_range(BOULDER_EVERY.x, BOULDER_EVERY.y)
-		return
+	var rock_from := 0.9 if c.boss_phase >= 2 else BOULDER_FROM
+	if cmove == "" and boulder_t <= 0.0 and dist > rock_from * S and dist < BOULDER_RANGE and c.stamina > 30.0:
+		if boss:
+			cmove = "boulder"
+			cmove_t = 0.0
+		else:
+			inp.ability = {"type": "boulder", "target": target}
+			c.spend_breath(12.0)
+			boulder_t = rng.randf_range(BOULDER_EVERY.x, BOULDER_EVERY.y)
+			return
 	if cmove == "":
 		cmove_t = 0.0
 		var reserve := c.breath_reserve()
@@ -1187,7 +1326,7 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 		else:
 			# (The fist steps in as it goes up (CRUSH_STAND): he stood at 0.65 to 0.75 of his size off a man before him,
 			# where only a stamp was asked, and took 17 voxels of him in thirty seconds, #137.)
-			if dist < COLOSSUS_CRUSH_FROM * S:
+			if dist < (0.9 if c.boss_phase >= 2 else COLOSSUS_CRUSH_FROM) * S:
 				opts["crush"] = 1.5
 			if dist < COLOSSUS_PUNT_FROM * S:
 				opts["punt"] = 1.0
@@ -1207,6 +1346,12 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 		cmove_t = 0.0
 		cmove_fired = false
 		cmove_locked = false
+	if cmove_t == 0.0:
+		cmove_wind = CRUSH_RAISE if cmove == "crush" else 0.2
+		if boss:
+			cmove_wind = _boss_draw_time(0.95 if cmove == "boulder" else cmove_wind)
+			c.boss_warn(cmove, cmove_wind)
+			boss_contacts = c.boss_contact
 	cmove_t += dt
 	# Planted: no step while the fist is up or the knee is back.
 	inp.mx = 0.0
@@ -1216,39 +1361,57 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 		# (The right foot goes down the line of the right leg, half a metre off his middle: he turns a
 		# little to the left of the man, so the man is on it. His left is (cos yaw, 0, -sin yaw).)
 		inp.faceAt = tp + Vector3(cos(c.yaw), 0.0, -sin(c.yaw)) * 0.13 * S
+		if boss and cmove_t < cmove_wind:
+			# The arms go wide for balance before the foot comes up.
+			inp.main = {"x": 1.25, "y": 0.58}
+			inp.off = {"x": -1.25, "y": 0.58}
 	var done := false
 	match cmove:
+		"boulder":
+			# Lift the hands together. The projectile comes from the real
+			# right hand, and spends its breath only once, at release.
+			var lift := smoothstep(0.0, 0.72, cmove_t / cmove_wind)
+			inp.main = {"x": 0.12, "y": -0.6 + lift * 1.85}
+			inp.off = {"x": -0.12, "y": -0.6 + lift * 1.85}
+			inp.crouch = lift < 0.5
+			if cmove_t >= cmove_wind:
+				inp.ability = {"type": "boulder", "target": target}
+				c.spend_breath(12.0)
+				boulder_t = rng.randf_range(BOULDER_EVERY.x, BOULDER_EVERY.y) * (0.8 if c.boss_phase >= 2 else 1.0)
+				cmove = ""
+				c.boss_open(1.1)
+			return
 		"crush":
 			# The fist drawn up over his head, higher as the moment comes; the knees bend in the last half
 			# second so the shoulder is down where the fist can reach him; the fist laid on his head where
 			# he is a quarter of a second before it falls (a little ahead of where he is going) and not
 			# followed after: a man who steps out as the body goes down is not hit. Then the fist is let go
 			# at him, a slow punch (Fighter.CRUSH_SLOW), down from where it is.
-			inp.main = {"x": 0.15, "y": 0.4 + 1.2 * clampf(cmove_t / CRUSH_RAISE, 0.0, 1.0)}
+			inp.main = {"x": 0.15, "y": 0.4 + 1.2 * clampf(cmove_t / cmove_wind, 0.0, 1.0)}
 			inp.power = true
 			if not cmove_locked:
 				inp.mz = clampf((dist - CRUSH_STAND * S) / (0.3 * S), 0.0, 0.6)   # (stepping in as the fist goes up)
-			if cmove_t >= CRUSH_RAISE - 0.55:
+			if cmove_t >= cmove_wind - 0.55:
 				inp.crouch = true
-			if cmove_t >= CRUSH_RAISE - 0.25 and not cmove_locked:
+			if cmove_t >= cmove_wind - 0.25 and not cmove_locked:
 				cmove_locked = true
 				var hd = target.get("head")
 				cmove_at = (hd.global_position as Vector3) if hd is Node3D else tp
 				cmove_at += (target.torso.linear_velocity as Vector3) * 0.12
-			if cmove_t >= CRUSH_RAISE:
+			if cmove_t >= cmove_wind:
 				inp.crouch = true
 				inp.crush = true
 				inp.jabAt = cmove_at
 				if not cmove_fired:
 					cmove_fired = true
 					inp.jabR = true
-			done = cmove_fired and cmove_t > CRUSH_RAISE + Fighter.JAB_TIME * Fighter.CRUSH_SLOW + CRUSH_HOLD
+			done = cmove_fired and cmove_t > cmove_wind + Fighter.JAB_TIME * Fighter.CRUSH_SLOW + CRUSH_HOLD
 		"stamp":
 			# (Turned onto the man first: the foot goes down the line of the leg.)
 			if not cmove_fired:
 				if c.kick_timer > 0.0:
 					cmove_fired = true
-				elif cmove_t >= 0.2:
+				elif cmove_t >= cmove_wind:
 					inp.stamp = true   # (the foot comes up as soon as the man is under it)
 				done = cmove_t > 1.2 and not cmove_fired   # (he could not get the man under his foot: no stamp)
 			else:
@@ -1256,7 +1419,7 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 		"punt":
 			if not cmove_fired:
 				var along: Vector3 = tp + Vector3(cos(c.yaw), 0.0, -sin(c.yaw)) * 0.13 * S - c.torso.global_position
-				if cmove_t >= 0.2 and (absf(wrapf(atan2(along.x, along.z) - c.yaw, -PI, PI)) < 0.12 or cmove_t > 0.7):
+				if cmove_t >= cmove_wind and (absf(wrapf(atan2(along.x, along.z) - c.yaw, -PI, PI)) < 0.12 or cmove_t > 0.7):
 					cmove_fired = true
 					inp.kick = true
 					inp.punt = tp
@@ -1267,10 +1430,18 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 				done = cmove_t > 0.45 and (c.kick_timer <= 0.0 or c.punt_at == null)
 		_:
 			done = true
+	if boss and cmove_t >= cmove_wind and cmove_t - dt < cmove_wind:
+		c.boss_warn(cmove, 0.0)
+		boss_contacts = c.boss_contact
 	if done:
 		cmove = ""
 		cmove_t = 0.0
 		think = (1.4 - 0.5 * diff) * (0.6 + 0.8 * rng.randf())
+		if boss:
+			if c.boss_contact == boss_contacts:
+				_boss_missed()
+			else:
+				c.boss_open(1.1)
 
 ## The moves that are not swings: going for a weapon lying about when empty-handed, and the
 ## big men's grab, hoist and hurl (or slam). Returns the whole input when it takes over.
@@ -1306,6 +1477,14 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 			inp.grab = bd < 1.0
 			return inp
 	grab_cool = maxf(0.0, grab_cool - dt)
+	if boss_draw > 0.0:
+		return null
+	if boss_reaching and (c.holding != null or c.state != "stand" or grab_reach <= 0.0):
+		boss_reaching = false
+		c.boss_warn("grab", 0.0)
+		if c.holding == null and c.state == "stand":
+			_boss_missed()
+			return _boss_rest(dt, inp)
 	if c.holding == null:
 		hold_move = ""
 	if c.holding == null and follow_t > 0.0:
@@ -1328,21 +1507,47 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 	# A man in against him, under the swing of his weapon, is there for the taking too: he reaches for him (#137: a Cyclops swung
 	# over a man at his belly ten seconds and never touched him).
 	var in_close: bool = dist < GIANT_SHOVE_IN * S and String(target.get("state")) == "stand" and not bool(c.mods.get("colossus", false))
+	# Inside the swing, make space between blows. A committed stroke and a
+	# missed stroke's recovery both finish before this can start.
+	if c.boss_phase > 0 and S >= GIANT_STAMP_S and c.weapons.R and c.holding == null and c.state == "stand" and state != "attack" and grab_reach <= 0.0:
+		if in_close and c.time >= boss_shove_after and c.can_spare_shove_breath():
+			boss_shove_t = 0.4
+			boss_shove_after = c.time + 3.5
+			c.boss_warn("shove", boss_shove_t)
+		if boss_shove_t > 0.0:
+			inp.main = {"x": 0.4, "y": 0.05, "tuck": 0.9}
+			inp.off = {"x": -0.4, "y": 0.05, "tuck": 0.9}
+			boss_shove_t -= dt
+			if boss_shove_t <= 0.0:
+				c.boss_warn("shove", 0.0)
+				inp.shove = true
+			return inp
+		if c.shove_t > 0.0:
+			return inp
 	if S >= 1.8 and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down or in_close) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (GRAB_CLOSE_RATE if in_close else (0.3 if bool(c.mods.get("colossus", false)) else 0.12)))):
 		grab_cool = 4.0
 		grab_reach = GRAB_REACH * (GRAB_DOWN_REACH if foe_down else 1.0)
 		hold_t = 0.0
+		if c.boss_phase > 0 and (not c.weapons.R or not c.weapons.L):
+			boss_reaching = true
+			boss_grab_t = _boss_draw_time(0.55)
+			c.boss_warn("grab", boss_grab_t)
 	# The grab is a reach: the hand goes out and down at him, and closes on whatever of him it
 	# gets to (tried at the one moment only, with the hand wherever the last stroke left it, it
 	# closed on air nine times in ten, and a raging giant took fifteen seconds to get hold).
 	# The hand that reaches is the one that takes hold: the free one (the sword hand reached
 	# while the empty one, hanging at his side, closed on the man from a stride off, user).
 	if grab_reach > 0.0 and c.holding == null and c.state == "stand":
-		grab_reach -= dt
 		var gs := "R" if not c.weapons.R else ("L" if not c.weapons.L else "")
 		if gs == "":
 			grab_reach = 0.0
 			return null
+		if boss_reaching and boss_grab_t > 0.0:
+			boss_grab_t -= dt
+			inp["main" if gs == "R" else "off"] = {"x": 1.05 if gs == "R" else -1.05, "y": 0.6}
+			inp.faceAt = tp
+			return inp
+		grab_reach -= dt
 		inp.grab = true
 		inp.grabHands = gs
 		inp.faceAt = tp
@@ -1400,6 +1605,8 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 			if (down >= 1.0 and caught < 1.1 * c.holding.target.f.S) or T > 1.9:
 				inp.slam = true
 		hold_side = String(c.holding.side)
+		if c.boss_phase > 0 and c.boss_key == "giant" and (inp.get("throw", false) or inp.get("slam", false)):
+			c.boss_open(1.4)
 		return _holding_hand(inp)
 	return null
 

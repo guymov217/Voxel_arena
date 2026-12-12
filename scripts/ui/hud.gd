@@ -60,6 +60,13 @@ const PLATE_DWELL := 1.5
 const PLATE_CLOSER := 0.7
 const PLATE_FAR := 20.0
 var plate_flash := 0.0
+enum BossCue { IDLE, WINDUP, OPEN }
+var boss_strip: Control
+var boss_phase := 0
+var boss_phase_glow := 0.0
+var boss_cue := BossCue.IDLE
+var boss_cue_fill := 0.0
+var boss_open_max := 0.0
 var decree_label: Label
 var bracket_view: BracketView   # a tournament's tree (the host's word, Match.bracket): small in the corner of a bout, large for a few seconds after one
 var bracket_seen := [-1, false]
@@ -642,9 +649,89 @@ func _build_plate() -> void:
 			plate_bar.draw_line(Vector2(w * q, 1), Vector2(w * q, 8), Color(0, 0, 0, 0.4), 1.0)
 		plate_bar.draw_rect(Rect2(0, 0, w, 9), Color(IRON_EDGE, 0.6), false, 1.0)
 		if plate_flash > 0.0:
-			plate_bar.draw_rect(Rect2(0, 0, w, 9), fl, false, 1.0))
+			plate_bar.draw_rect(Rect2(0, 0, w, 9), fl, false, 1.0)
+		if boss_phase_glow > 0.0:
+			plate_bar.draw_rect(Rect2(0, 0, w, 9), Color(GOLD_PALE, boss_phase_glow), false, 1.5))
 	v.add_child(plate_bar)
+	boss_strip = Control.new()
+	boss_strip.name = "BossCues"
+	boss_strip.custom_minimum_size.y = 22.0
+	boss_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_strip.draw.connect(_draw_boss_strip)
+	boss_strip.hide()
+	v.add_child(boss_strip)
 	plate.visible = false
+
+## Phase diamonds and the current action share the iron plate, below the health gauge.
+func _draw_boss_strip() -> void:
+	var mid := boss_strip.size.y * 0.5
+	for i in 3:
+		var c := Vector2(9.0 + 19.0 * i, mid)
+		var r := 5.0 if i + 1 == boss_phase else 4.0
+		var ring := PackedVector2Array([
+			c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0), c + Vector2(0, -r),
+		])
+		if i + 1 <= boss_phase:
+			var color := GOLD_PALE.lerp(Color.WHITE, boss_phase_glow) if i + 1 == boss_phase else GOLD
+			boss_strip.draw_colored_polygon(ring.slice(0, 4), color)
+			if i + 1 == boss_phase and boss_phase_glow > 0.0:
+				boss_strip.draw_arc(c, 8.0 + (1.0 - boss_phase_glow) * 3.0, 0.0, TAU, 24, Color(GOLD_PALE, boss_phase_glow), 1.5, true)
+		else:
+			boss_strip.draw_polyline(ring, IRON_EDGE, 1.2, true)
+	if boss_cue == BossCue.IDLE:
+		return
+
+	var center := Vector2(75.0, mid)
+	var warning := boss_cue == BossCue.WINDUP
+	var accent := Color(1.0, 0.7, 0.32) if warning else BREATH_BRIGHT
+	if warning:
+		var triangle := PackedVector2Array([
+			center + Vector2(0, -9), center + Vector2(9, 7), center + Vector2(-9, 7), center + Vector2(0, -9),
+		])
+		boss_strip.draw_polyline(triangle, accent, 1.8, true)
+		boss_strip.draw_line(center + Vector2(0, -3), center + Vector2(0, 1), accent, 1.7, true)
+		boss_strip.draw_circle(center + Vector2(0, 4), 1.0, accent, true, -1.0, true)
+	else:
+		# The broken shield doubles as a shape cue for the opening.
+		var shield := PackedVector2Array([
+			center + Vector2(2, -7), center + Vector2(8, -7), center + Vector2(8, 1), center + Vector2(0, 8),
+			center + Vector2(-8, 1), center + Vector2(-8, -7), center + Vector2(-2, -7), center + Vector2(-3, -2),
+			center + Vector2(1, -3), center + Vector2(-1, 2),
+		])
+		boss_strip.draw_polyline(shield, accent, 1.8, true)
+	var start := 92.0
+	var width := boss_strip.size.x - start
+	var y := mid - 3.0
+	boss_strip.draw_rect(Rect2(start, y, width, 6.0), TRACK)
+	boss_strip.draw_rect(Rect2(start, y, width, 6.0), Color(IRON_EDGE, 0.85), false, 1.0)
+	_gauge(boss_strip, start, start + width * boss_cue_fill, y, 6.0, accent.darkened(0.32), accent)
+
+func _update_boss_strip(f, dt: float, changed := false) -> void:
+	var phase := 0
+	if is_instance_valid(f) and f.alive and not f.petrified and not match_.over:
+		phase = clampi(f.boss_phase, 0, 3)
+	boss_strip.visible = phase > 0
+	if changed or phase == 0:
+		boss_open_max = 0.0
+		boss_phase_glow = 0.0
+	elif phase > boss_phase and boss_phase > 0:
+		boss_phase_glow = 1.0
+	else:
+		boss_phase_glow = maxf(0.0, boss_phase_glow - 2.5 * dt)
+	boss_phase = phase
+	boss_cue = BossCue.IDLE
+	boss_cue_fill = 0.0
+	if phase == 0:
+		return
+
+	boss_open_max = maxf(f.boss_open_t, boss_open_max) if f.boss_open_t > 0.0 else 0.0
+	if f.boss_warn_t > 0.0 and f.boss_warn_len > 0.0:
+		boss_cue = BossCue.WINDUP
+		boss_cue_fill = clampf(1.0 - f.boss_warn_t / f.boss_warn_len, 0.0, 1.0)
+	elif boss_open_max > 0.0:
+		boss_cue = BossCue.OPEN
+		boss_cue_fill = clampf(f.boss_open_t / boss_open_max, 0.0, 1.0)
+	boss_strip.queue_redraw()
 
 func _build_hotbar() -> void:
 	var h := HBoxContainer.new()
@@ -1030,11 +1117,17 @@ func show_banner(text: String, sub: String) -> void:
 
 # ---------- Each frame ----------
 
-## The enemy the plate shows: the nearest, but the one it settled on is kept (PLATE_DWELL, PLATE_CLOSER, PLATE_FAR) so that two men at much the same distance do not take the plate in turns.
+## An imminent boss attack can take the plate from a nearer foe. Otherwise its usual focus holds.
 func _plate_enemy(me, dt: float):
 	plate_hold = maxf(0.0, plate_hold - dt)
 	var t = match_.nearest_enemy(me)
 	var cur = plate_ent
+	var warning = _warning_boss(me)
+	if warning != null:
+		if warning != cur:
+			plate_hold = PLATE_DWELL
+			plate_ent = warning
+		return warning
 	if t == null or not is_instance_valid(t.f):
 		plate_ent = null
 		return t
@@ -1048,6 +1141,22 @@ func _plate_enemy(me, dt: float):
 		plate_hold = PLATE_DWELL
 	plate_ent = t
 	return t
+
+func _warning_boss(me):
+	if match_.over:
+		return null
+	var origin: Vector3 = me.f.torso.global_position
+	var closest := PLATE_FAR * PLATE_FAR
+	var boss_ent = null
+	for e in match_.entities:
+		var f = e.get("f")
+		if e.team == me.team or not is_instance_valid(f) or not f.alive or f.petrified or f.boss_phase <= 0 or f.boss_warn_t <= 0.0:
+			continue
+		var distance := origin.distance_squared_to(f.torso.global_position)
+		if distance < closest:
+			closest = distance
+			boss_ent = e
+	return boss_ent
 
 ## `v` is the gauge's fill, 0..1, of `full` (what the number says at the top: 100, or his own most of breath); `cap` is how much of it he can fill now.
 func _ease_bar(key: String, v: float, dt: float, full := 100.0, cap := 1.0) -> void:
@@ -1415,17 +1524,20 @@ func _process(dt: float) -> void:
 	if t and is_instance_valid(t.f):
 		plate.visible = true
 		var val: float = t.f.vitality()
-		if plate_target != t.f:
+		var changed: bool = plate_target != t.f
+		_update_boss_strip(t.f, dt, changed)
+		if changed:
 			plate_target = t.f
 			plate_trail = val
 		if val < plate_val - 0.01:
 			plate_flash = 1.0
 		plate_val = val
 		plate_trail = maxf(plate_val, plate_trail - dt * 0.25)
-		plate_out = t.f.alive and t.f.is_beaten()
+		plate_out = t.f.alive and t.f.is_beaten() and boss_phase == 0
 		plate_name.text = (Loc.t("%s is out of the fight") % t.f.display_name).to_upper() if plate_out else t.f.display_name.to_upper()
 		plate_name.add_theme_color_override("font_color", BLOOD_BRIGHT if t.get("boss", false) else GOLD)
 		plate_bar.queue_redraw()
 		plate.queue_redraw()
 	else:
 		plate.visible = false
+		_update_boss_strip(null, dt)

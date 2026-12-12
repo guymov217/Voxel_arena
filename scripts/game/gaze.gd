@@ -24,6 +24,16 @@ const SPECS := {
 ## How wide, from the eyes' line, a man is looked for to begin a stare on (rad), before the line is laid.
 const ACQUIRE := 0.55
 
+## A boss commits to the whole cast when she lays the line. Medusa first holds it still,
+## then follows slowly, then sweeps at full speed. The Basilisk always turns just one limb.
+## Neither changes the shape drawn on the sand, or shortens a warning already under way.
+const BOSS_CASTS := {
+	"medusa": [{"wind": 1.7, "hold": 0.8, "track": 0.0}, {"wind": 1.5, "hold": 1.6, "track": 0.4}, {}],
+	"basilisk": [{"wind": 1.5, "rest": 10.0}, {"wind": 1.3, "rest": 9.0}, {"wind": 1.1, "rest": 8.0}],
+	"gust": [{"wind": 1.25, "rest": 8.0}, {"wind": 1.1}, {"rest": 6.0}],
+}
+const MISS_OPEN := 1.25
+
 var m   # the Match
 var sources: Array = []   # the entities that stare
 var states := {}          # entity id -> {phase: idle | wind | hold | rest, t, o, d, step}
@@ -102,6 +112,8 @@ func update(dt: float) -> void:
 		var f = e.f
 		if not is_instance_valid(f) or not f.alive:
 			if states.has(e.id) and String(states[e.id].phase) in ["wind", "hold"]:
+				if is_instance_valid(f) and states[e.id].has("cast"):
+					_finish_cast(f)
 				m.gaze_event(e, "off", Vector3.ZERO, Vector3.ZERO, 0.0)
 			states.erase(e.id)
 			sources.erase(e)
@@ -111,6 +123,11 @@ func update(dt: float) -> void:
 		if st.is_empty():
 			st = {"phase": "idle", "t": float(spec.first), "o": Vector3.ZERO, "d": Vector3.FORWARD, "step": 0.0, "aim_t": 0.0}
 			states[e.id] = st
+		if st.has("cast"):
+			spec = st.cast
+			if f.is_beaten() or (_down(f) if f is Beast else f.state != "stand"):
+				_rest(e, spec, st)
+				continue
 		st.t = float(st.t) - dt
 		match String(st.phase):
 			"idle":
@@ -132,6 +149,13 @@ static func _down(f) -> bool:
 
 ## The first man in front of it (nearest) is looked at: the line is laid to him, from where the eyes are now, and stays.
 func _begin(e: Dictionary, spec: Dictionary, st: Dictionary) -> void:
+	var f = e.f
+	var boss: bool = BOSS_CASTS.has(e.gaze) and f.boss_phase > 0 and not f.player
+	if boss:
+		if f.boss_warn_t > 0.0 or f.boss_open_t > 0.0 or (e.has("bot") and e.bot.state == "attack"):
+			return
+		if f is Beast and (_down(f) or f.boss_attack_live()):
+			return
 	var eye := eye_of(e.f)
 	var o: Vector3 = eye[0]
 	var fwd: Vector3 = eye[1]
@@ -150,6 +174,13 @@ func _begin(e: Dictionary, spec: Dictionary, st: Dictionary) -> void:
 	if best == null:
 		st.t = 0.25   # (nobody in front: look again in a moment)
 		return
+	if boss:
+		spec = spec.merged(BOSS_CASTS[e.gaze][f.boss_phase - 1], true)
+		st.cast = spec
+		# Boss timers expire before the AI acts, the beam fires afterwards. Keep the attack
+		# reserved through that last tick of warning and any hold which follows.
+		f.set_meta("gaze_held", true)
+		f.boss_warn("gust" if e.gaze == "gust" else "gaze", float(spec.wind))
 	st.phase = "wind"
 	st.t = float(spec.wind)
 	st.o = o
@@ -158,24 +189,39 @@ func _begin(e: Dictionary, spec: Dictionary, st: Dictionary) -> void:
 	m.gaze_event(e, "wind", st.o, st.d, float(spec.wind))
 
 func _fire(e: Dictionary, spec: Dictionary, st: Dictionary) -> void:
-	_strike(e, spec, st)
-	if float(spec.hold) > 0.0:
+	var hit := _strike(e, spec, st)
+	if float(spec.hold) > 0.0 and (hit or not st.has("cast")):
+		if st.has("cast"):
+			e.f.boss_warn("gaze", 0.0)
 		st.phase = "hold"
 		st.t = float(spec.hold)
 		st.step = float(spec.step)
 		m.gaze_event(e, "fire", st.o, st.d, float(spec.hold))
 	else:
-		st.phase = "rest"
-		st.t = float(spec.rest)
 		m.gaze_event(e, "fire", st.o, st.d, 0.0)
-		m.gaze_event(e, "off", st.o, st.d, 0.0)
+		_rest(e, spec, st, not hit)
+
+func _finish_cast(f: Fighter) -> void:
+	f.boss_warn("gust" if f.boss_warn_kind == "gust" else "gaze", 0.0)
+	if f.has_meta("gaze_held"):
+		f.remove_meta("gaze_held")
+
+## Leaving the line or catching it on a shield breaks a boss's stare on the first missed pulse.
+func _rest(e: Dictionary, spec: Dictionary, st: Dictionary, missed := false) -> void:
+	if st.erase("cast"):
+		_finish_cast(e.f)
+		if missed and e.f.boss_warn_t <= 0.0:
+			e.f.boss_open(MISS_OPEN)
+	st.phase = "rest"
+	st.t = float(spec.rest)
+	m.gaze_event(e, "off", st.o, st.d, 0.0)
 
 ## The held stare: it follows the man it began on, turned as fast as it can (spec.track), from where its eyes are; every step more of the men in it turn.
 func _hold(e: Dictionary, spec: Dictionary, st: Dictionary, dt: float) -> void:
-	var eye := eye_of(e.f)
-	st.o = eye[0]
+	if float(spec.track) > 0.0:
+		st.o = eye_of(e.f)[0]
 	var who = m.entity_by_id(int(st.get("who", -1)))
-	if who != null and is_instance_valid(who.f) and who.f.alive and not who.f.petrified:
+	if float(spec.track) > 0.0 and who != null and is_instance_valid(who.f) and who.f.alive and not who.f.petrified:
 		var want: Vector3 = (who.f.torso.global_position - st.o).normalized()
 		var a: float = (st.d as Vector3).angle_to(want)
 		if a > 0.001:
@@ -186,23 +232,29 @@ func _hold(e: Dictionary, spec: Dictionary, st: Dictionary, dt: float) -> void:
 		m.gaze_event(e, "aim", st.o, st.d, float(st.t))
 	st.step = float(st.step) - dt
 	if float(st.step) <= 0.0:
-		st.step = float(spec.step)
-		_strike(e, spec, st)
+		# Keep a boss's last pulse on the end of the hold even when a step falls between ticks.
+		st.step = float(spec.step) + (float(st.step) if st.has("cast") else 0.0)
+		if not _strike(e, spec, st) and st.has("cast"):
+			_rest(e, spec, st, true)
+			return
 	if float(st.t) <= 0.0 or not e.f.alive:
-		st.phase = "rest"
-		st.t = float(spec.rest)
-		m.gaze_event(e, "off", st.o, st.d, 0.0)
+		_rest(e, spec, st)
 
 ## Every man in the line turns, a limb of him (the stone's next); in a gust's cone he is driven back.
-func _strike(e: Dictionary, spec: Dictionary, st: Dictionary) -> void:
+func _strike(e: Dictionary, spec: Dictionary, st: Dictionary) -> bool:
 	if String(spec.get("effect", "stone")) == "push":
+		var hit := false
 		for x in _prey(e):
-			blow(e, x.f, spec, st.o, st.d)
-		return
+			if blow(e, x.f, spec, st.o, st.d) > 0.0:
+				hit = true
+		return hit
 	# (What nothing holds is carried to the physician, and only the campaign has one: anywhere else the stone is its keeper's, and lets go when it dies.)
 	var src := int(e.id) if bool(spec.bind) or m.mode != "campaign" else -1
+	var turned := false
 	for x in in_the_line(e, spec, st.o, st.d):
-		turn_next(x.f, spec, src, st.o, st.d)
+		if turn_next(x.f, spec, src, st.o, st.d):
+			turned = true
+	return turned
 
 ## How hard a gust takes the man `t` (0: not at all, 1: in the middle of it, close to the beast): by how far along the cone he is, how near its
 ## edge, how big he is; a shield held up before him takes half.

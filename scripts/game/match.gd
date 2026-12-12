@@ -1097,6 +1097,13 @@ func _beast_in(b: Beast, spec: Dictionary) -> Dictionary:
 func _register(e: Dictionary) -> void:
 	entities.append(e)
 	combat.fighters.append(e.f)
+	# Register by role, not size. Hunt and Circus can have several enemies
+	# of the very same species, only one of them a boss.
+	if e.kind in ["bot", "beast"] and (e.boss or e.spec.get("practice_boss", false)):
+		e.f.boss_phase = 1
+		e.f.boss_key = String(e.spec.get("beast", e.spec.get("boss_key", "")))
+		if role != "guest":
+			e.f.boss_warning.connect(_boss_warning)
 	e.f.died.connect(_on_death)
 	e.f.stoned.connect(_on_stoned)
 	e.f.stone_broke.connect(_on_stone_broke)
@@ -1380,6 +1387,9 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 	if g.get("rank") and not en.get("boss", false):
 		nm = Loc.t({"Veteran": "Veteran %s", "Champion": "Champion %s"}.get(String(g.rank), String(g.rank) + " %s")) % nm
 	var mods: Dictionary = t.get("mods", {}).duplicate()
+	# Ordinary trolls still use the campaign's lighter blow, including as escorts.
+	if en.get("e") == "troll" and (en.get("boss", false) or en.get("practice_boss", false)):
+		mods["blow"] = 0.75
 	for k in g.get("mods", {}):
 		mods[k] = g.mods[k]
 	for k in en.get("mods", {}):
@@ -1400,6 +1410,10 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 	var spec := {"kind": "bot", "name": nm, "loadout": {"main": main, "off": off, "armor": armor}, "team": ENEMY_TEAM, "pos": pos, "yaw": atan2(-pos.x, -pos.z), "mods": mods,
 		"personality": t.get("personality", "standard"), "diff": float(t.get("diff", 0.8)) * float(g.get("diff", 1.0)) * (ladder_skill(stage) if ladder else 1.0) * float(en.get("party_skill", 1.0)), "color": t.get("color"), "boss": en.get("boss", false),
 		"foe_dmg": float(en.get("party_dmg", 1.0))}
+	if en.get("practice_boss", false):
+		spec["practice_boss"] = true
+	if spec.boss or spec.get("practice_boss", false):
+		spec["boss_key"] = String(en.get("e", "recruit"))
 	# The giants of myth look the part (MonsterLook): one eye, a bull's head, tusks, a crown.
 	var look := MonsterLook.look_of(String(en.get("e", "")))
 	if look != "":
@@ -1558,7 +1572,10 @@ func _spawn_training() -> void:
 			# A campaign foe as he comes in the campaign, his own arms and size: the giant, the
 			# Cyclops, a troll, an archer.
 			var key := who.trim_prefix("foe:")
-			var spec := enemy_spec({"e": key, "boss": TRAINING_BOSSES.has(key)}, 0, 1)
+			# The practice Troll uses the same phase AI without acquiring
+			# boss damage resistance or the campaign's death-only victory rule.
+			var practice_boss: bool = key == "troll" and training.get("behaviour", "fights") == "fights"
+			var spec := enemy_spec({"e": key, "boss": TRAINING_BOSSES.has(key), "practice_boss": practice_boss}, 0, 1)
 			if not on_map():
 				spec.pos = Vector3(i * 3.0, 0.1, 6.0 if TRAINING_BOSSES.has(key) else 5.0)
 				spec.yaw = PI
@@ -1571,6 +1588,8 @@ func _spawn_training() -> void:
 			e = spawn_fighter({"kind": "bot", "name": "Sparring partner", "loadout": {"main": "" if w == "fists" else w, "off": ""}, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw, "diff": skill, "personality": "archer" if w == "bow" or w == "crossbow" else "standard"})
 		if e:
 			e.training = String(training.get("behaviour", "fights"))
+			if e.training != "fights":
+				e.f.boss_phase = 0   # no false alerts from a dummy's discarded AI input
 
 # ---------- The loop ----------
 
@@ -1678,6 +1697,8 @@ func _physics_process(dt: float) -> void:
 					seen.append(x.f)
 			items.update_guest_nets(dt, seen)
 		for e in entities:
+			if is_instance_valid(e.f) and e.f.boss_phase > 0:
+				e.f.boss_step(dt, false)
 			if is_instance_valid(e.f) and _any_spots(e.f):
 				Fire.tick(e.f, dt, false)
 			if is_instance_valid(e.f) and e.f.stone_n > 0:
@@ -1703,6 +1724,8 @@ func _physics_process(dt: float) -> void:
 		var f = e.f
 		if not is_instance_valid(f):
 			continue
+		if f.boss_phase > 0 and f.boss_step(dt):
+			_boss_phase_fx(f)
 		# The dead at rest are seen to now and then, not every step: each body lying still cost
 		# as much as a man on his feet (eight of them and the game crawled, user). Anything that
 		# moves one (a blow, a blast, a man treading on it) has it seen to again at once.
@@ -2939,6 +2962,10 @@ func guest_message(type: String, data) -> void:
 			if data is Dictionary and data.get("p") is Array and (data.p as Array).size() == 3:
 				var fp := Vector3(data.p[0], data.p[1], data.p[2])
 				match str(data.get("k")):
+					"boss_warn":
+						sfx("boss_warn", fp)
+					"boss_impact":
+						_boss_impact_fx(fp, clampf(Net.num(data.get("n")) / 100.0, 0.0, 1.0))
 					"hit":
 						var fd := Vector3(data.d[0], data.d[1], data.d[2]) if data.get("d") is Array and (data.d as Array).size() == 3 else Vector3.UP
 						var fj := clampf(float(data.get("J", 5.0)), 0.0, 80.0)
@@ -3149,6 +3176,45 @@ func let_go() -> void:
 func sfx(kind: String, at: Vector3, gain := 1.0) -> void:
 	if Sfx and not headless:
 		Sfx.play(kind, at, gain)
+
+func _boss_warning(f: Fighter) -> void:
+	var at := f.torso.global_position
+	sfx("boss_warn", at)
+	_send_fx("boss_warn", at, 0, true)
+
+func _boss_phase_fx(f: Fighter) -> void:
+	if headless or not f.alive:
+		return
+	var furious := f.boss_phase == 3
+	sfx("boss_fury", f.torso.global_position, 1.0 if furious else 0.75)
+	# Highlight the actual injury. Never cut geometry, open another bleed,
+	# or paint a healthy limb just because the boss crossed a threshold.
+	var hurt: VoxelPart
+	for part in f.parts:
+		if not part.severed and not part.stone and part.hp < 100.0 and (hurt == null or part.hp < hurt.hp):
+			hurt = part
+	if hurt != null:
+		var mark := Vector3(0, 0, hurt.half_ext.z * 0.85)
+		var radius := hurt.vf * hurt.part_scale * (4.0 if furious else 2.8)
+		hurt.wound(mark, radius, "dust" if dec.confetti else "bruise", false)
+	if fx:
+		var p := f.torso.global_position
+		fx.burst("dust", Vector3(p.x, 0.08, p.z), 30 if furious else 15, Vector3.UP, 1.2)
+
+## The existing impact feedback, independent of aiming and camera framing.
+## A single multi-part blow produces only one pulse, fading with distance.
+var _boss_impact_at := -1.0
+func _boss_impact_fx(p: Vector3, weight: float) -> void:
+	if headless or cam == null or time - _boss_impact_at < 0.22:
+		return
+	var distance := cam.global_position.distance_to(p)
+	var k := weight * clampf(1.5 - distance / 14.0, 0.0, 1.0)
+	if k <= 0.0:
+		return
+	_boss_impact_at = time
+	cam.jolt(Vector3.UP, 0.8 * k)
+	if fx and p.y < 1.0:
+		fx.burst("dust", Vector3(p.x, 0.08, p.z), int(24.0 * k), Vector3.UP, 1.4 * k)
 
 ## The name of the sound the last pot to burst was heard as (a test looks at it where no sound is played).
 var last_pot_sound := ""
@@ -4298,6 +4364,8 @@ func _sand_strikes() -> void:
 				continue
 			_strike_t[w] = time
 			var at := Vector3(tip.x, 0.03, tip.z)
+			if f.boss_phase > 0 and hard > 5.0:
+				_boss_impact_fx(at, hard / 14.0)
 			var run := Vector3(tip.x - (last[0] as Vector3).x, 0.0, tip.z - (last[0] as Vector3).z)
 			var away := Vector3.UP
 			if run.length() > 0.02:
@@ -4307,6 +4375,16 @@ func _sand_strikes() -> void:
 			fx.burst("dust", at, int(2.0 + hard * 0.6), away, 0.5 + hard / 20.0, SAND_PUFF)
 
 func _on_hit(h: Dictionary) -> void:
+	var source = h.get("attacker")
+	var victim = h.get("char")
+	if source is Fighter and is_instance_valid(source) and source.boss_phase > 0 and victim is Fighter and is_instance_valid(victim) and victim.team != source.team:
+		source.boss_contact += 1
+		var impulse := float(h.get("J", 0.0))
+		if impulse >= 14.0 and h.get("p") is Vector3 and time - float(source.get_meta("boss_pulse", -1.0)) >= 0.22:
+			source.set_meta("boss_pulse", time)
+			var weight := clampf(impulse / 45.0, 0.0, 1.0)
+			_boss_impact_fx(h.p, weight)
+			_send_fx("boss_impact", h.p, roundi(weight * 100.0))
 	if rules and role != "guest":
 		rules.on_hit(h)
 	# Blood on what drew it (drawing only): the blade or the club's head where it went in, the
@@ -4690,9 +4768,9 @@ func _boom_fx(p: Vector3, n: int) -> void:
 		fx.burst("sparks", p, int(90 * k), Vector3.UP, 2.0)
 		fx.mark("scorch", Vector3(p.x, 0.0, p.z), 1.8 * k)
 
-func _send_fx(k: String, p: Vector3, n := 0) -> void:
+func _send_fx(k: String, p: Vector3, n := 0, reliable := false) -> void:
 	if role == "host":
-		Net.send_all("fx", {"k": k, "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "n": n}, false)
+		Net.send_all("fx", {"k": k, "p": [snappedf(p.x, 0.01), snappedf(p.y, 0.01), snappedf(p.z, 0.01)], "n": n}, reliable)
 
 ## Glue lets go when its time is up; a magnet pulls iron and steel to it: loose blades slide in,
 ## and one held close enough by a weaker hand is torn out of it (host).
@@ -4751,6 +4829,8 @@ static func _part_word(part: VoxelPart) -> String:
 	return "flesh"
 
 func _on_death(f: Fighter, cause: String) -> void:
+	if f.boss_phase > 0:
+		f.boss_step(0.0, false)
 	if role != "guest":
 		spectacle.on_death(f)
 		_note_fall(f)
@@ -5708,8 +5788,13 @@ func snapshot(all := true, who := 0) -> Array:
 		e.snap_b = pb
 		e.snap_tick = tick
 		var st = null
-		if all or tick - int(e.get("st_tick", -9999)) >= STATUS_EVERY or String(e.get("st_state", "")) != String(f.state):
+		var cue_changed: bool = f.boss_phase > 0 and (e.get("st_phase") != f.boss_phase or e.get("st_warn") != f.boss_warn_kind or e.get("st_open") != (f.boss_open_t > 0.0))
+		if all or cue_changed or tick - int(e.get("st_tick", -9999)) >= STATUS_EVERY or String(e.get("st_state", "")) != String(f.state):
 			st = f.status_packed()
+			if f.boss_phase > 0:
+				e.st_phase = f.boss_phase
+				e.st_warn = f.boss_warn_kind
+				e.st_open = f.boss_open_t > 0.0
 			e.st_tick = tick
 			e.st_state = String(f.state)
 		var row := [e.id, pb, w, st, bows]
@@ -5956,7 +6041,10 @@ func apply_snapshot(s: Array) -> void:
 				wxf.origin += lead   # (what he holds goes on with him)
 				_puppet_to(wp, wxf, eg, alive_row)
 		if row[3] is Dictionary or row[3] is Array:
+			var previous_phase: int = e.f.boss_phase
 			e.f.apply_status(row[3])
+			if e.f.boss_phase > maxi(1, previous_phase):
+				_boss_phase_fx(e.f)
 		if row.size() > 5 and row[5] is PackedFloat32Array and is_same(e, me) and a is PackedByteArray:
 			_reconcile_own(e.f, a, row[5])
 		if row.size() > 4:
