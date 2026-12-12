@@ -100,7 +100,7 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 		t.eq(title.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the arena title leaves card interaction to its panel")
 		t.check(not GateScreen.tags_of(offers[i], []).has(ArenaMap.name_of(offers[i].arena)), "the banner is the only map heading")
 		var thumbnail := portrait.get_node_or_null("ArenaMiniature") as Control
-		if i == 2:
+		if i != 0:
 			t.check(thumbnail != null and thumbnail.size == Vector2(116, 72), "the evolved card displays a small map inside its portrait")
 			if thumbnail != null:
 				t.eq(thumbnail.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the thumbnail does not intercept card interaction")
@@ -109,6 +109,7 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 	var classic := {"bout": 3, "kind": "ladder", "arena": "temple"}
 	var classic_gate := GateScreen.open(holder, [classic], 3, 1, {"previews": false})
 	t.eq(classic_gate.find_child("ArenaBanner", true, false), null, "Original cards have no dedicated map banner")
+	t.eq(classic_gate.find_child("ArenaMiniature", true, false), null, "the Classic Temple card keeps the legacy surface")
 	t.check(GateScreen.tags_of(classic, []).has(ArenaMap.name_of("temple")), "the map still appears in the Original card's chips")
 	holder.queue_free()
 	await get_tree().process_frame
@@ -184,6 +185,46 @@ func test_gate_portraits_use_lightweight_themed_worlds_for_all_six_evolution_map
 	# This one built just the shared container, so it never changed the parent viewport's render state.
 	only_evolved.previews = false
 	only_evolved.queue_free()
+	await get_tree().process_frame
+
+func test_original_temple_evolution_card_names_its_real_cover_hazards_and_art() -> void:
+	var locale := Loc.code()
+	Loc.apply("it")
+	var offer := {"evolution": true, "arena": "temple", "bout": 21, "kind": "other"}
+	var holder := Control.new()
+	add_child(holder)
+	var gate := GateScreen.open(holder, [offer], 21, 1, {"previews": false})
+	var card: Dictionary = gate.cards[0]
+	var thumbnail := (card.svc as Control).get_node("ArenaMiniature") as Control
+	var title := (card.svc as Control).get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
+	t.eq(title.text, Loc.t("The Temple Court"), "an evolved original Temple card carries the classic title")
+	var description := (card.panel as Control).find_child("CourtDescription", true, false) as Label
+	var footing: float = ArenaMap.info("temple").mods.footing
+	t.eq(description.text, "%s · %s · %s ×%.2f" % [Loc.t("Floor traps"), Loc.t("Fire"), Loc.t("Footing"), footing],
+		"the compact localized rules identify classic traps, fire and marble footing")
+	var original := _arena("temple")
+	var obstacles := ArenaMap.obstacles_of(original)
+	var preview: Array = thumbnail.get("_cover")
+	t.eq(preview.size(), obstacles.size(), "the miniature contains all original Temple footprints")
+	t.eq(thumbnail.get("_limit"), ArenaMap.half_of("temple"), "the miniature uses the original court bounds")
+	for i in mini(preview.size(), obstacles.size()):
+		var shape := Rect2(obstacles[i].min, obstacles[i].max - obstacles[i].min)
+		t.check((preview[i].box as Rect2).is_equal_approx(shape), "original Temple cover footprint %d" % i)
+		t.eq(preview[i].get("soft", false), obstacles[i].get("soft", false), "the sacred fire pits are shown as hazards")
+	t.eq(preview.filter(func(p): return p.breakable).size(), ArenaMap.breakables_of(original).size(), "the miniature marks each original destructible prop")
+	t.eq(PortraitStage.for_offer(offer), "temple", "the Evolution card uses an original Temple backdrop")
+	t.eq(PortraitStage.for_offer({"arena": "temple"}), "", "a Classic Temple card keeps its old shared view")
+	t.eq(PortraitStage.for_offer({"arena": "ruined_temple", "evolution": true}), "ruined_temple", "legacy Ruined Temple cards retain their own set")
+	var view := SubViewport.new()
+	holder.add_child(view)
+	var scenery := PortraitStage.build(view, "temple", Vector3(9, 0, 0), Vector3.RIGHT)
+	var props := scenery.get_children().filter(func(child): return child.has_meta("voxel_prop"))
+	var meshes := props.map(func(prop): return String(prop.get_meta("voxel_prop")))
+	t.check(meshes.has("colossus") and meshes.has("altar") and meshes.has("brazier_tall"), "the small view uses original Temple assets")
+	t.eq(scenery.find_children("*", "CollisionObject3D", true, false).size(), 1, "the portrait has a stance floor and lightweight scenery")
+	original.queue_free()
+	holder.queue_free()
+	Loc.apply(locale)
 	await get_tree().process_frame
 
 func test_surfaces_and_vent_schedule() -> void:

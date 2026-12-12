@@ -18,6 +18,11 @@ const SETS := {
 		["fallen_column", 5.2, 4.6, 0.85], ["rubble_b", -4.6, 7.4, 1.25],
 		["aqueduct", 0.5, 14.6, 0.72],
 	],
+	"temple": [
+		["colossus", -4.4, 8.0, 0.42], ["altar", 0.7, 7.2, 0.92],
+		["brazier_tall", 3.8, 4.8, 0.90], ["brazier_tall", -4.7, 5.2, 0.81],
+		["fire_pit", 3.0, 8.0, 1.0],
+	],
 	"lava_cave": [
 		["rubble_a", -4.4, 4.6, 1.95], ["rubble_b", 4.7, 5.8, 2.1],
 		["rubble_b", -5.7, 8.2, 3.0], ["rubble_a", 6.4, 11.3, 2.8],
@@ -35,11 +40,12 @@ const SETS := {
 
 static func for_offer(offer: Dictionary) -> String:
 	var map_id := String(offer.get("arena", ""))
-	return map_id if offer.get("evolution") == true and Layout.MAPS.has(map_id) else ""
+	return map_id if offer.get("evolution") == true and SETS.has(map_id) else ""
 
 static func build(view: SubViewport, map_id: String, spot: Vector3, direction: Vector3) -> Node3D:
 	view.own_world_3d = true
-	var spec: Dictionary = Layout.MAPS[map_id]
+	var spec: Dictionary = Layout.MAPS.get(map_id, {})
+	var look: Dictionary = ArenaMap.info(map_id).look
 	var stage := Node3D.new()
 	stage.name = "PortraitStage"
 	view.add_child(stage)
@@ -49,13 +55,13 @@ static func build(view: SubViewport, map_id: String, spot: Vector3, direction: V
 	env.name = "PortraitEnvironment"
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = (spec.fog as Color).darkened(0.24)
+	env.environment.background_color = (look.fog_color as Color).darkened(0.24)
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = (spec.ambient as Color).lightened(0.27)
+	env.environment.ambient_light_color = (look.ambient_color as Color).lightened(0.27)
 	env.environment.ambient_light_energy = 0.85
 	stage.add_child(env)
 	var key := DirectionalLight3D.new()
-	key.light_color = (spec.light as Color).lightened(0.34)
+	key.light_color = (look.sun_color as Color).lightened(0.34)
 	key.light_energy = 1.15
 	key.rotation_degrees = Vector3(-38, -145, 0)
 	stage.add_child(key)
@@ -71,7 +77,7 @@ static func build(view: SubViewport, map_id: String, spot: Vector3, direction: V
 	floor_body.add_child(floor_shape)
 	stage.add_child(floor_body)
 	var boxes := []
-	Layout.stone(boxes, Vector3(0, -0.09, 0), Vector3(72.0, 0.18, 72.0), spec.ground)
+	Layout.stone(boxes, Vector3(0, -0.09, 0), Vector3(72.0, 0.18, 72.0), spec.get("ground", look.ground))
 	_surfaces(boxes, map_id, spec)
 	Layout.batch(stage, "PortraitTerrain", boxes, false)
 	for row: Array in SETS[map_id]:
@@ -103,6 +109,17 @@ static func _surfaces(boxes: Array, map_id: String, spec: Dictionary) -> void:
 				for x in range(-5, 6):
 					var tile: Color = (spec.ground as Color).lerp(spec.moss, 0.27 + 0.11 * posmod(x + z, 4))
 					Layout.stone(boxes, Vector3(x * 1.5, 0.005, -1.5 + z * 1.5), Vector3(1.43, 0.037, 1.43), tile)
+		"temple":
+			for z in 6:
+				for x in range(-4, 5):
+					var tile := Color("a29887").lerp(Color("d4c5ae"), 0.16 + 0.18 * posmod(x + 3 * z, 4))
+					Layout.stone(boxes, Vector3(x * 1.72, 0.004, -2.0 + z * 1.72), Vector3(1.68, 0.04, 1.68), tile)
+			var gold := Color("c09b5b")
+			var ring := Wrath.RING_R * 0.73
+			for i in 16:
+				var a := i * TAU / 16.0
+				Layout.stone(boxes, Vector3(sin(a) * ring, 0.032, 6.4 + cos(a) * ring), Vector3(1.61, 0.019, 0.17), gold, a)
+			Layout.stone(boxes, Vector3(0.0, 0.032, 4.4), Vector3(11.8, 0.018, 0.16), gold)
 		"lava_cave":
 			for i in range(-8, 9):
 				var z := 5.7 + sin(i * 0.62) * 1.15

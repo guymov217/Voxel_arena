@@ -9,7 +9,7 @@ This experiment starts on the `codex/campaign-evolution` branch from `main` at `
 3. Watch for formations, an interrupted heal, a flanking attacker or a slower opponent after injury. The second wave follows its actual encounter id. Of 32 second waves, 18 retain the original opening, eight respond to a wounded first wave and six arrive in sequence.
 4. At slots 49 and 53 the first regular card can offer the centre challenge. Use its checkbox, C or the top gamepad face button. Everyone entering a party must agree within ten seconds. Holding the 3.5 m ring for 12 of the first 20 seconds pays an additional 15% of base pay upon victory. Earlier wins require 60% of the time actually fought. Ignoring it never changes victory.
 5. Return to the coach after a boss to choose a reward. Four preferences guide the draw. Twelve skills have two ranks, with equipped slots at boss wins one, two and four. Earned, unchosen rewards wait in the profile. The trophy wall and loss reports support rematches and practice.
-6. Compare the six new settings. They include forest trees, temple columns, shallow water, ice, vents and a choice of courts for the Dragon. A falling column or tree and the lava event can cost a standing fighter up to six percentage points of vitality once per event, with a one-percent floor. This temporary loss leaves blood, wounds and balance untouched. Water and ice change movement.
+6. Compare the five new settings and the original Temple Court. They include forest trees, sacred fire, shallow water, ice, vents and a choice of courts for the Dragon. A falling tree and the lava event can cost a standing fighter up to six percentage points of vitality once per event, with a one-percent floor. This temporary loss leaves blood, wounds and balance untouched. Water and ice change movement.
 7. Under graphics, switch **Enhanced creature details** independently of the original character quality setting. The Nemean Lion has a sand-coloured coat, dark brown mane and a light muzzle. Sculpt cells still attach to the physical parent voxels. Sound, music, warnings and the first boss introductions can be evaluated separately.
 
 ## Finding the courts
@@ -20,12 +20,12 @@ Check the rules on Continue or in the yard. A saved Original run keeps its curre
 | --- | --- | --- |
 | 9 and 10 | Twilight Forest | Watch the two trees marked with pale bands |
 | 17 and 18 | The Marsh | Compare the shallows with the two raised paths |
-| 25 and 26 | The Shattered Temple | Watch for a falling column between the fixed arches |
+| 25 and 26 | The Temple Court | The original altar, fire pits, polished marble and glowing gold |
 | 33 and 34 | The Lava Cave | Watch the marked vent and the falling rock |
 | 41 and 42 | The Frozen Lake | Brake on ice, then on a rough patch |
 | 64, laps 1 through 5 | The Dragon's Lair | The first card offers the lair. The Colosseum is also available |
 
-Other regular slots rotate the unlocked courts as compatible opponents allow. The first eight encounters and the standard training selector retain their existing arenas. In a party the chosen card determines the map for everyone.
+The original Temple Court can also appear earlier through the classic gate draw. The Shattered Temple remains loadable by its old ID for compatibility. Other regular slots rotate the unlocked courts as compatible opponents allow. The first eight encounters and the standard training selector retain their existing arenas. In a party the chosen card determines the map for everyone.
 
 ## Saves and rollback
 
@@ -39,13 +39,13 @@ Return to the original checkout to resume the original save. The choice **Origin
 godot --headless --path . --import
 godot --headless --fixed-fps 120 --path . -- --test test_campaign_,test_evolution_,test_arena_handshake,test_gate_,test_boss_,test_loc.gd,test_contact_lifetime,test_disarmed_giants,test_court_safety,test_story_wall,test_tactical_injuries,test_mammoth_gore,test_monster_art_variants
 python3 tools/campaign_agent.py --critic --bouts 13 --court twilight_forest --rules evolution --pilots fast --first-seed 3 --seconds 27 --run /tmp/forest.log
-NET_MAP_RECOVER=1 NET_LAG=80 NET_LOSS=2 sh tools/net_map_check.sh ruined_temple
-COURT_ONLY=temple,ruined_temple sh tools/court_gallery.sh
+NET_MAP_EVOLUTION=1 NET_MAP_RECOVER=1 NET_LAG=80 NET_LOSS=2 sh tools/net_map_check.sh temple
+COURT_ONLY=temple,marsh sh tools/court_gallery.sh
 BENCH_ARENA=ruined_temple BENCH_COLLAPSE=1 sh tools/host_bench.sh
 BENCH_ARENA=twilight_forest BENCH_COLLAPSE=1 sh tools/render_load.sh
 E2E=full sh run_tests.sh
 ```
 
-The gallery creates a fresh temporary output folder and prints its location. It uses Godot Compatibility at 960 × 540 and needs a display or xvfb-run. Omit COURT_ONLY to include the Colosseum, the original Temple Court and all six new environments. The two views are matched for comparing scale and surface detail.
+The gallery creates a fresh temporary output folder and prints its location. It uses Godot Compatibility at 960 × 540 and needs a display or xvfb-run. Omit COURT_ONLY to include the Colosseum, the original Temple Court and all five new environments plus the legacy ruined sanctuary. The two views are matched for comparing scale and surface detail.
 
 For debug builds, use a comma-separated value such as `VA_EVOLUTION_OFF=ai,terrain godot --path .`. The available names are `models`, `ai`, `injuries`, `waves`, `ring`, `skills`, `arenas`, `terrain`, `audio`, `presentation` and `story`. Debug launches with these switches write an isolated profile. Local gameplay overrides are ignored in multiplayer. See [campaign pilots](../tools/campaign_agent.md) for comparisons and definitions. Before release, inspect engine output as well as test totals, check the mammoth counter and loss of tusks, profile on target hardware and play with human participants.

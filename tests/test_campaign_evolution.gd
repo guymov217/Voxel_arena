@@ -33,7 +33,8 @@ func test_all_routes_keep_one_of_every_bout_and_an_optional_centre() -> void:
 			won.append(int(cards[(st + draw) % cards.size()].bout))
 		won.sort()
 		t.eq(won, range(1, 65), "all authored opponents remain")
-	for arena_id in ArenaMap.EVOLUTION_MAPS:
+	t.check(not maps.has("ruined_temple"), "new campaign offers use the original temple")
+	for arena_id in GateChoice.COURTS + ["dragon_lair"]:
 		t.check(maps.has(arena_id), "court reached: " + str(arena_id))
 
 func test_warning_gives_time_and_never_delays_a_clear() -> void:

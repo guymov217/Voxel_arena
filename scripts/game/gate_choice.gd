@@ -16,6 +16,9 @@ const Pace := preload("res://scripts/game/campaign_pace.gd")
 const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
 const Story := preload("res://scripts/game/campaign_story.gd")
 const BAND := 8   # a stretch of the ladder: two bosses, six bouts between
+# Only these regular courts enter the chapter draw. The alternate ruined
+# sanctuary still loads by id for older saved fights and network replays.
+const COURTS := ["twilight_forest", "marsh", "temple", "lava_cave", "frozen_lake"]
 const MAP_FROM := 2   # the first stage one of whose cards is fought on a map
 
 ## Bout `b` of the ladder is a boss's.
@@ -173,19 +176,21 @@ static func assign_maps(cards: Array, stage: int, lap: int, previous: String) ->
 		return
 	var chapter := (stage - 1) / BAND
 	var position := (stage - 1) % BAND
-	var available := mini(chapter, 5)
-	var pick := chapter - 1 if chapter <= 5 and position < 2 else ((chapter + position) % available)
+	var available := mini(chapter, COURTS.size())
+	if previous == "ruined_temple":
+		previous = "temple"
+	var pick := chapter - 1 if chapter <= COURTS.size() and position < 2 else ((chapter + position) % available)
 	var card: Dictionary = cards.back()
 	var bout := Ladder.bout(int(card.bout))
 	var foes: Array = (bout.foes + bout.get("late", [])).map(func(f): return f.get("e", f.get("beast", "")))
 	for offset in available:
-		var id: String = ArenaMap.EVOLUTION_MAPS[(pick + offset) % available]
+		var id: String = COURTS[(pick + offset) % available]
 		if not ArenaMap.evolution_compatible(id, foes, lap):
 			continue
 		# Retain a valid repeat when every other unlocked layout is too
 		# narrow for the roster. Prefer the next safe alternative if any.
 		card.arena = id
-		if id != previous or position < 2 and chapter <= 5:
+		if id != previous or position < 2 and chapter <= COURTS.size():
 			return
 
 ## Reliable, compact additions alongside the existing gate tuple, never a client-supplied roster.

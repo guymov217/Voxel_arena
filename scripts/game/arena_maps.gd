@@ -101,14 +101,14 @@ static func is_evolution(id: String) -> bool:
 static func evolution_compatible(id: String, foe_ids: Array, lap := 1) -> bool:
 	if id == "dragon_lair":
 		return foe_ids.size() == 1 and String(foe_ids[0]) == "dragon" and lap <= 5
-	if not is_evolution(id):
+	if id != "temple" and not is_evolution(id):
 		return true
 	for foe in foe_ids:
 		if String(foe) in ["dragon", "hydra"]:
 			return false
 		if lap > 2 and String(foe) in ["cyclops", "giant", "minotaur", "titan", "talos", "elephant", "mammoth", "cerberus", "griffin", "phoenix"]:
 			return false
-		if id in ["twilight_forest", "ruined_temple"] and String(foe) in ["elephant", "mammoth", "griffin", "phoenix"]:
+		if id in ["twilight_forest", "temple", "ruined_temple"] and String(foe) in ["elephant", "mammoth", "griffin", "phoenix"]:
 			return false
 	return true
 
@@ -682,7 +682,7 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 		VoxelArt.place(holder, "colossus", Vector3(sx * 12.2, 0, 8.3), PI)
 	for r in TEMPLE_RUBBLE:
 		VoxelArt.place(holder, r[2], Vector3(r[0], 0, r[1]), r[3])
-	_backdrop_temple(holder, half)
+	_backdrop_temple(arena, holder, half)
 
 ## The heaps of rubble on the Temple Court's ground, [x, z, model, yaw], and the size of each model's pile (half its length, its height, half its width): low piles, solid to a man (he runs into one,
 ## or over it as he does a low wall: the owner, "the things in the middle of the map are to be solid, and a man is to be able to bump into them").
@@ -747,10 +747,10 @@ static func _wall_run(holder: Node3D, half: Vector2) -> void:
 			VoxelArt.place(holder, "column", Vector3(sx * (half.x + 0.7), 0, sz * (half.y + 0.7)), 0.0)
 
 ## What stands round the court against the dusk: cypresses in rows beside the walls, umbrella pines, watch towers with their fires, the porticoes of the sanctuary, obelisks.
-static func _backdrop_temple(holder: Node3D, half: Vector2) -> void:
+static func _backdrop_temple(arena: Arena, holder: Node3D, half: Vector2) -> void:
 	var ring := Node3D.new()
 	ring.name = "Backdrop"
-	holder.add_child(ring)
+	arena.add_child(ring)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4477
 	# Cypresses: two rows along each wall, the near one close (3 to 6 m off the wall), the far one 11 to 17 m off, the trees different in height and a little in girth.

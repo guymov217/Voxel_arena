@@ -330,6 +330,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		k.line = "Same opponent, same prize. Choose your ground."
 	if ArenaMap.is_evolution(String(o.get("arena", ""))) and o.get("diagnostic_fixed_terrain") != true:
 		k.line = ArenaMap.rules_of(o.arena)
+	var temple_card := PortraitStage.for_offer(o) == "temple"
 	var crowd := String(o.get("kind", "")) == "crowd"
 	var bout := int(o.get("bout", stage))
 	var foes := foe_lines(YardPlay.fight_text(stage, players, bout, crowd))
@@ -452,7 +453,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	foot_shade.anchor_bottom = 1.0
 	svc.add_child(foot_shade)
 	var map_id := String(o.get("arena", ""))
-	if ArenaMap.is_evolution(map_id):
+	if temple_card or ArenaMap.is_evolution(map_id):
 		const ArenaMiniature := preload("res://scripts/ui/arena_miniature.gd")
 		var miniature := ArenaMiniature.new(map_id)
 		miniature.name = "ArenaMiniature"
@@ -510,7 +511,8 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var arms := arms_line(specs)
 	if arms != "":
 		info.add_child(UIStyle.label(Loc.t("Armed with: %s") % arms, 14, UIStyle.BRONZE))
-	var description := UIStyle.label(Loc.t(String(k.line)), 14, UIStyle.MUTED)
+	var description := UIStyle.label(_temple_rules() if temple_card else Loc.t(String(k.line)), 14, UIStyle.MUTED)
+	description.name = "CourtDescription"
 	info.add_child(description)
 	if o.get("ring_offer", false) and (not party or host):
 		var accept := CheckBox.new()
@@ -581,6 +583,10 @@ static func _place_portrait_header(header: Control) -> void:
 	header.offset_left = 10
 	header.offset_top = 10
 	header.offset_right = -10
+
+static func _temple_rules() -> String:
+	var footing: float = ArenaMap.info("temple").mods.footing
+	return "%s · %s · %s ×%.2f" % [Loc.t("Floor traps"), Loc.t("Fire"), Loc.t("Footing"), footing]
 
 static func _arena_banner(map_id: String) -> PanelContainer:
 	var banner := PanelContainer.new()

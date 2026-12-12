@@ -52,3 +52,29 @@ func test_rotation_keeps_the_previous_court_only_when_no_other_fits() -> void:
 	cards = [{"bout": 19}, {"bout": 20}]
 	GateChoice.assign_maps(cards, 19, 3, "marsh")
 	t.check(not cards.back().has("arena"), "the oversized griffin stays in the default arena")
+
+func test_original_temple_reaches_both_sides_of_the_campaign_gate() -> void:
+	for stage in [25, 26]:
+		var cards := [{"bout": 25, "kind": "ladder"}, {"bout": 26, "kind": "other"}]
+		GateChoice.assign_maps(cards, stage, 1, "")
+		var offer: Dictionary = cards.back()
+		t.eq(offer.get("arena"), "temple", "the third chapter unlocks the original court")
+		var packet := {"s": stage, "l": 1, "b": [[offer.bout, offer.kind, offer.arena]], "extra": [[]]}
+		var remote: Dictionary = YardPlay.clean_gate(bytes_to_var(var_to_bytes(packet))).b[0]
+		t.check(remote.evolution and remote.arena == "temple", "guests choose the same arena")
+		t.eq(ArenaMap.half_of(remote.arena), Vector2(15, 11), "original play area")
+		t.eq(ArenaMap.sky_of(remote.arena), "evening", "original dusk")
+		t.eq(ArenaMap.mods_of(remote.arena).footing, 0.85, "polished marble")
+		t.eq(ArenaMap.pits_of(remote.arena).size(), 2, "both sacred fires")
+		t.eq(ArenaMap.hazards_of(remote.arena)[0].type, "wrath", "the original burning gold")
+	for foe in ["dragon", "hydra", "elephant", "mammoth", "griffin", "phoenix"]:
+		t.check(not ArenaMap.evolution_compatible("temple", [foe]), "keep oversized rosters outside the new draw")
+	t.eq(ArenaMap.clean_choice("ruined_temple"), "ruined_temple", "older fights still resolve their original map")
+
+func test_the_campaign_uses_a_distinct_sky_for_each_landscape() -> void:
+	var skies := []
+	for id in GateChoice.COURTS + ["dragon_lair"]:
+		var look: Dictionary = ArenaMap.info(id).look
+		t.check(not skies.has(look.sky.top_color), "distinct sky for %s" % id)
+		skies.append(look.sky.top_color)
+		t.check(look.sun_color != look.ambient_color, "sun and fill have separate colours")

@@ -27,6 +27,7 @@ uniform float rake = 1.0;                // 0: no raked rings (paving, the other
 // A rectangular campaign court uses the value and grain of the ground
 // textures with its own palette. The Colosseum keeps the original colour.
 uniform vec4 court_ground : source_color = vec4(0.0);
+uniform int court_kind = 0;
 varying vec3 wpos;
 
 float hash(vec2 p) {
@@ -164,7 +165,31 @@ void fragment() {
 	if (court_ground.a > 0.0) {
 		float value = dot(col, vec3(0.30, 0.55, 0.15));
 		float patina = smoothstep(0.30, 0.72, fbm(p * 0.38 + 12.0));
-		col = court_ground.rgb * (0.52 + 1.82 * value + 0.53 * patina) * mix(1.0, vj, 0.84);
+		vec3 pigment = court_ground.rgb;
+		float broken = fbm(cp * 1.8 + 12.0);
+		if (court_kind == 1) {
+			// Moss encroaches on a trodden, uneven track.
+			float path = abs(cp.y + sin(cp.x * 0.56) * 0.71 + (broken - 0.5) * 3.0);
+			float moss = smoothstep(0.28, 0.61, 0.4 * patina + 0.45 * broken + 0.25 * smoothstep(0.3, 2.9, path));
+			pigment = mix(vec3(0.148, 0.095, 0.058), vec3(0.061, 0.094, 0.028), moss);
+			// Ochre leaves gather on the fringes of the trail in uneven drifts.
+			float drift = smoothstep(0.52, 0.74, broken) * smoothstep(0.52, 1.6, path);
+			float leaf = step(0.91, hash(floor(cp * 9.0))) * drift;
+			pigment = mix(pigment, vec3(0.29, 0.16, 0.043), leaf * vk);
+			pigment *= 0.83 + 0.38 * hv * vk + 0.17 * (1.0 - vk);
+		} else if (court_kind == 4 || court_kind == 6) {
+			// Ash, fissures, and darkened foot traffic between dry patches.
+			float ash = smoothstep(0.33, 0.73, 0.52 * broken + 0.48 * patina);
+			float vein = abs(vnoise(cp * 0.33 + broken * 0.12) - 0.49);
+			pigment *= mix(vec3(0.69,0.73,0.77), vec3(1.20,1.13,1.02), ash);
+			pigment *= court_kind == 4 ? vec3(0.62,0.64,0.68) : vec3(0.77,0.79,0.82);
+			pigment *= 0.54 + 0.46 * smoothstep(0.002, 0.018, vein);
+		} else if (court_kind == 5) {
+			// Patchy blue-grey hardpack under a windblown dusting.
+			float crust = smoothstep(0.28, 0.68, 0.53 * broken + 0.47 * patina);
+			pigment *= mix(vec3(0.55,0.60,0.66), vec3(1.15,1.16,1.15), crust);
+		}
+		col = pigment * (0.63 + 1.35 * value + 0.49 * patina) * mix(1.0, vj, 0.78);
 	}
 	ALBEDO = col * tint;
 	ROUGHNESS = mix(0.95, 0.88, k) - 0.12 * damp;
