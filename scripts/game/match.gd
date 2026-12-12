@@ -481,6 +481,8 @@ func _setup(opts: Dictionary) -> void:
 		for b in ArenaMap.breakables_of(arena):
 			(b as Breakable).diagnostic_fixed = true
 	_evolution_terrain = arena.get_meta("evolution_terrain") if arena.has_meta("evolution_terrain") else null
+	if _map_id == "twilight_forest" and role != "guest" and _evolution_terrain != null:
+		items.forest_cover = _evolution_terrain.holder
 	_evolution_sections.clear()
 	_timber.clear()
 	_timber_last.clear()

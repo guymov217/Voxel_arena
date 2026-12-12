@@ -4,23 +4,30 @@ extends Node
 
 var t
 
-func _launch(kind: String, gap: float, target := false) -> Array:
+func _launch(kind: String, gap: float, target := false, strength := 1.0, power := 1.0) -> Array:
 	var m := Match.new()
 	add_child(m)
-	m.setup({"mode":"training", "headless":true, "training":{"enemy":"none"}, "decrees":[], "hazards":[], "seed":5, "loadout":{"main":kind, "off":""}})
+	m.setup({"mode":"training", "headless":true, "training":{"enemy":"none"}, "decrees":[], "hazards":[], "seed":5, "mods":{"strength":strength}, "loadout":{"main":kind, "off":""}})
 	var at := Vector3(0, 1.3, gap - 6.0)
-	var inp := {"look":{"yaw":0.0, "pitch":0.0}, "aimFrom":Vector3(0, 2, -8), "aimAt":at, "charging":1.0}
+	var inp := {"look":{"yaw":0.0, "pitch":0.0}, "aimFrom":Vector3(0, 2, -8), "aimAt":at}
 	m.me.drive = func(_e): return inp
+	var impacts := []
+	var w: Weapon = m.me.f.weapons.R
 	if target:
 		var e = m.spawn_fighter({"kind":"bot", "name":"Target", "team":1, "pos":Vector3(0, 0.1, at.z), "yaw":PI, "loadout":{}})
 		e.erase("bot")
 		e.drive = func(_e): return {}
-	for i in 140:
+		m.combat.hit.connect(func(h):
+			if h.char == e.f and h.get("weapon") == w and h.get("thrown", false):
+				impacts.append(h.J))
+	for i in 150:
+		var charge := power - (149 - i) / 132.0
+		if charge > 0.0:
+			inp.charging = charge
 		await get_tree().physics_frame
-	var w: Weapon = m.me.f.weapons.R
 	inp.erase("charging")
 	inp.throw = true
-	inp.throwPower = 1.0
+	inp.throwPower = power
 	seed(18)
 	for i in 26:
 		await get_tree().physics_frame
@@ -28,7 +35,7 @@ func _launch(kind: String, gap: float, target := false) -> Array:
 		if w.thrown_t > 0.0:
 			break
 	t.check(w.holder == null and w.thrown_t > 0.0, "%s released" % kind)
-	return [m, w, at]
+	return [m, w, at, impacts]
 
 func _check_flight(kind: String, gap: float, ceiling: float, turns: float) -> void:
 	var sample := await _launch(kind, gap)
@@ -83,3 +90,26 @@ func test_first_contact_restores_ordinary_physics() -> void:
 	t.check(contact, "the weapon meets the target's physical body")
 	t.eq(w.direct_flight, 0.0, "normal gravity resumes on contact")
 	sample[0].queue_free()
+
+func test_heavy_throw_charge_changes_reach_and_actual_impact() -> void:
+	var previous_speed := 0.0
+	var previous_lift := 0.0
+	var previous_impact := 0.0
+	for power in [0.30, 0.65, 1.0]:
+		var sample := await _launch("warhammer", 6, true, 1.87, power)
+		var w: Weapon = sample[1]
+		var impacts: Array = sample[3]
+		var speed := w.linear_velocity.length()
+		t.check(speed > previous_speed and w.direct_flight > previous_lift, "charging increases speed and duration of flat flight")
+		previous_speed = speed
+		previous_lift = w.direct_flight
+		for i in 140:
+			await get_tree().physics_frame
+			if not impacts.is_empty():
+				break
+		var impact := float(impacts.front()) if not impacts.is_empty() else 0.0
+		t.check(impact > previous_impact and impact <= 90.0, "a stronger throw hits harder at 6 m (%.2f vs %.2f)" % [impact, previous_impact])
+		previous_impact = impact
+		sample[0].queue_free()
+		await get_tree().process_frame
+		await get_tree().physics_frame

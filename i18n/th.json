@@ -3306,7 +3306,7 @@
  "A cosmetic finish for this boss and campaign lap.": "ลวดลายตกแต่งถ้วยของบอสนี้ในรอบแคมเปญนี้",
  "A head injury ended your fight. Cover your head during the wind-up.": "บาดแผลที่ศีรษะทำให้คุณพ่ายแพ้ ป้องกันศีรษะตอนศัตรูเงื้อ",
  "A heart wound ended your fight. Protect your chest on the approach.": "แผลที่หัวใจทำให้คุณพ่ายแพ้ ป้องกันหน้าอกขณะเข้าประชิด",
- "A marked circle warns of falling rock. Hot ground briefly slows anyone who crosses it.": "วงเตือนแสดงจุดที่หินจะตก พื้นร้อนทำให้ผู้ที่เดินผ่านช้าลงชั่วครู่",
+ "Leave the circle before the rock hits. Hot ground burns and slows you.": "ออกจากวงก่อนที่หินจะตกถึงพื้น พื้นร้อนทำให้คุณบาดเจ็บและเคลื่อนที่ช้าลง",
  "A personal best of %d blocks in one fight!": "สถิติใหม่ ป้องกัน %d ครั้งในศึกเดียว!",
  "A trophy for defeating %s stands in the yard.": "ถ้วยรางวัลจากการชนะ %s ตั้งอยู่ที่ลาน",
  "After a second without sprinting or an active enemy within 4 m, recover %d%% more stamina.": "เมื่อไม่วิ่งเร็วและไม่มีศัตรูที่ยังสู้ได้ในระยะ 4 ม. นานหนึ่งวินาที จะฟื้นกำลังเร็วขึ้น %d%%",

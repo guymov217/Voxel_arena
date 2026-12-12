@@ -806,6 +806,16 @@ static func kick_sweep(J: float, moving: bool, tired: bool, stagger: float, kick
 	var size := clampf(maxf(1.0, kicker_s) / maxf(1.0, victim_s), 0.0, 1.0) if kick_size_on else 1.0   # (men are all a man's size here: only the giants and the big beasts are bigger)
 	return ((0.12 if moving else 0.0) + (0.12 if tired else 0.0) + 0.15 * stagger) * clampf(J / 22.0, 0.2, 1.0) * size * size
 
+# Travel already reflects the thrower's strength, grip and wind-up.
+# A turn changes the face that hits, not the launch speed. Ease into the
+# existing 90 point ceiling so two heavy throws still differ near it.
+static func throw_impact(mass_kg: float, travel_speed: float) -> float:
+	var score := (0.5 + mass_kg) * travel_speed * 0.95
+	if score <= 60.0:
+		return score
+	var excess := score - 60.0
+	return 60.0 + 30.0 * excess / (30.0 + excess)
+
 func _blow(g: Dictionary) -> Dictionary:
 	# An earlier contact in the same batch can remove a participant.
 	if not is_instance_valid(g.vic) or not is_instance_valid(g.att):
@@ -817,6 +827,7 @@ func _blow(g: Dictionary) -> Dictionary:
 	var p: Vector3 = g.p
 	var att = g.att
 	var is_weapon: bool = att is Weapon
+	var flying_gear: bool = is_weapon and att.holder == null and att.thrown_t > 0.0 and not att.is_hazard and not att.design.has("prop")
 	# A large backswing can cross a nearby player's head while the gauge
 	# still promises time to react. Preserve physical contact and parries,
 	# but deal no damage from drawing back or lowering the arms to recover.
@@ -971,11 +982,15 @@ func _blow(g: Dictionary) -> Dictionary:
 	elif is_weapon and att.thrown_t > 0.0 and not att.is_hazard:
 		# Thrown: the blow is its momentum, in proportion to how hard it was thrown (the speed
 		# it lands at) and to how heavy it is; a dagger stings, a hammer flattens.
-		J = minf(90.0, (0.5 + att.mass) * speed * 0.95)
+		if flying_gear:
+			speed = (_lin(att) - _lin(vic)).length()
+			J = throw_impact(att.mass, speed)
+		else:
+			J = minf(90.0, (0.5 + att.mass) * speed * 0.95)
 		if att.is_shield:
 			J *= 0.5   # a flat board spinning in: it knocks a man about more than it breaks him
 		heavy = clampf((att.mass * speed - 20.0) / 40.0, 0.0, 1.0)
-	if is_weapon:
+	if is_weapon and not flying_gear:
 		# The same rules for every weapon, whoever made it (user: any weapon a man can build, and
 		# the cleverest wins): nothing is scaled for being a named preset (each carried a hidden
 		# multiplier of its own, and a weapon reshaped at the forge kept it).
@@ -1104,14 +1119,15 @@ func _blow(g: Dictionary) -> Dictionary:
 	# The trainer's blow: a man taught to put his weight behind it hits harder; and strength
 	# (the arm's drive) puts half of itself behind every blow too.
 	if attacker and "mods" in attacker and not bite:
-		J *= float(attacker.mods.get("blow", 1.0)) * (1.0 + 0.5 * (float(attacker.mods.get("strength", 1.0)) - 1.0))
+		var drive := 1.0 if flying_gear else 1.0 + 0.5 * (float(attacker.mods.get("strength", 1.0)) - 1.0)
+		J *= float(attacker.mods.get("blow", 1.0)) * drive
 	# A foe of a party's bout lands a little harder for each friend (Data.duel), a bite and a kick as a blade (and the cap on what a blow may take with it: "might").
 	var foe_k := clampf(float(attacker.foe_dmg), 1.0, 3.0) if attacker != null and "foe_dmg" in attacker else 1.0
 	if attacker is Fighter and attacker.boss_phase == 3:
 		foe_k = minf(3.0, foe_k * 1.10)
 	J *= foe_k
 	# Both arms behind the haft: a fifth more behind the blow.
-	if attacker and "two_handed" in attacker and attacker.two_handed and not bite and att is Weapon:
+	if attacker and "two_handed" in attacker and attacker.two_handed and not bite and att is Weapon and not flying_gear:
 		J *= TWO_HAND_BLOW
 	if attacker and not (attacker is Beast) and "S" in attacker and float(attacker.S) >= 1.8:
 		J *= Fighter.GIANT_BLOW

@@ -48,7 +48,7 @@ const MAPS := {
 		"half": Vector2(17, 13), "sky": "evening", "ground": Color("#3e3833"), "edge": Color("#9d8465"), "moss": Color("#b49c80"),
 	},
 	"lava_cave": {
-		"name": "The Lava Cave", "rules": "A marked circle warns of falling rock. Hot ground briefly slows anyone who crosses it.",
+		"name": "The Lava Cave", "rules": "Leave the circle before the rock hits. Hot ground burns and slows you.",
 		"half": Vector2(18, 14), "sky": "evening", "ground": Color("#3b3836"), "edge": Color("#4b3837"), "moss": Color("#876151"),
 		"light": Color("#e9e5dc"), "ambient": Color("#a4b4c3"), "fog": Color("#494952"), "depth": 0.008,
 		"rotation": Vector3(-58, 38, 0), "energy": 1.24, "fill": 0.71, "exposure": 0.95,

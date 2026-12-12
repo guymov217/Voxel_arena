@@ -3306,7 +3306,7 @@
  "A cosmetic finish for this boss and campaign lap.": "このボスと現在の周回に対応する外見用の仕上げです。",
  "A head injury ended your fight. Cover your head during the wind-up.": "頭部の負傷で敗北しました。攻撃の予備動作が見えたら頭を守りましょう。",
  "A heart wound ended your fight. Protect your chest on the approach.": "心臓の負傷で敗北しました。近づくときは胸を守りましょう。",
- "A marked circle warns of falling rock. Hot ground briefly slows anyone who crosses it.": "印のついた円の中に岩が落ちます。熱い地面を通ると、一時的に足が遅くなります。",
+ "Leave the circle before the rock hits. Hot ground burns and slows you.": "岩が落ちる前に円の外へ。熱い地面ではダメージを受け、移動速度が低下します。",
  "A personal best of %d blocks in one fight!": "1試合で%d回防御し、自己記録を更新しました！",
  "A trophy for defeating %s stands in the yard.": "%sを倒した記念のトロフィーが中庭に飾られています。",
  "After a second without sprinting or an active enemy within 4 m, recover %d%% more stamina.": "ダッシュせず、4 m以内に戦闘可能な敵がいない状態が1秒続くと、スタミナ回復量が%d%%増える。",

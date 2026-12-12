@@ -9,7 +9,7 @@ func _grove(draw := false) -> Match:
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode":"training", "arena":"twilight_forest", "seed":11, "headless":not draw,
-		"decrees":[], "hazards":[], "training":{"enemy":"none", "respawn":false}})
+		"decrees":[], "hazards":[], "training":{"enemy":"none", "respawn":false, "immortal":false}})
 	m.time = 6.0
 	return m
 
@@ -83,7 +83,7 @@ func test_early_hit_releases_a_real_log_without_arming_a_hazard() -> void:
 	m.queue_free()
 	await _frames(2)
 
-func test_actual_contact_after_the_warning_debits_once_and_a_dodge_is_safe() -> void:
+func test_actual_contact_after_the_warning_hurts_once_and_a_dodge_is_safe() -> void:
 	var masses := []
 	for h in [0.52, 1.82, 1.0]:
 		var m := _grove()
@@ -100,23 +100,28 @@ func test_actual_contact_after_the_warning_debits_once_and_a_dodge_is_safe() -> 
 		var area = m._evolution_terrain
 		t.check(area.event.get("phase") == "warn" and tree.log == null, "the tree creaks before it detaches")
 		await _frames(190)
-		t.check(is_instance_valid(tree.log) and f.court_vitality_loss == 0.0, "standing in the lane while the crown is overhead does not hurt")
+		t.check(is_instance_valid(tree.log) and f.blood == 100.0 and f.vitality() == 1.0, "standing in the lane while the crown is overhead does not hurt")
 		if h == 1.0:
 			f.teleport(base + Vector3(3.25, 0, 2.3))
-		await _frames(145)
-		var loss := f.court_vitality_loss
+		var down := false
+		for i in 145:
+			await get_tree().physics_frame
+			down = down or f.state == "down"
+		var loss := (100.0 - f.blood) / 100.0
+		t.check(is_equal_approx(1.0 - f.vitality(), loss) and f.court_vitality_loss == 0.0, "health bar and blood agree without a second debit")
+		t.eq(down, h != 1.0, "a solid impact knocks the fighter down, a dodge does not")
 		if h == 1.0:
 			t.eq(loss, 0.0, "dodging the actual trunk avoids all damage")
 		else:
-			t.check(loss > 0.0 and loss <= 0.30, "the body hit causes a bounded debit after the old timer expired")
+			t.check(loss > 0.30 and loss <= Terrain.TIMBER_MAX, "the heavy shaft causes one bounded hit after the old timer expired")
 			masses.append(tree.log.mass)
 		await _frames(245)
-		t.eq(f.court_vitality_loss, loss, "additional contacts and settled wood cannot score another hit")
+		t.eq((100.0 - f.blood) / 100.0, loss, "additional contacts and settled wood cannot score another hit")
 		t.check(f.state != "down", "no repeated knockdown")
 		print("FOREST cut=%.2f mass=%.1f loss=%.4f" % [h, tree.log.mass, loss])
 		m.queue_free()
 		await _frames(2)
-	t.check(masses[0] > masses[1], "a lower cut releases more mass")
+	t.check(masses[0] >= 380.0 and masses[1] >= 229.0 and masses[0] > masses[1], "a lower cut releases more mass")
 	t.check(Terrain.timber_loss(masses[0], 4.0) > Terrain.timber_loss(masses[1], 4.0), "at equal speed heavier wood hits harder")
 	t.check(Terrain.timber_loss(masses[1], 6.0) > Terrain.timber_loss(masses[1], 4.0), "speed matters independently of mass")
 
@@ -130,9 +135,9 @@ func test_a_falling_tree_can_hit_a_beast_and_a_guest_receives_the_same_loss() ->
 	await _frames(120)
 	b.struck(base + Vector3(-0.26, 0.7, 0), 140, Vector3.RIGHT)
 	await _frames(395)
-	var loss: float = victim.f.court_vitality_loss
-	t.check(loss > 0.0 and loss <= 0.30, "falling wood made actual contact with a grounded beast")
-	t.eq(m.me.f.court_vitality_loss, 0.0, "a nearby fighter out of the path is safe")
+	var loss: float = (100.0 - victim.f.blood) / 100.0
+	t.check(loss > 0.0 and loss <= Terrain.TIMBER_MAX, "falling wood made actual contact with a grounded beast")
+	t.eq(m.me.f.blood, 100.0, "a nearby fighter out of the path is safe")
 	var packet: Dictionary = bytes_to_var(var_to_bytes(m._evolution_terrain.packet()))
 	var guest := Match.new()
 	add_child(guest)
@@ -142,7 +147,12 @@ func test_a_falling_tree_can_hit_a_beast_and_a_guest_receives_the_same_loss() ->
 	var remote = guest.spawn_beast({"id":victim.id, "beast":"bull", "team":1, "pos":Vector3(4, 0.1, 0), "yaw":PI})
 	guest.guest_message("mapb", packet)
 	guest.guest_message("mapb", packet)
-	t.check(is_equal_approx(remote.f.court_vitality_loss, loss), "repeated forest ledger packets apply the same debit once")
+	t.eq(remote.f.blood, 100.0, "a terrain message never simulates a second impact")
+	var snapshot: Array = bytes_to_var(var_to_bytes(m.snapshot()))
+	guest.apply_snapshot(snapshot)
+	guest.apply_snapshot(snapshot)
+	t.check(absf(remote.f.blood - victim.f.blood) <= 0.051, "the regular absolute health snapshot includes the hit exactly once")
+	t.check(absf(remote.f.vitality() - victim.f.vitality()) < 0.001, "host and guest share the same remaining life")
 	guest.queue_free()
 	m.queue_free()
 	await _frames(2)

@@ -7,8 +7,10 @@ const RINGS := 6
 const CELLS := 9
 const FAILURE := 7
 const HEIGHT := 5.6
-const CROWN_MASS := 96.0
-const CELL_MASS := 2.1
+# The fork and crown are always attached. Only wood above the fracture
+# contributes to the mass carried by the solver.
+const CROWN_MASS := 192.0
+const CELL_MASS := 4.2
 
 class Trunk extends RigidBody3D:
 	var impacts := {}

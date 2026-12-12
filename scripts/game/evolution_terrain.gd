@@ -11,6 +11,10 @@ const LAVA_START := 12.0
 const LAVA_PERIOD := 16.0
 const SAFE_RADIUS := 4.0
 const COURT_HIT := 0.06
+const LAVA_CENTER := 0.36
+const LAVA_RIM := 0.12
+const LAVA_HEAT := 0.06
+const TIMBER_MAX := 0.45
 const COURT_FLOOR := 0.01
 const COURT_ACTOR_LIMIT := 32
 
@@ -84,10 +88,12 @@ func advance(m, dt: float) -> void:
 			_timber_contacts(m)
 		if m.tick % 4 == 0:
 			_forest_warnings(m)
+	var landing := false
 	if not event.is_empty() and left <= 0.0:
+		landing = event.kind == "lava" and event.phase == "warn"
 		_resolve(m)
 	if not event.is_empty():
-		_apply_court_hazard(m)
+		_apply_court_hazard(m, landing)
 	if m.over or not event.is_empty() or map_id not in ["frozen_lake", "lava_cave"]:
 		return
 	if map_id == "lava_cave" and m.time >= _next_lava:
@@ -208,32 +214,56 @@ func _set_event(m, next: Dictionary, duration: float) -> void:
 	_rebuild(m, true)
 	m.evolution_map_publish(packet())
 
-func _apply_court_hazard(m) -> void:
-	if m.role == "guest" or m.mode != "campaign" or not m.evolution or m.hold or m.coming > 0 or not _may_warn(m):
+# Protect the opening lineup. Later reinforcements and training respawns
+# must not make everyone already on the court immune to a falling object.
+func _can_impact(m) -> bool:
+	return not m.hold and m.start_coming == 0 and m.opening_foes.is_empty() and _may_warn(m)
+
+func _apply_court_hazard(m, landing: bool) -> void:
+	if m.role == "guest" or not _can_impact(m):
 		return
-	var kind = event.get("kind")
-	if kind not in ["lava", "fall"] or (kind == "fall" and map_id == "twilight_forest"):
+	var lava: bool = map_id == "lava_cave" and event.kind == "lava"
+	if lava:
+		if event.phase != "active":
+			return
+	elif event.kind != "fall" or map_id != "ruined_temple" or m.mode != "campaign" or not m.evolution or m.coming > 0:
 		return
-	var active: bool = event.get("phase") == "active"
 	var changed := false
 	for e in m.entities:
 		var f = e.f
 		if _court_resolved.has(e.id) or not is_instance_valid(f) or not is_instance_valid(f.torso):
 			continue
+		var p := _xz(f.torso.global_position)
+		if lava and p.distance_squared_to(event.at) > VENT_RADIUS * VENT_RADIUS:
+			continue
 		if _court_protected(f):
 			_court_resolved[e.id] = true
 			continue
-		var p := _xz(f.torso.global_position)
-		if not active or _near_entry(p):
+		if event.phase != "active" or _near_entry(p):
 			continue
-		var center: Vector2 = event.at if kind == "lava" else Geometry2D.get_closest_point_to_segment(p, event.at, event.to)
-		var radius: float = VENT_RADIUS if kind == "lava" else event.width
-		if p.distance_squared_to(center) > radius * radius:
-			continue
-		_court_resolved[e.id] = true
-		changed = _debit(e, COURT_HIT) or changed
+		if lava:
+			# One rock per warning. A fighter who arrives later touches just
+			# the cooling ground and cannot trigger another landing.
+			var weight := 1.0 - p.distance_to(event.at) / VENT_RADIUS
+			var amount := lerpf(LAVA_RIM, LAVA_CENTER, weight) if landing else LAVA_HEAT
+			_court_resolved[e.id] = true
+			_body_impact(f, amount, 0.85 if landing and weight >= 0.5 else 0.0)
+		elif p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, event.at, event.to)) <= event.width * event.width:
+			_court_resolved[e.id] = true
+			changed = _debit(e, COURT_HIT) or changed
 	if changed:
 		_publish_losses(m)
+
+# The HUD, physical condition, training recovery and multiplayer snapshots
+# all use blood. Never subtract this hit again through the column ledger.
+static func _body_impact(f: Fighter, amount: float, down: float) -> void:
+	# Avoid permanent collapse from a single environmental hit. Do not heal
+	# anyone already below the standing threshold or start a bleeding wound.
+	var reserve := 22.0 if f is Beast else (Fighter.GIANT_STAND_BLOOD + 1.0 if f.giant_foe() else 15.0)
+	f.blood -= minf(amount * 100.0, maxf(0.0, f.blood - reserve))
+	f.stagger = maxf(f.stagger, minf(0.75, amount * 2.0))
+	if down > 0.0 and not f is Beast and f.S < 1.5 and f.state == "stand":
+		f.knock_down(down)
 
 func _debit(e, amount: float) -> bool:
 	if not _court_losses.has(e.id) and _court_losses.size() >= COURT_ACTOR_LIMIT:
@@ -250,13 +280,13 @@ func _publish_losses(m) -> void:
 	m.evolution_map_publish(packet())
 
 static func timber_loss(mass: float, speed: float) -> float:
-	return clampf(mass * speed * speed / 34000.0, 0.0, 0.30)
+	return clampf(mass * speed * speed / 34000.0, 0.0, TIMBER_MAX)
 
 # A contact can knock someone off their feet during the physics step. Use
 # the state immediately before that step for the normal safety exclusions.
 func _snapshot_standing(m, tree) -> void:
 	tree.eligible.clear()
-	if m.hold or m.coming > 0 or not _may_warn(m):
+	if not _can_impact(m):
 		return
 	for e in m.entities:
 		var f = e.f
@@ -264,14 +294,13 @@ func _snapshot_standing(m, tree) -> void:
 			tree.eligible[f.get_instance_id()] = true
 
 func _timber_contacts(m) -> void:
-	var changed := false
 	for i in range(_falling.size() - 1, -1, -1):
 		var tree = _falling[i]
 		if not is_instance_valid(tree) or not is_instance_valid(tree.log):
 			_falling.remove_at(i)
 			continue
 		var body = tree.log
-		if not body.impacts.is_empty() and not m.hold and m.coming <= 0 and _may_warn(m):
+		if not body.impacts.is_empty() and _can_impact(m):
 			for e in m.entities:
 				if not is_instance_valid(e.f) or not e.f.alive:
 					continue
@@ -281,10 +310,7 @@ func _timber_contacts(m) -> void:
 				tree.struck[id] = true
 				if tree.eligible.has(id):
 					var amount := timber_loss(body.mass, body.impacts[id])
-					if _debit(e, amount):
-						changed = true
-						if amount >= 0.12 and not e.f is Beast and e.f.state == "stand" and e.f.S < 1.5:
-							e.f.knock_down(0.65)
+					_body_impact(e.f, amount, 0.95 if amount >= 0.12 else 0.0)
 		body.impacts.clear()
 		if visuals and body.landed and not tree.sounded:
 			tree.sounded = true
@@ -293,8 +319,6 @@ func _timber_contacts(m) -> void:
 			_falling.remove_at(i)
 		else:
 			_snapshot_standing(m, tree)
-	if changed:
-		_publish_losses(m)
 
 static func _court_protected(f) -> bool:
 	if f.state != "stand" or not _grounded(f) or f.petrified or f.limp or not f.can_stand() or f.dying > 0.0 or f.kneeling:
@@ -334,7 +358,8 @@ func _resolve(m) -> void:
 				var prop := _fall_prop
 				_fall_prop = null
 				# Clear the collision only after the warning. Guests receive the fall before the prop's removal.
-				var safe := _may_warn(m) and _safe_segment(m, previous.at, previous.to)
+				# Trees protect each fighter individually at actual contact.
+				var safe := _may_warn(m) and (map_id == "twilight_forest" or _safe_segment(m, previous.at, previous.to))
 				_set_event(m, _active(previous) if safe else {}, FALL_TIME)
 				if is_instance_valid(prop):
 					if safe and is_instance_valid(prop.timber):
@@ -343,7 +368,9 @@ func _resolve(m) -> void:
 					prop.finish_map_fall()
 				return
 			"lava":
-				if _may_warn(m) and _safe_point(m, previous.at):
+				# Once warned, a nearby fallen actor cannot cancel the rock
+				# over everyone else. Protection is checked per target.
+				if _may_warn(m) and not _near_entry(previous.at):
 					_set_event(m, _active(previous), 2.0)
 					return
 			"ice":
@@ -358,7 +385,7 @@ static func _active(previous: Dictionary) -> Dictionary:
 
 func _safe_fall(m, prop: Breakable, p: Vector2, dir: Vector2, length: float, width: float) -> bool:
 	var to := p + dir * length
-	if not _safe_segment(m, p, to):
+	if not is_instance_valid(prop.timber) and not _safe_segment(m, p, to):
 		return false
 	var h := ArenaMap.half_of(map_id) - Vector2.ONE * (width + 2.1)
 	if absf(to.x) > h.x or absf(to.y) > h.y:

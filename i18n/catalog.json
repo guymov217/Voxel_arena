@@ -10011,8 +10011,8 @@
 "A heart wound ended your fight. Protect your chest on the approach.": [
 "scripts/game/story_lesson.gd:103"
 ],
-"A marked circle warns of falling rock. Hot ground briefly slows anyone who crosses it.": [
-"scripts/game/evolution_arenas.gd:48"
+"Leave the circle before the rock hits. Hot ground burns and slows you.": [
+"scripts/game/evolution_arenas.gd:51"
 ],
 "A personal best of %d blocks in one fight!": [
 "scripts/game/campaign_story.gd:172"
@@ -10310,7 +10310,7 @@
 "scripts/game/campaign_pace.gd:5"
 ],
 "The Lava Cave": [
-"scripts/game/evolution_arenas.gd:48"
+"scripts/game/evolution_arenas.gd:51"
 ],
 "The Marsh": [
 "scripts/game/evolution_arenas.gd:38"

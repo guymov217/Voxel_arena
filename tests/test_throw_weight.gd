@@ -45,5 +45,16 @@ func test_the_weight_against_the_arm_takes_a_share_of_the_speed_and_a_light_weap
 
 func test_a_throw_of_a_very_heavy_weapon_by_an_untrained_man_does_not_land_with_the_most_there_is() -> void:
 	var wh: Array = await _throw("warhammer", 1.0)
-	var J: float = minf(90.0, (0.5 + float(wh[1])) * float(wh[0]) * 0.95)
+	var J: float = Combat.throw_impact(wh[1], wh[0])
 	t.check(J < 85.0, "it lands with %.0f (the most a throw has is 90)" % J)
+
+func test_launch_cap_preserves_charge_and_aim() -> void:
+	var f := Fighter.new()
+	f.mods = {"strength": 3.0}
+	f.stamina = 100.0
+	var at := Vector3(0, 0, 10)
+	var full := f.launch_velocity(Vector3.ZERO, at, 1.0, 1.0)
+	var half := f.launch_velocity(Vector3.ZERO, at, 1.0, 0.5)
+	t.check(is_equal_approx(full.length(), 38.0), "a fully charged throw respects the speed cap")
+	t.check(half.is_equal_approx(full * 0.65), "half charge scales speed without changing aim at the cap")
+	f.free()

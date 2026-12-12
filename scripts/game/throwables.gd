@@ -162,11 +162,33 @@ func _near(p: Vector3, r: float) -> Array:
 	out.sort_custom(func(a, b): return a.d < b.d)
 	return out
 
+## A blast can remove wood from an exposed surface. Probe each marked
+## tree once, including the new face of a notch, with the normal falloff.
+func _blast_wood(p: Vector3, radius: float, power: float) -> void:
+	for b in ArenaMap.breakables_of(m.arena):
+		if not is_instance_valid(b) or b.broken or not is_instance_valid(b.timber):
+			continue
+		var target: Vector3 = b.global_position
+		var size: Vector3 = b.get_meta("map_size")
+		target.y += clampf(p.y - target.y, 0.05, size.y - 0.05)
+		if target.distance_to(p) > radius + size.x:
+			continue
+		# A notch may already reach past the centre of the trunk.
+		var dir := (target - p).normalized()
+		var ray := PhysicsRayQueryParameters3D.create(p, target + dir * size.x, VoxelPart.LAYER_WORLD)
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.get("collider") != b:
+			continue
+		var force := power * pow(maxf(0.0, 1.0 - p.distance_to(hit.position) / radius), 1.5)
+		b.struck(hit.position, force, dir)
+
 ## A blast: every part of everyone in reach takes a blow on the side turned to it, harder the
 ## closer it is, and what was right where it went off is blown away.
 func blast(p: Vector3, radius := 3.5, power := 24.0, owner_ = null) -> void:
 	# The crater it blows out of what it went off against (a thunder pot's, 0.24 m wide); a
 	# part farther off loses less, and none half a metre away.
+	if m is Match and m.role != "guest" and is_instance_valid(m.items) and m.items.forest_cover != null and radius > 0.0:
+		_blast_wood(p, radius, power)
 	var rb := 0.06 + 0.006 * power
 	for e in m.entities:
 		var c = e.f
@@ -1118,7 +1140,7 @@ func _nail_hits_tick() -> void:
 		part.apply_impulse(hd * 0.9, entry - part.global_position)
 
 var _arrow_pierced := false   # the arrow in `_dart` stays in the man it has gone through (a bodkin)
-func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1.0) -> void:
+func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1.0, blocked := false) -> void:
 	# A nail only wounds what it actually met: one that reaches the sand lies there, a thing
 	# of iron on the sand (it bounces, rolls and stays), not gone.
 	if type == "nail" and (hit_char == null or hit_part == null):
@@ -1134,6 +1156,10 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 			m.fx.burst("sparks", p, 30, Vector3.UP, 1.2)
 			m.fx.burst("smoke", p + Vector3(0, 0.3, 0), 12, Vector3.UP, 0.9)
 		blast(p, float(BLAST_ARROW.radius), float(BLAST_ARROW.power), owner_)
+	# A trunk stops the projectile. Its elemental effect still goes off,
+	# but never substitute a nearby fighter on the far side for a direct hit.
+	if blocked:
+		return
 	# (A nail goes into whoever it met, the thrower too; the rest find the one they struck.)
 	var c = hit_char if hit_char and hit_char.alive and (hit_char != owner_ or type == "nail") else null
 	if c == null:
@@ -1227,6 +1253,42 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 		c.slow(4.0, 0.45)
 		burst(p, Color(0.66, 0.91, 1.0), 12, 1.5, 0.6, 0.03)
 
+## Normal impact speed keeps glancing hits light. The heavy items use the
+## same weight as in combat. A pot shatters even when it barely touches.
+func _wood_impact(ev: Dictionary) -> void:
+	if m.role == "guest":
+		return
+	var type: String = ev.type
+	var speed: float = ev.speed
+	var owner_ = ev.item.get("owner")
+	var strength := 0.0
+	match type:
+		"pot_anvil":
+			strength = minf(95.0, float(Items.TYPES[type].heavy) * speed * 0.42)
+		"boulder":
+			strength = minf(84.0, speed * 3.5)
+		"pot_discus":
+			strength = minf(30.0, speed * 1.25)
+			m.sfx("clang", ev.p, 0.55)
+		"pot_harpoon", "rock", "torch":
+			strength = speed * 0.85
+		"pot_thunder", "pot_mystery":
+			pass  # Any blast already strikes the exposed face once.
+		_:
+			if is_pot(type):
+				strength = minf(18.0, speed * 0.72)
+	var body = ev.cover
+	if strength >= Breakable.J_MIN and is_instance_valid(body) and body is Breakable and is_instance_valid(body.timber):
+		body.struck(ev.p, strength, ev.dir)
+	if ev.item.dart:
+		_dart(type, ev.p, owner_, ev.dir, null, null, float(ev.item.get("power", 1.0)), true)
+	elif is_pot(type) or type == "torch":
+		explode(type, ev.p, owner_, ev.dir)
+	elif type == "tomato":
+		burst(ev.p, Color(0.82, 0.16, 0.11), 10)
+	elif type != "pot_discus" and speed > 2.0:
+		m.sfx("thud", ev.p, minf(0.8, speed / 14.0))
+
 ## What an item event means: a splat (it broke, or struck someone), food eaten, a banana
 ## slipped on, a cheese wheel bowling a man over.
 func on_item(ev: Dictionary) -> void:
@@ -1234,6 +1296,8 @@ func on_item(ev: Dictionary) -> void:
 	var it: Dictionary = ev.item
 	var owner_ = it.get("owner")
 	match ev.kind:
+		"wood":
+			_wood_impact(ev)
 		"strike":
 			# A heavy thing's blow is its momentum: 30 kg of iron at a walking throw's speed
 			# crushes what it lands on and puts a man down.

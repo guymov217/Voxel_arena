@@ -38,6 +38,7 @@ const GHOST_MS := 8000
 var next_id := 1
 var headless := false
 var on_event: Callable
+var forest_cover: Node3D  # the host's own map, including trunks, stumps and settled logs
 
 static var _mats := {}
 
@@ -434,6 +435,44 @@ func hit_char(p: Vector3, chars: Array, r: float, owner_, any_part: bool):
 				return {"char": c, "part": part}
 	return null
 
+## Items use their own flight integrator. Sweep once per step, against the
+## live wood shapes so cutouts remain open. Leave the floor to the usual
+## landing logic and ignore cosmetic chips which a headless host never makes.
+func _wood_between(a: Vector3, b: Vector3) -> Dictionary:
+	if a == b:
+		return {}
+	var q := PhysicsRayQueryParameters3D.create(a, b, VoxelPart.LAYER_WORLD)
+	q.hit_from_inside = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not is_instance_valid(hit.collider) or not forest_cover.is_ancestor_of(hit.collider):
+		return {}
+	if hit.normal == Vector3.ZERO:
+		hit.normal = (a - b).normalized()
+	return hit
+
+func _strike_wood(it: Dictionary, hit: Dictionary, def: Dictionary) -> void:
+	var v: Vector3 = it.vel
+	var normal: Vector3 = hit.normal
+	it.p = hit.position + normal * 0.015
+	_emit({"kind": "wood", "type": it.type, "item": it, "p": it.p, "dir": v.normalized(),
+		"cover": hit.collider, "speed": maxf(0.0, -v.dot(normal))})
+	if def.get("discus", false):
+		it.vel = v.bounce(normal) * 0.75
+		it.bounced = true
+	elif def.get("rolling", false):
+		it.vel = v.bounce(normal) * 0.55
+	elif def.has("heavy") or (not def.get("projectile", false) and it.type != "tomato"):
+		# Food and anvils stay in the arena after hitting wood.
+		if normal.y > 0.7:
+			it.grounded = true
+			it.vel = Vector3.ZERO
+		else:
+			it.vel = v.slide(normal) * 0.2 + normal * 0.45
+	else:
+		remove(it)
+		return
+	_face(it)
+
 ## One step: flight, landing, hits. `chars` are the fighters and beasts in the arena.
 func update(dt: float, chars: Array, gravity := 9.81) -> void:
 	_free_ghosts()
@@ -457,15 +496,24 @@ func update(dt: float, chars: Array, gravity := 9.81) -> void:
 			elif def.get("projectile", false):
 				steps = maxi(1, ceili(it.vel.length() * dt / 0.08))
 			var hit = null
+			var thrown: bool = it.type == "tomato" or def.get("projectile", false)
+			var cover = null
+			if forest_cover != null and not def.get("debris", false):
+				cover = _wood_between(it.p, it.p + it.vel * dt)
 			for k in steps:
 				it.p += it.vel * (dt / steps)
-				if it.type == "tomato" or def.get("projectile", false):
+				if cover and it.vel.dot(it.p - cover.position) >= 0.0:
+					break
+				if thrown:
 					var r: float = 0.16 if it.dart else size * 0.6 + 0.04
 					hit = hit_char(it.p, chars, r, null if it.get("bounced", false) else it.owner, true)
 					if hit and it.get("struck", {}).has(hit.char):
 						hit = null   # a heavy thing hits a man once, then drops off him
 					if hit:
 						break
+			if not hit and cover:
+				_strike_wood(it, cover, def)
+				continue
 			if it.node:
 				_face(it)
 				if not it.dart:
@@ -555,6 +603,11 @@ func update(dt: float, chars: Array, gravity := 9.81) -> void:
 			continue   # (lying there: nobody eats it)
 		if def.get("rolling", false) and it.vel.length_squared() > 0.05:
 			it.vel *= pow(0.4, dt)
+			if forest_cover != null:
+				var cover := _wood_between(it.p, it.p + it.vel * dt)
+				if not cover.is_empty():
+					_strike_wood(it, cover, def)
+					continue
 			it.p += it.vel * dt
 			if it.node:
 				it.node.position = it.p

@@ -3417,8 +3417,11 @@ func _drive_shaft(side: String, w: Weapon, w_aim: Quaternion, strength: float, d
 func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8, javelin := false, scatter := 0.0, arm_f := 1.0, speed_k := 1.0, direct := false) -> Vector3:
 	var m_arm := 2.5 * pow(S, 2.5)
 	var tired := 0.65 + 0.35 * minf(1.0, stamina / 100.0)
-	var v_hand := (31.0 if javelin else 24.0) * sqrt(S) * float(mods.strength) * (0.5 + 0.5 * arm_f) * (1.0 - 0.5 * injury) * (0.3 + 0.7 * power) * tired
-	var v := minf(38.0, v_hand * speed_k * sqrt(m_arm / (m_arm + maxf(0.05, mass_))))
+	var v_hand := (31.0 if javelin else 24.0) * sqrt(S) * float(mods.strength) * (0.5 + 0.5 * arm_f) * (1.0 - 0.5 * injury) * tired
+	# Clamp the fully wound speed first so even a very strong character
+	# keeps the distinction between a tap and a full throw at the cap.
+	var v_aim := minf(38.0, v_hand * speed_k * sqrt(m_arm / (m_arm + maxf(0.05, mass_))))
+	var v := v_aim * (0.3 + 0.7 * clampf(power, 0.0, 1.0))
 	var d := aim_at - from
 	var dx := maxf(0.01, Vector2(d.x, d.z).length())
 	var dy := d.y
@@ -3427,7 +3430,6 @@ func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8,
 	# one is: the wind-up says how far, not which way (worked out at each throw's own speed, a
 	# short flick and a long wind-up at the same crosshair left the hand at angles a world
 	# apart, and no two throws looked alike: user).
-	var v_aim := v / (0.3 + 0.7 * clampf(power, 0.0, 1.0))
 	var disc := pow(v_aim, 4) - g * (g * dx * dx + 2.0 * dy * v_aim * v_aim)
 	# Out of reach (a mark on the far wall, the sky): it goes along the line it was aimed, a
 	# little above it, never off on a 45-degree lob somewhere else.
@@ -3474,7 +3476,9 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 	var direct := not point_first and w.design.get("prop") == null and w.chain_head == null
 	var vel := launch_velocity(from, aim_at, w.mass, power, point_first, scatter, arm_f, (THROW_MADE_SPEED if made else 1.0) * burden, direct)
 	if direct:
-		w.direct_flight = Weapon.FLIGHT_TIME
+		# Retain a flat opening for a committed throw. A flick or a load
+		# that is hard to carry loses that lift earlier, with no re-aiming.
+		w.direct_flight = Weapon.FLIGHT_TIME * pow(clampf(power, 0.0, 1.0), 1.5) * sqrt(burden)
 	w.linear_velocity = vel
 	if w.is_shield:
 		# A shield goes like a discus: flat, face up, spinning, rim first into the man.
