@@ -809,5 +809,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 ## Closed: the music goes back to what played before the forge.
 func _exit_tree() -> void:
-	if Sfx.music:
+	# A replacement may already be playing the same track when this
+	# editor leaves the tree at the end of the frame.
+	if Sfx.music and not get_tree().get_nodes_in_group("bench").any(func(other): return other != self and not other.is_queued_for_deletion()):
 		Sfx.music.bench(false)

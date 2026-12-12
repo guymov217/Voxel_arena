@@ -24,7 +24,9 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 	page.add_theme_constant_override("separation", 12 if compact else 20)
 	margins.add_child(page)
 	var head := _row(page, 14)
-	head.add_child(_icon("arena", 29))
+	var crest := _icon("laurel" if rep.get("won", false) else "skull", 32)
+	crest.name = "ResultCrest"
+	head.add_child(crest)
 	var title := _line(Loc.t("Campaign"), 28, PAPER)
 	title.add_theme_font_override("font", UIStyle.serif(2))
 	head.add_child(title)
@@ -38,7 +40,7 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 	overview.follow_focus = true
 	page.add_child(overview)
 	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = COLUMN
+	column.custom_minimum_size.x = minf(COLUMN, get_viewport_rect().size.x - 88)
 	column.size_flags_horizontal = SIZE_SHRINK_BEGIN
 	column.size_flags_vertical = SIZE_EXPAND_FILL
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -50,7 +52,7 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 		column.add_child(gap)
 	_summary(column, info, rep, me)
 	var more := _row(column, 12)
-	more.add_child(_icon("book", 27))
+	more.add_child(_icon("scroll", 27))
 	more.add_child(book)
 	more.add_child(_icon("chev", 17))
 
@@ -86,11 +88,7 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 		context.append(Loc.t("Bout %d") % int(info.stage))
 	context.append(time)
 	var meta := _row(col, 12)
-	var dash := ColorRect.new()
-	dash.color = UIStyle.BRONZE
-	dash.custom_minimum_size = Vector2(31, 2)
-	dash.size_flags_vertical = SIZE_SHRINK_CENTER
-	meta.add_child(dash)
+	meta.add_child(_icon("clock", 20))
 	var kicker := UIStyle.label("  ·  ".join(context).to_upper(), 18, Color("edc384"))
 	var tracked := FontVariation.new()
 	tracked.base_font = UIStyle.body("bold")
@@ -103,7 +101,8 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 	var face := UIStyle.serif(1)
 	headline.add_theme_font_override("font", face)
 	var width := face.get_string_size(headline.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 92).x
-	headline.add_theme_font_size_override("font_size", clampi(floori(92 * COLUMN / maxf(1, width)), 46, 92))
+	var upper := 62 if get_viewport_rect().size.y < 810 else 88
+	headline.add_theme_font_size_override("font_size", clampi(floori(92 * col.custom_minimum_size.x / maxf(1, width)), 36, upper))
 	col.add_child(headline)
 	var rows: Array = rep.rows if rep.get("rows") is Array else []
 	var lines: Array = rep.get("story_lines", []) if rep.get("story_lines") is Array else []
@@ -111,13 +110,38 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 	var note := str(info.get("advice", lines[0] if lines.size() == 3 and not rep.get("won", false) else ""))
 	if not note.is_empty():
 		var split := maxi(note.rfind(". "), note.rfind("。"))
-		col.add_child(UIStyle.label(note.left(split + 1) if split >= 0 else note, 29, PAPER))
+		var advice := _row(col, 12)
+		advice.name = "CauseAndAdvice"
+		advice.add_child(_icon("wound", 27))
+		var lines_box := VBoxContainer.new()
+		lines_box.size_flags_horizontal = SIZE_EXPAND_FILL
+		advice.add_child(lines_box)
+		lines_box.add_child(UIStyle.label(note.left(split + 1) if split >= 0 else note, 25, PAPER))
 		if split >= 0 and split < note.length() - 1:
-			col.add_child(UIStyle.label(note.substr(split + 1).strip_edges(), 29, CAPTION))
+			lines_box.add_child(UIStyle.label(note.substr(split + 1).strip_edges(), 22, CAPTION))
 	var purse: Dictionary = rep.purse if rep.get("purse") is Dictionary else {}
 	if rep.get("won", false) and int(purse.get("each", 0)) > 0:
 		var award := Loc.t("%d denarii to each of you") if rows.size() > 1 else Loc.t("%d denarii")
-		col.add_child(UIStyle.label(award % int(purse.each), 29, PAPER))
+		var prize := _row(col, 12)
+		prize.name = "PurseAward"
+		prize.add_child(_icon("coin", 28))
+		var pay := UIStyle.label(award % int(purse.each), 30, UIStyle.GOLD_LIGHT)
+		pay.size_flags_horizontal = SIZE_EXPAND_FILL
+		pay.add_theme_font_override("font", UIStyle.body("bold"))
+		prize.add_child(pay)
+	if info.has("balance"):
+		var balance := HFlowContainer.new()
+		balance.name = "Settlement"
+		balance.add_theme_constant_override("h_separation", 12)
+		col.add_child(balance)
+		balance.add_child(_line(Loc.t("Estimated balance"), 22, CAPTION))
+		var money := _line(Loc.t("%d denarii") % int(info.balance), 22, PAPER)
+		money.add_theme_font_override("font", UIStyle.body("bold"))
+		balance.add_child(money)
+		var gain := int(info.get("rep_gain", 0))
+		if gain > 0:
+			balance.add_child(_icon("star", 20))
+			balance.add_child(_line(Loc.t("+%d reputation") % gain, 22, Color("b5d79d")))
 	if not rows.is_empty():
 		var player: Dictionary = rows[0]
 		if rows.size() > 1:
@@ -127,27 +151,16 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 					break
 			col.add_child(UIStyle.label(str(player.name), 22, UIStyle.GOLD_LIGHT))
 		_ledger(col, player)
-	if info.has("balance"):
-		var balance := HFlowContainer.new()
-		balance.add_theme_constant_override("h_separation", 14)
-		col.add_child(balance)
-		balance.add_child(_icon("coin", 27))
-		balance.add_child(_line(Loc.t("Estimated balance"), 23, PAPER))
-		var money := _line(Loc.t("%d denarii") % int(info.balance), 23, PAPER)
-		money.add_theme_font_override("font", UIStyle.body("bold"))
-		balance.add_child(money)
-		var gain := int(info.get("rep_gain", 0))
-		if gain > 0:
-			balance.add_child(_line("  ◆  ", 14, UIStyle.GOLD))
-			balance.add_child(_line(Loc.t("+%d reputation") % gain, 23, Color("b5d79d")))
 
 func _ledger(col: VBoxContainer, player: Dictionary) -> void:
 	var padding := MarginContainer.new()
-	padding.add_theme_constant_override("margin_top", 36)
-	padding.add_theme_constant_override("margin_bottom", 16)
+	padding.name = "Performance"
+	var compact := get_viewport_rect().size.y < 810
+	padding.add_theme_constant_override("margin_top", 6 if compact else 18)
+	padding.add_theme_constant_override("margin_bottom", 4 if compact else 10)
 	col.add_child(padding)
 	var band := VBoxContainer.new()
-	band.add_theme_constant_override("separation", 23)
+	band.add_theme_constant_override("separation", 8 if compact else 17)
 	padding.add_child(band)
 	_rule(band)
 	var stats := _row(band, 0)
@@ -159,10 +172,12 @@ func _ledger(col: VBoxContainer, player: Dictionary) -> void:
 		stat.size_flags_horizontal = SIZE_EXPAND_FILL
 		stat.add_theme_constant_override("separation", 0)
 		stats.add_child(stat)
-		var val := _line(str(int(player.get(key, 0))), 43, Color("ffe8b9"))
+		var score := _row(stat, 11)
+		score.add_child(_icon({"dmg":"gladius", "hurt":"shield", "fav":"people"}[key], 22 if compact else 30))
+		var val := _line(str(int(player.get(key, 0))), 32 if compact else 43, Color("ffe8b9"))
 		val.name = "Stat_" + key
 		val.add_theme_font_override("font", UIStyle.serif(0))
-		stat.add_child(val)
+		score.add_child(val)
 		stat.add_child(UIStyle.label(Loc.t(measure[1]), 21, CAPTION))
 	_rule(band)
 
@@ -183,10 +198,27 @@ func _detail(page: VBoxContainer, back: LinkButton) -> PanelContainer:
 	var top := _row(body, 8)
 	top.add_child(_icon("back", 24))
 	top.add_child(back)
+	top.add_child(StationKit.spacer())
+	top.add_child(_icon("scroll", 23))
+	top.add_child(_line(Loc.t("Full report"), 21, UIStyle.GOLD_LIGHT))
 	box.hide()
 	return box
 
 func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go: Button, compact: bool) -> void:
+	# The saved verdict is applied by Menu. Keep a fixed outline so changing
+	# the vote never moves the practice or continue actions.
+	for i in BoutFeedback.LABELS.size():
+		var b := verdict.find_child("Verdict%d" % i, true, false) as Button
+		if not b:
+			continue
+		b.icon = UIStyle.glyph(["speed", "check", "wound"][i], 18)
+		b.add_theme_constant_override("h_separation", 6)
+		for state in ["pressed", "hover_pressed"]:
+			var selected := StationKit.plate(UIStyle.GOLD, 1, 10, 3, Color("51391d"))
+			selected.content_margin_top = 8
+			selected.content_margin_bottom = 8
+			b.add_theme_stylebox_override(state, selected)
+		b.add_theme_color_override("font_pressed_color", UIStyle.GOLD_LIGHT)
 	var stacked := compact and practice.get_child_count() > 0
 	if stacked:
 		verdict.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -199,7 +231,7 @@ func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go:
 			child.alignment = FlowContainer.ALIGNMENT_BEGIN
 			for b in child.get_children():
 				UIStyle.quiet(b)
-				b.icon = UIStyle.glyph("redo", 25)
+				b.icon = UIStyle.glyph("redo" if b.get_index() == 0 else "training", 25)
 				b.add_theme_font_override("font", UIStyle.body("medium"))
 				b.add_theme_font_size_override("font_size", 21)
 		elif child is Label:

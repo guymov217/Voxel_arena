@@ -1,5 +1,6 @@
 extends RefCounted
 ## One fixed place for each authored boss, even when the gate shuffles them.
+const Page = preload("res://scripts/ui/menu_page.gd")
 const Story = preload("res://scripts/game/campaign_story.gd")
 const Skills = preload("res://scripts/game/evolution_skills.gd")
 const FINISH_TONES := {
@@ -160,7 +161,7 @@ class WallScroll extends ScrollContainer:
 		var room := get_viewport_rect().size
 		if panel:
 			# The menu reserves 72 px on the left, 40 above and below.
-			panel.custom_minimum_size.x = minf(760.0, maxf(0.0, room.x - 96.0))
+			panel.custom_minimum_size.x = minf(1080.0, maxf(0.0, room.x - 124.0))
 			room.y -= 80.0 + panel.get_theme_stylebox("panel").get_minimum_size().y
 		for sibling in outer.get_children():
 			if sibling != self and sibling is Control and sibling.visible:
@@ -180,6 +181,11 @@ static func _trophy(i: int, wins: int, finish: String) -> Control:
 		StationKit.CARD_BG if earned else StationKit.INSET_BG)
 	tile.name = "Trophy%d" % (i + 1)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var border := tile.get_theme_stylebox("panel") as StyleBoxFlat
+	border.border_width_left = 4 if earned else 1
+	if earned:
+		border.border_color = FINISH_TONES.get(finish, ORIGINAL_TONES)[1]
+	tile.custom_minimum_size.y = 47
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	tile.add_child(row)
@@ -191,7 +197,7 @@ static func _trophy(i: int, wins: int, finish: String) -> Control:
 	boss.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boss.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(boss)
-	if wins > 1:
+	if earned:
 		var count := UIStyle.label("×%d" % wins, 15, UIStyle.GOLD_LIGHT)
 		count.name = "Wins"
 		count.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -210,15 +216,26 @@ static func show_wall(menu, v: VBoxContainer) -> void:
 	var card := Story.rival(coop) if not Net.active() or Net.is_host() else {}
 	var wall := WallScroll.new()
 	var body := wall.body
-	body.add_child(StationKit.heading("The trophy wall", 30))
+	Page.heading(body, Loc.t("The trophy wall"), "trophy", 30)
+	body.add_child(HSeparator.new())
 	if not card.is_empty():
-		body.add_child(UIStyle.label(Story.line_for(card), 17, UIStyle.GOLD_LIGHT))
+		var invitation := StationKit.card(UIStyle.BRONZE_DARK, 1, 12, 4, Color("291f1644"))
+		invitation.name = "RivalInvitation"
+		var content := VBoxContainer.new()
+		invitation.add_child(content)
+		body.add_child(invitation)
+		var message := Page.heading(content, Story.line_for(card), "hero", 17)
+		var caption := message.get_child(-1) as Label
+		caption.add_theme_font_override("font", UIStyle.body("medium"))
+		caption.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		if not card.get("invited", false):
-			body.add_child(UIStyle.label("Going into the next fight without an invitation means parting ways.", 15, UIStyle.MUTED))
+			content.add_child(UIStyle.label("Going into the next fight without an invitation means parting ways.", 16, UIStyle.MUTED))
 			for accept in [true, false]:
-				wall.actions.add_child(_button("Invite a rematch" if accept else "Part ways", func():
+				var decision := _button("Invite a rematch" if accept else "Part ways", func():
 					Story.decide(coop, accept)
-					menu.show_screen("trophies"), not accept))
+					menu.show_screen("trophies"), accept)
+				decision.icon = UIStyle.glyph("redo" if accept else "exit", 19)
+				wall.actions.add_child(decision)
 	wall.actions.visible = wall.actions.get_child_count() > 0
 	body.add_child(wall.actions)
 	var rank := Yard.rank_of(int(Save.get_value("rep", 0)))
@@ -230,15 +247,22 @@ static func show_wall(menu, v: VBoxContainer) -> void:
 	nickname.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	body.add_child(wall.profile)
 	wall.profile.add_child(nickname)
-	wall.profile.add_child(_button("Show nickname" if state.get("hidden", false) else "Hide nickname", func():
+	var toggle := _button("Show nickname" if state.get("hidden", false) else "Hide nickname", func():
 		var updated := Story.personal()
 		updated.hidden = not updated.get("hidden", false)
 		Save.set_value(Story.PERSONAL, updated)
 		menu.refresh_trophy_wall()
-		menu.show_screen("trophies")))
+		menu.show_screen("trophies"))
+	toggle.icon = UIStyle.glyph("eye", 19)
+	wall.profile.add_child(toggle)
 	var trophies: Dictionary = state.get("trophies", {})
 	var finishes := personal_finishes()
-	body.add_child(UIStyle.label(Loc.t("Boss trophies · %d / 16") % trophies.size(), 18, UIStyle.GOLD_LIGHT))
+	var completed := 0
+	for i in GLYPHS.size():
+		if int(trophies.get(str((i + 1) * 4), {}).get("count", 0)) > 0:
+			completed += 1
+	Page.heading(body, Loc.t("Boss trophies · %d / 16") % completed, "laurel", 19)
+	Page.progress(body, completed, GLYPHS.size())
 	body.add_child(wall.grid)
 	for i in 16:
 		var bout := (i + 1) * 4

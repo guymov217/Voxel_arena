@@ -2,6 +2,7 @@ extends RefCounted
 ## The saved templates are separate from the working design and its undo stack.
 ## The forge retains this controller across tabs. Only the gallery owns its extra controls.
 
+const Art = preload("res://scripts/ui/workshop_ui.gd")
 var f
 var entries: Array
 var index := 0
@@ -31,8 +32,10 @@ func build(bench: Control) -> void:
 	f.mode_box.add_child(grid)
 	grid.resized.connect(_columns)
 	var types := [""]
+	var counts := {"": entries.size()}
 	for i in entries.size():
 		var family := Arms.family(entries[i])
+		counts[family] = int(counts.get(family, 0)) + 1
 		if not types.has(family):
 			types.append(family)
 		_card(entries[i], i, family)
@@ -44,8 +47,12 @@ func build(bench: Control) -> void:
 	filter.clip_text = true
 	filter.custom_minimum_size.x = 124
 	filter.add_theme_font_size_override("font_size", 18)
+	var symbols := []
 	for family in types:
-		filter.add_item(Loc.t("All types" if family == "" else String(family).capitalize()))
+		filter.add_item(Loc.t("All types" if family == "" else String(family).capitalize()) + ("   ·   %d" % counts[family] if family != "" else ""))
+		symbols.append(Art.family(family))
+	Art.popup(filter.get_popup(), symbols)
+	filter.custom_minimum_size.x = 150 if f.size.x >= 1310 else 115
 	filter.select(types.find(category))
 	filter.item_selected.connect(func(i): set_filter(types[i]))
 	_attach(f.layout.left.get_node("Heading"), filter)
@@ -90,7 +97,10 @@ func _card(d: Dictionary, i: int, family: String) -> void:
 	var stats := ForgeLib.compute_stats(d)
 	col.add_child(_text((Loc.t("%d voxels") % d.voxels.size()) + " · %.2f kg" % stats.mass, 17, UIStyle.MUTED))
 	var pin := UIStyle.quiet(UIStyle.button("Pin", func():
-		f._pin(d)
+		if _pinned(d):
+			f._unpin()
+		else:
+			f._pin(d)
 		_marks()))
 	pin.name = "Pin"
 	pin.icon = UIStyle.glyph("pin", 17)
@@ -108,11 +118,17 @@ func _text(value: String, px: int, color: Color) -> Label:
 	text.clip_text = true
 	return text
 
+func _pinned(d: Dictionary) -> bool:
+	var base: Dictionary = f.pinned.get("design", {})
+	return not base.is_empty() and base.get("name") == d.get("name") and base.get("voxels") == d.get("voxels")
+
 func _marks() -> void:
 	for card in grid.get_children():
 		var selected: bool = card.get_index() == index
 		var pin: Button = card.get_node("Pin")
-		var pinned: bool = str(f.pinned.get("name", "")) == card.tooltip_text
+		var pinned := _pinned(entries[card.get_index()])
+		pin.text = "Unpin" if pinned else "Pin"
+		pin.tooltip_text = f.UNPIN_TIP if pinned else "Pin this design: the bars show how the weapon on the anvil compares with it"
 		pin.icon = UIStyle.glyph("check" if pinned else "pin", 17)
 		pin.add_theme_color_override("font_color", UIStyle.GOLD if pinned else UIStyle.MUTED)
 		for state in ["normal", "hover", "pressed"]:
@@ -125,6 +141,8 @@ func _marks() -> void:
 func _action(id: String, text: String, callback: Callable, n: int) -> Button:
 	var b := UIStyle.quiet(UIStyle.button(text, callback))
 	b.name = id
+	var symbol: String = {"LibraryRename":"rename", "LibraryDuplicate":"copy", "LibraryDelete":"trash", "LibraryBuy":"cart"}[id]
+	b.icon = Art.icon(symbol, 17 if f.size.x < 1310 else 22)
 	b.add_theme_font_override("font", UIStyle.body("medium"))
 	_attach(f.layout.bottom, b, n)
 	return b
@@ -260,14 +278,7 @@ func select(i: int) -> void:
 	_marks()
 
 func _save() -> void:
-	var draft: Dictionary = f._design_now()
-	var exists := entries.any(func(d): return d.get("name") == draft.get("name"))
-	if not exists and entries.size() >= f.GALLERY_MAX:
-		f.cost_label.text = Loc.t("My designs is full.")
-		return
-	index = 0
-	category = ""
-	f._save_design()
+	f._ask_save()
 
 func _purchase() -> void:
 	var d := selected_design()
@@ -299,7 +310,10 @@ func rename_selected(value: String) -> bool:
 	if not has_selection() or title.is_empty() or _taken(title, index):
 		return false
 	var d := selected_design()
+	var pinned := _pinned(d)
 	d.name = title
+	if pinned:
+		f._pin(d)
 	entries[index] = d
 	_store()
 	return true
@@ -309,36 +323,24 @@ func _store() -> void:
 	f._show_mode("gallery")
 
 func _rename() -> void:
-	var prompt := ConfirmationDialog.new()
-	prompt.title = Loc.t("Rename")
-	prompt.name = "LibraryNameDialog"
-	var field := LineEdit.new()
-	field.max_length = 32
-	field.text = label.text
-	field.custom_minimum_size.x = 360
-	prompt.add_child(field)
-	f.add_child(prompt)
-	var valid := func(value: String): return not value.strip_edges().is_empty() and not _taken(value.strip_edges(), index)
-	field.text_changed.connect(func(value): prompt.get_ok_button().disabled = not valid.call(value))
-	prompt.confirmed.connect(func(): rename_selected(field.text))
-	prompt.visibility_changed.connect(func():
-		if not prompt.visible: prompt.queue_free())
-	prompt.popup_centered()
-	field.grab_focus()
-	field.select_all()
+	if f.prompt or not has_selection():
+		return
+	var target := selected_design()
+	var dialog := preload("res://scripts/ui/forge_prompt.gd").new()
+	dialog.open(f, "rename", target, index)
+	dialog.confirmed.connect(func():
+		if has_selection() and entries[index] == target:
+			rename_selected(dialog.field.text))
 
 func _delete() -> void:
-	var prompt := ConfirmationDialog.new()
-	prompt.name = "LibraryDeleteDialog"
-	prompt.title = Loc.t("Delete")
-	prompt.dialog_text = Loc.t("Delete “%s” from My designs?") % label.text
-	prompt.ok_button_text = Loc.t("Delete")
-	f.add_child(prompt)
+	if f.prompt or not has_selection():
+		return
 	var target := selected_design()
-	prompt.confirmed.connect(func():
+	var dialog := preload("res://scripts/ui/forge_prompt.gd").new()
+	dialog.open(f, "trash", target, index)
+	dialog.confirmed.connect(func():
 		if has_selection() and entries[index] == target:
+			if _pinned(target):
+				f._unpin()
 			entries.remove_at(index)
 			_store())
-	prompt.visibility_changed.connect(func():
-		if not prompt.visible: prompt.queue_free())
-	prompt.popup_centered()

@@ -21,9 +21,42 @@ static func keys_free(node: Control) -> bool:
 		return false
 	return not (fo is LineEdit and not (fo.get_parent() is SpinBox))
 
+## Control also lowers the camera. Allow a short lead-in for Ctrl+Z,
+## Ctrl+Y and Ctrl+A. Once a shortcut starts, lifting its letter first must
+## not start a descent while its modifier is still down.
+const MODIFIER_GRACE := 0.15
+const MODIFIER := &"forge_ctrl_camera"
+
+static func observe(node: Control, key: InputEventKey) -> void:
+	if key == null or key.echo:
+		return
+	if key.keycode == KEY_CTRL or key.physical_keycode == KEY_CTRL:
+		if not key.pressed:
+			node.remove_meta(MODIFIER)
+		elif not node.has_meta(MODIFIER):
+			node.set_meta(MODIFIER, 0.0)
+	elif key.pressed and key.ctrl_pressed and (key.keycode in [KEY_A, KEY_Y, KEY_Z] or key.physical_keycode in [KEY_A, KEY_Y, KEY_Z]):
+		node.set_meta(MODIFIER, -1.0)
+
+static func _shortcut_pending(node: Control, dt: float, down: bool) -> bool:
+	if not node.has_meta(MODIFIER):
+		return false
+	if not down:
+		node.remove_meta(MODIFIER)
+		return false
+	var held_for := float(node.get_meta(MODIFIER))
+	if held_for < 0:
+		return true
+	if held_for >= MODIFIER_GRACE:
+		return false
+	node.set_meta(MODIFIER, held_for + dt)
+	return true
+
 ## This frame's move for the camera, `aim` the way the mouse points (ZERO: the way it looks).
 static func step(node: Control, cam: Camera3D, aim: Vector3, speed: float, dt: float) -> Vector3:
 	if cam == null or not node.is_visible_in_tree() or not keys_free(node):
+		return Vector3.ZERO
+	if _shortcut_pending(node, dt, Input.is_key_pressed(KEY_CTRL)):
 		return Vector3.ZERO
 	var v := Vector3.ZERO
 	if held("forward"): v.z += 1.0

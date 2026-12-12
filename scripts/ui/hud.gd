@@ -46,6 +46,8 @@ var banner_box: VBoxContainer
 var banner_label: Label
 var banner_sub: Label
 var banner_t := 0.0
+const DuelChoice := preload("res://scripts/ui/arena_choice.gd")
+var duel_choice: DuelChoice
 var plate: PanelContainer
 var plate_name: Label
 var plate_bar: Control
@@ -983,7 +985,7 @@ func _bracket(dt: float, slow: bool) -> void:
 	spectate_box.visible = looks_on
 	# (He has no man on the sand: no figure of his body, no crosshair of his hands.)
 	body_panel.visible = not looks_on
-	crosshair.visible = not looks_on
+	crosshair.visible = not looks_on and not (duel_choice and duel_choice.visible)
 	if looks_on and slow:
 		spectate_sub.text = m.fight_status().to_upper()
 
@@ -1122,6 +1124,17 @@ func show_banner(text: String, sub: String) -> void:
 	banner_label.text = text
 	banner_sub.text = sub
 	banner_t = 3.5
+	if duel_choice:
+		duel_choice.hide()
+	if match_ and match_.mode == "bo3" and match_.modes and not match_.over:
+		var duel := match_.modes.bo3
+		if float(duel.get("pause", 0.0)) > 0.0 and duel.get("loser") is Dictionary and duel.loser.get("kind") == "local":
+			if not duel_choice:
+				duel_choice = DuelChoice.new()
+				banner_box.add_child(duel_choice)
+			banner_sub.text = ""
+			duel_choice.present(duel, _key("throw"))
+			crosshair.hide()
 	banner_box.scale = Vector2(1.25, 1.25)
 	banner_box.modulate.a = 0.0
 	var tw := create_tween().set_parallel()
@@ -1421,6 +1434,10 @@ func _process(dt: float) -> void:
 	if ch != charge:
 		charge = ch
 		charge_bar.queue_redraw()
+	if duel_choice and duel_choice.visible:
+		var left := float(match_.modes.bo3.get("pause", 0.0)) if match_.modes and not match_.over else 0.0
+		duel_choice.tick(left)
+		banner_t = 1.0 if left > 0.0 else 0.05
 	if banner_t > 0.0:
 		banner_t -= dt
 		if banner_t < 0.6:

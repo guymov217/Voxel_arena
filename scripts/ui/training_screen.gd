@@ -2,6 +2,11 @@ extends Control
 ## The postcards and the accessible arena list in Options share one selection.
 ## A change updates only this page, never the player's other training choices.
 
+const Page := preload("res://scripts/ui/menu_page.gd")
+const Stats := preload("res://scripts/ui/armour_stats.gd")
+const GROUND_MARK := {"colosseum": "arena", "temple": "temple", "hippodrome": "hippodrome",
+	"twilight_forest": "twilight_forest", "marsh": "marsh", "lava_cave": "lava_cave",
+	"frozen_lake": "frozen_lake", "dragon_lair": "dragon_lair"}
 const TIPS := {
 	"colosseum": "Open sand. No arena hazards.",
 	"temple": "Step off the gold when it starts to glow.",
@@ -34,6 +39,7 @@ var gear_page: PanelContainer
 var arena_pick: OptionButton
 var bag: VBoxContainer
 var previews := {}
+var burden := Label.new()
 var current_button: Button
 
 func build(host) -> void:
@@ -78,7 +84,13 @@ func build(host) -> void:
 	_gear()
 	_select(arena_pick.selected)
 	if StationKit.keys_on:
-		cards[arena_pick.selected].grab_focus.call_deferred()
+		_focus_if_open.call_deferred(cards[arena_pick.selected])
+
+# A nested page can reopen the drawer before the arena rail has settled.
+# Never steal its keyboard focus for a covered control.
+func _focus_if_open(button: Control) -> void:
+	if is_instance_valid(button) and button.is_visible_in_tree() and button.get_focus_mode_with_override() != FOCUS_NONE:
+		button.grab_focus()
 
 # A 1600 x 900 design canvas normally expands with the window. At high UI
 # scale or in a smaller subviewport, fit the complete page with its footer.
@@ -145,7 +157,7 @@ func _header(column: Control) -> void:
 	row.add_child(icon)
 	row.add_child(_text(Label.new(), "Training", UIStyle.serif(2, 600), 27))
 	row.add_child(StationKit.spacer())
-	row.add_child(_link("Tutorial", menu._tutorial, "book"))
+	row.add_child(_link("Tutorial", menu._tutorial, "scroll"))
 	var dot := TextureRect.new()
 	dot.texture = UIStyle._icon("diamond", 12)
 	dot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
@@ -212,6 +224,16 @@ func _cards(column: Control) -> void:
 		photo.offset_bottom = -49
 		var folder := "courts" if id in ["twilight_forest", "frozen_lake", "dragon_lair"] else "training"
 		photo.texture = Arena.load_texture("res://art/%s/%s.jpg" % [folder, id])
+		var badge := PanelContainer.new()
+		badge.name = "ArenaBadge"
+		badge.mouse_filter = MOUSE_FILTER_IGNORE
+		badge.add_theme_stylebox_override("panel", StationKit.plate(Color("#92734788"), 1, 4, 3, Color("#130f0bdb")))
+		card.add_child(badge)
+		badge.position = Vector2(8, 8)
+		var mark := TextureRect.new()
+		mark.texture = UIStyle.glyph(GROUND_MARK.get(id, "arena"), 21)
+		mark.mouse_filter = MOUSE_FILTER_IGNORE
+		badge.add_child(mark)
 		var caption := _text(Label.new(), card.accessibility_name.trim_prefix("The "), UIStyle.body("medium"), 21)
 		caption.name = "Caption"
 		_fill(card, caption)
@@ -242,6 +264,7 @@ func _select(i: int) -> void:
 	var id: String = arenas[i]
 	if not menu.backdrop_off:
 		ArenaMap.prefetch(id)
+	arena_pick.tooltip_text = Loc.t(ArenaMap.name_of(id)) + "\n" + Loc.t(TIPS[id])
 	index.text = Loc.t("Training ground").to_upper() + " %02d / %02d" % [i + 1, arenas.size()]
 	title.text = Loc.t(ArenaMap.name_of(id))
 	hint.text = Loc.t(TIPS[id])
@@ -270,8 +293,17 @@ func _pick(parent: Control, label: String, key: String, keys: Array, names: Arra
 	pick.add_theme_font_size_override("font_size", 22)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		pick.add_theme_stylebox_override(state, StationKit.plate(Color("#8f734c") if state == "normal" else GOLD, 1, 11, 2, Color("#1d1814")))
-	for n in names:
-		pick.add_item(Loc.t(String(n)))
+	for i in names.size():
+		var mark := ""
+		match key:
+			"arena": mark = GROUND_MARK.get(keys[i], "arena")
+			"difficulty": mark = ["easy", "medium", "hard", "extreme"][i]
+			"behaviour": mark = ["hero", "shield", "dummy", "walking"][i]
+		if mark.is_empty():
+			pick.add_item(Loc.t(String(names[i])))
+		else:
+			pick.add_icon_item(UIStyle.glyph(mark, 21), Loc.t(String(names[i])))
+	pick.get_popup().add_theme_constant_override("v_separation", 11)
 	# Numeric counts arrive as floats from JSON.
 	var at := keys.find(training.get(key))
 	if at < 0 and training.get(key) is float:
@@ -309,7 +341,7 @@ func _toolbar(column: Control) -> void:
 	_pick(row, "Difficulty", "difficulty", levels, ["Easy", "Medium", "Hard", "Extreme"], 165)
 	equipment.name = "TrainingEquipment"
 	equipment.accessibility_name = Loc.t("Equipment")
-	equipment.icon = UIStyle.glyph("shield", 30)
+	equipment.icon = UIStyle.glyph("bag", 30)
 	equipment.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	equipment.custom_minimum_size = Vector2(245, 62)
 	equipment.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -350,7 +382,7 @@ func _panel(key: String, words: String, width: int) -> PanelContainer:
 	var column := _column(frame, 20)
 	var row := _row(column, 16)
 	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph("shield" if key == "equipment" else "settings", 35)
+	icon.texture = UIStyle.glyph("bag" if key == "equipment" else "settings", 35)
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	row.add_child(icon)
 	row.add_child(_text(Label.new(), words, UIStyle.serif(1), 34))
@@ -364,7 +396,7 @@ func _panel(key: String, words: String, width: int) -> PanelContainer:
 	return frame
 
 func _settings() -> void:
-	settings_page = _panel("options", "Options", 710)
+	settings_page = _panel("options", "Options", 804)
 	var column := settings_page.get_child(0)
 	arena_pick = _pick(column, "Arena", "arena", arenas, arenas.map(func(k): return ArenaMap.name_of(k)))
 	arena_pick.item_selected.connect(_select)
@@ -378,6 +410,7 @@ func _check(column: Control, key: String, words: String) -> void:
 	var option := CheckBox.new()
 	option.name = "Check_" + key
 	option.text = words
+	option.icon = UIStyle.glyph("heart" if key == "immortal" else "refresh", 22)
 	option.button_pressed = training[key]
 	option.toggled.connect(func(on): training[key] = on)
 	option.add_theme_font_size_override("font_size", 23)
@@ -386,43 +419,20 @@ func _check(column: Control, key: String, words: String) -> void:
 func _hand(parent: Control, key: String) -> VBoxContainer:
 	var frame := StationKit.card(Color("#796040"), 1, 14, 4, Color("#211a14"))
 	parent.add_child(frame)
-	var row := _row(frame, 14)
-	var stage := StationKit.card(Color("#523f2d"), 1, 0, 3, Color("#120e0b"))
-	stage.custom_minimum_size = Vector2(114, 114)
-	row.add_child(stage)
-	previews[key] = stage
-	var body := _column(row, 8)
-	body.size_flags_horizontal = SIZE_EXPAND_FILL
-	return body
+	var slot := Page.HandSlot.new(key, 114)
+	frame.add_child(slot)
+	previews[key] = slot.stage
+	return slot.controls
 
 func _preview(key: String) -> void:
-	# A delayed thumbnail from the previous selection must never replace a newer one.
-	var frame: PanelContainer = previews[key]
-	var item = menu._training_loadout()[key]
-	var design: Dictionary = item if item is Dictionary else (Data.preset(item) if item else {})
-	var stamp := design.hash()
-	if frame.get_meta("stamp", -1) == stamp:
-		return
-	frame.set_meta("stamp", stamp)
-	for child in frame.get_children():
-		frame.remove_child(child)
-		child.queue_free()
-	var pic := TextureRect.new()
-	pic.name = "Preview_" + key
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	frame.add_child(pic)
-	if not design.get("voxels", []).is_empty():
-		Thumbs.weapon(pic, design, "loadout:%d" % stamp)
-	else:
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		pic.texture = UIStyle.glyph("shield" if design.get("kind") == "shield" else "gladius", 42)
-		pic.modulate.a = 0.23 if design.is_empty() else 0.9
+	var loadout: Dictionary = menu._training_loadout()
+	burden.text = Stats.summary(loadout.armor, menu.felt_strength(), {}, Stats.hand_kg(loadout))
+	Page.show_hand(previews[key], loadout[key], key)
 
 func _gear() -> void:
 	gear_page = _panel("equipment", "Equipment", 1420)
 	var columns := _row(gear_page.get_child(0), 25)
-	var left := _column(columns, 14)
+	var left := _column(columns, 10)
 	left.custom_minimum_size.x = 544
 	columns.add_child(VSeparator.new())
 	bag = _column(columns, 14)
@@ -451,22 +461,26 @@ func _gear() -> void:
 	off.set_item_disabled(off.item_count - 1, built_off.is_empty())
 	main.item_selected.connect(func(_i): _preview("main"))
 	off.item_selected.connect(func(_i): _preview("off"))
-	var fm := _link("Forge main hand", menu._training_forge, "forge")
+	var fm := _link("Forge main hand", menu._training_forge, "right_hand")
 	fm.tooltip_text = "Build a weapon for the main hand: free in training"
 	primary.add_child(fm)
-	var fo := _link("Forge off hand", func(): menu._training_forge("L"), "forge")
+	var fo := _link("Forge off hand", func(): menu._training_forge("L"), "left_hand")
 	fo.tooltip_text = "Build a weapon for the off hand: free in training"
 	secondary.add_child(fo)
 	for button in [fm, fo]:
 		button.add_theme_font_size_override("font_size", 20)
-	left.add_child(_link("Weapons from My designs", func(): menu.show_screen("training_designs"), "save"))
+	left.add_child(_link("Weapons from My designs", func(): menu.show_screen("training_designs"), "library"))
 	left.add_child(HSeparator.new())
 	var armour := Armory.sanitize(training.get("armor", []))
 	var mass := 0.0
 	for id in armour:
 		mass += Armory.kg(id)
 	left.add_child(UIStyle.label((Loc.t("Armour: %d pieces · %.1f kg") % [armour.size(), mass]) if not armour.is_empty() else "Armour: none", 21))
-	left.add_child(_link("Armour (free in training)", func(): menu.show_screen("training_armour"), "shield"))
+	left.add_child(_link("Armour (free in training)", func(): menu.show_screen("training_armour"), "armour"))
+	burden.name = "TrainingBurden"
+	burden.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text(burden, "", UIStyle.body("medium"), 18, GOLD)
+	left.add_child(burden)
 	training.bag = menu._bag_clean(training.get("bag", {}))
 	_summary()
 
@@ -502,7 +516,7 @@ func _open(page: PanelContainer, opener: Button, first: String) -> void:
 	overlay.show()
 	page.show()
 	if StationKit.keys_on:
-		page.find_child(first, true, false).grab_focus()
+		_focus_if_open.call_deferred(page.find_child(first, true, false))
 
 func _close() -> void:
 	if gear_page.visible:

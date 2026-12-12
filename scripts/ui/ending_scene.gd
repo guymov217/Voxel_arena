@@ -27,6 +27,7 @@ var crowd_t := 0.0
 var mine: Array[RID] = []   # his own bodies: the camera's clearance is judged against the rest
 var turn_a := 0.0         # how far the camera has been turned about him to stand clear of a fallen foe
 var layer: CanvasLayer
+var honour: TextureRect
 var title: Label
 var sub: Label
 var fade: ColorRect
@@ -68,25 +69,42 @@ func _build_layer() -> void:
 	layer = CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
+	var overlay := Control.new()
+	overlay.name = "RudisTitles"
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(overlay)
+	UIStyle.gradient(overlay, [Color("0b070500"), Color("0b0705ee")], [0.52, 1.0], true)
+	var compact := get_viewport().get_visible_rect().size.y < 750
 	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	box.anchor_left = 0.0
-	box.anchor_right = 1.0
-	box.offset_top = -190.0
-	box.offset_bottom = -60.0
+	box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	box.offset_left = 30
+	box.offset_right = -30
+	box.offset_top = -170.0 if compact else -210.0
+	box.offset_bottom = -42.0 if compact else -58.0
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	box.alignment = BoxContainer.ALIGNMENT_END
-	layer.add_child(box)
-	title = UIStyle.title("", 46)
+	box.add_theme_constant_override("separation", 3)
+	overlay.add_child(box)
+	honour = TextureRect.new()
+	honour.name = "Honour"
+	honour.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	honour.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(honour)
+	title = StationKit.heading("", 30 if compact else 46)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
-	sub = UIStyle.label("", 20, UIStyle.TEXT)
+	sub = UIStyle.label("", 17 if compact else 22, UIStyle.TEXT)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(sub)
-	var skip := UIStyle.label("Any key: skip", 14, UIStyle.MUTED)
-	skip.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	skip.offset_left = -220.0
-	skip.offset_top = -40.0
-	layer.add_child(skip)
+	var skip := UIStyle.label("Any key: skip", 16, UIStyle.MUTED)
+	skip.name = "SkipHint"
+	skip.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	skip.offset_left = 15
+	skip.offset_right = -24
+	skip.offset_top = -32
+	skip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	overlay.add_child(skip)
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -136,6 +154,8 @@ func _caption(i: int, a: String, b := "") -> void:
 	if shot == i:
 		return
 	shot = i
+	honour.texture = UIStyle.glyph(["boss", "hero", "gladius", "laurel"][i], 30)
+	sub.visible = not b.is_empty()
 	title.text = Loc.t(a)
 	sub.text = Loc.t(b)
 
@@ -259,7 +279,8 @@ func _aim(dt: float) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if finished or t < 0.5:
 		return
-	if (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
+	var pad := e is InputEventJoypadButton and (e.is_action_pressed("ui_accept") or e.is_action_pressed("ui_cancel"))
+	if pad or (e is InputEventKey and e.pressed and not e.echo) or (e is InputEventMouseButton and e.pressed):
 		get_viewport().set_input_as_handled()
 		finish()
 

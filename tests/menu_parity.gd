@@ -139,7 +139,10 @@ func _visit(key: String, parent: Node, compare := false) -> void:
 	var controls := []
 	for b in _controls(parent):
 		var label: String = b.text if b is Button or b is LinkButton else ""
-		if b is OptionButton:
+		if key == "mp" and str(b.get_meta("key", "")).begins_with("kind:"):
+			# The selected badge moved from the text to the toggle.
+			label = ("● " if b.button_pressed else "○ ") + b.accessibility_name
+		elif b is OptionButton:
 			label = str(_items(b))
 		elif b is MenuButton:
 			label += str(_items(b.get_popup()))
@@ -172,6 +175,32 @@ func _home() -> void:
 		if await _click(menu.panel, link):
 			_check(menu.screen == links[link], "route for " + link)
 			_visit(links[link], menu.panel, links[link] != "training")
+			if links[link] == "fights" and _find(menu.panel, "group:Single combat"):
+				# Compare all the visible cards by actually opening each section.
+				choices.fights = visits.fights.filter(func(b): return b == "Button back")
+				for group in Menu.FIGHT_GROUPS:
+					var id := "group:" + str(group[0])
+					if _find(menu.panel, id) and await _click(menu.panel, id):
+						var branch := "fights/" + str(group[0])
+						_visit(branch, menu.panel)
+						for mode in group[1]:
+							if mode == "forgefight" or not Edition.mode_open(mode, false):
+								continue
+							var card = _find(menu.panel, "mode:" + mode)
+							if _check(card != null and not card.disabled, "active " + mode):
+								var label: String = _controls(card, "Label")[0].text
+								_check(label == Loc.t(Modes.TITLES[mode]).trim_suffix("!"), "title for " + mode)
+								choices.fights.append("Button " + _normal(label))
+			var portrait := menu.panel.find_child("PortraitEditor", true, false)
+			if links[link] == "gladiator" and portrait:
+				choices.gladiator = visits.gladiator.duplicate()
+				for group in range(1, portrait.groups.size()):
+					var tab: Button = portrait.buttons[group]
+					if await _click(menu.panel, tab.name):
+						var key := "gladiator/" + str(tab.name)
+						_check(portrait.groups[group].is_visible_in_tree(), key + " visible")
+						_visit(key, portrait.groups[group])
+						choices.gladiator.append_array(visits[key])
 			if links[link] == "campaign_mode" and _find(menu.panel, "ironman"):
 				# The two old start actions now share a confirmation button.
 				choices.campaign_mode = visits.campaign_mode.duplicate()

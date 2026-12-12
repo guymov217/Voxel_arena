@@ -191,16 +191,23 @@ static func build(menu, v: VBoxContainer) -> void:
 	if not pending and not library:
 		_center(section.Preference, intro, 18 if compact else 23)
 	_style_choices(section.Preference, personal, session)
-	# Tabs change only which page is visible. A preview is never sent to the host.
+	# Keep the route visible while reading a reward or inspecting the loadout.
+	# Small screens use the page heading in place of the current tab.
+	var marks := {"Reward":"laurel", "Collection":"book", "Preference":"settings"}
 	var show_page := func(key: String):
+		mark.texture = UIStyle.glyph(marks[key], 23 if compact else 32)
+		mark.name = "CoachRoute"
 		for name in section:
 			section[name].visible = name == key
 			if tabs.has(name):
-				tabs[name].visible = name != key
+				var tab: Button = tabs[name]
+				tab.visible = not compact or name != key
+				tab.set_pressed_no_signal(name == key)
+				tab.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT if name == key else UIStyle.TEXT)
 		confirm.visible = key == "Reward"
 		scroll.scroll_vertical = 0
 	if section.size() > 1:
-		for spec in [["Reward", "Boss reward", "shield"], ["Collection", "Unlocked skills", "book"], ["Preference", "Reward preference", "settings"]]:
+		for spec in [["Reward", "Boss reward"], ["Collection", "Unlocked skills"], ["Preference", "Reward preference"]]:
 			var key: String = spec[0]
 			if not section.has(key):
 				continue
@@ -212,7 +219,8 @@ static func build(menu, v: VBoxContainer) -> void:
 			var tab := StationKit.button(Loc.t(spec[1]), open)
 			tab.name = "Coach" + key
 			tab.set_meta("key", tab.name)
-			_link(tab, spec[2], compact)
+			tab.toggle_mode = true
+			_link(tab, marks[key], compact)
 			nav.add_child(tab)
 			tabs[key] = tab
 	show_page.call(section.keys()[0])
@@ -317,14 +325,18 @@ static func _replacement(equipped: Array, change: Callable, reward := false) -> 
 	pick.focus_mode = Control.FOCUS_ALL
 	pick.text = Loc.t("Choose" if reward else "Equip") + "…"
 	pick.tooltip_text = Loc.t("Choose a skill to replace")
+	pick.icon = UIStyle.glyph("swap", 18)
+	pick.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var popup := pick.get_popup()
 	if reward:
 		pick.add_theme_stylebox_override("normal", StationKit.plate(UIStyle.GOLD, 2, 12, 8, UIStyle.RED))
-		popup.add_item(Loc.t("Save for later"))
+		popup.add_icon_item(UIStyle.glyph("save", 20), Loc.t("Save for later"))
 		popup.set_item_metadata(0, "")
 	for id in equipped:
 		var caption := Loc.t("Replace %s") % Loc.t(String(Skills.SKILLS[id][1]))
-		popup.add_item(caption)
+		popup.add_icon_item(_icon(Skills.SKILLS[id][0]), caption)
+		popup.set_item_icon_max_width(popup.item_count - 1, 24)
+		popup.set_item_tooltip(popup.item_count - 1, Loc.t("Choose a skill to replace"))
 		popup.set_item_metadata(popup.item_count - 1, id)
 	popup.index_pressed.connect(func(index: int): change.call(String(popup.get_item_metadata(index))))
 	return pick
@@ -349,7 +361,13 @@ static func _card(grid: GridContainer, id: String, level: int, shield: bool, act
 	var family := String(Skills.SKILLS[id][0]) if skill else ""
 	var tint := Color(CRESTS[family][0]) if skill else UIStyle.GOLD
 	var card := StationKit.card(tint.darkened(0.36), 1, 17, 5, StationKit.CARD_BG.lerp(tint, 0.055))
-	card.get_theme_stylebox("panel").border_width_top = 4
+	card.name = "Skill_" + id
+	var active_slot := status == "Equipped"
+	var border := card.get_theme_stylebox("panel") as StyleBoxFlat
+	border.border_width_left = 5
+	border.border_color = (StationKit.BAD if _inactive(id, shield) else tint) if active_slot else UIStyle.BRONZE_DARK
+	if not active_slot:
+		border.bg_color = StationKit.INSET_BG
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(card)
 	var column := VBoxContainer.new()
@@ -371,7 +389,8 @@ static func _card(grid: GridContainer, id: String, level: int, shield: bool, act
 		_text(family_line, Loc.t(Skills.STYLES[family]).to_upper(), 17, tint)
 		if status != "":
 			var active := status == "Equipped" and not _inactive(id, shield)
-			var marker := _text(family_line, Loc.t(status), 18, Color("b6d586") if active else UIStyle.MUTED)
+			var marker := _text(family_line, Loc.t(status), 18, Color("b6d586") if active else (StationKit.BAD if active_slot else UIStyle.MUTED))
+			marker.name = "SkillStatus"
 			marker.size_flags_stretch_ratio = 0.7
 			marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_text(nameplate, _name(id, level), 24, UIStyle.GOLD_LIGHT)
@@ -384,7 +403,9 @@ static func _card(grid: GridContainer, id: String, level: int, shield: bool, act
 		action_parent.add_child(details)
 		_text(details, _effect(id, level))
 		if _inactive(id, shield):
-			_text(details, Loc.t("Inactive · needs a working shield"), 19, StationKit.BAD)
+			var warning := _text(details, Loc.t("Inactive · needs a working shield"), 19, StationKit.BAD)
+			warning.name = "ShieldRequired"
+			warning.add_theme_font_override("font", UIStyle.body("bold"))
 	else:
 		_text(column, Loc.t(Skills.FINISHES[id]), 24, UIStyle.GOLD_LIGHT)
 		_text(column, Loc.t("A cosmetic finish for this boss and campaign lap."))
@@ -468,7 +489,7 @@ static func _confirm(host: Container, id: String, receipt: Dictionary, personal:
 		action = UIStyle.button(caption, choose.bind(""), true)
 	action.name = "RewardConfirm"
 	action.set_meta("key", "confirm:" + id)
-	action.icon = UIStyle.glyph("check", 19 if compact else 25)
+	action.icon = UIStyle.glyph("swap" if action is MenuButton else "check", 19 if compact else 25)
 	action.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	action.add_theme_constant_override("h_separation", 15)
 	action.custom_minimum_size = Vector2(270, 46) if compact else Vector2(316, 64)
@@ -488,6 +509,7 @@ static func _offer(body: VBoxContainer, personal: Dictionary, session, shield: b
 	var skills_only: bool = receipt.offer.all(func(id): return Skills.SKILLS.has(id))
 	_center(body, Loc.t("Choose one skill" if skills_only else "Choose one reward"), 34 if compact else 55, Color("ffe1a3"), UIStyle.serif(2))
 	var detail := _center(body, "", 18 if compact else 24)
+	detail.name = "RewardHint"
 	if not compact:
 		var breath := Control.new()
 		breath.custom_minimum_size.y = 5
@@ -515,6 +537,8 @@ static func _offer(body: VBoxContainer, personal: Dictionary, session, shield: b
 				detail.text = Loc.t("All slots are full. Choose which skill to replace.")
 			else:
 				detail.text = Loc.t("Your choice fills the open slot and activates automatically in campaign fights.")
+			detail.set_meta("preview", id)
+			detail.add_theme_color_override("font_color", StationKit.BAD if _inactive(id, shield) else UIStyle.TEXT)
 			var action := _confirm(confirm, id, receipt, personal, session, compact)
 			for pick in grid.get_children():
 				if not pick.disabled and grid.columns == 3:

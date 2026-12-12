@@ -6,11 +6,16 @@ extends HBoxContainer
 ## on the left. Asking and drawing only: what is bought, mended or taken off is Armory's and
 ## Menu's, as it was.
 
-const REGIONS := [["all", "All"], ["Head", "Head"], ["Body", "Body"], ["Arms", "Arms"], ["Legs", "Legs"], ["My designs", "My designs"]]
+const Stats = preload("res://scripts/ui/armour_stats.gd")
+const REGIONS := [["all", "All"], ["worn", "WORN"], ["Head", "Head"], ["Body", "Body"], ["Arms", "Arms"], ["Legs", "Legs"], ["My designs", "My designs"]]
 
 var menu: Control
 var smith: Control
 var sel := ""
+var wear: Dictionary
+var designs: Dictionary
+var hands := 0.0
+var tiles := {}
 var region := "all"
 var worn: Array = []
 var ids: Array = []
@@ -36,28 +41,35 @@ func setup() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 18)
 	worn = menu.worn_armor()
-	var designs: Dictionary = Save.get_value("armor_designs", {})
+	wear = menu.armor_wear()
+	hands = Stats.hand_kg(Arms.loadout(menu.arms()))
+	designs = Save.get_value("armor_designs", {})
 	ids = designs.keys().filter(func(i): return Armory.custom(String(i))) + Armory.SHOP.map(func(r): return r[0])
 	ids = ids.filter(func(i): return not (Data.armor.get(i, {}) as Dictionary).is_empty())
 	sel = menu.armour_sel
 	if not ids.has(sel):
 		sel = String(worn[0]) if not worn.is_empty() and ids.has(worn[0]) else (String(ids[0]) if not ids.is_empty() else "")
 	region = menu.armour_region
+	if _matches().is_empty():
+		region = "all"
+		menu.armour_region = "all"
+	if not ids.is_empty() and not _matches().has(sel):
+		sel = String(_matches().front())
 	left_w = clampf(smith.inner.x * 0.38, 300.0, 580.0)
 	right_w = smith.inner.x - left_w - 18.0
 	var left := VBoxContainer.new()
 	left.custom_minimum_size.x = left_w
 	left.add_theme_constant_override("separation", 8)
 	add_child(left)
-	stage = ArmourStage.make("")
+	stage = Stats.fitting(wear)
 	add_child(stage)
 	stage.frame.size_flags_stretch_ratio = 9.0
-	stage.frame.custom_minimum_size.y = 150.0 if compact else 280.0
+	stage.frame.custom_minimum_size.y = 117.0 if compact else 200.0
 	left.add_child(stage.frame)
 	detail_card = StationKit.card(UIStyle.BRONZE_DARK, 1, 12, 8)
 	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_card.size_flags_stretch_ratio = 6.0
-	detail_card.custom_minimum_size.y = 170.0
+	detail_card.custom_minimum_size.y = 154.0 if compact else 216.0
 	left.add_child(detail_card)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -75,7 +87,6 @@ func setup() -> void:
 	_pick_done(true)
 
 func _region_of(id: String) -> String:
-	var designs: Dictionary = Save.get_value("armor_designs", {})
 	return "My designs" if designs.has(id) else String(menu._armour_region(id))
 
 func _empty(c: Node) -> void:
@@ -84,38 +95,64 @@ func _empty(c: Node) -> void:
 		c.remove_child(x)
 		x.queue_free()
 
+func _matches() -> Array:
+	if region == "all":
+		return ids
+	if region == "worn":
+		return ids.filter(func(i): return worn.has(i))
+	return ids.filter(func(i): return _region_of(String(i)) == region)
+
 func _pills() -> void:
 	_empty(pills_host)
 	var items: Array = []
-	var designs: Dictionary = Save.get_value("armor_designs", {})
 	for r in REGIONS:
-		if r[0] == "My designs" and designs.is_empty():
-			continue
-		var n := ids.size() if r[0] == "all" else ids.filter(func(i): return _region_of(String(i)) == r[0]).size()
-		items.append([r[0], r[1], str(n)])
-	pills_host.add_child(StationKit.pills(items, region, func(id: String):
-		region = id
-		menu.armour_region = id
-		_pills()
-		_list(), compact))
+		var n := ids.size()
+		if r[0] == "worn":
+			n = worn.size()
+		elif r[0] != "all":
+			n = ids.filter(func(i): return _region_of(String(i)) == r[0]).size()
+		if n:
+			items.append([r[0], r[1], str(n) if not compact else ""])
+	var tabs := StationKit.pills(items, region, _filter, compact)
+	for tab: Button in tabs.get_children():
+		var key := String(tab.get_meta("key")).trim_prefix("tab:")
+		Stats.Art.decorate(tab, key, 18 if compact else 25)
+		if not compact:
+			StationKit.shrink(tab, 16, 10, 7)
+	pills_host.add_child(tabs)
+
+func _filter(key: String) -> void:
+	region = key
+	menu.armour_region = key
+	var options := _matches()
+	if not options.has(sel):
+		sel = String(options.front())
+		menu.armour_sel = sel
+	_pills()
+	_list()
+	_pick_done(false)
 
 func _list() -> void:
+	tiles.clear()
 	_empty(list_host)
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y = 110.0
+	scroll.custom_minimum_size.y = 72.0
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_host.add_child(scroll)
 	var grid := GridContainer.new()
-	grid.columns = clampi(int(right_w / (170.0 if compact else 190.0)), 2, 5)
+	grid.columns = 3 if right_w > 1050 else 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	scroll.add_child(grid)
-	for id in ids:
-		if region == "all" or _region_of(String(id)) == region:
-			grid.add_child(_tile(String(id)))
+	for id in _matches():
+		var tile := _tile(String(id))
+		tiles[id] = tile
+		grid.add_child(tile)
+		if id == sel:
+			scroll.ensure_control_visible.call_deferred(tile)
 	_total()
 
 func _tile(id: String) -> Control:
@@ -131,37 +168,32 @@ func _tile(id: String) -> Control:
 	row.add_theme_constant_override("separation", 10)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	t.add_child(row)
-	var cov := {}
-	for k in Armory.parts_of(id):
-		cov[k] = menu._armour_colour(id)
-	var fig: Control = menu._armour_figure(cov, 40.0 if compact else 52.0)
-	fig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fig.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(fig)
+	row.add_child(Stats.icon(id, 42 if compact else 66))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.add_theme_constant_override("separation", 2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(col)
-	var nm := UIStyle.label(Loc.t(String(a.get("name", id))), 14 if compact else 16, UIStyle.GOLD if on else UIStyle.TEXT)
-	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var title := Loc.t(String(a.get("name", id)))
+	var nm := UIStyle.label(title, 16 if compact else 20, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
+	nm.add_theme_font_override("font", UIStyle.body("bold"))
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(nm)
-	var sub := UIStyle.label(Loc.t(String(a.get("mat", "iron")).capitalize()) + " · " + menu._dots(Armory.protection(id)), 12, UIStyle.MUTED)
-	sub.autowrap_mode = TextServer.AUTOWRAP_OFF
-	sub.clip_text = true
-	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(sub)
+	var facts := Stats.details(id, wear)
+	var benefit := Stats.protection(id)
+	for line in [facts, benefit]:
+		var sub := UIStyle.label(line, 13 if compact else 16, UIStyle.MUTED if line == facts else UIStyle.TEXT)
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(sub)
+	t.accessibility_name = title + " · " + facts + " · " + benefit
 	var tag: Label
 	if on:
-		tag = UIStyle.label(Loc.t("WORN"), 12, UIStyle.GOLD)
+		var damaged := wear.has(id)
+		tag = UIStyle.label(Loc.t("WORN") + " · %d%%" % int(Armory.condition(id, wear) * 100.0), 14 if compact else 17, StationKit.BAD if damaged else UIStyle.GOLD)
 	else:
 		var cost: int = int(Armory.buy(worn, id).get("cost", Armory.price(id)))
-		tag = StationKit.price(cost if cost > 0 else -cost, cost <= menu.coins(), 14)
+		tag = StationKit.price(cost if cost > 0 else -cost, cost <= menu.coins(), 14 if compact else 17)
 		if cost <= 0:
 			tag.text = Loc.t("Swap · %d denarii back") % -cost
 	tag.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -178,9 +210,24 @@ func _pick(id: String) -> void:
 	if id == sel:
 		return
 	StationKit.tick()
+	var previous := sel
 	sel = id
 	menu.armour_sel = id
-	_list()
+	# Selection does not change the inventory. Leave the focused control,
+	# the scroll position and all other tiles intact.
+	for key in [previous, id]:
+		if not tiles.has(key):
+			continue
+		var tile: PanelContainer = tiles[key]
+		var chosen: bool = key == id
+		var edge := UIStyle.GOLD if chosen else (UIStyle.BRONZE if worn.has(key) else UIStyle.BRONZE_DARK)
+		tile.set_meta("plain", StationKit.plate(edge, 2 if chosen else 1, 8, 8))
+		if chosen:
+			tile.set_meta("start", true)
+		else:
+			tile.remove_meta("start")
+		StationKit._ring(tile)
+	_total()
 	_pick_done(false)
 
 ## What he is shown in: what he wears, and the piece he is looking at in place of what it clashes with.
@@ -220,27 +267,21 @@ func _detail() -> void:
 	var a: Dictionary = Data.armor.get(sel, {})
 	var on := worn.has(sel)
 	var kick := _region_of(sel)
-	col.add_child(StationKit.kicker(kick + ("  ·  " + Loc.t("WORN") if on else ""), UIStyle.BRONZE, 12, true))
+	col.add_child(StationKit.kicker(Loc.t(kick) + ("  ·  " + Loc.t("WORN") if on else ""), UIStyle.BRONZE, 12, true))
 	col.add_child(StationKit.heading(Loc.t(String(a.get("name", sel))), 22 if compact else 26))
 	var where := []
 	for k in Armory.parts_of(sel):
 		if not where.has(menu.ARMOUR_PARTS.get(k, k)):
 			where.append(menu.ARMOUR_PARTS.get(k, k))
-	var l1 := UIStyle.label("%s · %s" % [Loc.t(String(a.get("mat", "iron")).capitalize()), ", ".join(where.map(func(w): return Loc.t(String(w))))], 13, UIStyle.BRONZE)
+	var l1 := UIStyle.label(Stats.details(sel, wear) + " · " + ", ".join(where.map(func(w): return Loc.t(String(w)))), 14 if compact else 17, UIStyle.GOLD)
 	l1.custom_minimum_size.x = left_w - 50.0
 	col.add_child(l1)
-	var l2 := UIStyle.label(Loc.t("Protection %s · %.1f kg") % [menu._dots(Armory.protection(sel)), Armory.kg(sel)], 14, UIStyle.TEXT)
+	var l2 := UIStyle.label(Stats.protection(sel), 14 if compact else 17, UIStyle.TEXT)
 	l2.custom_minimum_size.x = left_w - 50.0
 	col.add_child(l2)
-	var blurb := UIStyle.label(String(Armory.BLURB.get(sel, "Your own design, from the bench.")), 13, UIStyle.MUTED)
+	var blurb := UIStyle.label(String(Armory.BLURB.get(sel, "Your own design, from the bench.")), 13 if compact else 16, UIStyle.MUTED)
 	blurb.custom_minimum_size.x = left_w - 50.0
 	col.add_child(blurb)
-	if not on:
-		var swaps: Array = worn.filter(func(o): return Armory.clashes(o, sel))
-		if not swaps.is_empty():
-			var sw := UIStyle.label(Loc.t("Replaces your %s") % Loc.t(String(Data.armor[swaps[0]].name)), 13, UIStyle.MUTED)
-			sw.custom_minimum_size.x = left_w - 50.0
-			col.add_child(sw)
 	var acts := HFlowContainer.new()
 	acts.add_theme_constant_override("h_separation", 8)
 	acts.add_theme_constant_override("v_separation", 8)
@@ -265,7 +306,11 @@ func _detail() -> void:
 				menu.station_note = {"rise": "−%d" % int(m.cost)}
 				menu.show_screen("yard"), true)
 			mend.disabled = mc_ > menu.coins()
-			mend.tooltip_text = "The armourer puts back every plate it has lost." + (Loc.t(" Purse after: %d") % (menu.coins() - mc_) if mc_ <= menu.coins() else Loc.t(" %d more needed") % (mc_ - menu.coins()))
+			mend.tooltip_text = Loc.t("The armourer puts back every plate it has lost.") + (Loc.t(" Purse after: %d") % (menu.coins() - mc_) if mc_ <= menu.coins() else Loc.t(" %d more needed") % (mc_ - menu.coins()))
+			mend.focus_entered.connect(_total.bind(true))
+			mend.mouse_entered.connect(_total.bind(true))
+			mend.mouse_exited.connect(_total)
+			mend.focus_exited.connect(_total)
 			acts.add_child(mend)
 		var off := StationKit.button(Loc.t("Take off · %d denarii back") % (price / 2), func():
 			var t: Dictionary = Armory.take_off(menu.worn_armor(), sel)
@@ -291,28 +336,31 @@ func _detail() -> void:
 		btn.disabled = cost > menu.coins()
 		btn.tooltip_text = (Loc.t("Purse after: %d") % (menu.coins() - cost)) if cost <= menu.coins() else (Loc.t("%d more needed") % (cost - menu.coins()))
 		acts.add_child(btn)
+	if compact:
+		for button: Button in acts.get_children():
+			StationKit.shrink(button, 14, 8, 6)
 
-## What he wears, as a whole, on the right: the weight, and what it costs him in breath and pace.
-func _total() -> void:
+## The mannequin wears the selection. For a worn item the comparison
+## anticipates taking it off, or restoring its missing plates on Mend.
+func _total(mending := false) -> void:
 	_empty(total_host)
-	var card := StationKit.card(UIStyle.BRONZE_DARK, 1, 10, 8)
+	if sel == "":
+		return
+	var on := worn.has(sel)
+	var after := _preview()
+	var title := Loc.t("Mend" if mending else ("Take off" if on else "Wear")) + " · " + Loc.t(Data.armor[sel].name)
+	if on and not mending:
+		after = Armory.take_off(worn, sel).worn
+	var swap := Stats.replacement(worn, sel, wear)
+	if not swap.is_empty():
+		title += "   ·   " + swap
+	var card := StationKit.card(UIStyle.BRONZE_DARK, 1, 7 if compact else 12, 8)
 	total_host.add_child(card)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 4)
 	card.add_child(col)
-	col.add_child(StationKit.kicker("You wear"))
-	if worn.is_empty():
-		var e := UIStyle.label("You wear no armour. What you buy here goes with you into every bout of the campaign.", 13, UIStyle.MUTED)
-		e.custom_minimum_size.x = right_w - 50.0
-		col.add_child(e)
-		return
-	var kg := 0.0
-	for id in worn:
-		kg += Armory.kg(id)
-	var with: Dictionary = Armory.burden(kg, menu.felt_strength())
-	var l := UIStyle.label(Loc.t("%d piece · %.1f kg" if worn.size() == 1 else "%d pieces · %.1f kg") % [worn.size(), kg], 14, UIStyle.TEXT)
-	l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	col.add_child(l)
-	var l2 := UIStyle.label(Loc.t("Breath ×%.2f · pace %d%%") % [float(with.breath), int(round(float(with.pace) * 100.0))], 13, UIStyle.MUTED)
-	l2.autowrap_mode = TextServer.AUTOWRAP_OFF
-	col.add_child(l2)
+	var heading := UIStyle.label(title, 14 if compact else 19, UIStyle.GOLD_LIGHT)
+	heading.add_theme_font_override("font", UIStyle.body("bold"))
+	col.add_child(heading)
+	var change := Stats.compare(worn, after, menu.felt_strength(), wear, hands, sel if mending else "")
+	col.add_child(UIStyle.label(change, 14 if compact else 18, UIStyle.TEXT))

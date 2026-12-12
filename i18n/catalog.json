@@ -10772,5 +10772,300 @@
 ],
 "Next session · %s": [
 "scripts/ui/trainer_screen.gd:413"
+],
+"%d/%d plates": [
+"scripts/ui/armour_stats.gd:62"
+],
+"Actions": [
+"scripts/ui/settings_page.gd:366"
+],
+"Additional model details": [
+"scripts/ui/settings_page.gd:21"
+],
+"Adjust horizontal and vertical look": [
+"scripts/ui/settings_page.gd:15"
+],
+"Arena and gameplay effects": [
+"scripts/ui/settings_page.gd:29"
+],
+"Blows in sight": [
+"scripts/ui/settings_page.gd:14"
+],
+"Brief double vision after a head hit": [
+"scripts/ui/settings_page.gd:13"
+],
+"Current name": [
+"scripts/ui/forge_prompt.gd:93"
+],
+"D-pad": [
+"scripts/ui/settings_page.gd:371"
+],
+"Delete design": [
+"scripts/ui/forge_prompt.gd:62"
+],
+"Endless arena": [
+"scripts/ui/pause_sheet.gd:63"
+],
+"Family": [
+"scripts/ui/forge_prompt.gd:96"
+],
+"Focus view": [
+"scripts/ui/forge_layout.gd:67",
+"scripts/ui/forge_layout.gd:785"
+],
+"Frame model": [
+"scripts/ui/forge_layout.gd:74",
+"scripts/ui/forge_layout.gd:75",
+"scripts/ui/forge_layout.gd:789"
+],
+"Gamepad": [
+"scripts/ui/settings_page.gd:366"
+],
+"Gladiators, giants and beasts": [
+"scripts/ui/settings_page.gd:20"
+],
+"Head impact blur": [
+"scripts/ui/settings_page.gd:13"
+],
+"Hold a trigger and move the right stick to control that hand.": [
+"scripts/ui/settings_page.gd:428"
+],
+"Host": [
+"scripts/ui/pause_sheet.gd:52"
+],
+"Jump": [
+"scripts/ui/settings_page.gd:370"
+],
+"Kick": [
+"scripts/ui/settings_page.gd:370"
+],
+"Kill cam": [
+"scripts/ui/settings_page.gd:12"
+],
+"Leave to change the opponent, equipment or arena.": [
+"scripts/ui/pause_sheet.gd:72"
+],
+"Leave to return to your campaign.": [
+"scripts/ui/pause_sheet.gd:70"
+],
+"Leaving ends this attempt.": [
+"scripts/ui/pause_sheet.gd:74"
+],
+"Left stick": [
+"scripts/ui/settings_page.gd:368"
+],
+"Left-handed": [
+"scripts/ui/settings_page.gd:16"
+],
+"Lighting and effects": [
+"scripts/ui/settings_page.gd:18"
+],
+"Limit the number of frames per second.": [
+"scripts/ui/settings_page.gd:27"
+],
+"Live game": [
+"scripts/ui/pause_sheet.gd:52"
+],
+"Match your display refresh rate.": [
+"scripts/ui/settings_page.gd:26"
+],
+"Middle drag to rotate   ·   Shift to pan   ·   Wheel to zoom": [
+"scripts/ui/forge_layout.gd:78"
+],
+"Movement": [
+"scripts/ui/settings_page.gd:366"
+],
+"Name already in use": [
+"scripts/ui/forge_prompt.gd:175"
+],
+"Name incoming threats": [
+"scripts/ui/settings_page.gd:32"
+],
+"New name": [
+"scripts/ui/forge_prompt.gd:79",
+"scripts/ui/forge_prompt.gd:180"
+],
+"Next checkpoint · bout %d": [
+"scripts/ui/gate_screen.gd:560"
+],
+"One plate · −%.1f%% blunt impact": [
+"scripts/ui/armour_stats.gd:57"
+],
+"Only sizes that fit this monitor are shown.": [
+"scripts/ui/settings_page.gd:24"
+],
+"Order total": [
+"scripts/ui/market_screen.gd:321"
+],
+"Point toward unseen hazards": [
+"scripts/ui/settings_page.gd:33"
+],
+"Pull back near an opponent": [
+"scripts/ui/settings_page.gd:14"
+],
+"Quantity": [
+"scripts/ui/market_screen.gd:342"
+],
+"Remaining templates": [
+"scripts/ui/forge_prompt.gd:97"
+],
+"Rename design": [
+"scripts/ui/forge_prompt.gd:62"
+],
+"Replay the best kill": [
+"scripts/ui/settings_page.gd:12"
+],
+"Resize menus and the HUD": [
+"scripts/ui/settings_page.gd:28"
+],
+"Resting pose while standing": [
+"scripts/ui/settings_page.gd:11"
+],
+"Reverse up and down": [
+"scripts/ui/settings_page.gd:17"
+],
+"Right button controls the main hand": [
+"scripts/ui/settings_page.gd:16"
+],
+"Right stick": [
+"scripts/ui/settings_page.gd:368"
+],
+"Saved template": [
+"scripts/ui/forge_prompt.gd:91"
+],
+"Saving with the same name updates that design.": [
+"scripts/ui/forge_prompt.gd:180"
+],
+"Scale the 3D view independently of menus.": [
+"scripts/ui/settings_page.gd:25"
+],
+"Select a key, then press its replacement. Esc cancels. An occupied key swaps places with the old one.": [
+"scripts/ui/settings_page.gd:397"
+],
+"Select a passage to copy it, or copy the whole section.": [
+"scripts/ui/menu.gd:3190"
+],
+"Selected": [
+"scripts/ui/settings_page.gd:323"
+],
+"Shield hand": [
+"scripts/ui/settings_page.gd:369"
+],
+"Show panels": [
+"scripts/ui/forge_layout.gd:785"
+],
+"Silence audio without moving the sliders.": [
+"scripts/ui/settings_page.gd:31"
+],
+"Smooth voxel edges": [
+"scripts/ui/settings_page.gd:19"
+],
+"Soft shadows in corners and creases": [
+"scripts/ui/settings_page.gd:22"
+],
+"Soften bright visual cues": [
+"scripts/ui/settings_page.gd:34"
+],
+"Soundtrack volume": [
+"scripts/ui/settings_page.gd:30"
+],
+"Special rules in arena duels": [
+"scripts/ui/settings_page.gd:10"
+],
+"Sword hand": [
+"scripts/ui/settings_page.gd:369"
+],
+"Total load %.1f kg · pace %.1f%% · stamina cost ×%.2f": [
+"scripts/ui/armour_stats.gd:74"
+],
+"Total load %.1f → %.1f kg · pace %.1f → %.1f%% · stamina cost ×%.2f → ×%.2f": [
+"scripts/ui/armour_stats.gd:81"
+],
+"Unit price": [
+"scripts/ui/market_screen.gd:321"
+],
+"Use the kit": [
+"scripts/ui/settings_page.gd:371"
+],
+"Use the system language or choose your own.": [
+"scripts/ui/settings_page.gd:8"
+],
+"VSync": [
+"scripts/ui/menu.gd:3376",
+"scripts/ui/menu.gd:3381",
+"scripts/ui/settings_page.gd:26"
+],
+"Voxel shading": [
+"scripts/ui/settings_page.gd:22"
+],
+"Window or full screen": [
+"scripts/ui/settings_page.gd:23"
+],
+"Wound presentation": [
+"scripts/ui/settings_page.gd:9"
+],
+"Yard": [
+"scripts/ui/menu.gd:628",
+"scripts/ui/pause_sheet.gd:52",
+"scripts/ui/pause_sheet.gd:61"
+],
+"A boss every fifth wave": [
+"scripts/ui/arena_loadout.gd:90",
+"scripts/ui/arena_screens.gd:61"
+],
+"Respawn after %d s.": [
+"scripts/ui/arena_screens.gd:71",
+"scripts/ui/arena_screens.gd:314"
+],
+"Return next round.": [
+"scripts/ui/arena_screens.gd:72"
+],
+"Win in a row. Lose once and your reign ends.": [
+"scripts/ui/arena_screens.gd:77"
+],
+"Win each pairing to reach the final.": [
+"scripts/ui/arena_screens.gd:78"
+],
+"Clear the waves or survive as long as you can.": [
+"scripts/ui/arena_screens.gd:79"
+],
+"Hold the circle alone for 20 s. After 5 minutes the longest hold wins.": [
+"scripts/ui/arena_screens.gd:80"
+],
+"Every 15 s, each survivor loses a random limb.": [
+"scripts/ui/arena_screens.gd:81"
+],
+"Choose a reward between waves.": [
+"scripts/ui/arena_loadout.gd:90",
+"scripts/ui/arena_screens.gd:82"
+],
+"When the timer ends, you fight with what you made.": [
+"scripts/ui/arena_screens.gd:83"
+],
+"Bracket preview": [
+"scripts/ui/arena_screens.gd:275"
+],
+"Bot %d": [
+"scripts/ui/arena_screens.gd:281"
+],
+"Your choices carry over to future solo Arena fights.": [
+"scripts/ui/arena_loadout.gd:92"
+],
+"Yield": [
+"scripts/ui/arena_choice.gd:30",
+"scripts/ui/arena_screens.gd:76"
+],
+"End the duel.": [
+"scripts/ui/arena_choice.gd:31"
+],
+"Fight on": [
+"scripts/ui/arena_choice.gd:40",
+"scripts/ui/arena_screens.gd:76"
+],
+"Stay wounded. Double the stake to %d denarii.": [
+"scripts/ui/arena_choice.gd:41"
+],
+"Yielding in %d s": [
+"scripts/ui/arena_choice.gd:51"
 ]
 }

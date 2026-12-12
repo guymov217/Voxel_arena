@@ -1,5 +1,9 @@
 class_name TrainerScreen
 extends VBoxContainer
+
+const Art = preload("res://scripts/ui/workshop_ui.gd")
+const EMBLEM := {"vis":"weight", "ictus":"blow", "spiritus":"wind", "corium":"durable",
+	"sanguis":"drop", "firmitas":"footing", "virtus":"trophy"}
 ## Select a session, compare its effect with the current training and confirm
 ## the price once. Training owns all session rules, limits and prices.
 
@@ -358,6 +362,10 @@ func _row(parent: Control, id: String) -> void:
 	row.offset_right = -gap
 	row.add_theme_constant_override("separation", gap)
 	btn.add_child(row)
+	if inner.x >= 875:
+		var emblem := Art.picture(EMBLEM[id], 21 if compact else 28)
+		emblem.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(emblem)
 	var name_l := _cell(row, title, inner.x * 0.113, 17 if compact else 24, UIStyle.TEXT)
 	name_l.add_theme_font_override("font", UIStyle.serif(1))
 	if inner.x >= 800:
@@ -427,6 +435,8 @@ func _select(id: String) -> void:
 	_clear(foot)
 	cta = StationKit.button(caption, _buy.bind(id), true)
 	cta.set_meta("key", "train:" + id)
+	cta.icon = Art.icon(EMBLEM[id] if available else ("trophy" if lv >= int(skill.max) else "lock"), 19 if compact else 24)
+	cta.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cta.disabled = not available
 	cta.accessibility_description = effect.text + " " + projected.text + " · " + description.text
 	StationKit.shop_footer(foot, coins, cost if lv < cap else 0, cta, compact)

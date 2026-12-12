@@ -1,5 +1,7 @@
 class_name MarketScreen
 extends VBoxContainer
+
+const Art = preload("res://scripts/ui/workshop_ui.gd")
 ## The six categories share one live, draggable 3D view. Product rows only
 ## use the cached thumbnails. Quantity changes update the quote in place
 ## without replacing the model, the camera angle or the list position.
@@ -91,7 +93,7 @@ func setup(leave: Button) -> void:
 	road_host.hide()
 	left.add_child(road_host)
 	road_button = UIStyle.quiet(StationKit.button("The trader's road · a new ware after every boss", _toggle_road))
-	road_button.icon = UIStyle.glyph("chev", 18)
+	road_button.icon = Art.icon("road", 21)
 	road_button.add_theme_font_override("font", UIStyle.body("medium"))
 	StationKit.shrink(road_button, 15 if compact else 18, 6, 3)
 	road_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -215,6 +217,7 @@ func _tile(id: String, fresh: bool) -> Control:
 		blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		copy.add_child(blurb)
 	if after > 0:
+		row.add_child(Art.picture("lock", 16 if compact else 21))
 		var lock := UIStyle.label(Loc.t("after bout %d") % after, 15 if compact else 19, UIStyle.MUTED)
 		lock.autowrap_mode = TextServer.AUTOWRAP_OFF
 		row.add_child(lock)
@@ -284,6 +287,7 @@ func _detail() -> void:
 	if after > 0:
 		var later := StationKit.button(Loc.t("After the boss of bout %d") % after, func(): pass)
 		later.disabled = true
+		later.icon = Art.icon("lock", 17 if compact else 22)
 		later.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		StationKit.shrink(later, 14 if compact else 17)
 		col.add_child(later)
@@ -299,6 +303,7 @@ func _detail() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
+	row.add_child(Art.picture("bag", 17 if compact else 22))
 	var cl := UIStyle.label(StationKit.carry_line(carry), 15 if compact else 19, StationKit.BAD if carry.why != "" else UIStyle.TEXT)
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -308,6 +313,16 @@ func _detail() -> void:
 	var caption := Loc.t("Buy · %d denarii") % total if most > 0 else StationKit.carry_short(carry)
 	buy_btn = StationKit.button(caption, _buy, can_pay and most > 0)
 	buy_btn.set_meta("key", "buy")
+	buy_btn.icon = Art.icon("bag" if most <= 0 else ("cart" if can_pay else "lock"), 20 if compact else 25)
+	buy_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# The receipt lives alongside the item description. It scrolls with the
+	# text on small displays, but the final charge always stays in the footer.
+	if qty > 1:
+		var receipt := UIStyle.label("%s   %d   ×   %d    ·    %s   %d" % [Loc.t("Unit price"), _cost(sel), qty, Loc.t("Order total"), total], 15 if compact else 20, UIStyle.GOLD)
+		receipt.name = "OrderTotal"
+		receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tv.add_child(receipt)
+		tv.move_child(receipt, 0)
 	buy_btn.disabled = not can_pay or most <= 0
 	buy_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if most <= 0:
@@ -324,6 +339,8 @@ func _stepper(most: int) -> Control:
 	minus.set_meta("key", "minus")
 	row.add_child(minus)
 	var n := UIStyle.label("%d" % qty, 18, UIStyle.TEXT)
+	n.accessibility_name = Loc.t("Quantity") + " " + str(qty)
+	n.add_theme_font_override("font", UIStyle.body("bold"))
 	n.custom_minimum_size.x = 28.0
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -395,6 +412,7 @@ func _buy() -> void:
 func _toggle_road() -> void:
 	road_host.visible = not road_host.visible
 	bag_host.visible = not road_host.visible
+	road_button.icon = Art.icon("bag" if road_host.visible else "road", 21)
 	road_button.text = "Your bag" if road_host.visible else "The trader's road · a new ware after every boss"
 	if road_host.visible:
 		_road()

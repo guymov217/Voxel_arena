@@ -146,10 +146,20 @@ func _campaign(title: String, sub: String, action: Callable) -> Button:
 		if state != "normal":
 			box.modulate_color = Color(1.22, 1.22, 1.22) if state == "hover" else Color(0.82, 0.82, 0.82)
 		b.add_theme_stylebox_override(state, box)
-	_picture(b, UIStyle.glyph("shield", 82), Rect2(23, 27, 41, 41))
+	_picture(b, UIStyle.glyph("campaign", 82), Rect2(23, 27, 41, 41))
 	_picture(b, UIStyle.glyph("chev", 52), Rect2(466, 35, 26, 26))
 	var caption := _label(b, sub, Rect2(84, 49, 372, 30), UIStyle.body(), 20, Color("#f6d4b1"), HORIZONTAL_ALIGNMENT_LEFT)
 	caption.name = "CampaignStatus"
+	var completed := int(Save.get_value("stage", 1)) - 1
+	var total: int = Data.campaign.get("stages", []).size()
+	if completed > 0 and total > 0:
+		var line := ColorRect.new()
+		line.name = "CampaignProgress"
+		line.color = Color("ffe18e")
+		line.mouse_filter = MOUSE_FILTER_IGNORE
+		line.position = Vector2(84, 83)
+		line.size = Vector2(368.0 * clampf(float(completed) / total, 0.0, 1.0), 3)
+		b.add_child(line)
 	b.accessibility_description = sub
 	return b
 

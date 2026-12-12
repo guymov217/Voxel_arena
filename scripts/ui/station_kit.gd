@@ -692,7 +692,7 @@ static func button(text: String, cb: Callable, primary := false) -> Button:
 ## Whether the keys can reach it now.
 static func _focusable(c: Control) -> bool:
 	# (Only what the keys reach: the 3D view of a stall takes the focus by a click and no more.)
-	return c.is_visible_in_tree() and c.focus_mode == Control.FOCUS_ALL and not (c is BaseButton and (c as BaseButton).disabled)
+	return c.is_visible_in_tree() and c.get_focus_mode_with_override() == Control.FOCUS_ALL and not (c is BaseButton and (c as BaseButton).disabled)
 
 ## The first thing under `host` the keys can reach (the way out is the last choice: a stall opens on
 ## what it sells, not on the door).

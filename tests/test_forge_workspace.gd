@@ -1,0 +1,196 @@
+extends Node
+
+## Exercise the editor via the real viewport input path, including the
+## SubViewportContainer, button hit testing, keyboard focus and ray casts.
+var t
+const Forge = preload("res://scripts/ui/forge.gd")
+
+func _open(d: Dictionary):
+	var host := Control.new()
+	host.size = Vector2(1600, 900)
+	add_child(host)
+	var f := Forge.new()
+	host.add_child(f)
+	f.workshop = true
+	f.free_build = true
+	f.open(d, 0, func(_d, _c): pass)
+	f._show_mode("voxels")
+	return f
+
+func _settle() -> void:
+	for i in 5:
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+func _point(pos: Vector2, delta := Vector2.ZERO, mask := 0) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = pos
+	motion.global_position = pos
+	motion.relative = delta
+	motion.button_mask = mask
+	get_viewport().push_input(motion, true)
+
+func _button(pos: Vector2, button: MouseButton, pressed: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.position = pos
+	e.global_position = pos
+	e.pressed = pressed
+	e.button_mask = (1 << (int(button) - 1)) if pressed else 0
+	get_viewport().push_input(e, true)
+
+func _click(pos: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	_point(pos)
+	_button(pos, button, true)
+	_button(pos, button, false)
+
+func _key(code: Key, ctrl := false) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.physical_keycode = code
+	key.pressed = true
+	key.ctrl_pressed = ctrl
+	get_viewport().push_input(key, true)
+	key.pressed = false
+	get_viewport().push_input(key, true)
+
+func _check_centre(f, tag: String) -> void:
+	var area: Rect2 = f.layout.workspace
+	var center: Vector2 = f.cam.unproject_position(f.focus)
+	t.check(area.get_center().distance_to(center) < 2, tag + " centred on clear canvas " + str(center) + " in " + str(area))
+	var clear := true
+	for p in f.cells:
+		var at: Vector2 = f.cam.unproject_position(Vector3(p) * Data.weapon_voxel)
+		clear = clear and area.has_point(at)
+	t.check(clear, tag + " the entire model clears the controls")
+	for c in [f.layout.left, f.layout.readout, f.layout.tools, f.layout.materials, f.layout.navigation]:
+		if c.is_visible_in_tree():
+			t.check(not c.get_global_rect().intersects(area), tag + " centre stays clear of " + str(c.name))
+
+func test_selection_workspace_does_not_cover_the_model() -> void:
+	var d: Dictionary = Data.preset("gladius").duplicate(true)
+	# A long design in depth projects across the screen at a quarter turn.
+	for cell in d.voxels:
+		var y = cell[1]
+		cell[1] = cell[2]
+		cell[2] = y
+	var f = _open(d)
+	f.orbit = Vector2(PI / 2, 0.16)
+	f._frame()
+	f.tool = "select"
+	f._sel_all()
+	for sz in [Vector2(1600, 900), Vector2(1280, 720), Vector2(1066, 600)]:
+		f.get_parent().size = sz
+		for focused in [false, true]:
+			f.layout.set_focus_view(focused)
+			await _settle()
+			var tag := "%s focus %s" % [sz, focused]
+			var ctx: Control = f.tool_bar.get_child(0).get_child(1)
+			t.check(f.get_rect().encloses(ctx.get_global_rect()), tag + " transform row inside viewport")
+			t.check(not ctx.get_global_rect().intersects(f.layout.workspace), tag + " transform row above model")
+			t.check(f.layout.workspace.size.y >= sz.y * 0.46, tag + " editing surface retains height")
+			_check_centre(f, tag)
+	f.get_parent().free()
+
+func test_pointer_editing_and_shortcuts() -> void:
+	var f = _open(Data.preset("gladius"))
+	f.get_parent().size = Vector2(1066, 600)
+	await _settle()
+	for full in [false, true]:
+		if full:
+			_click(f.layout.focus_button.get_global_rect().get_center())
+			await _settle()
+			t.check(f.layout.focused and not f.layout.readout.is_visible_in_tree(), "collapse the panels by pointer")
+		var before: Dictionary = f.cells.duplicate(true)
+		var point: Vector2 = f.layout.workspace.get_center()
+		for cell in f.cells:
+			var pos: Vector2 = f.cam.unproject_position(Vector3(cell) * Data.weapon_voxel)
+			if f._aim(pos).get("hit") != null and pos.distance_to(f.layout.workspace.get_center()) < 50:
+				point = pos
+				break
+		_click(point)
+		await _settle()
+		t.check(f.cells.size() > before.size(), "left button builds directly on the model")
+		_key(KEY_Z, true)
+		await _settle()
+		t.eq(f.cells.size(), before.size(), "one keyboard undo restores the shape")
+		var orbit: Vector2 = f.orbit
+		_button(point, MOUSE_BUTTON_MIDDLE, true)
+		_point(point + Vector2(20, 6), Vector2(20, 6), MOUSE_BUTTON_MASK_MIDDLE)
+		_button(point + Vector2(20, 6), MOUSE_BUTTON_MIDDLE, false)
+		t.check(f.orbit != orbit and not f.dragging, "middle drag rotates and releases")
+		var distance: float = f.dist
+		_click(point, MOUSE_BUTTON_WHEEL_UP)
+		t.check(f.dist < distance, "wheel zooms in")
+		_key(KEY_F)
+		t.check(is_equal_approx(f.dist, f.fit_dist), "F frames again")
+		t.eq(f.cells.size(), before.size(), "camera motion does not edit cells")
+	_key(KEY_ESCAPE)
+	t.check(not f.layout.focused and f.layout.left.visible, "Esc restores panels")
+	f.name_edit.grab_focus()
+	_key(KEY_X)
+	t.eq(f.tool, "build", "typing never switches tools")
+	f.name_edit.release_focus()
+	f.hide()
+	_key(KEY_X)
+	t.eq(f.tool, "build", "a hidden anvil ignores shortcuts")
+	f.get_parent().free()
+
+func test_save_rename_and_confirmed_delete() -> void:
+	var f = _open(Data.preset("gladius"))
+	f.get_parent().size = Vector2(1066, 600)
+	await _settle()
+	f.layout.bottom.get_node("ForgeSave").pressed.emit()
+	await _settle()
+	var dialog = f.prompt
+	t.check(f.get_global_rect().encloses(dialog.get_node("Frame/Card").get_global_rect()), "compact save dialog fits the canvas")
+	_key(KEY_X)
+	t.eq(f.tool, "build", "dialog suppresses editor shortcuts")
+	dialog.field.text = "   "
+	dialog.field.text_changed.emit(dialog.field.text)
+	t.check(dialog.accept.disabled, "blank name is rejected before saving")
+	dialog.field.text = "Aurora"
+	dialog.field.text_changed.emit(dialog.field.text)
+	dialog.accept.pressed.emit()
+	await _settle()
+	t.check(f.prompt == null and f.gallery().size() == 1 and f.gallery()[0].name == "Aurora", "save closes and stores the named design")
+	f._show_mode("gallery")
+	f.library.duplicate_selected()
+	f.library.grid.get_child(0).get_node("Pin").pressed.emit()
+	f.library._rename()
+	await _settle()
+	dialog = f.prompt
+	dialog.field.text = "aurora"
+	dialog.field.text_changed.emit(dialog.field.text)
+	t.check(dialog.accept.disabled, "duplicate rejected ignoring case")
+	dialog.field.text = "Dawn"
+	dialog.field.text_changed.emit(dialog.field.text)
+	dialog.accept.pressed.emit()
+	await _settle()
+	t.check(f.gallery()[0].name == "Dawn" and f.pinned.get("name") == "Dawn", "renaming updates the active pin")
+	f.library._delete()
+	await _settle()
+	dialog = f.prompt
+	t.check(f.get_global_rect().encloses(dialog.get_node("Frame/Card").get_global_rect()), "compact delete dialog fits")
+	_key(KEY_ESCAPE)
+	await _settle()
+	t.check(f.prompt == null and f.gallery().size() == 2, "escape cancels the deletion in place")
+	f.library._delete()
+	f.prompt.accept.pressed.emit()
+	t.check(f.gallery().size() == 1 and f.gallery()[0].name == "Aurora" and f.pinned.is_empty(), "only the confirmed copy was removed")
+	f.get_parent().free()
+
+func test_opponents_and_last_trial_fit_above_the_estimate() -> void:
+	var f = _open(Data.preset("gladius"))
+	f.get_parent().size = Vector2(1066, 600)
+	f.show_try_result({"hits": 3, "best": 42.0, "limbs": 1, "kills": 0}, "A gladiator")
+	await _settle()
+	var picker: OptionButton = f.layout.details.get_child(-1).get_child(0)
+	var symbols := true
+	for i in picker.item_count:
+		symbols = symbols and picker.get_popup().get_item_icon(i) != null
+	t.check(picker.item_count > 0 and symbols, "all available opponents have a class pictogram")
+	t.check(f.try_result.is_visible_in_tree() and f.try_result.text.contains("42"), "latest result is immediately available")
+	t.check(f.layout.info.get_global_rect().grow(1).encloses(f.try_result.get_global_rect()), "compact screen keeps the entire result visible")
+	f.get_parent().free()

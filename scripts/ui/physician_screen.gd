@@ -1,5 +1,7 @@
 class_name PhysicianScreen
 extends VBoxContainer
+
+const Art = preload("res://scripts/ui/workshop_ui.gd")
 ## Medical stall and between-bout visit. Body owns prices and outcomes.
 ## The same group key connects a list action to each wound on the live model.
 
@@ -214,7 +216,7 @@ func _clinic() -> void:
 			scope.custom_minimum_size.x = inner.x * 0.4
 			left.add_child(scope)
 		var action := _pay_button(full, Loc.t("Full care · %d denarii") % price, true)
-		action.icon = UIStyle.glyph("check", _fs(24))
+		action.icon = Art.icon("medicine", _fs(24))
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		StationKit.shop_footer(injuries, menu.coins(), price, action, compact)
 	var divider := ColorRect.new()
@@ -349,6 +351,9 @@ func _pay_button(o: Dictionary, words: String, primary := false) -> Button:
 	btn.name = "Treat_" + id.replace(":", "_")
 	btn.set_meta("key", "treatment:" + id)
 	btn.disabled = price > menu.coins()
+	var symbol: String = {"set":"repair", "stitch":"bandage", "unstone":"gem", "elixir":"elixir",
+		"peg":"footing", "hook":"grip", "blade":"gladius", "eye":"eye"}.get(id.get_slice(":", 0), "medicine")
+	btn.icon = Art.icon("lock" if btn.disabled else symbol, _fs(20))
 	btn.tooltip_text = Loc.t(String(o.desc))
 	if btn.disabled:
 		btn.tooltip_text += Loc.t("  (%d more needed)") % (price - menu.coins())
@@ -412,7 +417,6 @@ func _group_row(i: int) -> Control:
 			var treat := _pay_button(o, Loc.t("Treat · %d") % o.price)
 			treat.custom_minimum_size.x = 112 if compact else 145
 			treat.size_flags_vertical = SIZE_SHRINK_CENTER
-			treat.icon = UIStyle.glyph("coin", _fs(20))
 			content.add_child(treat)
 		card.set_meta("on", true)
 	else:
@@ -530,6 +534,7 @@ func _supplies() -> Control:
 		var price := int(it.price)
 		var buy := StationKit.button(StationKit.carry_short(carry) if none else Loc.t("Buy · %d denarii") % price, _buy_supply.bind(id, price), price <= menu.coins() and not none)
 		buy.disabled = price > menu.coins() or none
+		buy.icon = Art.icon("bag" if none else ("lock" if buy.disabled else "cart"), 16 if compact else _fs(19))
 		buy.tooltip_text = StationKit.carry_line(carry)
 		buy.set_meta("key", "supply:" + id)
 		buy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

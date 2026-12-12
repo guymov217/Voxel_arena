@@ -12,14 +12,15 @@ const MUTED := Color(0.6, 0.56, 0.5)
 const DIM := Color(0.42, 0.39, 0.35)
 const MINE := Color(0.62, 0.84, 1.0)
 const BLOOD := Color(0.93, 0.28, 0.18)
-const PLATE := Color(0.06, 0.055, 0.05, 0.74)
-const PLATE_EDGE := Color(0.36, 0.32, 0.27, 0.9)
-const BOX := Color(0.115, 0.105, 0.09, 0.92)
+const PLATE := Color("120f0cef")
+const PLATE_EDGE := Color("806443")
+const BOX := Color("221c17")
 
 var tourney: Tourney = null
 var mine := ""              # the viewer's own key as the bracket has it (a player "p<peer>"), "" for none
 var big := false
 var font: Font = null
+var _heading: Font
 
 ## Sizes of a line of a name, of a box, of a column and the gaps (compact, large).
 const LINE: Array[float] = [17.0, 27.0]
@@ -33,6 +34,8 @@ const MARGIN: Array[float] = [7.0, 18.0]   # the plate round the tree
 
 func set_state(tr: Tourney, mine_key: String, large: bool) -> void:
 	tourney = tr
+	if big != large:
+		_heading = null
 	mine = mine_key
 	big = large
 	custom_minimum_size = layout().size + Vector2(MARGIN[_i()], MARGIN[_i()]) * 2.0 if tr != null and not tr.entrants.is_empty() else Vector2.ZERO
@@ -143,7 +146,9 @@ func _draw() -> void:
 	var d := layout()
 	if (d.boxes as Array).is_empty():
 		return
-	var f: Font = font if font != null else ThemeDB.fallback_font
+	var f: Font = font if font != null else UIStyle.body("medium")
+	if not _heading:
+		_heading = UIStyle.serif(1, 700) if big else UIStyle.body("bold")
 	var i := _i()
 	var fs: int = FONT[i]
 	var size_: Vector2 = d.size
@@ -154,10 +159,12 @@ func _draw() -> void:
 	for l in d.lines:
 		draw_polyline(PackedVector2Array(l.pts), Color(GOLD, 0.8) if l.won else Color(MUTED, 0.5), 1.5 if big else 1.0, true)
 	for tl in d.titles:
-		draw_string(f, tl.p, _fit(f, String(tl.text).to_upper(), fs - 1, COL_W[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, Color(GOLD, 0.9))
+		draw_string(_heading, tl.p, _fit(_heading, String(tl.text).to_upper(), fs - 1, COL_W[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, UIStyle.GOLD)
 	for b in d.boxes:
 		var rect: Rect2 = b.rect
-		draw_rect(rect, BOX)
+		draw_rect(rect, Color("49341e") if b.open else BOX)
+		var center := rect.get_center()
+		draw_line(Vector2(rect.position.x + 4, center.y), Vector2(rect.end.x - 4, center.y), Color(PLATE_EDGE, 0.44))
 		var edge := GOLD if b.open else (Color(PLATE_EDGE, 0.7) if b.done else PLATE_EDGE)
 		draw_rect(rect, edge, false, 2.0 if b.open else 1.0)
 		var pad: float = PAD[i]
@@ -165,11 +172,23 @@ func _draw() -> void:
 			var n: Dictionary = b.names[k]
 			var base := rect.position.y + PAD[i] * 0.25 + (float(k) + 0.8) * LINE[i]
 			var text := String(n.text)
-			var prefix := "▶ " if n.state == "mine" else ("✓ " if n.state == "won" else "")
 			var col := _name_color(n)
-			draw_string(f, Vector2(rect.position.x + pad, base), _fit(f, prefix + text, fs, rect.size.x - pad * 2.0), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			var x := rect.position.x + pad
+			var y := base - fs * 0.33
+			if n.state == "mine":
+				var reach := fs * 0.28
+				draw_colored_polygon(PackedVector2Array([Vector2(x, y - reach), Vector2(x + reach * 1.6, y), Vector2(x, y + reach)]), MINE)
+				x += reach * 2.7
+			if n.won:
+				var stamp := UIStyle.glyph("check", fs)
+				draw_texture(stamp, Vector2(x, y - fs * 0.5))
+				x += fs + 3
+			var shown := _fit(f, text, fs, rect.end.x - x - pad)
+			draw_string(f, Vector2(x, base), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 			if n.state == "out":
-				var w := minf(f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, rect.size.x - pad * 2.0)
-				draw_line(Vector2(rect.position.x + pad, base - fs * 0.32), Vector2(rect.position.x + pad + w, base - fs * 0.32), Color(DIM, 0.9), 1.0)
+				var w := f.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				draw_line(Vector2(x, y), Vector2(x + w, y), Color(DIM, 0.9), 1.0)
 	if String(d.champion) != "":
-		draw_string(f, Vector2(0, size_.y - 4.0), "♛ " + String(d.champion), HORIZONTAL_ALIGNMENT_LEFT, size_.x, fs + 1, GOLD_PALE)
+		draw_texture(UIStyle.glyph("trophy", fs + 2), Vector2(0, size_.y - fs - 4))
+		var champ := _fit(f, String(d.champion), fs + 1, size_.x - fs - 8)
+		draw_string(f, Vector2(fs + 8, size_.y - 4.0), champ, HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1, GOLD_PALE)

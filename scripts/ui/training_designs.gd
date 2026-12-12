@@ -10,8 +10,8 @@ static func build(menu, v: VBoxContainer) -> void:
 	var small := vp.x < 1280 or vp.y < 760
 	menu.panel.custom_minimum_size = Vector2(minf(1330, vp.x - 144), vp.y - 80)
 	v.add_theme_constant_override("separation", 12 if small else 20)
-	var head := Page.heading(v, "My designs", "forge", 31 if small else 42)
-	head.add_child(Page.link("Back", func(): menu.show_screen("training")))
+	var head := Page.heading(v, "My designs", "library", 31 if small else 42)
+	head.add_child(Page.link("Back", menu.return_to_training_gear))
 	var columns := HBoxContainer.new()
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	columns.add_theme_constant_override("separation", 18 if small else 32)
@@ -84,6 +84,7 @@ static func build(menu, v: VBoxContainer) -> void:
 	side.add_theme_constant_override("separation", 14)
 	columns.add_child(side)
 	var rail := Page.scroll(side, "CurrentTrainingGear")
+	var stats := preload("res://scripts/ui/armour_stats.gd")
 	rail.add_child(StationKit.heading("Equipment", 21 if small else 26))
 	for key in ["main", "off"]:
 		var item = gear[key]
@@ -103,6 +104,11 @@ static func build(menu, v: VBoxContainer) -> void:
 		line.add_child(title)
 		rail.add_child(HSeparator.new())
 	rail.add_child(UIStyle.label("Free in training", 18, UIStyle.GOLD))
+	var ids: Array = gear.armor
+	if not ids.is_empty():
+		rail.add_child(HSeparator.new())
+		rail.add_child(UIStyle.label(Loc.t("Armour: %d pieces · %.1f kg") % [ids.size(), stats.armour_kg(ids)], 18, UIStyle.GOLD))
+		rail.add_child(UIStyle.label(stats.summary(ids, menu.felt_strength(), {}, stats.hand_kg(gear)), 17, UIStyle.TEXT))
 	for b in [UIStyle.button("Forge a new one", menu._training_forge, entries.is_empty()), UIStyle.button("Forge one for the off hand", func(): menu._training_forge("L"))]:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.add_theme_font_override("font", UIStyle.body("medium"))
@@ -148,7 +154,8 @@ static func _card(menu, d: Dictionary, gear: Dictionary, small: bool) -> PanelCo
 		var action := UIStyle.button("Main hand" if hand == "main" else "Off hand", func():
 			Save.set_value("training_weapon" if hand == "main" else "training_off_weapon", d.duplicate(true))
 			menu.training["my_" + hand] = "built"
-			menu.show_screen("training"))
+			menu.return_to_training_gear())
+		action.icon = UIStyle.glyph("right_hand" if hand == "main" else "left_hand", 18)
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		action.add_theme_font_override("font", UIStyle.body("medium"))
 		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

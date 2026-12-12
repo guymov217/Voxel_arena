@@ -15,6 +15,9 @@ var _previous_camera: Camera3D
 var _camera: Camera3D
 var _diagram := Control.new()
 var _heading: Label
+var _counter: Label
+var _icon := TextureRect.new()
+var _next: Button
 var _tip: Label
 var _started: int
 var _step_start: int
@@ -28,8 +31,24 @@ func _init(yard: Node, on_finish: Callable) -> void:
 func _ready() -> void:
 	_started = Time.get_ticks_msec()
 	_step_start = _started
-	add_child(UIStyle.title("Yard lesson", 30))
+	add_theme_constant_override("separation", 10)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	add_child(head)
+	_icon.name = "LessonIcon"
+	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(_icon)
+	var title := StationKit.heading(Loc.t("Yard lesson"), 27)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	_counter = UIStyle.label("", 20, UIStyle.GOLD)
+	_counter.name = "LessonStep"
+	_counter.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_counter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(_counter)
+	add_child(HSeparator.new())
 	_heading = UIStyle.label("", 22, UIStyle.GOLD)
+	_heading.add_theme_font_override("font", UIStyle.body("bold"))
 	_tip = UIStyle.label("", 17)
 	_tip.custom_minimum_size.y = 50.0
 	add_child(_heading)
@@ -40,10 +59,16 @@ func _ready() -> void:
 	add_child(_diagram)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 12)
-	var skip := UIStyle.button("Skip lesson", _finish)
-	var next := UIStyle.button("Next", _advance, true)
-	actions.add_child(skip)
-	actions.add_child(next)
+	var skip := UIStyle.quiet(UIStyle.button("Skip lesson", _finish))
+	skip.name = "SkipLesson"
+	skip.add_theme_font_override("font", UIStyle.body("medium"))
+	_next = UIStyle.button("Next", _advance, true)
+	_next.name = "NextLesson"
+	_next.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for b: Button in [skip, _next]:
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		actions.add_child(b)
 	add_child(actions)
 	skip.grab_focus()
 	_show_step(0)
@@ -64,6 +89,10 @@ func _show_practice_area() -> void:
 
 func _show_step(index: int) -> void:
 	_step = index
+	_counter.text = "%d / %d" % [index + 1, STEPS.size()]
+	_icon.texture = UIStyle.glyph(["clock", "shield", "wound"][index], 28)
+	_next.icon = UIStyle.glyph("check" if index + 1 == STEPS.size() else "arrow", 20)
+	_next.text = Loc.t("Return to the yard" if index + 1 == STEPS.size() else "Next")
 	_heading.text = Loc.t(STEPS[index][0])
 	_tip.text = Loc.t(STEPS[index][1])
 

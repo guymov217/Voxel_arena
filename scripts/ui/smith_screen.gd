@@ -1,5 +1,7 @@
 class_name SmithScreen
 extends VBoxContainer
+
+const Art = preload("res://scripts/ui/workshop_ui.gd")
 ## A service selection is a quote. Only the footer sends work to the anvil.
 ## The smith's catalogue, armour rack and design bench keep their own transactions.
 
@@ -62,6 +64,7 @@ func setup(leave: Button) -> void:
 	var all_: Dictionary = Armory.mend_all(menu.armor_wear(), menu.worn_armor())
 	if int(all_.cost) > 0:
 		var mend_all := StationKit.button(Loc.t("Mend all armour · %d denarii") % int(all_.cost), menu._mend_all_armour, true)
+		mend_all.icon = Art.icon("repair", 18 if compact else 24)
 		mend_all.disabled = int(all_.cost) > menu.coins()
 		mend_all.autowrap_mode = TextServer.AUTOWRAP_OFF
 		mend_all.tooltip_text = Loc.t("The armourer puts back every plate your armour has lost.") + (Loc.t(" Purse after: %d") % (menu.coins() - int(all_.cost)) if int(all_.cost) <= menu.coins() else Loc.t(" %d more needed") % (int(all_.cost) - menu.coins()))
@@ -289,7 +292,7 @@ func _hand(r: Dictionary) -> PanelContainer:
 	var pic := TextureRect.new()
 	pic.mouse_filter = MOUSE_FILTER_IGNORE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	pic.texture = UIStyle.glyph("shield" if d and d.get("kind") == "shield" else "gladius", 28 if compact else 40)
+	pic.texture = Art.icon(Art.family(Arms.family(d)) if d else "grip", 28 if compact else 40)
 	row.add_child(pic)
 	var col := VBoxContainer.new()
 	col.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -759,6 +762,10 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 9)
 	card.add_child(row)
+	var symbol: String = {"repair":"repair", "whetstone":"gem", "temper":"fire", "prosthetic":"grip"}.get(id, "forge")
+	var mark := Art.picture(symbol, 22 if compact else 31)
+	mark.modulate.a = 1.0 if active else 0.63
+	row.add_child(mark)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = SIZE_EXPAND_FILL
 	col.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -791,6 +798,8 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 	if active:
 		quote = q
 		commit = StationKit.button(Loc.t(q.title) + " · " + Loc.t("%d denarii") % q.cost, cb, true)
+		commit.icon = Art.icon(symbol if ok else "lock", 19 if compact else 24)
+		commit.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		commit.disabled = not ok
 		commit.set_meta("key", "smith_commit")
 		StationKit.shop_footer(footer, menu.coins(), q.cost, commit, compact)
@@ -825,8 +834,8 @@ func _detail_arm(col: VBoxContainer) -> void:
 		col.add_child(_job(id, jobs[id], _commit.bind(id, side, jobs[id].cost)))
 	var links := _flow()
 	col.add_child(links)
-	links.add_child(_link("Reshape in the forge", "forge", func(): menu.open_forge(side)))
-	var nw := _link("Forge a new one for this hand", "gladius", func(): menu._scratch_forge(side))
+	links.add_child(_link("Reshape in the forge", "cube", func(): menu.open_forge(side)))
+	var nw := _link("Forge a new one for this hand", "forge", func(): menu._scratch_forge(side))
 	nw.tooltip_text = Loc.t("A new weapon from nothing for the %s: the one there now is traded in for half its worth") % Loc.t("main hand" if side == "R" else "off hand")
 	links.add_child(nw)
 	var sl := _link("Sell", "coin", func(): menu._sell_confirm(side))
@@ -844,6 +853,7 @@ func _detail_rack(col: VBoxContainer) -> void:
 	for hs in ["R", "L"]:
 		var side_: String = hs
 		var tb := StationKit.button("Take it in the main hand" if hs == "R" else "Take it in the off hand", func(): menu._pay(Arms.take_from_rack(menu.arms(), i, side_)))
+		tb.icon = Art.icon("grip" if hs == "R" else "shield", 18 if compact else 22)
 		tb.disabled = not hands[hs]
 		tb.tooltip_text = Loc.t("Your right hand cannot hold it" if hs == "R" else "Your left hand cannot hold it") if not hands[hs] else Loc.t("Off the rack into that hand; what the hand holds now goes up in its place")
 		racts.add_child(tb)
@@ -898,6 +908,7 @@ func _detail_base(col: VBoxContainer) -> void:
 			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd), r.choose)
 		else:
 			menu._pay(r), bool(c.afford))
+	buy.icon = Art.icon("cart", 20)
 	buy.disabled = not bool(c.afford)
 	buy.tooltip_text = "" if c.afford else "Not enough in your purse"
 	row.add_child(buy)
@@ -905,6 +916,7 @@ func _detail_base(col: VBoxContainer) -> void:
 		var pre_l := Arms.buy(a, key, "", "L")
 		var afford_l: bool = Arms.base_price(b) <= menu.coins() + int(pre_l.get("trade_in", 0))
 		var buy_l := StationKit.button("For the off hand", func(): menu._pay(Arms.buy(menu.arms(), key, "", "L")), afford_l)
+		buy_l.icon = Art.icon("shield", 20)
 		buy_l.disabled = not afford_l
 		buy_l.tooltip_text = (Loc.t("Into the off hand, %s") % Loc.t("handing in what is there" if int(pre_l.get("trade_in", 0)) > 0 else "the main hand keeps its weapon")) if afford_l else "Not enough in your purse"
 		row.add_child(buy_l)
@@ -948,6 +960,7 @@ func _detail_odd(col: VBoxContainer) -> void:
 				if not (r.has("error") or int(r.get("cost", 0)) > menu.coins()):
 					mark_sold.call()
 				menu._pay(r), true)
+		buy.icon = Art.icon("cart", 20)
 		buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
 		row.add_child(buy)
 	var keep := d.duplicate(true)
@@ -959,6 +972,7 @@ func _detail_odd(col: VBoxContainer) -> void:
 			mine.push_front(keep)
 			Save.set_value("forge_gallery", mine.slice(0, 24))
 		menu.show_screen("yard"))
+	sv.icon = Art.icon("check" if saved else "save", 20)
 	sv.disabled = saved
 	row.add_child(sv)
 
@@ -974,6 +988,7 @@ func _detail_design(col: VBoxContainer) -> void:
 		else:
 			menu._pay(r), true)
 	buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
+	buy.icon = Art.icon("forge", 20)
 	col.add_child(buy)
 
 func _empty(c: Node) -> void:

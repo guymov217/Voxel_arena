@@ -127,10 +127,12 @@ func _party(rows: Array) -> void:
 	var shown := _shown(rows)
 	var n := rows.size()
 	var g := GridContainer.new()
+	g.name = "TeamComparison"
 	g.columns = n + 1
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 6)
-	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Align short party tables with the awards and payout above and below.
+	g.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	body.add_child(g)
 	var col_w := clampi(int(820.0 / float(n)), 96, 210)
 	# The men's names along the top.
@@ -181,6 +183,8 @@ func _header(r: Dictionary, i: int, w: int, crowned: bool) -> Control:
 	if crowned:
 		top.add_child(Icon.new("crown", UIStyle.GOLD_LIGHT, 22))
 	var name_l := UIStyle.label(String(r.name), 17, UIStyle.TEXT if String(r.name) != me else UIStyle.GOLD_LIGHT)
+	name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	name_l.tooltip_text = String(r.name)
 	name_l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_l.custom_minimum_size.x = w - (28 if crowned else 0)
@@ -195,6 +199,7 @@ func _header(r: Dictionary, i: int, w: int, crowned: bool) -> Control:
 ## The awards: the crown of the most valuable man first, then a medal for each measure's leader.
 func _medals(mvp: String, awards: Array) -> Control:
 	var flow := HFlowContainer.new()
+	flow.name = "TeamAwards"
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 6)
 	flow.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -203,7 +208,19 @@ func _medals(mvp: String, awards: Array) -> Control:
 	if mvp != "":
 		items.append(Medal.new("crown", Loc.t("MVP"), [mvp], true))
 	for a in awards:
-		items.append(Medal.new(AWARD_ICON.get(a[0], "star"), Loc.t(String(a[1])), a[2], false))
+		var medal := Medal.new(AWARD_ICON.get(a[0], "star"), Loc.t(String(a[1])), a[2], false)
+		medal.name = "Award_" + String(a[0])
+		var amount := UIStyle.label(str(a[3]), 20, UIStyle.GOLD_LIGHT)
+		amount.name = "Contribution"
+		amount.add_theme_font_override("font", UIStyle.body("bold"))
+		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		medal.add_child(amount)
+		for measure in BoutReport.MEASURES:
+			if measure[0] == a[0]:
+				medal.tooltip_text = Loc.t(measure[1]) + " · " + str(a[3])
+				medal.accessibility_description = medal.tooltip_text
+				break
+		items.append(medal)
 	for it in items:
 		flow.add_child(it)
 		_medal_rows.append([it])
@@ -363,6 +380,7 @@ class Medal extends VBoxContainer:
 		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(t)
 		var n := UIStyle.label(" & ".join(PackedStringArray(names)), 14, UIStyle.TEXT)
+		n.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(n)
 

@@ -147,6 +147,8 @@ func _ready() -> void:
 	menu_column = VBoxContainer.new()
 	menu_column.alignment = BoxContainer.ALIGNMENT_CENTER
 	menu_side.add_child(menu_column)
+	menu_column.resized.connect(_fit_menu_side, CONNECT_DEFERRED)
+	menu_column.minimum_size_changed.connect(_fit_menu_side, CONNECT_DEFERRED)
 	panel = PanelContainer.new()
 	panel.custom_minimum_size = Vector2(760, 0)
 	var ps := StyleBoxFlat.new()
@@ -225,6 +227,8 @@ func _ready() -> void:
 			Net.leave_reason = ""
 			show_screen("mp", why2))
 	Net.disconnected.connect(func():
+		_interrupt_editor()
+		_ff_quit()
 		in_room = false
 		_box_off()
 		_end_match()
@@ -469,12 +473,20 @@ const STALL_SCREENS := ["market", "yard", "physician", "trainer", "circus_market
 
 ## The title, arena picker and fight report draw over the world. Reset every
 ## margin and size flag here so switching back to a stall can't inherit them.
-const OPEN_SCREENS := ["main", "training", "report"]
+const OPEN_SCREENS := ["main", "training", "report", "options", "controls", "credits"]
 const WIDE_SCREENS := ["fights", "training_armour", "endless", "endless_armour", "room"]
 
 func _fit_menu_side() -> void:
-	if is_inside_tree() and menu_side.size != size.max(menu_side.get_combined_minimum_size()):
+	if not is_inside_tree():
+		return
+	if menu_side.size != size.max(menu_side.get_combined_minimum_size()):
 		menu_side.size = size
+	# Switching content can briefly wrap a row to a single character per line.
+	# The column can keep that transient height even after its minimum shrinks
+	# and the outer margin already fits. Ask the parent for one fresh layout.
+	var inner := menu_side.size.y - menu_side.get_theme_constant("margin_top") - menu_side.get_theme_constant("margin_bottom")
+	if menu_column.size.y > maxf(inner, menu_column.get_combined_minimum_size().y) + 1.0:
+		menu_side.queue_sort()
 
 func _layout_screen(id: String, v: VBoxContainer) -> void:
 	var open := id in OPEN_SCREENS
@@ -487,8 +499,7 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL if open else Control.SIZE_FILL
 	panel.custom_minimum_size = Vector2.ZERO if open else Vector2(1180 if id in WIDE_SCREENS else 760, 0)
 	# Pages with long lists have their own scroll area and a fixed navigation row.
-	var pages := {"options": Vector2(1160, 860), "mp": Vector2(1340, 620),
-		"controls": Vector2(1070, 730), "credits": Vector2(1040, 760),
+	var pages := {"mp": Vector2(1340, 620),
 		"missions": Vector2(860, 650), "fights": Vector2(1340, 712), "campaign_mode": Vector2(1050, 630)}
 	if pages.has(id):
 		var vp := get_viewport_rect().size
@@ -496,7 +507,7 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 		menu_side.add_theme_constant_override("margin_left", int(inset))
 		panel.custom_minimum_size = (pages[id] as Vector2).min(vp - Vector2(inset * 2.0, 80.0))
 	var plate: StyleBox = StyleBoxEmpty.new() if open or coach else (_lobby_style() if id == "room" else panel_style)
-	var counter := id in ["market", "yard", "trainer", "physician", "training_designs", "training_armour"]
+	var counter := id in ["endless_armour", "campaign_mode", "fights", "ff_setup", "fight_setup", "ff_contest", "endless", "mp", "room", "market", "yard", "trainer", "physician", "training_designs", "training_armour"]
 	if counter:
 		# Retain the insets, but let the dimmed yard extend to all four edges.
 		var glass := panel_style.duplicate() as StyleBoxFlat
@@ -513,6 +524,7 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 	report_dim.color = Color(0.045, 0.032, 0.025, 0.84 if coach or counter else 0.24)
 
 func show_screen(s: String, msg := "") -> void:
+	_close_sale()
 	_stop_evo_lesson()
 	if Save.boxed and not Net.active():
 		_box_off()   # (out of the friends' room by any way: the campaign's own gladiator again)
@@ -527,6 +539,7 @@ func show_screen(s: String, msg := "") -> void:
 		hub = false
 	screen = s
 	if s == "gladiator" and was != "gladiator":
+		portrait_group = 0
 		hero_turn = 0.0
 	if backdrop and backdrop.hero and (was == "gladiator" or s == "gladiator"):
 		_dress_hero()
@@ -535,10 +548,11 @@ func show_screen(s: String, msg := "") -> void:
 	if Sfx.music and match_ == null:
 		Sfx.music.set_state("yard" if ["yard", "market", "circus_market"].has(s) else "menu")
 	var v := _clear()
-	if (in_yard() or s == "yard") and s not in ["evo_lesson", "report"]:
+	if (in_yard() or s == "yard") and s not in ["evo_lesson", "report", "options", "controls", "credits"]:
 		# The one way out of a stall; the smith seen from anywhere else leads into the yard.
 		var way_out := StationKit.button(Loc.t({"market": "◀  Leave the market  (Esc)", "yard": "◀  Leave the smith  (Esc)", "physician": "◀  Leave the physician  (Esc)", "missions": "◀  Leave the board  (Esc)", "gate": "◀  Leave the gate  (Esc)", "fights": "◀  Back to the yard  (Esc)", "fight_setup": "◀  Back to the yard  (Esc)", "endless": "◀  Back to the yard  (Esc)", "room": "◀  Back to the yard  (Esc)"}.get(s, "◀  Leave the stall  (Esc)")), _close_overlay if in_yard() else func(): enter_yard(), true)
 		UIStyle.quiet(way_out)
+		way_out.add_theme_font_override("font", UIStyle.body("medium"))
 		way_out.set_meta("leave", true)
 		v.add_child(way_out)
 		if in_yard() and hud:
@@ -1148,34 +1162,9 @@ func bindings() -> Dictionary:
 	var b = Save.get_value("settings", {}).get("bindings", {})
 	return b if b is Dictionary else {}
 
+var binding_focus := ""
 func _controls(v: VBoxContainer) -> void:
-	Page.heading(v, "Controls", "keys")
-	v.add_child(UIStyle.label("Click a key, then press the new one (Esc cancels). Gamepad: left stick walks, right stick looks; hold the right trigger and the right stick moves the sword hand, the left trigger the shield hand. A jump, B kick, X grab, Y throw, LB shove, RB thrust, D-pad uses the kit.", 14, UIStyle.MUTED))
-	var cur: Dictionary = Data.controls.get("defaults", {}).duplicate()
-	var mine := bindings()
-	for k in mine:
-		cur[k] = mine[k]
-	var grid := GridContainer.new()
-	grid.columns = 4 if panel.custom_minimum_size.x >= 976 else 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 6)
-	Page.scroll(v, "KeyScroll").add_child(grid)
-	for a in Data.controls.get("actions", []):
-		var id: String = a.id
-		if not cur.has(id):
-			continue
-		var lbl := UIStyle.label(Loc.t(String(a.label)), 14)
-		lbl.custom_minimum_size = Vector2(235, 0)
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(lbl)
-		var b := UIStyle.button("Press a key…" if rebinding == id else PlayerInput.label_of(String(cur[id])), func():
-			rebinding = id
-			show_screen("controls"))
-		b.custom_minimum_size = Vector2(150, 0)
-		grid.add_child(b)
-	_row(v, [UIStyle.button("Reset to defaults", func():
-		_set_opt("bindings", {})
-		show_screen("controls", "Back to the defaults")), UIStyle.button("Done", func(): show_screen("options"), true)])
+	SettingsPage.new().bindings_page(self, v)
 
 func _input_more(e: InputEvent) -> void:
 	if rebinding == "" or not (e is InputEventKey) or not e.pressed:
@@ -1282,6 +1271,17 @@ func _training(v: VBoxContainer) -> void:
 	v.add_child(page)
 	page.build(self)
 
+## A nested page returns to the equipment it came from, with the same
+## two hand selections and scrolled bag. Direct training still opens on the arena.
+var _bag_offset := 0
+func return_to_training_gear() -> void:
+	show_screen("training")
+	var page := panel.find_child("TrainingScreen", true, false)
+	if page:
+		page._show_gear()
+		var sc: ScrollContainer = page.bag.get_child(1)
+		sc.set_deferred("scroll_vertical", _bag_offset)
+
 func _training_loadout() -> Dictionary:
 	var lo := Arms.loadout(arms())
 	var built: Dictionary = Save.get_value("training_weapon", {})
@@ -1345,6 +1345,7 @@ func _training_bag(v: VBoxContainer) -> void:
 	heading.add_theme_font_size_override("font_size", 19)
 	heading.add_theme_color_override("font_color", UIStyle.GOLD)
 	var scroll := v.get_child(1) as ScrollContainer
+	scroll.get_v_scroll_bar().value_changed.connect(func(at): _bag_offset = int(at))
 	scroll.follow_focus = true
 	# Leave room for both +/- controls even with long item names.
 	for label: Label in scroll.find_children("*", "Label", true, false):
@@ -1439,17 +1440,50 @@ func _bag_picker(v: VBoxContainer, holder: Dictionary, keep: Callable, head_fmt:
 ## The forge from the main menu: the smith's forge as it is, to design weapons and keep them in
 ## My designs; nothing is taken from here or paid for (the smith makes a design in the campaign).
 ## With `lesson`, the forge's guided lesson (where the tutorial leads), on a plain gladius.
+# The entry point controls payment and the destination on exit. All six
+# routes use the same editor, layout, shortcuts and modal input boundary.
+const ForgeEditor = preload("res://scripts/ui/forge.gd")
+var active_editor: Control
+
+## A forced room transition must not submit or resume an unpaid design.
+## A trial is normally restored by back_to_forge, except when the server
+## has already started a new round or the room has closed.
+func _interrupt_editor() -> void:
+	_close_sale()
+	if forge_trying != null:
+		_clear_trial()
+	if is_instance_valid(active_editor):
+		active_editor.hide()
+		active_editor.queue_free()
+		active_editor = null
+		panel.visible = true
+	ff_open = null
+
+func _mount_editor(editor: Control) -> void:
+	active_editor = editor
+	add_child(editor)
+	visible = true
+	panel.visible = false
+	editor.tree_exited.connect(func():
+		if active_editor == editor:
+			active_editor = null
+			if is_instance_valid(panel):
+				panel.visible = true, CONNECT_ONE_SHOT)
+
+func _forge_editor(origin: String) -> ForgeEditor:
+	var editor := ForgeEditor.new()
+	editor.origin = origin
+	editor.workshop = origin == "workshop"
+	editor.free_build = origin != "smith"
+	_mount_editor(editor)
+	return editor
+
 func _workshop_forge(lesson := false) -> void:
-	var f = load("res://scripts/ui/forge.gd").new()
-	add_child(f)
-	f.free_build = true
-	f.workshop = true
-	var g: Array = f.gallery()
+	var f := _forge_editor("workshop")
+	var g: Array = ForgeEditor.gallery()
 	f.open((g[0] as Dictionary).duplicate(true) if not g.is_empty() and not lesson else Data.preset("gladius").duplicate(true), 0, func(_d, _c):
 		f.queue_free()
 		show_screen("main"))
-	panel.visible = false
-	f.tree_exited.connect(func(): panel.visible = true)
 	if lesson:
 		f.start_lesson()
 
@@ -1539,16 +1573,18 @@ func _try_show() -> void:
 	if try_label and is_instance_valid(try_label):
 		try_label.text = Loc.t("%d hits · last blow %d · best %d · %d limbs off · %d kills") % [int(try_stats.hits), roundi(float(try_stats.last)), roundi(float(try_stats.best)), int(try_stats.limbs), int(try_stats.kills)]
 
-func back_to_forge() -> void:
-	var f = forge_trying
+func _clear_trial() -> void:
 	forge_trying = null
-	var tally := try_stats.duplicate()
 	if try_layer:
 		try_layer.queue_free()
 		try_layer = null
 		try_label = null
-	get_tree().paused = false
 	_end_match()
+
+func back_to_forge() -> void:
+	var f = forge_trying
+	var tally := try_stats.duplicate()
+	_clear_trial()
 	if forge_try_yard:
 		enter_yard()
 		# Back where he was at the smith's, not at the gate of the yard.
@@ -1578,26 +1614,31 @@ func _training_designs(v: VBoxContainer) -> void:
 
 ## Choose which hand the saved result will occupy.
 func _training_forge(hand := "R") -> void:
-	var f = load("res://scripts/ui/forge.gd").new()
-	add_child(f)
-	var key := "training_off_weapon" if hand == "L" else "training_weapon"
+	_kit_editor(hand, true)
+
+# Training and Arena share both hands and the same loadout controls, while
+# retaining independent designs and returning to the correct equipment page.
+func _kit_editor(hand: String, practice: bool) -> void:
+	var f := _forge_editor("training" if practice else "endless")
+	var key := ("training" if practice else "endless") + ("_off_weapon" if hand == "L" else "_weapon")
 	var base: Dictionary = Save.get_value(key, {})
 	if base.is_empty():
 		base = Data.preset("dagger" if hand == "L" else "gladius").duplicate(true)
-	f.free_build = true
 	f.open(base, 999999, func(design, _cost):
 		if design != null:
-			if hand == "L":
-				Save.set_value("training_off_weapon", design)
-				training.my_off = "built"
+			Save.set_value(key, design)
+			if practice:
+				training["my_off" if hand == "L" else "my_main"] = "built"
 			else:
-				Save.set_value("training_weapon", design)
-				training.my_main = "built"
+				_endless_kit()["off" if hand == "L" else "main"] = "built"
+				_endless_keep()
 		f.queue_free()
-		show_screen("training"))
-	visible = true
-	# (The trial in the arena puts the panel away while the forge is shown again, back_to_forge: nothing brought it back when the forge was left, and the menu was not to be seen, user.)
-	f.tree_exited.connect(func(): panel.visible = true)
+		if practice:
+			return_to_training_gear()
+		else:
+			show_screen("endless"))
+	f.layout.submit.tooltip_text = Loc.t("Training" if practice else "Arena") + "  ·  " + Loc.t("Off hand" if hand == "L" else "Main hand")
+	f.layout.submit.icon = UIStyle.glyph("left_hand" if hand == "L" else "right_hand", 24)
 
 # ---------- The endless arena ----------
 
@@ -1659,159 +1700,18 @@ func _endless_arm(side: String):
 	return pick
 
 func _endless(v: VBoxContainer) -> void:
-	var k := _endless_kit()
-	var rec: Dictionary = Save.get_value("endless", {})
-	var own := kit_for == "endless"
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	var tt := UIStyle.title("The endless arena" if own else "Your gear", 34)
-	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(tt)
-	v.add_child(head)
-	if not own:
-		v.add_child(UIStyle.label("Arms, armour and pots.", 15, UIStyle.MUTED))
-	else:
-		v.add_child(UIStyle.label(Loc.t("Wave after wave."), 15, UIStyle.MUTED))
-	if own and Net.active():
-		# (In a room the kit is the room's: everyone begins the waves with it, and the run is the party's.)
-		var n := 1 + Net.peers.size()
-		v.add_child(UIStyle.label(Loc.t("Friends fight beside you with this kit.") if n > 1 else Loc.t("Friends who come in later join the next run."), 14, UIStyle.TEXT))
-	var best := int(rec.get("best", 0))
-	var today: Dictionary = rec.get("daily", {})
-	var lines := []
-	if best > 0 and own:
-		lines.append(Loc.t("Best: wave %d") % best)
-	if own and String(today.get("day", "")) == Time.get_date_string_from_system(true) and int(today.get("best", 0)) > 0:
-		lines.append(Loc.t("Today's challenge: wave %d") % int(today.best))
-	if not lines.is_empty():
-		v.add_child(UIStyle.label("  ·  ".join(lines), 16, UIStyle.GOLD))
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 28)
-	v.add_child(cols)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	left.custom_minimum_size = Vector2(520, 0)
-	cols.add_child(left)
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 8)
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_child(right)
-	left.add_child(UIStyle.label("YOUR ARMS", 13, UIStyle.BRONZE))
-	var g := GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 14)
-	g.add_theme_constant_override("v_separation", 8)
-	left.add_child(g)
-	var pick := func(label_: String, keys: Array, names: Array, key: String) -> void:
-		var l := UIStyle.label(label_, 15)
-		l.custom_minimum_size = Vector2(130, 0)
-		g.add_child(l)
-		var o := OptionButton.new()
-		o.custom_minimum_size = Vector2(360, 0)
-		o.fit_to_longest_item = false
-		for n in names:
-			o.add_item(Loc.t(String(n)))
-		var at := maxi(0, keys.find(k.get(key)))
-		k[key] = keys[at]
-		o.select(at)
-		o.item_selected.connect(func(i):
-			k[key] = keys[i]
-			_endless_keep())
-		g.add_child(o)
-	var forged := func(save_key: String) -> String:
-		var d: Dictionary = Save.get_value(save_key, {})
-		return Loc.t("Forged: %s") % (String(d.name) if d.has("name") else Loc.t("none yet"))
-	var mains := kit_mains()
-	var offs := kit_offs()
-	pick.call("Main hand", mains, mains.map(func(x): return forged.call("endless_weapon") if x == "built" else ("Bare hands" if x == "fists" else Data.preset(x).get("name", x))), "main")
-	pick.call("Off hand", offs, offs.map(func(x): return "Nothing" if x == "none" else (forged.call("endless_off_weapon") if x == "built" else Data.preset(x).get("name", x))), "off")
-	var wb := HFlowContainer.new()
-	wb.add_theme_constant_override("h_separation", 10)
-	wb.add_theme_constant_override("v_separation", 8)
-	wb.add_child(UIStyle.button("Forge main hand", func(): _endless_forge("R")))
-	wb.add_child(UIStyle.button("Forge off hand", func(): _endless_forge("L")))
-	left.add_child(wb)
-	left.add_child(UIStyle.label(Loc.t("Armour").to_upper(), 13, UIStyle.BRONZE))
-	var worn := Armory.sanitize(k.get("armor", []))
-	var kg := 0.0
-	for id in worn:
-		kg += Armory.kg(id)
-	var al := UIStyle.label((Loc.t("Armour: %d pieces · %.1f kg") % [worn.size(), kg]) if not worn.is_empty() else "Armour: none", 15)
-	al.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_row(left, [al, UIStyle.button("Pick your armour", func(): show_screen("endless_armour"))])
-	if own:
-		var daily := CheckBox.new()
-		daily.text = "Today's challenge: the same waves for everyone"
-		daily.button_pressed = bool(k.get("daily", false))
-		daily.toggled.connect(func(x):
-			k.daily = x
-			_endless_keep())
-		left.add_child(daily)
-	# (Every ware of the market, as in the training: nothing is paid here. The endless arena too, user.)
-	_kit_bag()   # (the bag he has, made from the pots of an older kit the first time)
-	_bag_picker(right, k, _endless_keep, "YOUR BAG · keys 1 to 9 · %d of %d kinds", 400.0)
-	var go := _row(v, [UIStyle.button("Into the arena", _start_endless, true), UIStyle.button("Back", func(): show_screen(endless_back))] if own else [UIStyle.button("Done", func(): show_screen(endless_back), true)])
-	go.alignment = BoxContainer.ALIGNMENT_END
+	preload("res://scripts/ui/arena_loadout.gd").build(self, v)
 
 ## The armour for the endless arena: the armourer's ready pieces, worn or taken off at a click
 ## (a piece over the same place takes the other off), nothing paid.
 func _endless_armour(v: VBoxContainer) -> void:
-	var vp := get_viewport_rect().size
-	panel.custom_minimum_size = Vector2(minf(1180.0, maxf(760.0, vp.x - 144.0)), maxf(480.0, vp.y - 80.0))
-	var k := _endless_kit()
-	var worn := Armory.sanitize(k.get("armor", []))
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	var tt := UIStyle.title("Armour", 34)
-	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(tt)
-	head.add_child(UIStyle.button("Back", func(): show_screen("endless")))
-	v.add_child(head)
-	v.add_child(UIStyle.label("Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.", 13, UIStyle.MUTED))
-	var set_worn := func(now: Array) -> void:
-		k.armor = now
-		_endless_keep()
-		show_screen("endless_armour")
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 24)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(cols)
-	var left := _armour_worn_column(worn, func(id: String): set_worn.call(Armory.sanitize(k.get("armor", [])).filter(func(o): return o != id)), "No armour: put on what you like from the right.")
-	if not worn.is_empty():
-		left.add_child(UIStyle.button("Take it all off", func(): set_worn.call([])))
-	cols.add_child(left)
-	var scroll := _smith_scroll(cols)
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 10)
-	scroll.add_child(right)
-	_armour_sections(right, Armory.SHOP.map(func(r): return r[0]), worn, func(col: VBoxContainer, id: String, on: bool):
-		col.add_child(UIStyle.button("Take off" if on else "Wear", func():
-			var now := Armory.sanitize(k.get("armor", []))
-			set_worn.call(now.filter(func(o): return o != id) if on else Armory.buy(now, id).worn), not on)))
+	preload("res://scripts/ui/training_armour.gd").build(self, v, true)
 
 ## The forge, free, for a hand of the endless arena's kit; back to its screen with the design
 ## kept for that hand.
 func _endless_forge(hand: String) -> void:
-	var f = load("res://scripts/ui/forge.gd").new()
-	add_child(f)
-	var key := "endless_off_weapon" if hand == "L" else "endless_weapon"
-	var base: Dictionary = Save.get_value(key, {})
-	if base.is_empty():
-		base = Data.preset("dagger" if hand == "L" else "gladius").duplicate(true)
-	f.free_build = true
-	f.open(base, 999999, func(design, _cost):
-		if design != null:
-			Save.set_value(key, design)
-			_endless_kit()["off" if hand == "L" else "main"] = "built"
-			_endless_keep()
-		f.queue_free()
-		show_screen("endless"))
-	visible = true
-	f.tree_exited.connect(func(): panel.visible = true)   # (as the training forge's, _training_forge)
+	_kit_editor(hand, false)
 
-## What he goes into a fight of the Arena with, alone: the arms, the armour and the pots of his kit, as `start` takes them.
 func _solo_gear() -> Dictionary:
 	_endless_keep()
 	var arm := Armory.sanitize(_endless_kit().get("armor", []))
@@ -1873,17 +1773,18 @@ func _endless_offer(rewards: Array, wave := -1, pick_time := -1.0, remote := fal
 	c.theme = UIStyle.theme()
 	endless_layer.add_child(c)
 	var p := PanelContainer.new()
+	p.custom_minimum_size.x = minf(1120.0, get_viewport_rect().size.x - 74.0)
 	c.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
 	UIStyle.frame_over(p)
-	v.add_child(UIStyle.title(Loc.t("Wave %d beaten!") % wave, 32))
-	v.add_child(UIStyle.label("Pick a reward: 1, 2 or 3", 15, UIStyle.MUTED))
+	v.add_child(StationKit.heading(Loc.t("Wave %d beaten!") % wave, 34))
+	v.add_child(UIStyle.label("Pick a reward: 1, 2 or 3", 20, UIStyle.MUTED))
 	if pick_time > 0.0:
 		# A party does not wait for the slowest: past this the first reward is taken for him.
 		endless_deadline = Time.get_ticks_msec() + int(pick_time * 1000.0)
-		var clock := UIStyle.label("", 15, UIStyle.GOLD)
+		var clock := UIStyle.label("", 19, UIStyle.GOLD)
 		v.add_child(clock)
 		var tick_clock := func():
 			clock.text = Loc.t("%d s to pick, else the first is taken") % ceili(maxf(0.0, float(endless_deadline - Time.get_ticks_msec()) / 1000.0))
@@ -1898,35 +1799,7 @@ func _endless_offer(rewards: Array, wave := -1, pick_time := -1.0, remote := fal
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
 	for i in rewards.size():
-		var rw: Dictionary = rewards[i]
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(250, 132)
-		var sc := Shortcut.new()
-		var key := InputEventKey.new()
-		key.physical_keycode = [KEY_1, KEY_2, KEY_3][mini(i, 2)]
-		sc.events = [key]
-		b.shortcut = sc
-		b.shortcut_in_tooltip = false
-		var at := i
-		b.pressed.connect(func(): _endless_take(at, remote))
-		var m := MarginContainer.new()
-		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		for side in ["left", "right", "top", "bottom"]:
-			m.add_theme_constant_override("margin_" + side, 12)
-		m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(m)
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 6)
-		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		m.add_child(col)
-		var nm := UIStyle.label("%d  ·  %s" % [i + 1, Loc.t(String(rw.title)).to_upper()], 16, UIStyle.GOLD_LIGHT)
-		nm.add_theme_font_override("font", UIStyle.serif(1, 700))
-		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_child(nm)
-		var tx := UIStyle.label(Loc.t(String(rw.text)), 15, UIStyle.TEXT)
-		tx.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		col.add_child(tx)
-		row.add_child(b)
+		preload("res://scripts/ui/arena_loadout.gd").reward(row, rewards[i], i, _endless_take.bind(i, remote))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not Net.active():
 		get_tree().paused = true
@@ -1960,64 +1833,84 @@ func _yard(v: VBoxContainer) -> void:
 	SmithScreen.build(self, v)
 
 ## Both hands full: which one the smith takes in part exchange for what is bought.
+var sale_dialog: ColorRect
+var sale_opener: Control
+
+func _close_sale() -> bool:
+	if not is_instance_valid(sale_dialog):
+		return false
+	sale_dialog.hide()
+	sale_dialog.queue_free()
+	sale_dialog = null
+	panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	if is_instance_valid(sale_opener) and sale_opener.is_visible_in_tree():
+		sale_opener.grab_focus()
+	sale_opener = null
+	return true
+
+func _sale_sheet(question: String, mark: String) -> VBoxContainer:
+	_close_sale()
+	sale_opener = get_viewport().gui_get_focus_owner()
+	panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	sale_dialog = ColorRect.new()
+	sale_dialog.name = "SmithSale"
+	sale_dialog.color = Color("080503ca")
+	add_child(sale_dialog)
+	sale_dialog.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	sale_dialog.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var frame := StationKit.card(UIStyle.GOLD, 1, 26, 5, Color("1b130efa"))
+	frame.custom_minimum_size.x = minf(760, get_viewport_rect().size.x - 64)
+	center.add_child(frame)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	frame.add_child(col)
+	Page.heading(col, "The smith", mark, 30)
+	col.add_child(HSeparator.new())
+	col.add_child(UIStyle.label(question, 21, UIStyle.TEXT))
+	return col
+
+func _keep_sale(col: VBoxContainer, caption: String) -> void:
+	var keep := Page.link(caption, _close_sale)
+	col.add_child(keep)
+	keep.grab_focus()
+
 func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable()) -> void:
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", panel_style)
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	dim.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	box.add_child(v)
-	var q := UIStyle.label(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm), 16, UIStyle.TEXT)
-	q.custom_minimum_size = Vector2(420, 0)
-	v.add_child(q)
+	var v := _sale_sheet(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm), "swap")
+	var dialog := sale_dialog
 	for sd in sides:
 		var side: String = sd
 		var d = arms().main if side == "R" else arms().off
 		var r: Dictionary = buy.call(side)
 		var b := UIStyle.button(Loc.t("Sell the %s (main hand) · pay %d" if side == "R" else "Sell the %s (off hand) · pay %d") % [Loc.t(str(d.get("name", "?"))) if d else "?", int(r.get("cost", 0))], func():
-			dim.queue_free()
+			if dialog != sale_dialog or not _close_sale():
+				return
 			var got: Dictionary = buy.call(side)
 			if bought.is_valid() and not got.has("error") and int(got.get("cost", 0)) <= coins():
 				bought.call()
 			_pay(got))
-		b.disabled = int(r.get("cost", 0)) > coins()
+		b.disabled = r.has("error") or int(r.get("cost", 0)) > coins()
+		b.icon = UIStyle.glyph("right_hand" if side == "R" else "left_hand", 26)
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		StationKit.shrink(b, 19, 15, 12)
 		v.add_child(b)
-	v.add_child(UIStyle.button("Keep both", func(): dim.queue_free()))
+	_keep_sale(v, "Keep both")
 
-## Selling a weapon in a hand to the smith, asked once more first: it cannot be had back.
 func _sell_confirm(side: String) -> void:
 	var d = arms().main if side == "R" else arms().off
 	if not (d is Dictionary) or Arms.is_stick(d):
 		return
 	var got := Arms.sale_price(d)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.55)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
-	var box := PanelContainer.new()
-	box.add_theme_stylebox_override("panel", panel_style)
-	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	dim.add_child(box)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	box.add_child(v)
-	var q := UIStyle.label(Loc.t("Sell the %s to Vulcanus? It is gone for good.") % Loc.t(str(d.get("name", "it"))), 16, UIStyle.TEXT)
-	q.custom_minimum_size = Vector2(420, 0)
-	v.add_child(q)
-	v.add_child(UIStyle.label(Loc.t("You get %d denarii · you will have %d") % [got, coins() + got], 15, UIStyle.GOLD))
-	v.add_child(UIStyle.button("Sell it", func():
-		dim.queue_free()
-		_pay(Arms.sell(arms(), side)), true))
-	v.add_child(UIStyle.button("Keep it", func(): dim.queue_free()))
+	var v := _sale_sheet(Loc.t("Sell the %s to Vulcanus? It is gone for good.") % Loc.t(str(d.get("name", "it"))), "coin")
+	var dialog := sale_dialog
+	v.add_child(UIStyle.label(Loc.t("You get %d denarii · you will have %d") % [got, coins() + got], 20, UIStyle.GOLD))
+	var sell := UIStyle.button("Sell it", func():
+		if dialog == sale_dialog and _close_sale():
+			_pay(Arms.sell(arms(), side)), true)
+	sell.icon = UIStyle.glyph("right_hand" if side == "R" else "left_hand", 24)
+	v.add_child(sell)
+	_keep_sale(v, "Keep it")
 
 ## This campaign run's seed for the smith's oddities (drawn once, kept with the save).
 func run_seed() -> int:
@@ -2102,47 +1995,29 @@ static func _armour_cover(worn: Array) -> Dictionary:
 			out[k] = _armour_colour(id)
 	return out
 
-## One piece as a card: the little man with the piece on him, its name, metal, protection and
-## weight, what it replaces, and the button to wear it or take it off (`act` fills the button
-## and any lines of its own below the facts: act(col, id, on)).
+## The same item art and plate statistics in the free rack and the smith's shop.
 func _armour_card(id: String, worn: Array, act: Callable) -> PanelContainer:
-	var a: Dictionary = Data.armor.get(id, {})
+	const Stats = preload("res://scripts/ui/armour_stats.gd")
 	var on := worn.has(id)
-	var card := PanelContainer.new()
-	var sb := UIStyle._plate(Color(0.1, 0.075, 0.055, 0.95), UIStyle.GOLD if on else UIStyle.BRONZE_DARK, 2 if on else 1)
-	sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 8; sb.content_margin_bottom = 8
-	card.add_theme_stylebox_override("panel", sb)
+	var card := StationKit.card(UIStyle.GOLD if on else UIStyle.BRONZE_DARK, 2 if on else 1, 10)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
-	var cov := {}
-	for k in Armory.parts_of(id):
-		cov[k] = _armour_colour(id)
-	row.add_child(_armour_figure(cov, 50.0))
+	row.add_child(Stats.icon(id, 68 if get_viewport_rect().size.x >= 1430 else 52))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 4)
 	row.add_child(col)
-	var name_row := HBoxContainer.new()
-	var nm := UIStyle.label(String(a.get("name", id)), 16, UIStyle.GOLD if on else UIStyle.TEXT)
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_row.add_child(nm)
-	if on:
-		var tag := UIStyle.label("WORN", 11, UIStyle.GOLD)
-		tag.autowrap_mode = TextServer.AUTOWRAP_OFF   # (squeezed to a letter a line beside the name)
-		name_row.add_child(tag)
-	col.add_child(name_row)
-	var where := []
-	for k in Armory.parts_of(id):
-		if not where.has(ARMOUR_PARTS.get(k, k)):
-			where.append(ARMOUR_PARTS.get(k, k))
-	col.add_child(UIStyle.label("%s · %s" % [String(a.get("mat", "iron")).capitalize(), ", ".join(where)], 12, UIStyle.BRONZE))
-	col.add_child(UIStyle.label(Loc.t("Protection %s · %.1f kg") % [_dots(Armory.protection(id)), Armory.kg(id)], 12, UIStyle.TEXT))
-	if not on:
-		var swaps := worn.filter(func(o): return Armory.clashes(o, id))
-		if not swaps.is_empty():
-			col.add_child(UIStyle.label(Loc.t("Replaces your %s") % Loc.t(String(Data.armor[swaps[0]].name)), 12, UIStyle.MUTED))
+	var title := Loc.t(String(Data.armor[id].name)) + ("  ·  " + Loc.t("WORN") if on else "")
+	var nm := UIStyle.label(title, 16, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
+	nm.add_theme_font_override("font", UIStyle.body("bold"))
+	col.add_child(nm)
+	col.add_child(UIStyle.label(Stats.details(id), 14, UIStyle.GOLD))
+	col.add_child(UIStyle.label(Stats.protection(id), 14, UIStyle.TEXT))
+	var swapped := Stats.replacement(worn, id)
+	if not swapped.is_empty():
+		col.add_child(UIStyle.label(swapped, 13, UIStyle.MUTED))
 	act.call(col, id, on)
 	return card
 
@@ -2175,41 +2050,6 @@ func _armour_sections(parent: Control, ids: Array, worn: Array, act: Callable, c
 		for id in list:
 			grid.add_child(_armour_card(id, worn, act))
 
-## What is worn, as a column: the figure with it all on, the pieces one a line with a button to
-## take each off, and what it all weighs and costs in breath and pace.
-func _armour_worn_column(worn: Array, take_off: Callable, empty_text: String) -> VBoxContainer:
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(300, 0)
-	left.add_theme_constant_override("separation", 8)
-	left.add_child(UIStyle.label("YOU WEAR", 13, UIStyle.BRONZE))
-	var figrow := HBoxContainer.new()
-	figrow.alignment = BoxContainer.ALIGNMENT_CENTER
-	figrow.add_child(_armour_figure(_armour_cover(worn), 120.0))
-	left.add_child(figrow)
-	if worn.is_empty():
-		var e := UIStyle.label(empty_text, 13, UIStyle.MUTED)
-		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		left.add_child(e)
-		return left
-	var kg := 0.0
-	for id in worn:
-		kg += Armory.kg(id)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var l := UIStyle.label(Loc.t("%s · %.1f kg") % [Loc.t(String(Data.armor[id].name)), Armory.kg(id)], 13, UIStyle.TEXT)
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var b := UIStyle.button("Take off", take_off.bind(id))
-		b.tooltip_text = Loc.t("Take off the %s") % Loc.t(String(Data.armor[id].name))
-		row.add_child(b)
-		left.add_child(row)
-	var with := Armory.burden(kg, felt_strength())
-	left.add_child(UIStyle.label(Loc.t("%d piece · %.1f kg" if worn.size() == 1 else "%d pieces · %.1f kg") % [worn.size(), kg], 14, UIStyle.TEXT))
-	left.add_child(UIStyle.label(Loc.t("Breath ×%.2f · pace %d%%") % [float(with.breath), int(round(float(with.pace) * 100.0))], 13, UIStyle.MUTED))
-	return left
-
 ## Armour for training, free: every piece the smith sells and every one of My designs, in
 ## sections by the part of the body, worn or taken off with a click (a piece replaces what it
 ## clashes with); what is worn stands on the left; or a new one made at the bench.
@@ -2224,7 +2064,7 @@ var bench := {"region": "torso", "mat": "iron", "y0": 0.3, "y1": 1.0, "front": f
 var bench_mode := "smith"
 
 func _bench_back() -> String:
-	return {"smith": "yard", "workshop": "main", "training": "training_armour", "contest": "ff_contest"}.get(bench_mode, "yard")
+	return {"smith": "yard", "workshop": "main", "training": "training_armour", "endless": "endless_armour", "contest": "ff_contest"}.get(bench_mode, "yard")
 
 ## Back from the armour bench to where it was opened (the main menu's forge opens again).
 func _bench_return(msg := "") -> void:
@@ -2243,9 +2083,7 @@ func _bench_worn_kg() -> float:
 ## The forge's Armour tab: the forge gives way to the armour bench, free or paid as the forge was
 ## (the main menu's: kept in My designs; training's: kept and worn; the smith's: made and worn).
 func armour_from_forge(f: Node) -> void:
-	bench_mode = "workshop" if f.workshop else ("training" if f.free_build else "smith")
-	for c in f.tree_exited.get_connections():
-		f.tree_exited.disconnect(c.callable)
+	bench_mode = f.origin
 	f.queue_free()
 	_plate_bench(Armory.design_piece(bench.region, bench.mat, bench.y0, bench.y1, bench.front, bench.cap, ""), _bench_worn_kg())
 
@@ -2254,6 +2092,7 @@ func _bench_worn() -> Array:
 	match bench_mode:
 		"smith": return worn_armor()
 		"training": return Armory.sanitize(training.get("armor", []))
+		"endless": return Armory.sanitize(_endless_kit().get("armor", []))
 		"contest": return Armory.sanitize(ff.get("kit", {}).get("armor", []))
 	return []
 
@@ -2278,24 +2117,21 @@ func _bench_keep(final: Dictionary) -> void:
 	designs[ids[0]] = final
 	Achievements.unlock("armourer")
 	Save.set_value("armor_designs", designs)
-	if bench_mode == "training":
+	if bench_mode == "endless":
+		_endless_kit().armor = Armory.buy(_bench_worn(), ids[0]).worn
+		_endless_keep()
+	elif bench_mode == "training":
 		training.armor = Armory.buy(Armory.sanitize(training.get("armor", [])), ids[0]).worn
 		Save.set_value("training", training)
-	_bench_return(Loc.t("%s kept in My designs and worn" if bench_mode == "training" else "%s kept in My designs") % String(final.get("name", Loc.t("The piece"))))
+	_bench_return(Loc.t("%s kept in My designs and worn" if bench_mode in ["training", "endless"] else "%s kept in My designs") % String(final.get("name", Loc.t("The piece"))))
 
 ## The armourer's bench voxel by voxel (ArmourForge) over the smith's screen.
 func _plate_bench(def: Dictionary, worn_kg: float) -> void:
 	var f := ArmourForge.new()
-	add_child(f)
+	_mount_editor(f)
 	if bench_mode == "contest":
 		ff_open = f   # (closed by the clock if it is still open when the time is up)
-	panel.visible = false
-	f.tree_exited.connect(func(): panel.visible = true)
 	f.open(def, String(bench.region), func(final):
-		# (Its going would show the panel over a forge opened again after it.)
-		for c in f.tree_exited.get_connections():
-			f.tree_exited.disconnect(c.callable)
-		panel.visible = true
 		f.queue_free()
 		smith_tab = "armour"
 		if final == null:
@@ -2349,29 +2185,7 @@ const FIGHT_BLURBS := {
 }
 
 func _fights(v: VBoxContainer) -> void:
-	var head := Page.heading(v, "The Arena", "arena")
-	var in_room := Net.active()
-	if not in_yard():
-		if in_room and Net.is_host():
-			head.add_child(Page.link("Back to the yard, all of you", func(): enter_yard()))
-		else:
-			head.add_child(Page.link("Back", func(): show_screen("main")))
-	if not (in_room and Net.room_kind == Net.KIND_ARENA):
-		v.add_child(UIStyle.label("Your yard arms stay home.", 18, UIStyle.MUTED))
-	var grid := GridContainer.new()
-	grid.columns = 2 if panel.custom_minimum_size.x >= 960 else 1
-	grid.add_theme_constant_override("h_separation", 20)
-	grid.add_theme_constant_override("v_separation", 18)
-	Page.scroll(v, "ArenaModes").add_child(grid)
-	for g in FIGHT_GROUPS:
-		var keys: Array = (g[1] as Array).filter(func(k): return (k != "forgefight" or in_room) and Edition.mode_open(k, in_room))
-		if keys.is_empty():
-			continue
-		var marks := {"bo3": "gladius", "ffa": "people", "endless": "shield", "hunt": "shield", "hill": "trophy"}
-		var group := Page.section(grid, g[0], marks.get(keys[0], "arena"))
-		group.add_theme_constant_override("separation", 7)
-		for k in keys:
-			group.add_child(_fight_card(k))
+	preload("res://scripts/ui/arena_screens.gd").modes(self, v)
 
 ## What a fight is started with, as the host last set it (per fight, in the settings: "fight_opts"): each setting one of the
 ## numbers the fight offers (FightOpts).
@@ -2420,67 +2234,7 @@ func _fight_press(k: String) -> void:
 
 ## The settings of a fight (rounds, bots, decrees, as the fight offers them), what that makes of the sand, and the start.
 func _fight_setup(v: VBoxContainer) -> void:
-	var k := fight_pick
-	Page.heading(v, Loc.t(String(Modes.TITLES.get(k, k))).trim_suffix("!"), "arena", 32)
-	v.add_child(UIStyle.label(FIGHT_BLURBS.get(k, Modes.LABELS.get(k, "")), 15, UIStyle.MUTED))
-	var mine := _fight_opts_of(k)
-	for key in FightOpts.offers(k, mine):
-		var on := FightOpts.choices(k, key)
-		var lab := UIStyle.label(FightOpts.label(k, key, int(mine[key])), 17, UIStyle.GOLD_LIGHT)
-		lab.custom_minimum_size = Vector2(230, 0)
-		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var step := func(d: int):
-			var i := on.find(int(_fight_opts_of(k)[key]))
-			_set_fight_opt(k, key, int(on[posmod(i + d, on.size())]))
-			show_screen("fight_setup")
-		var less := UIStyle.button("◀", func(): step.call(-1))
-		var more := UIStyle.button("▶", func(): step.call(1))
-		less.tooltip_text = "Fewer"
-		more.tooltip_text = "More"
-		var name_l := UIStyle.label(FightOpts.title(key), 16, UIStyle.MUTED)
-		name_l.custom_minimum_size = Vector2(90, 0)   # (the arrows of every row stand in one line)
-		_row(v, [name_l, less, lab, more])
-	if not Net.active():
-		# (Alone, what he goes in with is his to pick before it begins: arms, armour and a few pots, kept for the fights that follow. In a room each goes in with what he took in the yard.)
-		var gl := UIStyle.label(Loc.t("Your gear") + ":  " + _kit_summary(), 15, UIStyle.TEXT)
-		gl.custom_minimum_size = Vector2(0, 0)
-		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var gear_row := _row(v, [gl, UIStyle.button("Choose your gear", func():
-			kit_for = k
-			endless_back = "fight_setup"
-			show_screen("endless"))])
-		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		gear_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var humans := 1 + (Net.peers.size() if Net.active() else 0)
-	if k == "bo3" and humans >= 2 and Net.active():
-		# (A duel is two: with three or more in the room the host says which two, and the others look on.)
-		var pr := _duel_peers()
-		if humans >= 3:
-			var peers := _room_peers()
-			var pick := func(which: int) -> OptionButton:
-				var o := OptionButton.new()
-				o.custom_minimum_size = Vector2(200, 0)
-				for p in peers:
-					o.add_item(String(_room_entrant(int(p)).name))
-				o.select(peers.find(pr[which]))
-				o.item_selected.connect(func(i):
-					var cur := _duel_peers()
-					cur[which] = int(peers[i])
-					duel_pair = cur
-					show_screen("fight_setup"))
-				return o
-			_row(v, [UIStyle.label("Duellists", 16, UIStyle.MUTED), pick.call(0), UIStyle.label("against", 16, UIStyle.MUTED), pick.call(1)])
-		else:
-			v.add_child(UIStyle.label("%s %s %s" % [_room_entrant(int(pr[0])).name, Loc.t("against"), _room_entrant(int(pr[1])).name], 15, UIStyle.TEXT))
-	var bots := _bots_of(k, humans)
-	if not (k in ["bo3", "king"] and humans >= 2 and Net.active()):
-		v.add_child(UIStyle.label(FightOpts.fighters_text(humans, bots), 15, UIStyle.TEXT))
-	var lonely := mine.has("bots") and humans + bots < 2
-	if lonely:
-		v.add_child(UIStyle.label("A fight needs at least two: add a bot.", 14, Color(0.95, 0.4, 0.3)))
-	var go := UIStyle.button("Begin", func(): _fight_go(k), true)
-	go.disabled = lonely
-	_row(v, [go, UIStyle.button("Back", func(): show_screen("fights"))])
+	preload("res://scripts/ui/arena_screens.gd").setup(self, v)
 
 ## How many bots the settings put on the sand beside `humans` (a fight's usual when none was set).
 func _bots_of(k: String, humans: int) -> int:
@@ -2539,40 +2293,7 @@ func _fight_go(k: String) -> void:
 
 ## One fight's card: its name in capitals, under it what it is, the whole card a button.
 func _fight_card(k: String) -> Button:
-	var b := UIStyle.quiet(UIStyle.button("", func():
-		if k == "forgefight":
-			ff_setup()
-		else:
-			_fight_press(k)))
-	b.set_meta("key", "mode:" + k)
-	b.accessibility_name = Loc.t(Modes.TITLES[k])
-	b.tooltip_text = Modes.LABELS.get(k, "")
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 14
-	row.offset_right = -12
-	row.add_theme_constant_override("separation", 16)
-	b.add_child(row)
-	var title := StationKit.heading(Loc.t(Modes.TITLES[k]).trim_suffix("!"), 20)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.size_flags_stretch_ratio = 0.46
-	var desc := UIStyle.label(_forge_fight_line() if k == "forgefight" else FIGHT_BLURBS.get(k, Modes.LABELS.get(k, "")), 18, UIStyle.MUTED)
-	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	desc.size_flags_stretch_ratio = 0.54
-	for label in [title, desc]:
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		row.add_child(label)
-	var arrow := TextureRect.new()
-	arrow.texture = UIStyle.glyph("chev", 18)
-	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	arrow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(arrow)
-	b.custom_minimum_size.y = 60
-	row.minimum_size_changed.connect(func():
-		b.custom_minimum_size.y = maxf(60.0, row.get_combined_minimum_size().y + 14.0))
-	return b
+	return preload("res://scripts/ui/arena_screens.gd").card(self, k)
 
 ## The co-op campaign's button (the gate's, the room's, its card among the fights), held back
 ## while more are in the room than the campaign takes, with the reason under it (user: four at
@@ -2937,9 +2658,6 @@ func _pay_body(r: Dictionary) -> void:
 ## Reshaping a weapon, the smith is asked for a new one from nothing instead: the reshape is
 ## left as it was and a blank anvil comes up.
 func scratch_from_forge(f: Node) -> void:
-	# (Its going would show the smith's panel again over the new anvil.)
-	for c in f.tree_exited.get_connections():
-		f.tree_exited.disconnect(c.callable)
 	f.done.call(null, 0)
 	_scratch_forge()
 
@@ -2947,8 +2665,7 @@ func scratch_from_forge(f: Node) -> void:
 ## made and paid for at what it is worth; it goes in a free hand like one bought.
 ## `hand`: "L" makes it for the off hand (a dagger, a hatchet, a second sword).
 func _scratch_forge(hand := "") -> void:
-	var f = load("res://scripts/ui/forge.gd").new()
-	add_child(f)
+	var f := _forge_editor("smith")
 	f.scratch = true
 	var blank := {"name": "New weapon" if hand != "L" else "Off-hand weapon", "kind": "weapon", "sharpness": 0.8, "voxels": [[0, 0, 0, "wood", "grip"]]}
 	f.open(blank, coins(), func(design, _cost):
@@ -2962,17 +2679,13 @@ func _scratch_forge(hand := "") -> void:
 		else:
 			_pay(r))
 	f._show_mode("voxels")
-	visible = true
-	panel.visible = false
-	f.tree_exited.connect(func(): panel.visible = true)
 
 func open_forge(side: String) -> void:
 	var a := arms()
 	if not a.wear[side].is_empty():
 		show_screen("yard", "Mend it first: the smith reshapes only a sound weapon")
 		return
-	var f = load("res://scripts/ui/forge.gd").new()
-	add_child(f)
+	var f := _forge_editor("smith")
 	f.open(a.main if side == "R" else a.off, coins(), func(design, cost):
 		if design != null:
 			var arms2 := arms()
@@ -2981,9 +2694,6 @@ func open_forge(side: String) -> void:
 			set_arms(arms2)
 		f.queue_free()
 		show_screen("yard"))
-	visible = true
-	panel.visible = false
-	f.tree_exited.connect(func(): panel.visible = true)
 
 # ---------- Forge and Fight ----------
 
@@ -3005,28 +2715,7 @@ func ff_setup() -> void:
 	show_screen("ff_setup")
 
 func _ff_setup(v: VBoxContainer) -> void:
-	v.add_child(UIStyle.title("Forge and Fight", 34))
-	v.add_child(UIStyle.label(_forge_fight_line(), 15, UIStyle.MUTED))
-	# (With the armour bench down there is no time to set for the armour: none is made.)
-	if not Armory.plate_bench_open:
-		ff_times["armour"] = 0
-	for row in [["weapons", "Time to forge the weapons", ForgeFight.WEAPON_MIN], ["armour", "Time to make the armour", ForgeFight.ARMOUR_MIN], ["fight", "Time limit on the fight", ForgeFight.FIGHT_MIN]]:
-		if row[0] == "armour" and not Armory.plate_bench_open:
-			continue
-		v.add_child(UIStyle.label(Loc.t(String(row[1])).to_upper(), 13, UIStyle.BRONZE))
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		for mins in row[2]:
-			var txt: String = (Loc.t("%d min") % mins) if int(mins) > 0 else Loc.t("No armour" if row[0] == "armour" else "To the death")
-			h.add_child(UIStyle.button(txt, func():
-				ff_times[row[0]] = int(mins)
-				show_screen("ff_setup"), int(ff_times[row[0]]) == int(mins)))
-		v.add_child(h)
-	if row_note_needed():
-		v.add_child(UIStyle.label("Wait for at least one friend in the room: it is a fight between players.", 14, Color(1, 0.6, 0.5)))
-	var go := UIStyle.button("To the forges!", func(): _ff_begin(ff_times.duplicate(), true), true)
-	go.disabled = row_note_needed()
-	_row(v, [go, UIStyle.button("Back", func(): show_screen("fights"))])
+	preload("res://scripts/ui/arena_loadout.gd").forge_setup(self, v)
 
 ## What Forge and Fight is, in a line: with the armour bench down, only weapons are forged.
 func _forge_fight_line() -> String:
@@ -3037,6 +2726,7 @@ func row_note_needed() -> bool:
 
 ## The forges are lit: everyone (the host sends it to the room) starts on his weapons.
 func _ff_begin(times, as_host: bool) -> void:
+	_interrupt_editor()
 	var t := ForgeFight.clean_times(times)
 	ff = {"times": t, "phase": "", "end": 0.0, "kit": {"main": "", "off": "", "armor": []}, "ready": false, "kits": {}, "readies": {}}
 	# Out of the yard (or whatever ran) to the forges, the pointer free.
@@ -3112,9 +2802,9 @@ func _ff_timer_on(on: bool) -> void:
 
 ## Out of the contest (the room is gone): what is open shuts, nothing kept, the clock off.
 func _ff_quit() -> void:
+	if forge_trying != null and forge_trying == ff_open:
+		_clear_trial()
 	if ff_open != null and is_instance_valid(ff_open):
-		for c in ff_open.tree_exited.get_connections():
-			ff_open.tree_exited.disconnect(c.callable)
 		ff_open.queue_free()
 		panel.visible = true
 	ff_open = null
@@ -3129,6 +2819,8 @@ func _ff_close_open() -> void:
 		return
 	var f := ff_open
 	ff_open = null
+	if forge_trying == f:
+		_clear_trial()
 	if f.has_method("_design_now"):
 		var d: Dictionary = f._design_now()
 		var st := ForgeLib.compute_stats(d)
@@ -3136,8 +2828,6 @@ func _ff_close_open() -> void:
 			d.stats = st
 			ff.kit[ff_open_side] = d
 			_ff_changed(false)
-	for c in f.tree_exited.get_connections():
-		f.tree_exited.disconnect(c.callable)
 	f.queue_free()
 	panel.visible = true
 
@@ -3156,9 +2846,7 @@ func _ff_send_kit() -> void:
 
 ## The forge for one hand, free (the clock is the price): what it had, or a bare grip to start.
 func _ff_forge(side: String) -> void:
-	var f = load("res://scripts/ui/forge.gd").new()
-	add_child(f)
-	f.free_build = true
+	var f := _forge_editor("contest")
 	var cur = ff.kit[side]
 	var d: Dictionary = cur if cur is Dictionary else {"name": "My weapon" if side == "main" else "Off-hand weapon", "kind": "weapon", "sharpness": 0.8, "voxels": [[0, 0, 0, "wood", "grip"]]}
 	ff_open = f
@@ -3173,8 +2861,6 @@ func _ff_forge(side: String) -> void:
 			_ff_send_kit()
 		show_screen("ff_contest"))
 	f._show_mode("voxels")
-	panel.visible = false
-	f.tree_exited.connect(func(): panel.visible = true)
 
 func _ff_name(w) -> String:
 	if w is Dictionary:
@@ -3192,57 +2878,7 @@ func _ff_ready(on: bool) -> void:
 
 ## The contest's own screen: the clock, what is made so far, the way to the forge or the bench.
 func _ff_contest(v: VBoxContainer) -> void:
-	if ff.is_empty():
-		v.add_child(UIStyle.label("Forge and Fight is over.", 16))
-		v.add_child(UIStyle.button("Back", func(): show_screen("main")))
-		return
-	v.add_child(UIStyle.title("Forge and Fight", 34))
-	match String(ff.phase):
-		"weapons":
-			v.add_child(UIStyle.label(Loc.t("Forge your weapons: %d min. When the time is up, everyone fights with what is on his anvil.") % int(ff.times.weapons), 15, UIStyle.MUTED))
-			for side in ["main", "off"]:
-				v.add_child(UIStyle.label(Loc.t("MAIN HAND") if side == "main" else Loc.t("OFF HAND"), 13, UIStyle.BRONZE))
-				var row := HBoxContainer.new()
-				row.add_theme_constant_override("separation", 10)
-				var nm := UIStyle.label(_ff_name(ff.kit[side]), 16)
-				nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(nm)
-				row.add_child(UIStyle.button("Keep forging" if ff.kit[side] is Dictionary else "Forge it", func(): _ff_forge(side), true))
-				if side == "off":
-					row.add_child(UIStyle.button("Round shield", func():
-						ff.kit.off = "roundShield"
-						_ff_changed()))
-					row.add_child(UIStyle.button("Empty hand", func():
-						ff.kit.off = ""
-						_ff_changed()))
-				v.add_child(row)
-		"armour":
-			v.add_child(UIStyle.label(Loc.t("Make your armour at the bench: %d min. A piece counts once it is made.") % int(ff.times.armour), 15, UIStyle.MUTED))
-			var worn: Array = Armory.sanitize(ff.kit.armor)
-			if worn.is_empty():
-				v.add_child(UIStyle.label("No armour made yet.", 15))
-			for id in worn:
-				var row := HBoxContainer.new()
-				row.add_theme_constant_override("separation", 10)
-				var nm := UIStyle.label(Loc.t("%s · %.1f kg") % [Loc.t(String(Data.armor[id].get("name", id))), Armory.kg(id)], 16)
-				nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				row.add_child(nm)
-				row.add_child(UIStyle.button("Take off", func():
-					ff.kit.armor = (ff.kit.armor as Array).filter(func(o): return o != id)
-					_ff_changed()))
-				v.add_child(row)
-			if Armory.plate_bench_open:
-				v.add_child(UIStyle.button("Make a piece at the bench", func():
-					bench_mode = "contest"
-					_plate_bench(Armory.design_piece(bench.region, bench.mat, bench.y0, bench.y1, bench.front, bench.cap, ""), _bench_worn_kg()), true))
-		_:
-			v.add_child(UIStyle.label("The forges go cold. To the sand!", 20, UIStyle.GOLD))
-			return
-	var waiting := 0
-	if Net.is_host():
-		waiting = Net.peers.keys().filter(func(id): return not bool(ff.readies.get(id, false))).size()
-	_row(v, [UIStyle.button("Not ready yet" if ff.ready else "I'm ready", func(): _ff_ready(not ff.ready), not ff.ready)]
-		+ ([UIStyle.label(Loc.t("%d still forging") % waiting, 14, UIStyle.MUTED)] if Net.is_host() and waiting > 0 else []))
+	preload("res://scripts/ui/arena_loadout.gd").forge_contest(self, v)
 
 ## The fight (on the host): everyone with what he made, to the death, or to the time limit.
 func _ff_fight() -> void:
@@ -3278,106 +2914,13 @@ func _host_room(open: Callable) -> void:
 	open.call()
 
 ## One of the two kinds of room, as a card to pick.
+const RoomBrowser = preload("res://scripts/ui/room_browser.gd")
+
 func _kind_card(k: String) -> Button:
-	var on := _mp_kind() == k
-	var b := Button.new()
-	b.toggle_mode = true
-	b.button_pressed = on
-	b.custom_minimum_size = Vector2(212, 118)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.pressed.connect(func():
-		_set_mp_kind(k)
-		show_screen("mp"))
-	var m := MarginContainer.new()
-	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 12)
-	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(m)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	m.add_child(col)
-	var head := UIStyle.label(("● " if on else "○ ") + (Loc.t("Arena") if k == Net.KIND_ARENA else Loc.t("Campaign")).to_upper(), 16, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
-	head.add_theme_font_override("font", UIStyle.serif(1, 700))
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.accessibility_name = head.text
-	col.add_child(head)
-	b.tooltip_text = Loc.t("Fights, tournaments, teams and the endless arena. Everyone has a gladiator of his own here and money is no object; your campaign is never touched.") if k == Net.KIND_ARENA else Loc.t("The co-op campaign, bout after bout. The party's purse is the host's, so money is limited as in the campaign.")
-	var blurb := UIStyle.label(Loc.t("Fights · teams · endless · money is no object") if k == Net.KIND_ARENA else Loc.t("Co-op · bout after bout"), 16, UIStyle.TEXT if on else UIStyle.MUTED)
-	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(blurb)
-	return b
+	return RoomBrowser.kind_card(self, k)
 
 func _mp(v: VBoxContainer) -> void:
-	var head := Page.heading(v, "Multiplayer", "people")
-	head.add_child(Page.link("Back", func(): show_screen("main")))
-	var body := Page.scroll(v, "MpScroll")
-	var columns := GridContainer.new()
-	columns.columns = 2 if panel.custom_minimum_size.x > 1240 else 1
-	columns.add_theme_constant_override("h_separation", 20)
-	columns.add_theme_constant_override("v_separation", 16)
-	body.add_child(columns)
-	var host := Page.section(columns, "OPEN A ROOM", "arena")
-	var join := Page.section(columns, "JOIN A ROOM", "people")
-	var kinds := HBoxContainer.new()
-	kinds.add_theme_constant_override("separation", 12)
-	kinds.add_child(_kind_card(Net.KIND_ARENA))
-	kinds.add_child(_kind_card(Net.KIND_CAMPAIGN))
-	host.add_child(kinds)
-	room_pw_edit = _line_edit("RoomPassword", Loc.t("Room password (optional)"), room_pw, func(t): room_pw = t)
-	if Net.steam_available():
-		_row(host, [_line_edit("RoomName", Loc.t("Room name (optional)"), room_title, func(t): room_title = t), room_pw_edit])
-		_flow(host, [UIStyle.button("Public room", func(): _host_room(func(): Net.host_steam(true, room_pw, false, room_title)), true), UIStyle.button("Friends only", func(): _host_room(func(): Net.host_steam(false, room_pw, false, room_title))), UIStyle.button("Invite only", func(): _host_room(func(): Net.host_steam(false, room_pw, true, room_title)))])
-		var why := UIStyle.label("Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.", 13, UIStyle.MUTED)
-		why.name = "RoomVisibilityNote"
-		host.add_child(why)
-	else:
-		host.add_child(room_pw_edit)
-		var line := Loc.t("Steam is not running")
-		if Net.steam_problem.begins_with("Steam is running"):
-			line = Loc.t("Steam multiplayer is not in this build")
-		host.add_child(UIStyle.label(line, 14, UIStyle.MUTED))
-		var note := UIStyle.label("Public rooms are listed through Steam. Without it, give your friends the address (Host by address).", 13, UIStyle.MUTED)
-		note.name = "NoPublicRoomsNote"
-		host.add_child(note)
-	host.add_child(UIStyle.button("Host by address", func():
-		_host_room(func():
-			var err := Net.host_enet(Net.PORT, room_pw)
-			if err != OK:
-				show_screen("mp", Loc.t("Could not open port %d") % Net.PORT))))
-	join_pw_edit = _line_edit("JoinPassword", Loc.t("Password of the room, if it has one"), join_pw, func(t): join_pw = t)
-	if Net.steam_available():
-		join.add_child(_lobby_filters())
-		_flow(join, [join_pw_edit, UIStyle.button("Quick play", func(): _quick_play(), true), UIStyle.button("Refresh rooms", func(): Net.list_steam_lobbies())])
-		join.add_child(UIStyle.label("Quick play joins an open Arena room.", 16, UIStyle.MUTED))
-		join.add_child(UIStyle.label("PUBLIC ROOMS", 13, UIStyle.BRONZE))
-		var ls := ScrollContainer.new()
-		ls.name = "RoomListScroll"
-		ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		ls.custom_minimum_size = Vector2(0, 150)
-		join.add_child(ls)
-		room_list = VBoxContainer.new()
-		room_list.name = "RoomList"
-		room_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ls.add_child(room_list)
-		# (The list keeps itself up to date while the screen is open: rooms come and go.)
-		var tw := room_list.create_tween().set_loops()
-		tw.tween_interval(ROOMS_REFRESH_S)
-		tw.tween_callback(func(): Net.list_steam_lobbies())
-		Net.list_steam_lobbies()
-	else:
-		join.add_child(join_pw_edit)
-	# (The number of a room, which its host reads off the top of his waiting room, and the password above if it has one; without Steam there are no numbers, and the host's address is typed. No address is shown as an example.)
-	var addr := LineEdit.new()
-	addr.name = "RoomNumber"
-	addr.placeholder_text = Loc.t("Room number") if Net.steam_available() else Loc.t("Host address")
-	addr.custom_minimum_size = Vector2(300, 0)
-	addr.text_submitted.connect(func(_t): _join_typed(addr.text))
-	_row(join, [addr, UIStyle.button("Join", func(): _join_typed(addr.text))])
-	var how := UIStyle.label("The room number is shown at the top of the host's room. Type it here, and the password above if the room has one." if Net.steam_available() else "Type the address the host's room shows.", 13, UIStyle.MUTED)
-	how.name = "JoinHow"
-	join.add_child(how)
+	RoomBrowser.fill(self, v)
 
 const ROOMS_REFRESH_S := 10.0   # (the public rooms' list asks again this often while the Multiplayer screen is open)
 
@@ -3405,7 +2948,7 @@ func _kind_filter_text() -> String:
 func _lobby_filters() -> Control:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
-	var kb := UIStyle.button("", func(): pass)
+	var kb := RoomBrowser.action("", "filter", func(): pass, false, true)
 	kb.text = _kind_filter_text()
 	kb.name = "FilterKind"
 	kb.pressed.connect(func():
@@ -3452,20 +2995,7 @@ func _join_typed(text: String) -> void:
 
 ## The screen of a guest whose line dropped: the room is tried for again, his place is kept, and how long it is kept is counted down.
 func _reconnect(v: VBoxContainer) -> void:
-	v.add_child(UIStyle.title("Connection lost", 34))
-	var info := UIStyle.label("", 18, UIStyle.TEXT)
-	info.name = "ReconnectInfo"
-	v.add_child(info)
-	var upd := func():
-		if is_instance_valid(info):
-			info.text = Loc.t("Trying to come back into the room (%s left)") % LobbyScreen.clock_text(Net.reconnect_left)
-	upd.call()
-	var tw := info.create_tween().set_loops()   # (bound to the label: it ends with the screen)
-	tw.tween_interval(0.5)
-	tw.tween_callback(upd)
-	var b := UIStyle.button("Leave the room", func(): Net.cancel_reconnect())
-	b.name = "ReconnectCancel"
-	v.add_child(b)
+	RoomBrowser.reconnect(v, LobbyScreen.clock_text)
 
 ## Straight into a room from the command line, for testing with two windows on one machine:
 ## `--host` opens a room by address (`--arena` for the friends' Arena, else the co-op campaign's; `--yard` goes into the yard
@@ -3544,7 +3074,9 @@ func _on_lobbies(list: Array) -> void:
 		return
 	if room_list == null or not is_instance_valid(room_list):
 		return
+	var focus_key := StationKit.focus_key(room_list)
 	for c in room_list.get_children():
+		room_list.remove_child(c)
 		c.queue_free()
 	var shown := LobbyFilter.apply(list, LobbyFilter.clean(lobby_filter))
 	if shown.is_empty():
@@ -3553,12 +3085,21 @@ func _on_lobbies(list: Array) -> void:
 		var arena_kind: bool = String(l.get("kind", "")) == Net.KIND_ARENA
 		var tag := Loc.t("Arena") if arena_kind else Loc.t("Campaign")
 		var lock := ("  · " + Loc.t("Password")) if bool(l.get("pw", false)) else ""
-		_row(room_list, [UIStyle.label("[%s]  %s · %d/%d · %s%s" % [tag, l.name, l.players, LobbyFilter.cap_of(l), l.mode, lock], 15), UIStyle.button("Join", func(): Net.join_steam(l.id, join_pw))])
+		var caption := UIStyle.label("%s   ·   %s   ·   %d/%d   ·   %s%s" % [l.name, tag, l.players, LobbyFilter.cap_of(l), l.mode, lock], 17)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		var join := RoomBrowser.action("Join", "lock" if lock != "" else "door", func(): Net.join_steam(l.id, join_pw), false, true)
+		join.set_meta("key", "room:" + str(l.id))
+		join.accessibility_description = caption.text
+		_row(room_list, [RoomBrowser.mark("arena" if arena_kind else "shield", 23), caption, join])
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var other := LobbyFilter.other_versions(list)
 	if other > 0:
 		var ol := UIStyle.label(Loc.t("Rooms on another version of the game: %d") % other, 13, UIStyle.MUTED)
 		ol.name = "OtherVersions"
 		room_list.add_child(ol)
+	StationKit.focus_back(room_list, focus_key)
 
 ## The room's waiting room (LobbyScreen): who is in it, how friends come in, and what is done next. The host sees it first
 ## after opening a room and opens the gates (the yard) when everyone is here; a guest waits in it until he does. Over a running game
@@ -3566,6 +3107,11 @@ func _on_lobbies(list: Array) -> void:
 var _party_report_button: Button
 
 func _room(v: VBoxContainer) -> void:
+	var vp := get_viewport_rect().size
+	var inset := 38 if vp.x < 1220 else 72
+	menu_side.add_theme_constant_override("margin_left", inset)
+	panel.custom_minimum_size.x = minf(1460.0, vp.x - 2 * inset)
+	v.add_theme_constant_override("separation", 8)
 	v.add_child(LobbyScreen.new({
 		"overlay": over_match,
 		"in_yard": in_yard(),
@@ -3579,7 +3125,7 @@ func _room(v: VBoxContainer) -> void:
 		"slot": _coop_open_slot,
 		"new_slot": _coop_new_slot,
 	}))
-	_party_report_button = UIStyle.button("", _resume_party_report)
+	_party_report_button = RoomBrowser.action("", "book", _resume_party_report, false, true)
 	v.add_child(_party_report_button)
 	_refresh_party_report_button()
 
@@ -3597,34 +3143,29 @@ var options_tab := "game"
 const OPTION_TABS := [["game", "Game", "arena"], ["controls", "Controls", "keys"],
 	["graphics", "Graphics", "eye"], ["sound", "Sound", "audio"], ["access", "Accessibility", "settings"]]
 
-## A persistent navigation column, with a dedicated accessibility page as
-## well as the original shortcuts in Graphics and Sound.
+const SettingsPage = preload("res://scripts/ui/settings_page.gd")
+var settings_sheet: SettingsPage
+
 func _options(v: VBoxContainer) -> void:
-	var head := Page.heading(v, "Settings", "settings")
-	head.add_child(Page.link("Back to the game" if over_match and match_ else "Back", func():
+	var leave := func():
 		if over_match and match_:
 			_close_overlay()
 		else:
-			show_screen("main")))
-	v.add_child(HSeparator.new())
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 24)
-	v.add_child(body)
-	var tabs := VBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	tabs.custom_minimum_size.x = 205
-	body.add_child(tabs)
-	body.add_child(VSeparator.new())
-	var page := Page.scroll(body, "SettingsScroll")
+			show_screen("main")
+	var sections := []
+	var caption := ""
 	for td in OPTION_TABS:
-		var key: String = td[0]
-		var tb := UIStyle.button(td[1], func():
-			options_tab = key
-			show_screen("options"))
-		tb.set_meta("key", "settings:" + key)
-		Page.mark_tab(tb, options_tab == key, td[2])
-		tabs.add_child(tb)
+		sections.append([td[0], td[1]])
+		if options_tab == td[0]:
+			caption = td[1]
+	settings_sheet = SettingsPage.new()
+	settings_sheet.setup(v, "Settings", caption, "settings", leave)
+	var nav := settings_sheet.navigation(sections, options_tab, func(id: String):
+		options_tab = id
+		show_screen("options"))
+	for b in nav.get_children():
+		b.set_meta("key", "settings:" + OPTION_TABS[b.get_index()][0])
+	var page := settings_sheet.list("SettingsScroll")
 	var st: Dictionary = Save.get_value("settings", {})
 	match options_tab:
 		"game": _options_game(page, st)
@@ -3636,23 +3177,30 @@ func _options(v: VBoxContainer) -> void:
 			page.add_child(HSeparator.new())
 			_options_signals(page, st)
 
-## The credits and the licences of what the game is made with (scripts/game/credits.gd): a tab for each part, the text of the open one
-## in a read-only box that scrolls (Godot's own components are a hundred kilobytes) and can be selected and copied.
+	var back_label := "Back to the game" if over_match and match_ else "Back"
+	match options_tab:
+		"controls": settings_sheet.footer(back_label, "Rebind keys · gamepad", func(): show_screen("controls"), "keys")
+		"sound":
+			settings_sheet.footer(back_label, "Accessibility", func():
+				options_tab = "access"
+				show_screen("options"))
+		_:
+			var pick: String = {"game": "Language", "graphics": "Graphics", "access": "Text and menus"}[options_tab]
+			settings_sheet.footer(back_label, pick, settings_sheet.open_picker.bind(pick))
+
+## Licence texts are read as written, in a scrollable text box with selection and copy.
+
 var credits_section := "game"
 func _credits(v: VBoxContainer) -> void:
-	var head := Page.heading(v, "Credits & licences", "book")
-	head.add_child(Page.link("Back", func(): show_screen("main")))
-	var tabs := HFlowContainer.new()
-	tabs.add_theme_constant_override("h_separation", 6)
-	tabs.add_theme_constant_override("v_separation", 6)
+	var view := SettingsPage.new()
+	var caption := ""
 	for sd in Credits.SECTIONS:
-		var key: String = sd[0]
-		var tb := UIStyle.button(sd[1], func():
-			credits_section = key
-			show_screen("credits"))
-		Page.mark_tab(tb, credits_section == key)
-		tabs.add_child(tb)
-	v.add_child(tabs)
+		if sd[0] == credits_section:
+			caption = sd[1]
+	view.setup(v, "Credits & licences", caption, "book", func(): show_screen("main"))
+	view.navigation(Credits.SECTIONS, credits_section, func(id: String):
+		credits_section = id
+		show_screen("credits"))
 	var box := TextEdit.new()
 	box.text = Credits.text_of(credits_section)
 	box.editable = false
@@ -3664,11 +3212,19 @@ func _credits(v: VBoxContainer) -> void:
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED     # (licence texts are read as they are written)
 	box.add_theme_font_override("font", UIStyle.body())
-	box.add_theme_font_size_override("font_size", 15)
+	box.add_theme_font_size_override("font_size", 16 if view.compact else 21)
 	for c in ["font_color", "font_readonly_color"]:
 		box.add_theme_color_override(c, UIStyle.TEXT)
-	box.add_theme_color_override("background_color", Color(0, 0, 0, 0.28))
-	v.add_child(box)
+	box.add_theme_color_override("background_color", Color.TRANSPARENT)
+	box.add_theme_stylebox_override("read_only", StationKit.plate(UIStyle.BRONZE_DARK, 1, 18, 3, Color("130e0ad8")))
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.body.add_child(box)
+	view.body.move_child(box, 0)
+	view.guide.get_parent().size_flags_stretch_ratio = 0.38
+	view.explain("Credits & licences", "Select a passage to copy it, or copy the whole section.")
+	view.footer("Back", "Copy", func():
+		DisplayServer.clipboard_set(box.get_selected_text() if box.has_selection() else box.text)
+		view.explain(caption, "Copied"), "book")
 
 func _slider(lo: float, hi: float, step: float, val: float, cb: Callable) -> HSlider:
 	var sl := HSlider.new()
@@ -3680,34 +3236,14 @@ func _slider(lo: float, hi: float, step: float, val: float, cb: Callable) -> HSl
 	sl.value_changed.connect(cb)
 	return sl
 
-## A setting's row: its name in a column of its own, the control, a word on what it does.
 func _opt_row(v: Control, name_: String, ctl: Control, note := "") -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 18)
-	v.add_child(row)
-	var words := VBoxContainer.new()
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(words)
-	words.add_child(UIStyle.label(name_, 21, UIStyle.GOLD_LIGHT))
-	if note != "":
-		words.add_child(UIStyle.label(note, 17, UIStyle.MUTED))
-	if ctl is OptionButton:
-		ctl.custom_minimum_size.x = 250
-		ctl.fit_to_longest_item = false
-		ctl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		ctl.tooltip_text = ctl.get_item_text(ctl.selected) if ctl.selected >= 0 else ""
-		ctl.item_selected.connect(func(i): ctl.tooltip_text = ctl.get_item_text(i))
-	ctl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(ctl)
-	v.add_child(HSeparator.new())
+	v.add_child(settings_sheet.setting(name_, ctl, note))
 
-func _check(text: String, on: bool, cb: Callable) -> CheckBox:
+func _check(text: String, on: bool, cb: Callable) -> Control:
 	var c := CheckBox.new()
-	c.text = text
-	c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	c.button_pressed = on
 	c.toggled.connect(cb)
-	return c
+	return settings_sheet.setting(text, c)
 
 func _options_game(v: VBoxContainer, st: Dictionary) -> void:
 	# The language: the system's, or one picked (each named in its own tongue, never translated).
@@ -3796,7 +3332,6 @@ func _options_controls(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "Mouse sensitivity", _slider(0.3, 2.5, 0.05, float(st.get("sensitivity", 1.0)), func(x): _set_opt("sensitivity", x)))
 	v.add_child(_check("Left-handed (the right button swings the main weapon)", bool(st.get("leftHanded", false)), func(on): _set_opt("leftHanded", on)))
 	v.add_child(_check("Invert vertical look", bool(st.get("invertY", false)), func(on): _set_opt("invertY", on)))
-	v.add_child(UIStyle.button("Rebind keys · gamepad", func(): show_screen("controls")))
 	v.add_child(UIStyle.label("Mouse looks; hold the left button and move the mouse to swing the main hand, the right button for the shield. WASD move, Shift run, Space jump, Ctrl crouch, E kick, C thrust, the wheel turns the blade, H takes it in both hands, J swaps hands, Esc frees the mouse.", 15, UIStyle.MUTED))
 
 var _chars_opt: OptionButton = null   # the Characters choice (the look Low graphics fall back to shows in it)
@@ -3830,7 +3365,7 @@ func _options_graphics(v: VBoxContainer, st: Dictionary) -> void:
 		_set_opt("physique", "strong" if i == 1 else "human")
 		Physique.restyle_all(get_tree().root))
 	_opt_row(v, "Characters", gl, "Detailed: gladiators, giants and beasts in voxels half the size, with muscles, hands and feet; wounds open on skin, fat, flesh and bone. Classic: the blocks as they were. Only the look: every blow lands the same.")
-	v.add_child(_check(Loc.t("Enhanced creature details"), bool(st.get("campaignModelArt", true)), func(on):
+	v.add_child(_check("Enhanced creature details", bool(st.get("campaignModelArt", true)), func(on):
 		_set_opt("campaignModelArt", on)
 		Physique.restyle_all(get_tree().root)))
 	var vao := _check("Voxel shading: corners and creases between blocks in soft shadow", bool(st.get("voxelAO", true)), func(on):
@@ -3907,15 +3442,15 @@ func _options_sound(v: VBoxContainer, st: Dictionary) -> void:
 		_set_opt("music", x)
 		if Sfx.music:
 			Sfx.music.set_volume(x)))
-	v.add_child(_check(Loc.t("Mute"), bool(st.get("muted", false)), func(on):
+	v.add_child(_check("Mute", bool(st.get("muted", false)), func(on):
 		_set_opt("muted", on)
 		Sfx.configure(Save.get_value("settings", {}))))
 	_options_signals(v, st)
 
 func _options_signals(v: VBoxContainer, st: Dictionary) -> void:
-	v.add_child(_check(Loc.t("Danger captions"), bool(st.get("danger_captions", true)), func(on): _set_opt("danger_captions", on)))
-	v.add_child(_check(Loc.t("Directional warnings"), bool(st.get("direction_cues", true)), func(on): _set_opt("direction_cues", on)))
-	v.add_child(_check(Loc.t("Reduce flashes"), bool(st.get("reduced_flashes", false)), func(on): _set_opt("reduced_flashes", on)))
+	v.add_child(_check("Danger captions", bool(st.get("danger_captions", true)), func(on): _set_opt("danger_captions", on)))
+	v.add_child(_check("Directional warnings", bool(st.get("direction_cues", true)), func(on): _set_opt("direction_cues", on)))
+	v.add_child(_check("Reduce flashes", bool(st.get("reduced_flashes", false)), func(on): _set_opt("reduced_flashes", on)))
 
 const DISPLAY_MODES := [["fullscreen", "Full screen"], ["exclusive", "Full screen (exclusive)"], ["maximized", "Window, maximized"], ["windowed", "Window"]]
 const AA_MODES := [["off", "Off"], ["fxaa", "FXAA (soft)"], ["smaa", "SMAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"], ["msaa8", "MSAA 8x"]]
@@ -4044,6 +3579,10 @@ static func set_fullscreen(on: bool) -> void:
 ## F11 anywhere (in a fight too): full screen or back to the window.
 func _input(e: InputEvent) -> void:
 	StationKit.note_input(e)
+	if is_instance_valid(sale_dialog) and e.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close_sale()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		var on := DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN and DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
 		set_fullscreen(on)
@@ -4401,7 +3940,7 @@ func _dress_hero() -> void:
 		yaw = atan2(cam_at.x - pos.x, cam_at.z - pos.z) - 0.2 + hero_turn
 	else:
 		armor = ["helmet", "lorica", "greaves", "manica", "vambraces"] + armor
-	var loadout := {"main": "gladius", "off": "scutum" if dressing else "", "armor": armor}
+	var loadout := {"main": "" if dressing else "gladius", "off": "", "armor": armor}
 	backdrop.add_hero(pos, yaw, loadout, Color.hex(CLOTH[lk.cloth] << 8 | 0xff), Fighter.SKINS[lk.skin], dressing, FineBody.BUILDS[lk.build])
 	backdrop.hero_inp = {"main": {"x": 0.45, "y": -0.4}, "off": {"x": -0.6, "y": -0.3}} if dressing else {"main": {"x": 0.1, "y": 0.15}}
 	var fill := backdrop.get_node_or_null("HeroFill") as OmniLight3D
@@ -4424,7 +3963,17 @@ func _frame_hero() -> void:
 
 func _hero_cam() -> Dictionary:
 	if screen == "gladiator":
-		return {"pos": HERO_POS + Vector3(1.9, 1.35, -2.6), "look": HERO_POS + Vector3(0.55, 1.05, 0), "fov": 55.0}
+		# Use the same angle at both scales, keeping the character in the
+		# unobstructed right part of the screen even at large UI sizes.
+		var detail := portrait_group != 0
+		var height := (1.56 if portrait_group == 1 else 1.62) if detail else 0.94
+		var distance := 1.63 if detail else 2.84
+		var lens := 33.0 if detail else 45.0
+		var dir := Vector3(0.57, 0.0, -0.82).normalized()
+		var view := get_viewport_rect().size
+		var offset := (0.235 if view.x >= 1250 else 0.267) * view.aspect()
+		var target := HERO_POS + Vector3.UP * height - Vector3.UP.cross(dir) * (offset * 2.0 * distance * tan(deg_to_rad(lens * 0.5)))
+		return {"pos": target + dir * distance + Vector3.UP * (0.08 if detail else 0.25), "look": target, "fov": lens}
 	# A three-quarter view at the sunny end of the arena. Keep the champion
 	# at 70% of the screen width while the window changes aspect ratio.
 	var view := get_viewport_rect().size
@@ -4438,87 +3987,11 @@ func _hero_cam() -> Dictionary:
 	var centre := -HERO_POS + Vector3.UP * (1.27 if close else 1.04)
 	return {"pos": eye, "look": centre - Vector3.UP.cross(dir) * shift, "fov": fov}
 
+var portrait_group := 0
 func _gladiator(v: VBoxContainer) -> void:
-	panel.custom_minimum_size.x = 664
-	Page.heading(v, "Your gladiator", "hero")
-	v.add_child(UIStyle.label("How the crowd will know you. The champion on the right wears it as you choose.", 14, UIStyle.MUTED))
-	# Everything to choose in a scroll as tall as the window leaves room for, the buttons under it
-	# always in sight (taller than the window, the last choices and the way out were off the
-	# bottom of the screen, and the screen could not be left: user).
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.follow_focus = true
-	v.add_child(scroll)
-	var body := VBoxContainer.new()
-	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 10)
-	scroll.add_child(body)
-	var name_edit := LineEdit.new()
-	name_edit.text = Save.get_value("name", "Gladiator")
-	name_edit.max_length = 24
-	name_edit.custom_minimum_size = Vector2(300, 0)
-	name_edit.text_changed.connect(func(tx):
-		Save.set_value("name", tx)
-		Net.my_name = tx)
-	_row(body, [UIStyle.label("Name", 15, UIStyle.MUTED), name_edit])
-	var lk := look()
-	body.add_child(UIStyle.label("Skin", 15, UIStyle.MUTED))
-	_swatches(body, Fighter.SKINS, lk.skin, func(i): _set_look("skin", i), 38)
-	body.add_child(UIStyle.label("Loincloth and cape", 15, UIStyle.MUTED))
-	_swatches(body, CLOTH, lk.cloth, func(i): _set_look("cloth", i), 38)
-	# The rest two to a row (one under another they made the screen taller than the window).
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
-	body.add_child(grid)
-	for k in ["hair", "hair_colour", "beard", "hat", "eyes", "eye_colour", "mouth", "nose", "face", "scar", "cape"]:
-		var ob := OptionButton.new()
-		for id in LOOK_SLOTS[k]:
-			var first := "Plain" if k == "eyes" or k == "mouth" or k == "face" else ("Natural" if k.ends_with("_colour") else ("Broad nose" if k == "nose" else "None"))
-			var item_nm := Loc.t(first) if id == "" else Loc.t(String(Physique.FACES.get(id, Data.armor.get(id, {}).get("name", id))))
-			var lock_note: Array = LOOK_LOCKS.get(id, LOOK_LOCKS.hat_unbroken)
-			ob.add_item(Loc.t(String(lock_note[0])) % item_nm if look_locked(id) else item_nm)
-			if look_locked(id):
-				ob.set_item_disabled(ob.item_count - 1, true)
-				ob.set_item_tooltip(ob.item_count - 1, String(lock_note[1]))
-		ob.fit_to_longest_item = false
-		ob.clip_text = true
-		ob.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		ob.select(lk[k])
-		ob.custom_minimum_size = Vector2(176, 0)
-		ob.item_selected.connect(func(i): _set_look(k, i))
-		var kl := UIStyle.label(Loc.t(String(SLOT_NAMES.get(k, k.capitalize()))), 15, UIStyle.MUTED)
-		kl.custom_minimum_size = Vector2(84, 0)
-		grid.add_child(kl)
-		grid.add_child(ob)
-	# Turned round to be seen from every side: the buttons, or a drag anywhere off this panel.
-	_row(v, [UIStyle.button("◀  Turn", func(): _turn_hero(-PI / 4.0)), UIStyle.button("Turn  ▶", func(): _turn_hero(PI / 4.0)), UIStyle.label("or drag him round", 13, UIStyle.MUTED)])
-	_row(v, [UIStyle.button("Random", func():
-		var r := {"v": LOOK_V}
-		r.skin = randi() % Fighter.SKINS.size()
-		r.cloth = randi() % CLOTH.size()
-		r.build = 0
-		for k in LOOK_SLOTS:
-			r[k] = randi() % LOOK_SLOTS[k].size()
-			if look_locked(LOOK_SLOTS[k][r[k]]):
-				r[k] = 0
-		Save.set_value("look", r)
-		_net_loadout()
-		show_screen("gladiator")), UIStyle.button("Done  (Esc)", func(): show_screen("main"), true)])
-	# (As tall as all of it, no taller than the window leaves: the column's margins, the panel's,
-	# the title and its line, the two rows of buttons and the gaps between them.)
-	var room := get_viewport_rect().size.y - 80.0 - 52.0 - 64.0 - 2.0 * 46.0 - 5.0 * 12.0
-	scroll.custom_minimum_size.y = clampf(body.get_combined_minimum_size().y + 4.0, 120.0, maxf(120.0, room))
-	_fit_scroll.call_deferred(scroll, body, room)
-
-## A scroll made as tall as what is in it once that is laid out (its rows' heights are known then:
-## the swatches wrap only once they have a width), no taller than `room`.
-func _fit_scroll(scroll: ScrollContainer, body: Control, room: float) -> void:
-	await get_tree().process_frame
-	if is_instance_valid(scroll) and is_instance_valid(body):
-		scroll.custom_minimum_size.y = clampf(body.size.y + 4.0, 120.0, maxf(120.0, room))
+	var page := preload("res://scripts/ui/portrait_page.gd").new()
+	v.add_child(page)
+	page.build(self)
 
 ## The champion on the dressing screen turned round where he stands, by `a` (radians).
 var hero_turn := 0.0
@@ -4529,22 +4002,31 @@ func _turn_hero(a: float) -> void:
 		backdrop.turn_hero(a)
 
 func _swatches(v: VBoxContainer, colors: Array, sel: int, cb: Callable, size := 44) -> void:
+	var group := ButtonGroup.new()
 	var h := HFlowContainer.new()   # (wraps when there are more than fit the panel)
 	h.add_theme_constant_override("h_separation", 8)
 	h.add_theme_constant_override("v_separation", 8)
 	for i in colors.size():
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(size, size)
+		b.toggle_mode = true
+		b.button_group = group
+		b.set_pressed_no_signal(i == sel)
+		b.accessibility_name = "%d / %d" % [i + 1, colors.size()]
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color.hex(int(colors[i]) << 8 | 0xff)
 		st.set_corner_radius_all(size / 2)
-		st.set_border_width_all(3 if i == sel else 1)
-		st.border_color = UIStyle.GOLD if i == sel else Color(0, 0, 0, 0.6)
+		st.set_border_width_all(1)
+		st.border_color = Color(0, 0, 0, 0.6)
 		b.add_theme_stylebox_override("normal", st)
 		var hv := st.duplicate()
 		hv.border_color = Color(1, 0.9, 0.6)
 		b.add_theme_stylebox_override("hover", hv)
-		b.add_theme_stylebox_override("pressed", hv)
+		var selected := st.duplicate()
+		selected.set_border_width_all(3)
+		selected.border_color = UIStyle.GOLD_LIGHT
+		b.add_theme_stylebox_override("pressed", selected)
+		b.add_theme_stylebox_override("hover_pressed", selected)
 		b.pressed.connect(func(): cb.call(i))
 		h.add_child(b)
 	v.add_child(h)
@@ -4554,10 +4036,7 @@ func _set_look(k: String, i: int) -> void:
 	l[k] = i
 	Save.set_value("look", l)
 	_net_loadout()
-	if k == "skin" or k == "cloth":
-		show_screen("gladiator")
-	else:
-		_dress_hero()
+	_dress_hero()
 
 ## The fight behind the menus is over: after a moment fresh men come in where it was fought.
 ## Only the fighters are replaced (built anew, the whole scene came back with its camera from
@@ -5368,6 +4847,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				match_.presentation.vote(_from, int(Net.num(data.get("id"), -1.0)))
 		"start":
 			if not Net.is_host():
+				_interrupt_editor()
 				if not ff.is_empty():
 					ff = {}   # (the forges are cold: the fight is on)
 					_ff_timer_on(false)
@@ -5635,6 +5115,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		_screenshot()
 		return
 	# The bout's report: Space or Enter goes on (not in its first moment: a key still held from the fight).
+	if screen == "gladiator" and visible and panel.visible and e.is_action_pressed("ui_cancel") and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		show_screen("main")
+		return
+	if screen == "training_designs" and visible and panel.visible and e.is_action_pressed("ui_cancel") and not e.is_echo():
+		get_viewport().set_input_as_handled()
+		return_to_training_gear()
+		return
 	if screen == "report" and report_wait and visible and e is InputEventKey and e.pressed and not e.is_echo() and (e.keycode == KEY_SPACE or e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER):
 		if Time.get_ticks_msec() - report_t0 > 700:
 			report_wait = false
@@ -5963,7 +5451,7 @@ func _scroll_open(why: String, announce := true) -> void:
 
 func _scroll(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIStyle.title("THE SCROLL OF THE GAMES", 36))
+	Page.heading(v, "THE SCROLL OF THE GAMES", "scroll", 36)
 	if not Net.active() and scroll_shown.is_empty():
 		v.add_child(UIStyle.label("The run is over. The scribe reads out what you did in it.", 15, UIStyle.MUTED))
 		_run_scroll_rows(v, run_shown)
@@ -6018,7 +5506,7 @@ func _rudis_open(kills: int, stage: int) -> void:
 
 func _rudis(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 10)
-	v.add_child(UIStyle.title("ONE RUDIS", 40))
+	Page.heading(v, "ONE RUDIS", "vote", 40)
 	var t := UIStyle.label("The Emperor rises. The crowd is on its feet. He holds out one wooden sword, not one for each of you: one of you goes free. Share the glory, all of you named on the scroll, or fight one another for it on the sand?", 16, UIStyle.TEXT)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(t)
@@ -6099,7 +5587,7 @@ func _rudis_hall(name_: String) -> void:
 func _campaign_end(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 12)
 	var lap := int(Save.get_value("coop_lap" if Net.active() else "lap", 2))
-	v.add_child(UIStyle.title("THE RUDIS", 40))
+	Page.heading(v, "THE RUDIS", "laurel", 40)
 	if rudis_end.has("winner"):
 		v.add_child(UIStyle.label(Loc.t("%s took the one rudis, won on the sand from the friends who walked the ladder with him.") % String(rudis_end.winner), 18, UIStyle.GOLD))
 	elif rudis_end.has("shared") and (rudis_end.shared as Array).size() > 1:
@@ -6140,7 +5628,7 @@ func _grant_rudis() -> void:
 
 func _demo_end(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 12)
-	v.add_child(UIStyle.title("The end of the demo", 40))
+	Page.heading(v, "The end of the demo", "checkpoint", 40)
 	v.add_child(UIStyle.label(Loc.t("You have fought through all %d bouts of the demo.") % Edition.DEMO_STAGES, 17, UIStyle.TEXT))
 	if evo_skill_session.active():
 		var personal := evo_skill_session.profile()
@@ -6212,14 +5700,11 @@ func restart_campaign() -> void:
 ## A new campaign: Legionary (back to the last checkpoint on a death) or Ironman (one life).
 func _campaign_mode(v: VBoxContainer) -> void:
 	var coop := Net.active()
-	var head := Page.heading(v, "A NEW CAMPAIGN" + (" · CO-OP" if coop else ""), "shield", 32)
+	var head := Page.heading(v, "A NEW CAMPAIGN" + (" · CO-OP" if coop else ""), "campaign", 32)
 	if not coop and not in_yard():
 		head.add_child(Page.link("Back", func(): show_screen("main")))
 	var form := Page.scroll(v, "CampaignChoices")
-	var rules := OptionButton.new()
-	rules.name = "CampaignRules"
-	rules.add_item(Loc.t("Evolution · chapters, coordinated enemies and boss rewards"))
-	rules.add_item(Loc.t("Original rules"))
+	var rules := Page.campaign_rules()
 	rules.custom_minimum_size.y = 46
 	form.add_child(rules)
 	var note := UIStyle.label("Rules stay with this campaign. Centre challenges are optional.", 18, UIStyle.MUTED)
@@ -6258,14 +5743,14 @@ func _campaign_mode(v: VBoxContainer) -> void:
 		choice.set_meta("mode", m)
 		choice.toggle_mode = true
 		choice.button_group = modes
-		choice.icon = UIStyle.glyph("shield" if m == "legionary" else "trophy", 28)
+		choice.icon = UIStyle.glyph("checkpoint" if m == "legionary" else "laurel", 28)
 		choice.add_theme_constant_override("h_separation", 14)
 		choice.add_theme_font_size_override("font_size", 23)
 		var highlight := func(active: bool):
 			var st := card.get_theme_stylebox("panel") as StyleBoxFlat
 			st.border_color = UIStyle.GOLD_LIGHT if active else UIStyle.BRONZE_DARK
 			st.bg_color = Color("302218") if active else Color("1c1815")
-			choice.icon = UIStyle.glyph("check" if active else ("shield" if m == "legionary" else "trophy"), 28)
+			choice.add_theme_color_override("font_pressed_color", UIStyle.GOLD_LIGHT)
 		choice.toggled.connect(highlight)
 		choice.button_pressed = m == "legionary"
 		content.add_child(choice)
@@ -6287,69 +5772,51 @@ func _toggle_pause() -> void:
 	pause_layer = CanvasLayer.new()
 	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_layer)
-	var scrim := ColorRect.new()
-	scrim.color = Color("0907059c")
-	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	pause_layer.add_child(scrim)
-	var c := CenterContainer.new()
-	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	c.theme = UIStyle.theme()
-	pause_layer.add_child(c)
-	var p := PanelContainer.new()
-	c.add_child(p)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	p.add_child(v)
-	p.custom_minimum_size.x = 440
-	Page.heading(v, "Multiplayer" if Net.active() else "Paused", "people" if Net.active() else "arena", 32)
-	if Net.active():
-		v.add_child(UIStyle.label("The game continues online.", 18, UIStyle.GOLD_LIGHT))
-	v.add_child(HSeparator.new())
-	v.add_child(UIStyle.button("Back to the yard" if in_yard() else "Back to the fight", _toggle_pause, true))
+	var dialog := preload("res://scripts/ui/pause_sheet.gd").new()
+	dialog.setup(self, pause_layer)
 	if Net.active() and Net.is_host() and Net.room_kind == Net.KIND_ARENA and in_yard():
-		v.add_child(UIStyle.button("The Arena: pick a fight for the room", func():
+		dialog.action("arena", "The Arena: pick a fight for the room", func():
 			_toggle_pause()
-			_open_station("gate")))
+			_open_station("gate"))
 	if forge_trying != null:
-		v.add_child(UIStyle.button("Back to the forge", func():
+		dialog.action("forge", "Back to the forge", func():
 			_toggle_pause()
-			back_to_forge(), true))
+			back_to_forge())
 	if in_yard() and match_.party_rules:
-		v.add_child(UIStyle.button("The trophy wall", func():
+		dialog.action("trophy", "The trophy wall", func():
 			_toggle_pause()
-			_open_station("trophies")))
+			_open_station("trophies"))
 	if match_ and (match_.mode == "campaign" or match_.mode == "yard") and (not Net.active() or Net.is_host()) and not Save.arena():
 		# Twice, to be sure: the whole campaign over from bout 1, whole of body, bare of arms.
-		var rb := UIStyle.button("Restart the campaign", func(): pass)
+		var rb := dialog.action("refresh", "Restart the campaign", func(): pass)
 		rb.pressed.connect(func():
 			if not rb.has_meta("armed"):
 				rb.set_meta("armed", true)
-				rb.text = "Click again: start over from bout 1 (all progress lost)"
+				dialog.warn(rb)
 				return
 			_toggle_pause()
 			get_tree().paused = false
 			restart_campaign())
-		v.add_child(rb)
 	# Settings for every player, the host and his guests alike (the game runs on meanwhile online).
-	v.add_child(UIStyle.button("Settings", func():
+	dialog.action("settings", "Settings", func():
 		_toggle_pause()
-		_open_over_match("options")))
+		_open_over_match("options"))
 	if Net.active() and Net.is_host() and match_ and not in_yard():
-		v.add_child(UIStyle.button("Back to the yard (everyone)", func():
+		dialog.action("door", "Back to the yard (everyone)", func():
 			_toggle_pause()
-			enter_yard("The host called the party back")))
+			enter_yard("The host called the party back"))
 	if Net.active():
 		# Who is in the room, the invite, Mute and (for the host) Remove: the room's own screen, over the game.
-		v.add_child(UIStyle.button(Loc.t("The room · %d of %d") % [Net.room_list().size(), Net.MAX_PLAYERS], func():
+		dialog.action("people", Loc.t("The room · %d of %d") % [Net.room_list().size(), Net.MAX_PLAYERS], func():
 			_toggle_pause()
-			_open_over_match("room")))
+			_open_over_match("room"))
 		if Net.transport == "steam" and Net.is_host():
-			v.add_child(UIStyle.button("Invite friends (Steam)", func(): Net.invite_friends()))
-		v.add_child(UIStyle.button("Close the room (main menu)" if Net.is_host() else "Leave the room (main menu)", func():
+			dialog.action("steam", "Invite friends (Steam)", func(): Net.invite_friends())
+		dialog.action("exit", "Close the room (main menu)" if Net.is_host() else "Leave the room (main menu)", func():
 			_toggle_pause()
-			_leave_room()))
+			_leave_room())
 	else:
-		v.add_child(UIStyle.button("Leave the fight", func():
+		dialog.action("exit", "Leave the fight", func():
 			_toggle_pause()
 			get_tree().paused = false
 			if forge_trying != null:
@@ -6362,7 +5829,7 @@ func _toggle_pause() -> void:
 			var to_training: bool = match_ != null and match_.mode == "training" and match_.tut == null
 			var to_endless: bool = match_ != null and match_.mode == "endless"
 			_end_match()
-			show_screen("training" if to_training else ("endless" if to_endless else "main"))))
+			show_screen("training" if to_training else ("endless" if to_endless else "main")))
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not Net.active():
 		get_tree().paused = true

@@ -47,6 +47,7 @@ var previews := true       # the arena and the foes in the cards' views (the tes
 var lead_block := ""       # the host: why the party cannot be led through now (too many in the room)
 var extras: Array = []     # [[text, Callable]]: where else the gate leads (the host: a mode for the room)
 var refresh: Callable      # called twice a second while open (the host: the party's picks)
+var sheet := VBoxContainer.new()
 var cards: Array = []      # a Dictionary a card (see _card)
 var world: SubViewport     # the cards' arena and their foes: a world of its own
 var arena: Arena
@@ -183,38 +184,40 @@ func _build() -> void:
 		_was_3d_off = get_viewport().disable_3d
 		get_viewport().disable_3d = true
 		_build_world()
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	var col := VBoxContainer.new()
+	# Keep the original portrait render targets. Resize the composed page
+	# as one unit so that a tall roster never displaces the action row.
+	var col := sheet
+	col.name = "GateSheet"
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 8)
-	center.add_child(col)
-	var title := Label.new()
-	title.text = Match.Pace.chapter(stage) if not offers.is_empty() and offers[0].get("evolution") == true else Loc.t("The arena gate")
-	title.add_theme_font_override("font", UIStyle.serif(4, 700))
-	title.add_theme_font_size_override("font_size", 38)
-	title.add_theme_color_override("font_color", UIStyle.GOLD)
-	title.add_theme_color_override("font_outline_color", UIStyle.INK)
-	title.add_theme_constant_override("outline_size", 5)
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
-	title.add_theme_constant_override("shadow_offset_y", 3)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	var rule := Ornament.new("rule", Vector2(380, 12))
-	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rule.color = Color(UIStyle.GOLD, 0.85)
-	col.add_child(rule)
+	col.add_theme_constant_override("separation", 10)
+	add_child(col)
+	col.minimum_size_changed.connect(_fit_sheet)
+	resized.connect(_fit_sheet)
 	var boss_day := offers.size() == 1 and String((offers[0] as Dictionary).get("kind", "")) == "boss"
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	col.add_child(head)
+	head.add_child(_mark("vote" if party else ("boss" if boss_day else "gate"), 34))
+	var title := StationKit.heading(Match.Pace.chapter(stage) if not offers.is_empty() and offers[0].get("evolution") == true else Loc.t("The arena gate"), 35)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(title)
+	var back := UIStyle.quiet(UIStyle.button(Loc.t("◀  Back to the yard  (Esc)"), close))
+	back.name = "GateBack"
+	back.focus_mode = Control.FOCUS_NONE
+	back.add_theme_font_override("font", UIStyle.body("medium"))
+	head.add_child(back)
+	col.add_child(HSeparator.new())
 	var sub_text := Loc.t("Bout %s of the ladder · choose your fight")
 	if boss_day:
 		sub_text = Loc.t("Bout %s of the ladder · a boss's day: no choosing")
 	elif party:
 		sub_text = Loc.t("Bout %s of the ladder · each of you picks a fight, and the host leads you to the one most of you picked")
 	var sub := UIStyle.label(sub_text % str(stage), 17, UIStyle.MUTED)
-	sub.autowrap_mode = TextServer.AUTOWRAP_OFF
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.name = "GateRoute"
+	sub.custom_minimum_size.x = 720
+	if _dragon_choice():
+		sub.text += "   ·   " + Loc.t("Same opponent, same prize. Choose your ground.")
 	col.add_child(sub)
 	col.add_child(_gap(10))
 	var row := HBoxContainer.new()
@@ -248,11 +251,7 @@ func _build() -> void:
 		col.add_child(why)
 	col.add_child(_gap(10))
 	col.add_child(_keys())
-	# The way back, where every stall has it: the corner.
-	var back := UIStyle.button(Loc.t("◀  Back to the yard  (Esc)"), close)
-	back.focus_mode = Control.FOCUS_NONE
-	back.position = Vector2(28, 24)
-	add_child(back)
+	_fit_sheet()
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -272,6 +271,23 @@ func _build() -> void:
 		tw.tween_property(p, "modulate:a", 1.0, 0.3)
 	if previews:
 		_fill.call_deferred()
+
+func _fit_sheet() -> void:
+	if not sheet.is_inside_tree():
+		return
+	var room := size if size.x > 0 and size.y > 0 else get_viewport_rect().size
+	var need := sheet.get_combined_minimum_size().max(Vector2.ONE)
+	var factor := minf(1.0, minf(room.x * 0.94 / need.x, room.y * 0.95 / need.y))
+	sheet.size = need
+	sheet.scale = Vector2.ONE * factor
+	sheet.position = ((room - need * factor) * 0.5).round()
+
+static func _mark(key: String, px: int) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = UIStyle.glyph(key, px)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
 
 static func _gap(h: float) -> Control:
 	var g := Control.new()
@@ -348,13 +364,24 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 0)
-	panel.add_child(col)
+	var single: bool = offers.size() == 1 and o.get("kind") == "boss"
+	var details: Container = col
+	if single:
+		var spread := HBoxContainer.new()
+		spread.name = "BossSpread"
+		spread.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spread.add_theme_constant_override("separation", 12)
+		panel.add_child(spread)
+		spread.add_child(col)
+		details = spread
+	else:
+		panel.add_child(col)
 	# The ribbon: what kind of fight, and which bout of the ladder it is.
 	var rib := PanelContainer.new()
 	rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rs := StyleBoxFlat.new()
-	rs.bg_color = k.color
-	rs.border_color = (k.color as Color).lightened(0.3)
+	rs.bg_color = (k.color as Color).darkened(0.55)
+	rs.border_color = (k.color as Color).lightened(0.32)
 	rs.border_width_bottom = 2
 	rs.corner_radius_top_left = 8
 	rs.corner_radius_top_right = 8
@@ -499,7 +526,9 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	body.add_theme_constant_override("margin_right", 18)
 	body.add_theme_constant_override("margin_top", 10)
 	body.add_theme_constant_override("margin_bottom", 16)
-	col.add_child(body)
+	if single:
+		body.custom_minimum_size.x = 430
+	details.add_child(body)
 	var info := VBoxContainer.new()
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info.add_theme_constant_override("separation", 6)
@@ -511,7 +540,8 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		lat.add_theme_font_size_override("font_size", 12)
 		lat.add_theme_color_override("font_color", (k.color as Color).lightened(0.55))
 		info.add_child(lat)
-	var fl := UIStyle.label(" · ".join(foes), 21, UIStyle.TEXT)
+	var fl := UIStyle.label(" · ".join(foes), 30 if single else 21, UIStyle.TEXT)
+	fl.name = "Opponents"
 	fl.add_theme_font_override("font", UIStyle.serif(1, 700))
 	info.add_child(fl)
 	var arms := arms_line(specs)
@@ -520,6 +550,17 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var description := UIStyle.label(_temple_rules() if temple_card else Loc.t(String(k.line)), 14, UIStyle.MUTED)
 	description.name = "CourtDescription"
 	info.add_child(description)
+	if single and CampaignRun.mode(party) == "legionary":
+		var checkpoint = Data.stage(stage).get("checkpoint")
+		if checkpoint != null and int(checkpoint) <= Ladder.BOUTS.size() and not Edition.demo():
+			var next := HBoxContainer.new()
+			next.name = "NextCheckpoint"
+			next.add_theme_constant_override("separation", 10)
+			next.add_child(_mark("save", 22))
+			var label := UIStyle.label(Loc.t("Next checkpoint · bout %d") % int(checkpoint), 18, UIStyle.GOLD)
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			next.add_child(label)
+			info.add_child(next)
 	if o.get("ring_offer", false) and (not party or host):
 		var accept := CheckBox.new()
 		ring_switch = accept
@@ -538,17 +579,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	pl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pay_row.add_child(pl)
-	var coin := Panel.new()
-	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	coin.custom_minimum_size = Vector2(16, 16)
-	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var cs := StyleBoxFlat.new()
-	cs.bg_color = UIStyle.GOLD
-	cs.border_color = Color(0.5, 0.36, 0.12)
-	cs.set_border_width_all(2)
-	cs.set_corner_radius_all(8)
-	coin.add_theme_stylebox_override("panel", cs)
-	pay_row.add_child(coin)
+	pay_row.add_child(_mark("coin", 20))
 	var pv := Label.new()
 	pv.text = Loc.t("%d denarii") % Body.bout_pay(stage, crowd)
 	pv.add_theme_font_override("font", UIStyle.serif(2, 700))
@@ -577,6 +608,9 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	chips.add_theme_constant_override("v_separation", 4)
 	info.add_child(chips)
 	var go := UIStyle.button("", func(): _press(i), true)
+	go.name = "GateAction%d" % i
+	go.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	go.focus_mode = Control.FOCUS_NONE
 	go.custom_minimum_size = Vector2(0, 44)
 	info.add_child(go)
@@ -1144,9 +1178,9 @@ func _style(j: int, tween := true) -> void:
 	b.bg_color = Color(0.088, 0.065, 0.047, 0.98) if lit else Color(0.07, 0.052, 0.038, 0.97)
 	b.border_color = UIStyle.GOLD_LIGHT if lit else (c.color as Color)
 	b.set_border_width_all(3 if lit else 2)
-	b.set_corner_radius_all(10)
+	b.set_corner_radius_all(5)
 	b.shadow_color = Color(1.0, 0.76, 0.36, 0.32) if lit else Color(0, 0, 0, 0.55)
-	b.shadow_size = 24 if lit else 10
+	b.shadow_size = 13 if lit else 6
 	var p: PanelContainer = c.panel
 	p.add_theme_stylebox_override("panel", b)
 	p.z_index = 1 if lit else 0
@@ -1156,7 +1190,8 @@ func _style(j: int, tween := true) -> void:
 			go.text = Loc.t("Your pick") if j == mine else Loc.t("Pick this fight")
 		else:
 			go.text = Loc.t("Fight")
-		go.modulate.a = 1.0 if lit or (party and j == mine) else 0.6
+		go.icon = UIStyle.glyph(("check" if j == mine else "vote") if party and not host else "arrow", 20)
+		go.modulate.a = 1.0 if lit or (party and j == mine) else 0.73
 	var s := 1.03 if lit else 0.975
 	var v := 1.0 if lit else 0.78
 	p.pivot_offset = p.size * 0.5
@@ -1232,10 +1267,13 @@ func set_votes(by: Array, lead_to_ := -1) -> void:
 	for j in cards.size():
 		var box: HFlowContainer = cards[j].chips
 		for ch in box.get_children():
+			box.remove_child(ch)
 			ch.queue_free()
 		var names: Array = by[j] if j < by.size() and by[j] is Array else []
 		if j == lead_to and party:
-			box.add_child(_chip(Loc.t("The party's pick"), UIStyle.GOLD_LIGHT, Color(0.42, 0.3, 0.1)))
+			var leader := _chip(Loc.t("The party's pick"), UIStyle.GOLD_LIGHT, Color(0.42, 0.3, 0.1))
+			leader.name = "PartyLeader"
+			box.add_child(leader)
 		for n in names.slice(0, Net.CAMPAIGN_PLAYERS):
 			box.add_child(_chip(String(n), UIStyle.TEXT, Color(0.18, 0.13, 0.09)))
 

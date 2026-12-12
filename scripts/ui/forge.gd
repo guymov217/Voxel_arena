@@ -8,10 +8,13 @@ extends Control
 ## training dummy would say. In the campaign every voxel costs its material's price (taken off,
 ## refunded); in training it is free. Take it from the smith when you are done.
 
+const Art = preload("res://scripts/ui/workshop_ui.gd")
+var prompt: Control
 var design: Dictionary
 var original_value := 0
 var purse := 0
 var done: Callable
+var origin := "smith"
 var free_build := false   # training: nothing costs anything
 var workshop := false     # the main menu's forge: design and save to My designs, nothing taken or paid
 var scratch := false      # at the smith, a new weapon from nothing (any kind), paid for as made
@@ -195,7 +198,12 @@ func _build_ui() -> void:
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
 	svc.gui_input.connect(_on_view_input)
-	svc.mouse_exited.connect(func(): view_mouse = Vector2(-1, -1))
+	svc.mouse_exited.connect(func():
+		view_mouse = Vector2(-1, -1)
+		hover_at = null
+		if is_instance_valid(ghost):
+			ghost.visible = false
+			turn_ghost.visible = false)
 	svc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view_box.add_child(svc)
 	viewport = SubViewport.new()
@@ -635,16 +643,20 @@ func _try_row() -> VBoxContainer:
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var keys: Array = ["gladiator"]
 	var names: Array = ["A gladiator"]
+	var symbols := ["hero"]
 	for k in Data.campaign.get("enemies", {}):
 		if Edition.foe_open("foe:" + k):
 			keys.append("foe:" + k)
 			names.append(Loc.t(String(Data.campaign.enemies[k].get("label", k))))
+			symbols.append("people")
 	for k in Data.beasts:
 		if Edition.foe_open(k) and k != "goat":
 			keys.append(k)
 			names.append(Loc.t(String(Data.beasts[k].get("name", k))))
+			symbols.append("boss")
 	for n in names:
 		who.add_item(n)
+	Art.popup(who.get_popup(), symbols)
 	who.select(maxi(0, keys.find(dummy_pick)))
 	who.item_selected.connect(func(i): dummy_pick = keys[i])
 	who.tooltip_text = "What stands in front of the weapon"
@@ -1107,7 +1119,7 @@ func _toolbar_ui() -> void:
 			line_from = null
 			_show_line([])
 			_toolbar_ui()
-			cost_label.text = TOOL_HINT.get(key, ""))
+			cost_label.text = "")
 		b.toggle_mode = true
 		b.button_pressed = tool == key
 		b.tooltip_text = td[2]
@@ -1130,6 +1142,7 @@ func _mirror_menu() -> OptionButton:
 	var ob := OptionButton.new()
 	for caption in ["Off", "Left and right", "Front and back", "Both directions"]:
 		ob.add_item(caption)
+	Art.popup(ob.get_popup(), ["off", "horizontal", "vertical", "axes"])
 	ob.select(_mirror_index())
 	ob.focus_mode = Control.FOCUS_NONE
 	ob.tooltip_text = "A block built on one side goes on the other side too: left and right (⟷), front and back (⇅), or both  [M, Shift+M]"
@@ -1183,6 +1196,9 @@ func _pull_menu(caption: String, tip: String, lines: Array, pick: Callable) -> M
 	var pm := mb.get_popup()
 	for l in lines:
 		pm.add_item(l)
+	var symbols := {"Turn":["rotate", "roll", "tilt"], "Flip":["horizontal", "vertical", "depth"],
+		"Change":["gem", "cube"], "More":["eraser", "random"]}
+	Art.popup(pm, symbols.get(caption, []))
 	pm.id_pressed.connect(pick)
 	return mb
 
@@ -1206,6 +1222,8 @@ func _hands_row() -> Control:
 			_show_line([])
 			_toolbar_ui()
 			cost_label.text = Loc.t("Click the block where the main hand holds it (its ring: gold)" if which == "main" else "Click the block where the other hand holds it (its ring: bronze)") if hand_pick == which else TOOL_HINT.hand)
+		pb.icon = Art.icon("ring", 20)
+		pb.add_theme_color_override("icon_normal_color", hd[2])
 		pb.toggle_mode = true
 		pb.button_pressed = hand_pick == which
 		pb.focus_mode = Control.FOCUS_NONE
@@ -1230,12 +1248,28 @@ static func gallery() -> Array:
 				out.append(d)
 	return out.slice(0, GALLERY_MAX)
 
+func _ask_save() -> void:
+	if prompt:
+		return
+	var d := _design_now()
+	if not ForgeLib.compute_stats(d).hasGrip:
+		cost_label.text = "Say where it is held before you save it: build a Grip block, or Move hand"
+		return
+	var dialog := preload("res://scripts/ui/forge_prompt.gd").new()
+	dialog.open(self, "save", d)
+	dialog.confirmed.connect(func():
+		name_edit.text = dialog.field.text.strip_edges()
+		if mode == "gallery" and library != null:
+			library.index = 0
+			library.category = ""
+		_save_design())
+
 func _save_design() -> void:
 	var d := _design_now()
 	if not ForgeLib.compute_stats(d).hasGrip:
 		cost_label.text = "Say where it is held before you save it: build a Grip block, or Move hand"
 		return
-	var g := gallery().filter(func(o): return str(o.get("name", "")) != str(d.get("name", "")))
+	var g := gallery().filter(func(o): return str(o.get("name", "")).to_lower() != str(d.get("name", "")).to_lower())
 	d.erase("imbue")
 	g.push_front(d)
 	Save.set_value("forge_gallery", g.slice(0, GALLERY_MAX))
@@ -1595,7 +1629,8 @@ func _rebuild() -> void:
 	var mm := vox_mi.multimesh
 	mm.instance_count = cells.size()
 	var i := 0
-	var centre := Vector3.ZERO
+	var low_corner := Vector3.INF
+	var high_corner := -Vector3.INF
 	# Sharp voxels drawn tapered, as on the weapon in the arena: worked out again only round what
 	# changed (all of it when much changed at once: a weapon loaded, undone, cleared).
 	var changed := []
@@ -1632,7 +1667,8 @@ func _rebuild() -> void:
 		mm.set_instance_color(i, Weapon.voxel_color(cells[k][0], cells[k][1]))
 		mm.set_instance_custom_data(i, VoxelPart.kind_data(VoxelPart.kind_of_material(str(cells[k][0])), 0, int(taper_of[k])))
 		inst_of[k] = i
-		centre += Vector3(k) * vs
+		low_corner = low_corner.min(Vector3(k))
+		high_corner = high_corner.max(Vector3(k))
 		i += 1
 	if redo_all:
 		taper_t = -1.0
@@ -1660,8 +1696,9 @@ func _rebuild() -> void:
 			cs.set_meta("cell", k)
 			pick_body.add_child(cs)
 			pick_shapes[k] = cs
-	if cells.size():
-		centre /= cells.size()
+	# Frame the model's full extent. Averaging its blocks would put a
+	# bulky end in the centre and push the opposite end behind the UI.
+	var centre := (low_corner + high_corner) * 0.5 * vs if not cells.is_empty() else Vector3.ZERO
 	weapon_root.set_meta("centre", centre)
 	# Where the hands hold it: a gold ring for the main hand, a bronze one for the other (drawn
 	# again only when a hand moves or the grip changes).
@@ -1704,10 +1741,8 @@ func _rebuild() -> void:
 			weapon_root.add_child(tag)
 			ring_nodes.append(tag)
 	_show_marks()
-	var low := INF
-	for k in cells:
-		low = minf(low, float(k.y) * vs)
-	anvil.position = Vector3(centre.x, (low if low < INF else 0.0) - vs * 0.5 - 0.11, centre.z)
+	var low := low_corner.y * vs if not cells.is_empty() else 0.0
+	anvil.position = Vector3(centre.x, low - vs * 0.5 - 0.11, centre.z)
 	floor_.position = anvil.position - Vector3(0, 0.11, 0)
 	if cells.size():
 		var ext := 0.0
@@ -1790,11 +1825,14 @@ func _frame() -> void:
 ## A wrapped toolbar takes more room at the largest text size. Treat it and
 ## the footer as the edges of the usable view without changing the player's
 ## zoom level, focus, or the pointer coordinates of the live viewport.
-func _view_limits(top: float, bottom: float) -> void:
+func _view_limits(top: float, bottom: float, width: float) -> void:
 	if size.y < 1:
 		return
-	var room := maxf(0.12 if lesson_card else 0.30, (bottom - top) / size.y)
-	var scale_ := maxf(1.02, 0.74 / room)
+	# Width constrains the editable canvas. Browsing uses the original
+	# vertical framing so zooming out does not clear the roof prematurely.
+	var span := minf(bottom - top, width) if mode == "voxels" else bottom - top
+	var room := maxf(0.12 if lesson_card else 0.30, span / size.y)
+	var scale_ := maxf(1.02, (0.84 if mode == "voxels" else 0.74) / room)
 	var lift := ((top + bottom) / size.y - 1.0 if mode == "voxels" or lesson_card else 0.0) * tan(deg_to_rad(cam.fov * 0.5))
 	if is_equal_approx(camera_scale, scale_) and is_equal_approx(camera_lift, lift):
 		return
@@ -1805,10 +1843,12 @@ func _view_limits(top: float, bottom: float) -> void:
 
 func _place_camera() -> void:
 	var radius := dist * camera_scale
-	var c: Vector3 = focus + Vector3(0, camera_lift * radius, 0)
 	# Preserve the raised orbit used to clear the smithy's walls and rafters.
 	# Only the aim point changes with the space available to the model.
 	var direction := Vector3(cos(orbit.y) * sin(orbit.x), sin(orbit.y) + AIM_RISE, cos(orbit.y) * cos(orbit.x))
+	# Offset in view space so orbiting never pulls the centre behind a panel.
+	var up := Basis.looking_at(-direction.normalized()).y
+	var c := focus + up * (camera_lift * radius)
 	cam.global_position = c + direction.normalized() * radius
 	cam.look_at(c)
 	if fog_env:
@@ -1848,7 +1888,7 @@ func _zoom(at: Vector2, k: float) -> void:
 	_place_camera()
 
 func _process(dt: float) -> void:
-	if viewport == null:
+	if viewport == null or prompt:
 		return
 	if texts_due:
 		texts_due = false
@@ -1874,7 +1914,7 @@ func _process(dt: float) -> void:
 	if lesson:
 		lesson.update(dt)
 		_lesson_show()
-	if idle_t > 4.0 and not dragging and not moved and swing_t < 0.0:
+	if mode != "voxels" and idle_t > 4.0 and not dragging and not moved and swing_t < 0.0:
 		orbit.x += dt * 0.25   # left alone, it turns slowly on the anvil
 		_place_camera()
 	# Swing it: the weapon swept round its grip at the speed it would really swing.
@@ -2532,10 +2572,15 @@ func _sel_make(m: String, j: String) -> void:
 
 ## The arrow keys and Page Up and Down nudge the pick while the mouse is over the anvil (the buttons are the same, for the mouse); Ctrl+A picks everything.
 func _input(e: InputEvent) -> void:
+	if prompt or not is_visible_in_tree():
+		return
 	var k := e as InputEventKey
+	FlyCam.observe(self, k)
 	if is_visible_in_tree() and e.is_action_pressed("ui_cancel") and not e.is_echo():
 		if name_edit and name_edit.has_focus():
 			name_edit.release_focus()
+		elif layout.focused:
+			layout.set_focus_view(false)
 		elif layout.details.visible:
 			layout.show_details(false)
 		elif _twists_open:
@@ -2605,6 +2650,8 @@ func _redo() -> void:
 	_history_buttons()
 
 func _unhandled_key_input(e: InputEvent) -> void:
+	if prompt or not is_visible_in_tree() or not FlyCam.keys_free(self):
+		return
 	var k := e as InputEventKey
 	if k and k.pressed and not k.echo and not k.ctrl_pressed and not k.alt_pressed and viewport and mode == "voxels" and _shortcut(k):
 		get_viewport().set_input_as_handled()
@@ -2647,7 +2694,7 @@ func _shortcut(k: InputEventKey) -> bool:
 		line_from = null
 		_show_line([])
 		_toolbar_ui()
-		cost_label.text = TOOL_HINT.get(tool, "")
+		cost_label.text = ""
 		return true
 	if JOB_KEYS.has(code):
 		job = JOB_KEYS[code]
@@ -2698,5 +2745,7 @@ func _take() -> void:
 
 ## Closed: the music goes back to what played before the forge.
 func _exit_tree() -> void:
-	if Sfx.music:
+	# A replacement may already be playing the same track when this
+	# editor leaves the tree at the end of the frame.
+	if Sfx.music and not get_tree().get_nodes_in_group("bench").any(func(other): return other != self and not other.is_queued_for_deletion()):
 		Sfx.music.bench(false)
