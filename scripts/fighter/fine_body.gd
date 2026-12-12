@@ -112,20 +112,48 @@ static func _beast_drawing(species: String, part: String, art: bool) -> Dictiona
 	drawing["art_variant"] = true
 	return drawing
 
+## A spawn may outlive its actor. Only the main thread owns this registry.
+## Closing the application stops process_frame, so join outstanding jobs
+## before the script runtime and the workers' source data are torn down.
+static var _jobs := {}
+
+static func _join_job(id: int) -> void:
+	if _jobs.erase(id):
+		WorkerThreadPool.wait_for_task_completion(id)
+
+static func _drain_jobs() -> void:
+	for id in _jobs.keys():
+		_join_job(id)
+
+static func run_cpu(tree: SceneTree, work: Callable) -> void:
+	if not tree.root.tree_exiting.is_connected(_drain_jobs):
+		tree.root.tree_exiting.connect(_drain_jobs, CONNECT_ONE_SHOT)
+	var id := WorkerThreadPool.add_task(work)
+	_jobs[id] = true
+	while _jobs.has(id) and not WorkerThreadPool.is_task_completed(id):
+		await tree.process_frame
+	_join_job(id)
+
+static func _read_beast(species: String) -> Dictionary:
+	var path := BEAST_DIR + species + ".json"
+	if FileAccess.file_exists(path):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if d is Dictionary:
+			return d
+	return {}
+
 static func _beast_sculpt(species: String, part: String) -> Dictionary:
 	var key := "beast:" + species + "|" + part
 	if _parsed.has(key):
 		return _parsed[key]
 	if not _beasts.has(species):
-		var tpl := {}
-		var path := BEAST_DIR + species + ".json"
-		if FileAccess.file_exists(path):
-			var d = JSON.parse_string(FileAccess.get_file_as_string(path))
-			if d is Dictionary:
-				tpl = d
-		_beasts[species] = tpl
+		_beasts[species] = _read_beast(species)
+	_parsed[key] = _decode_beast(_beasts[species], part)
+	return _parsed[key]
+
+static func _decode_beast(tpl: Dictionary, part: String) -> Dictionary:
 	var out := {}
-	var pd = (_beasts[species] as Dictionary).get("parts", {}).get(part)
+	var pd = tpl.get("parts", {}).get(part)
 	if pd is Dictionary:
 		out = {"cells": PackedInt32Array(pd.cells), "sub": PackedInt32Array(pd.sub), "beast": true}
 		# (Its smooth skin, worked out with its sculpt: tools/gen_fine_beasts.py, _beast_smooth.)
@@ -140,7 +168,6 @@ static func _beast_sculpt(species: String, part: String) -> Dictionary:
 		# Beast._bend_drawing.)
 		if pd.has("stiff"):
 			out["stiff"] = true
-	_parsed[key] = out
 	return out
 
 const UNTINTED_KINDS := [7, 12]   # (BeastStyle's kinds the tint leaves be: the mouth and nose, and the eyes that glow)
@@ -152,22 +179,99 @@ static func _beast_tint(bn: String) -> Color:
 		return Color(float(t[0]), float(t[1]), float(t[2]))
 	return Color.WHITE
 
+## The same cache key for staged and direct drawing. The Nemean variant keeps
+## the lion's physical grid while drawing its own skin.
+static func _layout_key(p: VoxelPart, d: Dictionary, bn: String, species: String, painted: bool) -> String:
+	var beast := bn.begins_with("beast:")
+	var smoothable := BUILDS.has(bn) or GIANTS.has(bn) or (beast and d.has("sw") and (d.sw as PackedByteArray).size() == (d.cells as PackedInt32Array).size() / CELL * 2)
+	var key := bn + "|" + String(p.part_name) + "|" + str(snappedf(p.vf * p.part_scale, 0.00001))
+	if smoothable and FineSmooth.live():
+		key += "|smooth"
+	if smoothable and FineSmooth.skinned():
+		key += "|geo"
+	if d.has("art_variant") or painted:
+		key += "|art:" + species
+	return key
+
+## The expensive first drawing of a species is pure geometry and paint except
+## for the final shader upload. Send only immutable packed data to the worker.
+static func _prepare_drawings(rows: Array, species: String, paints: Dictionary) -> void:
+	for row in rows:
+		var d: Dictionary = row.d
+		if row.paint:
+			d = ModelArt.paint_detail(d, species, row.part, row.grid, true, "beast:" + species, paints)
+		row.layout = _layout_data(row, d, row.key, true)
+
+static func _stage_drawings(b, art: bool) -> bool:
+	var species := String(b.species)
+	var rows := []
+	for p: VoxelPart in b.parts:
+		var part := String(p.part_name)
+		var d := _beast_drawing(species, part, art)
+		if d.is_empty() or (d.sub as PackedInt32Array).size() != p.grid.x * p.grid.y * p.grid.z:
+			continue
+		var paint := art and ModelArt._profile(species, part, true, true) != ""
+		var key := _layout_key(p, d, "beast:" + species, species, paint)
+		if _layouts.has(key):
+			continue
+		rows.append({"key": key, "part": part, "d": d, "paint": paint, "grid": p.grid,
+			"vf": p.vf, "part_scale": p.part_scale, "fx": p.fx, "fy": p.fy, "fz": p.fz,
+			"kinds": p.kinds, "cellmap": p.cellmap, "lps": p.local_positions()})
+	if rows.is_empty():
+		return false
+	var paints := ModelArt._details.duplicate()
+	await run_cpu(b.get_tree(), _prepare_drawings.bind(rows, species, paints))
+	if not is_instance_valid(b) or not b.is_inside_tree() or b.is_queued_for_deletion():
+		return false
+	ModelArt._details.merge(paints)
+	var started := Time.get_ticks_usec()
+	for row in rows:
+		if not _layouts.has(row.key):
+			_finish_layout(b.by_name[row.part], row.key, row.layout)
+			if Time.get_ticks_usec() - started >= 4000:
+				if not await Physique._frame(b):
+					return false
+				started = Time.get_ticks_usec()
+	return true
+
+## A first spawn already waited for a worker. Group a few cheap installs
+## together, leaving room in the frame for the fight. Shared gate budgets and
+## repeat spawns retain their usual pacing. Always yield after the last part.
+static func batch_done(cold: bool, count: int, total: int, started: int) -> bool:
+	return not cold or Physique.budget_us > 0 or count == total or count % 3 == 0 or Time.get_ticks_usec() - started >= 2000
+
 ## A beast drawn in the new look (`on`), or as its own voxels again.
-## `staged`: a part a frame (Beast.build_beast, a beast brought in while a fight goes on).
+## A staged beast stays hidden until every part has its final drawing.
 static func dress_beast(b, on := true, staged := false) -> void:
 	var art := ModelArt.enabled()
+	var cold := false
+	if staged and on:
+		cold = await _stage_drawings(b, art)
+		if not is_instance_valid(b) or not b.is_inside_tree() or b.is_queued_for_deletion():
+			return
+	var started := Time.get_ticks_usec()
+	var count := 0
 	for p in b.parts:
+		count += 1
 		if on:
 			ModelArt.classic(p, String(b.species), false, true)
 			if staged:
 				await build(b, p, "beast:" + String(b.species), true, true)
-				if not await Physique._frame(b):
+				if not is_instance_valid(b) or not b.is_inside_tree() or b.is_queued_for_deletion():
 					return
+				if batch_done(cold, count, b.parts.size(), started):
+					if not await Physique._frame(b):
+						return
+					started = Time.get_ticks_usec()
 			else:
 				build(b, p, "beast:" + String(b.species))
 		else:
 			clear(p)
 			ModelArt.classic(p, String(b.species), art, true)
+			if staged and Time.get_ticks_usec() - started >= 4000:
+				if not await Physique._frame(b):
+					return
+				started = Time.get_ticks_usec()
 	ModelArt.sync_motion(b, String(b.species))
 
 ## How much smaller than the game's head the build's fine head is drawn.
@@ -249,12 +353,7 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	if sub.size() != g.x * g.y * g.z:
 		return
 	var vox := p.vf * p.part_scale
-	# (A man's skin smooth, FineSmooth: a layout of its own; a giant's as a man's.)
-	# (And a beast's, which comes with its sculpt: _beast_smooth.)
-	var man := BUILDS.has(bn) or GIANTS.has(bn) or (beast and d.has("sw") and (d.sw as PackedByteArray).size() == (d.cells as PackedInt32Array).size() / CELL * 2)
-	var layout_key := bn + "|" + part + "|" + str(snappedf(vox, 0.00001)) + ("|smooth" if man and FineSmooth.live() else "") + ("|geo" if man and FineSmooth.skinned() else "")
-	if d.has("art_variant") or not is_same(d, unpainted):
-		layout_key += "|art:" + species
+	var layout_key := _layout_key(p, d, bn, species, not is_same(d, unpainted))
 	var L := _layout(p, d, layout_key, beast)
 	var cells: PackedInt32Array = d.cells
 	var fsz: float = L.fsz
@@ -983,7 +1082,8 @@ static func _keep_foot(p: VoxelPart, slabs: Array) -> Array:
 ## cut to its sculpt does not take off to come at a man (0 of 8 starts closed 4 m of 10 in nine seconds, 4 of 8 with it whole: tests/test_gait), where every other part of it, and of all the
 ## others (four starts of each of the 27: the distance they closed within a metre of what they closed before, but for one start of a manticore's, which does not come at him in the same two of twelve
 ## starts with the fits and without), is as it was.
-static func fit_beast(b) -> void:
+static func fit_beast(b, staged := false) -> void:
+	var started := Time.get_ticks_usec()
 	if not fit_on:
 		return
 	var species_ := String(b.species)
@@ -994,9 +1094,17 @@ static func fit_beast(b) -> void:
 		var d := beast_data(species_, String(p.part_name))
 		if d.is_empty() or not d.has("sub") or (d.sub as PackedInt32Array).size() != p.grid.x * p.grid.y * p.grid.z:
 			continue
-		var mask := mask_of(p, d)
+		# A sculpt's mask is identical for every instance on the same grid. Each
+		# part still tests its actual collider and gets a private mask for damage.
+		if d.get("fit_dims") != p.dims or d.get("fit_grid") != p.grid or d.get("fit_res") != Data.body_res:
+			_cache_mask(d, p.grid, p.dims, Data.body_res)
+		var mask: PackedByteArray = d.fit_mask
 		if differ(p, mask) >= FIT_DIFFER:
-			p.fit_to([], mask)
+			p.fit_to([], mask.duplicate())
+		if staged and Time.get_ticks_usec() - started >= 4000:
+			if not await Physique._frame(b):
+				return
+			started = Time.get_ticks_usec()
 
 static var fit_on := true   # (probes: off, to see what the colliders were)
 ## Two layers of a part's slabs are one box when their edges lie within this much of one another (m at a man's size): a giant's, as he was made; a man's, which are many more, a little
@@ -1011,11 +1119,17 @@ const FIT_DIFFER := 0.1
 ## The cells of a part's collider (VoxelPart.dims, as fit_collider indexes them) that its sculpt draws in: any voxel the sculpt draws something over (skin cells, or a voxel drawn whole), and any
 ## fine cell it lays, even past the part's own voxels.
 static func mask_of(p: VoxelPart, d: Dictionary) -> PackedByteArray:
-	var dims := p.dims
+	return _mask_for(d, p.grid, p.dims, Data.body_res)
+
+static func _cache_mask(d: Dictionary, grid: Vector3i, dims: Vector3i, res: int) -> void:
+	d.fit_dims = dims
+	d.fit_grid = grid
+	d.fit_res = res
+	d.fit_mask = _mask_for(d, grid, dims, res)
+
+static func _mask_for(d: Dictionary, g: Vector3i, dims: Vector3i, res: int) -> PackedByteArray:
 	var mask := PackedByteArray()
 	mask.resize(dims.x * dims.y * dims.z)
-	var res := Data.body_res
-	var g := p.grid
 	var sub: PackedInt32Array = d.sub
 	for x in g.x:
 		for y in g.y:
@@ -1196,26 +1310,45 @@ static var _layouts := {}
 static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Dictionary:
 	if _layouts.has(key):
 		return _layouts[key]
-	var g := p.grid
+	return _finish_layout(p, key, _layout_data(p, d, key, beast))
+
+static func _finish_layout(p: VoxelPart, key: String, layout: Dictionary) -> Dictionary:
+	if layout.has("corners"):
+		layout.skin = FineSmooth.skin(layout.corners, FineHead.material())
+		if not p.jaw_slot.is_empty():
+			layout.jaw_corners = layout.corners
+		layout.erase("corners")
+	_layouts[key] = layout
+	return layout
+
+## p is a VoxelPart on the main thread, or a snapshot of its packed arrays
+## for a staged beast. Only men's builds require the part-specific k_at map.
+static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictionary:
+	var g: Vector3i = p.grid
 	var sub: PackedInt32Array = d.sub
 	var res := 2
-	var vox := p.vf * p.part_scale
+	var vox: float = p.vf * p.part_scale
 	var fsz := vox / float(res)
 	var lo := -Vector3(g) * vox * 0.5
 	var cells: PackedInt32Array = d.cells
 	var n := cells.size() / CELL
-	var lps := p.local_positions()
+	var lps: PackedVector3Array = p.lps if p is Dictionary else p.local_positions()
+	var cellmap: PackedInt32Array = p.cellmap
+	var fx: PackedInt32Array = p.fx
+	var fy: PackedInt32Array = p.fy
+	var fz: PackedInt32Array = p.fz
+	var kinds: PackedByteArray = p.kinds
 	var hid := PackedByteArray()
-	hid.resize(p.fx.size())
+	hid.resize(fx.size())
 	var vxf := []
-	vxf.resize(p.fx.size())
+	vxf.resize(fx.size())
 	var code := PackedInt32Array()
-	code.resize(p.fx.size())
-	for i in p.fx.size():
-		var c := sub[(p.fx[i] * g.y + p.fy[i]) * g.z + p.fz[i]]
+	code.resize(fx.size())
+	for i in fx.size():
+		var c := sub[(fx[i] * g.y + fy[i]) * g.z + fz[i]]
 		code[i] = c
 		if c == DEEP:
-			vxf[i] = mapped(p, d, lps[i])
+			vxf[i] = Transform3D(Basis(), lps[i]) if beast else mapped(p, d, lps[i])
 		else:
 			hid[i] = 1
 			vxf[i] = Transform3D(Basis().scaled(Vector3.ZERO), lps[i])
@@ -1246,7 +1379,10 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 	var form := String(d.get("relief", ""))
 	for s in n:
 		var o := s * CELL
-		var j := p._cell(cells[o + 3], cells[o + 4], cells[o + 5])
+		var x := cells[o + 3]
+		var y := cells[o + 4]
+		var z := cells[o + 5]
+		var j := cellmap[(x * g.y + y) * g.z + z] - 1 if x >= 0 and y >= 0 and z >= 0 and x < g.x and y < g.y and z < g.z else -1
 		par[s] = j
 		var lp := lo + (Vector3(cells[o], cells[o + 1], cells[o + 2]) + Vector3(0.5, 0.5, 0.5)) * fsz
 		if form != "" and j >= 0:
@@ -1275,7 +1411,7 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 		buf[b + 10] = 1.0
 		buf[b + 11] = lp.z
 		# Its kind: the voxel's, or what the build paints there (VoxelPart.kind_data).
-		var k: int = p.kinds[j] if j >= 0 else 0
+		var k: int = kinds[j] if j >= 0 else 0
 		var paint := cells[o + 8]
 		if paint & OWN_COLOUR:
 			k = (paint >> 24) & 63
@@ -1295,7 +1431,7 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 	# forearm's, a shin's and a thigh's high one.
 	var na := PackedFloat32Array()
 	var skin: ShaderMaterial = null
-	var jaw_corners := PackedFloat32Array()
+	var corners := PackedFloat32Array()
 	if smooth and beast:
 		var made := _beast_smooth(d, cells, n, skinned)
 		na = made[0]
@@ -1308,10 +1444,7 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 					var grain := 1.0 + (float(absi(hash(Vector3i(cells[s * CELL], cells[s * CELL + 1], cells[s * CELL + 2]))) % 1000) / 1000.0 - 0.5) * 0.05 * grain_k
 					shade[s] = maxf(0.3, 1.0 + (float(st[s]) / 200.0 - 1.0) * FineSmooth.LINES) * grain
 		if skinned and not (made[1] as PackedFloat32Array).is_empty():
-			skin = FineSmooth.skin(made[1], FineHead.material())
-			# (A head's jaw is a drawing of its own, _jaw_on: its corners are picked out of these.)
-			if not p.jaw_slot.is_empty():
-				jaw_corners = made[1]
+			corners = made[1]
 	elif smooth:
 		var at := _fine_at(cells)
 		# Under the smooth skin his body's lines are drawn on it (tools/gen_fine_body.py _details:
@@ -1335,8 +1468,9 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 		if skinned:
 			var shape := FineSmooth.blurred(sol, FineSmooth.GEO_REACH)
 			skin = FineSmooth.skin(FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light), FineHead.material())
-	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": skin, "jaw_corners": jaw_corners, "far_out": far_out, "over": over}
-	_layouts[key] = L
+	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": skin, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
+	if not corners.is_empty():
+		L.corners = corners
 	return L
 
 ## A beast's smooth skin (user: the gladiators' smooth skin on every monster and beast), which is

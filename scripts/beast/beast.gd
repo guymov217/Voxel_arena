@@ -130,6 +130,46 @@ const ROLE_WN := {"tail": 16.0, "coil": 14.0, "neck": 24.0, "head": 26.0, "wing"
 
 static var _listed_beasts := {}   # kind|gore -> {part name -> {d, voxels, packed}}: build_beast
 const LISTED_BEASTS_MAX := 40
+## CPU-only preparation. Workers read the species template and return private data.
+## No scene nodes, global caches or game state are touched while the job is running.
+static func _list_part(species_: String, template: Dictionary, d: Dictionary, plain: bool, sculpt: Dictionary) -> Dictionary:
+	var voxels := []
+	for v in d.voxels:
+		voxels.append([v[0], v[1], v[2], Color.hex(int(v[3]) << 8 | 0xff), v[4]])
+	voxels = BeastStyle.style_part(String(template.get("as", species_)), str(d.name), d.get("grid", [1, 1, 1]), voxels)
+	if template.has("tint"):
+		BeastStyle.tinted(voxels, template.tint)
+	for i in voxels.size():
+		var organ: int = int(d.voxels[i][5]) if d.voxels[i].size() > 5 else 0
+		if organ != Anatomy.NONE:
+			voxels[i][5] = 9
+			if plain:
+				voxels[i][3] = BeastStyle.FLESH_A
+		voxels[i].append(organ)
+	_bone_core(species_, str(d.name), voxels)
+	if d.get("parent") == null:
+		_bury_bones(voxels, 3)
+	_fit_insides(sculpt, d, voxels)
+	return {"d": d, "voxels": voxels}
+
+static func _prepare_parts(species_: String, template: Dictionary, plain: bool, packet: Dictionary) -> void:
+	var physical := String(template.get("as", species_))
+	for kind_ in packet.sculpts:
+		if packet.sculpts[kind_] == null:
+			packet.sculpts[kind_] = FineBody._read_beast(kind_)
+	for d in template.parts:
+		var part := str(d.name)
+		var key := "beast:" + physical + "|" + part
+		var sculpt := FineBody._decode_beast(packet.sculpts[physical], part)
+		var dims := Vector3i(d.dims[0], d.dims[1], d.dims[2])
+		var grid := Vector3i(d.grid[0], d.grid[1], d.grid[2])
+		if not sculpt.is_empty() and (sculpt.sub as PackedInt32Array).size() == grid.x * grid.y * grid.z:
+			FineBody._cache_mask(sculpt, grid, dims, packet.res)
+		packet.parsed[key] = sculpt
+		var listed := _list_part(species_, template, d, plain, sculpt)
+		listed.packed = VoxelPart.pack_voxels(listed.voxels, dims)
+		packet.listed[part] = listed
+
 func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> void:
 	Greedy.core()   # (as Fighter.build: the core looked for before its first step)
 	kind = "beast"
@@ -141,8 +181,7 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 	slot = int(opts.get("slot", 9))
 	team = int(opts.get("team", 1))
 	boss = bool(opts.get("boss", false))
-	rng.seed = int(opts.get("seed", randi()))
-	life_rng.seed = rng.seed ^ 0x5bd1e995
+	_seed_brain(int(opts.get("seed", randi())))
 	var base_s: float = float(sp.scale)
 	# The monsters stand bigger than they are modelled (user: bigger and more menacing), at
 	# whatever size they are called up: the dragon, the hydra, the gorilla...
@@ -162,7 +201,7 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 	# for every beast of the kind (and gore): listed once, kept, with what each part works out of
 	# them (VoxelPart.setup): a third of a second of a lion's coming in (user: the frame rate
 	# drops as a foe comes into a fight).
-	# Built a part a frame (Match.spawn_beast_staged: a beast brought in while a fight goes on,
+	# Built in batches (Match.spawn_beast_staged: a beast brought in while a fight goes on,
 	# out of the world until it is whole): in one frame a lion was a stop of half a second (user:
 	# the frame rate drops in a fight).
 	var staged := bool(opts.get("staged", false))
@@ -174,31 +213,26 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 	var list_key := "%s|%s" % [species, str(plain)]
 	if not _listed_beasts.has(list_key):
 		if _listed_beasts.size() >= LISTED_BEASTS_MAX:
-			_listed_beasts.clear()
+			_listed_beasts.erase(_listed_beasts.keys()[0])
 		_listed_beasts[list_key] = {}
 	var listed: Dictionary = _listed_beasts[list_key]
+	var cold := staged and listed.is_empty()
+	if cold:
+		var packet := {"res": Data.body_res, "sculpts": {kin: FineBody._beasts.get(kin)}, "parsed": {}, "listed": {}}
+		if species == "nemean" and Physique.current() == "human" and FineBody.ModelArt.enabled():
+			packet.sculpts[species] = FineBody._beasts.get(species)
+		await FineBody.run_cpu(get_tree(), _prepare_parts.bind(species, sp, plain, packet))
+		if not is_inside_tree() or is_queued_for_deletion():
+			return
+		FineBody._beasts.merge(packet.sculpts)
+		FineBody._parsed.merge(packet.parsed)
+		listed.merge(packet.listed)
+	var started := Time.get_ticks_usec()
 	for d in sp.parts:
-		var voxels := []
 		var have = listed.get(str(d.name))
 		if not (have is Dictionary and is_same(have.d, d) and (have.voxels as Array).size() == (d.voxels as Array).size()):
-			have = null
-		else:
-			voxels = have.voxels
-		for v in (d.voxels if have == null else []):
-			voxels.append([v[0], v[1], v[2], Color.hex(int(v[3]) << 8 | 0xff), v[4]])
-		if have == null:
-			# Only how it looks: fur, scales or shell, markings, bone, eyes (BeastStyle).
-			voxels = BeastStyle.style_part(String(sp.get("as", species)), str(d.name), d.get("grid", [1, 1, 1]), voxels)
-			if sp.has("tint"):
-				BeastStyle.tinted(voxels, sp.tint)
-			# The organs inside (Anatomy.dress_beasts): wet flesh, their id carried with each voxel.
-			for i in voxels.size():
-				var organ: int = int(d.voxels[i][5]) if d.voxels[i].size() > 5 else 0
-				if organ != Anatomy.NONE:
-					voxels[i][5] = 9
-					if plain:
-						voxels[i][3] = BeastStyle.FLESH_A
-				voxels[i].append(organ)
+			have = _list_part(species, sp, d, plain, FineBody.beast_data(species, str(d.name)))
+			listed[str(d.name)] = have
 		var p := VoxelPart.new()
 		var dd: Dictionary = d.duplicate()
 		dd.erase("voxels")
@@ -209,14 +243,7 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 		if d.leg:
 			var n_legs: int = maxi(2, sp.parts.filter(func(q): return q.get("leg", false) and not q.get("lower", false)).size())
 			m_part = maxf(m_part, float(sp.parts[0].mass) * (0.14 if d.lower else 0.2) / float(n_legs))
-		if have == null:
-			_bone_core(str(d.name), voxels)
-			if d.get("parent") == null:
-				_bury_bones(voxels, 3)
-			_fit_insides(species, d, voxels)
-			have = {"d": d, "voxels": voxels}
-			listed[str(d.name)] = have
-		p.setup(self, dd, voxels, float(d.scale) * k, m_part * MS, have)
+		p.setup(self, dd, have.voxels, float(d.scale) * k, m_part * MS, have)
 		if species == "nemean":
 			# Share the untouched spawn palette. Dark red-brown fur can look like a wound.
 			p.set_meta("nemean_coat", have.packed.colors)
@@ -248,17 +275,26 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 		# (An upright leg stands on its foot: drawn level on the sand, _foot_drawing.)
 		if d.leg and d.lower and local.basis.y.y > 0.95 and absf(float(d.get("splay", 0.0))) < 0.3:
 			p.set_meta("paw", true)
-		if staged and not await Physique._frame(self):
-			return
+		if staged and FineBody.batch_done(cold, parts.size(), sp.parts.size(), started):
+			if not await Physique._frame(self):
+				return
+			started = Time.get_ticks_usec()
 	torso = by_name.beastBody
 	head = by_name.beastHead
 	# The colliders are laid to the flesh from the start, as they were after a part's first wound: a head drawn round stood in one box, and a spear stopped in the air at its
 	# corner (user: the manticore's spear hung above its head and wounded it all the same).
+	var fit_start := Time.get_ticks_usec()
 	for p in parts:
 		p.tight = true
 		p.fit_collider()
+		if staged and Time.get_ticks_usec() - fit_start >= 4000:
+			if not await Physique._frame(self):
+				return
+			fit_start = Time.get_ticks_usec()
 	# And to the body its sculpt draws, whichever look: struck where it is drawn (FineBody.fit_beast).
-	FineBody.fit_beast(self)
+	await FineBody.fit_beast(self, staged)
+	if staged and not await Physique._frame(self):
+		return
 	_count_organs()
 	for a in parts:
 		for b in parts:
@@ -294,15 +330,21 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 		if p.def.get("bite", false) and p.def.get("jaw") is Dictionary:
 			p.build_jaw(p.def.jaw)
 	# How it is drawn (Options: the new look rounds its voxels into a body). Drawing only.
-	if Physique.current() == "human":
-		if staged:
-			await FineBody.dress_beast(self, true, true)
-			if not is_inside_tree():
-				return
-		else:
-			FineBody.dress_beast(self)
-	else:
-		FineBody.dress_beast(self, false)
+	if staged and not await Physique._frame(self):
+		return
+	await FineBody.dress_beast(self, Physique.current() == "human", staged)
+	if staged and (not is_inside_tree() or is_queued_for_deletion()):
+		return
+	reset_brain()
+
+func _seed_brain(seed_: int) -> void:
+	rng.seed = seed_
+	life_rng.seed = rng.seed ^ 0x5bd1e995
+
+## A beast built before a timed entrance gets its real seed when it comes in.
+func reset_brain(seed_: int = -1) -> void:
+	if seed_ >= 0:
+		_seed_brain(seed_)
 	ai = {"mode": "aim" if sp.ai == "charger" else "stalk", "t": 1.5 + rng.randf() * 1.5, "circle": 1.0 if rng.randf() < 0.5 else -1.0, "bite_cool": 2.5, "roar_cool": 4.0, "dodge_cool": 0.0, "breath_cool": 3.0, "fly_cool": 6.0, "alt": 0.0}
 
 ## Hide first: the blow is softened by what it has to get through (HIDE), then lands as on any body.
@@ -600,8 +642,7 @@ static func _bury_bones(voxels: Array, depth: int) -> void:
 ## is read whichever look is drawn. A part with no sculpt is left as it is.
 const INSIDE_COVER := 2
 const ORGAN_LEAST := 6
-static func _fit_insides(species_: String, d: Dictionary, voxels: Array) -> void:
-	var fd := FineBody.beast_data(species_, str(d.name))
+static func _fit_insides(fd: Dictionary, d: Dictionary, voxels: Array) -> void:
 	var g: Array = d.get("grid", [])
 	if fd.is_empty() or not fd.has("sub") or g.size() != 3:
 		return
@@ -669,8 +710,8 @@ static func _fit_insides(species_: String, d: Dictionary, voxels: Array) -> void
 ## down its length, under the flesh, so it can break like any other (an arthropod's legs are shell
 ## and have none).
 const BONELESS := ["scorpion", "spider"]
-func _bone_core(part_name: String, voxels: Array) -> void:
-	if BONELESS.has(species) or voxels.any(func(v): return bool(v[4])):
+static func _bone_core(species_: String, part_name: String, voxels: Array) -> void:
+	if BONELESS.has(species_) or voxels.any(func(v): return bool(v[4])):
 		return
 	var n := part_name.to_lower()
 	if not (n.begins_with("leg") or n.begins_with("arm") or n.begins_with("tail") or n.begins_with("wing") or n.begins_with("neck")) or n.contains("fin") or n.contains("tip"):

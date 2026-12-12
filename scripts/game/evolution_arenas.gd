@@ -72,6 +72,7 @@ const MAPS := {
 
 static var _resolved := {}
 static var _voxel_box: BoxMesh
+static var _trees := {}
 
 static func info(id: String) -> Dictionary:
 	if not MAPS.has(id):
@@ -471,6 +472,11 @@ static func _forest_litter(holder: Node3D, spec: Dictionary) -> void:
 	batch(holder, "ForestLitter", flakes, false)
 
 static func _tree(node: Node3D, h: float, spec: Dictionary, marked: bool, variant: int) -> void:
+	# Each of the six fixed and two marked trees has its own variant.
+	# Only the immutable geometry is shared, not the falling tree's node.
+	if _trees.has(variant):
+		_draw_batch(node, "TrunkAndCanopy", _trees[variant], true)
+		return
 	var boxes := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4181 + variant * 97
@@ -526,7 +532,8 @@ static func _tree(node: Node3D, h: float, spec: Dictionary, marked: bool, varian
 			stone(boxes, Vector3(0.03, 1.45, face * 0.438), Vector3(0.91, 0.14, 0.045), Color("#dfb778"))
 			stone(boxes, Vector3(face * 0.456, 1.45, 0), Vector3(0.045, 0.14, 0.91), Color("#dfb778"))
 	_forest_leaf_shell(boxes, crown, unit, spec, variant)
-	batch(node, "TrunkAndCanopy", boxes)
+	_trees[variant] = _make_batch(boxes)
+	_draw_batch(node, "TrunkAndCanopy", _trees[variant], true)
 
 static func _forest_bough(boxes: Array, base: Vector3, tip: Vector3, bark: Color, girth: float, pieces: int) -> void:
 	var rise := (tip - base) / float(pieces)
@@ -819,6 +826,9 @@ static func stone(boxes: Array, p: Vector3, s: Vector3, c: Color, yaw := 0.0) ->
 static func batch(holder: Node3D, title: String, boxes: Array, shadows := true) -> void:
 	if boxes.is_empty():
 		return
+	_draw_batch(holder, title, _make_batch(boxes), shadows)
+
+static func _make_batch(boxes: Array) -> MultiMesh:
 	if _voxel_box == null:
 		var material := ShaderMaterial.new()
 		material.shader = preload("res://shaders/court_stone.gdshader")
@@ -833,6 +843,9 @@ static func batch(holder: Node3D, title: String, boxes: Array, shadows := true) 
 	for i in boxes.size():
 		mm.set_instance_transform(i, boxes[i][0])
 		mm.set_instance_color(i, boxes[i][1])
+	return mm
+
+static func _draw_batch(holder: Node3D, title: String, mm: MultiMesh, shadows: bool) -> void:
 	var node := MultiMeshInstance3D.new()
 	node.name = title
 	node.multimesh = mm

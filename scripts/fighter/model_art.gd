@@ -304,12 +304,17 @@ static func relief(profile: String, q: Vector3) -> Vector3:
 ## Only the ninth value in a fine cell can change here. The same filtered palette goes through
 ## native and script rendering, including material, fine-cell removal and repaint after damage.
 static func detail(d: Dictionary, species: String, part: String, grid: Vector3i, beast: bool, palette_id: String) -> Dictionary:
+	return paint_detail(d, species, part, grid, beast, palette_id, _details)
+
+## A staged build supplies its own private palette cache and publishes it on the
+## main thread after the job completes. Both paths use exactly the same paint.
+static func paint_detail(d: Dictionary, species: String, part: String, grid: Vector3i, beast: bool, palette_id: String, cache: Dictionary) -> Dictionary:
 	var profile := _profile(species, part, beast, true)
 	if profile == "" or d.is_empty():
 		return d
 	var key := palette_id + "|" + profile + "|" + part
-	if _details.has(key):
-		return _details[key]
+	if cache.has(key):
+		return cache[key]
 	var cells: PackedInt32Array = (d.cells as PackedInt32Array).duplicate()
 	var size := Vector3(grid) * 2.0
 	var palette: Array = d.get("palette", [])
@@ -334,7 +339,7 @@ static func detail(d: Dictionary, species: String, part: String, grid: Vector3i,
 	out.cells = cells
 	if has_relief(profile):
 		out.relief = profile
-	_details[key] = out
+	cache[key] = out
 	return out
 
 ## A restyle must preserve wounds and scars. Only restore paint which is still present and only

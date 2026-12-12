@@ -3440,5 +3440,17 @@
  "Read the injury": "Observe les blessures",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "Une jambe blessée raccourcit le pas. Un bras blessé affaiblit le coup.",
  "Skip lesson": "Passer la leçon",
- "Growl": "Grognement"
+ "Growl": "Grognement",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "Battez un boss et choisissez une récompense. En campagne, les compétences équipées s’activent automatiquement au combat.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "La spécialisation ne modifie que les récompenses proposées à l’avenir. Elle ne donne aucun bonus en soi.",
+ "Blocking and stamina": "Blocage et souffle",
+ "Footwork and precise hits": "Jeu de jambes et précision",
+ "Low health and finishing blows": "Vie faible et coups de grâce",
+ "Boss openings and weak points": "Ouvertures et points faibles des boss",
+ "Unlocked skills": "Compétences débloquées",
+ "Equipped": "Équipée",
+ "In reserve": "En réserve",
+ "All slots are full. Choose which skill to replace.": "Tous les emplacements sont pris. Choisissez la compétence à remplacer.",
+ "Save for later": "Garder pour plus tard",
+ "Choose a skill to replace": "Choisir la compétence à remplacer"
 }

@@ -498,6 +498,8 @@ func test_the_free_ground_is_all_one_piece() -> void:
 ## Training offers the arenas: the list (the colosseum's round, then the maps), a saved choice that is no arena read as the colosseum, and what a bout is begun with.
 func test_training_offers_the_maps_and_names_the_one_picked() -> void:
 	t.eq(",".join(ArenaMap.choices()), "colosseum,temple,hippodrome", "the colosseum, then the maps")
+	var expected := ["colosseum", "temple", "hippodrome", "twilight_forest", "marsh", "lava_cave", "frozen_lake", "dragon_lair"]
+	t.eq(ArenaMap.training_choices(), expected, "all active arenas, with the original temple only")
 	t.eq(ArenaMap.clean_choice("moon"), "colosseum", "a name that is no arena is the colosseum")
 	t.eq(ArenaMap.clean_choice(null), "colosseum", "and so is nothing")
 	t.eq(ArenaMap.clean_choice(7), "colosseum", "and a number")
@@ -518,7 +520,7 @@ func test_training_offers_the_maps_and_names_the_one_picked() -> void:
 	await get_tree().process_frame
 	t.eq(menu.training.arena, "colosseum", "a stale choice is the colosseum on the screen")
 	var picks := []
-	_all_nodes(menu, func(n): return n is OptionButton and (n as OptionButton).item_count == 3 and (n as OptionButton).get_item_text(0) == Loc.t("The Colosseum"), picks)
+	_all_nodes(menu, func(n): return n is OptionButton and (n as OptionButton).item_count == expected.size() and (n as OptionButton).get_item_text(0) == Loc.t("The Colosseum"), picks)
 	t.eq(picks.size(), 1, "one list of arenas on the screen")
 	if picks.size() != 1:
 		menu.queue_free()
@@ -544,6 +546,14 @@ func test_training_offers_the_maps_and_names_the_one_picked() -> void:
 	t.eq(said.size(), 0, "nor for the hippodrome")
 	var o2: Dictionary = menu.training_opts()
 	t.check(o2.get("arena") == "hippodrome" and o2.get("sky") == "noon" and (o2.training as Dictionary).get("arena") == "hippodrome", "the hippodrome: its court and its noon")
+	for i in range(3, expected.size()):
+		var id: String = expected[i]
+		t.eq(pick.get_item_text(i), Loc.t(ArenaMap.name_of(id)), "name of " + id)
+		pick.select(i)
+		pick.item_selected.emit(i)
+		var opts: Dictionary = menu.training_opts()
+		t.eq(opts.get("arena"), id, "training starts on " + id)
+		t.eq(opts.get("sky"), ArenaMap.sky_of(id), "sky for " + id)
 	pick.select(0)
 	pick.item_selected.emit(0)
 	var o3: Dictionary = menu.training_opts()

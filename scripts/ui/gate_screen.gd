@@ -224,6 +224,7 @@ func _build() -> void:
 	col.add_child(row)
 	for i in offers.size():
 		cards.append(_card(row, i, offers[i]))
+	_prefetch_selection()
 	# Below the cards: where else the gate leads, what the keys do.
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -237,6 +238,8 @@ func _build() -> void:
 	if foot.get_child_count() > 0:
 		col.add_child(_gap(8))
 		col.add_child(foot)
+	else:
+		foot.free()
 	if lead_block != "":
 		var why := UIStyle.label(lead_block, 15, UIStyle.MUTED)
 		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1120,10 +1123,19 @@ func _focus(i: int, sound := true) -> void:
 		return
 	var was := at
 	at = clampi(i, 0, cards.size() - 1)
+	if was != at:
+		_prefetch_selection()
 	for j in cards.size():
 		_style(j)
 	if sound and was != at:
 		Sfx.ui("tick")
+
+func _prefetch_selection() -> void:
+	if not previews or offers.is_empty():
+		return
+	var offer: Dictionary = offers[at]
+	var id := ArenaMap.clean_choice(offer.arena) if offer.has("arena") else Match.campaign_arena(stage, int(offer.get("bout", stage)))
+	ArenaMap.prefetch(id)
 
 func _style(j: int, tween := true) -> void:
 	var c: Dictionary = cards[j]
@@ -1232,6 +1244,8 @@ func close() -> void:
 	if done:
 		return
 	done = true
+	if previews:
+		ArenaMap.prefetch("")
 	closed.emit()
 
 func _exit_tree() -> void:

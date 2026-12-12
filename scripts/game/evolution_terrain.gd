@@ -366,12 +366,8 @@ func _rebuild(m, cue: bool) -> void:
 				if cue:
 					m.sfx("hazard_scrape" if map_id == "twilight_forest" else "hazard_crack", at, 0.76)
 			elif prop != null and is_instance_valid(prop.visual):
-				_motion = prop.visual
-				_motion.reparent(holder, true)
+				_motion = Breakable.Collapse.release(prop, left)
 				_motion_origin = _motion.position
-				_motion.set_meta("fallen", true)
-				prop.visual = null
-				holder.get_tree().create_timer(2.8, false).timeout.connect(_motion.queue_free)
 				if cue:
 					m.sfx("thud", at, 0.85)
 		"lava":
@@ -397,7 +393,7 @@ func _draw_step() -> void:
 			_timer_warn.rotation = Vector3(direction.y, 0.0, -direction.x) * (0.1 * (1.0 - clampf(left / length, 0.0, 1.0)))
 		if is_instance_valid(_motion):
 			var t := 1.0 - clampf(left / FALL_TIME, 0.0, 1.0)
-			_motion.rotation = Vector3(direction.y, 0, -direction.x) * (PI * 0.5 * ease(t, 1.9))
+			_motion.rotation = Vector3(direction.y, 0, -direction.x) * lerpf(0.1, PI * 0.5, ease(t, 1.9))
 			_motion.position = _motion_origin + Vector3.UP * (0.28 * t)
 	elif event.kind == "lava" and is_instance_valid(_motion):
 		_motion.position.y = 0.32 + 11.0 * ease(clampf(left / 2.0, 0.0, 1.0), 0.43)

@@ -158,9 +158,16 @@ func setup(opts: Dictionary) -> void:
 		if p.kind == "local":
 			m.me = e
 	m.players_count = players.size()
+	wave = 1 if coop_like(mode) else 0
+	# One starting queue counts every friend and beast in the room's hold.
+	# A second bring_in() would let the host release the hold after the friends alone.
+	if mode == "hunt" and late_in:
+		staged.append_array(_hunt_wave_specs())
 	if not staged.is_empty():
 		var mm: Match = m
 		var on_in := func(e):
+			if e.kind != "remote":
+				return
 			var id := int(e.get("peer", -1))
 			if Net.active() and not Net.peers.has(id):
 				mm.drop_peer(id)   # (he left while his man was being built: Net.peer_left found no man of his to take away)
@@ -169,10 +176,10 @@ func setup(opts: Dictionary) -> void:
 		mm.bring_in(staged, on_in, true)
 	if opts.get("autopilot", false) and m.me:
 		m.me.bot = Bot.new(m.me.f, float(opts.get("autopilot_diff", 0.9)), "standard", 99)
-	wave = 1 if coop_like(mode) else 0
 	match mode:
 		"hunt":
-			spawn_hunt_wave()
+			if not late_in:
+				spawn_hunt_wave()
 		"bo3":
 			bo3 = {"round": 1, "max": rounds, "wins": {}, "stake": 30, "pause": 0.0, "loser": null, "choice": ""}
 			spawn_bots(bots, players.size(), total)
@@ -272,6 +279,9 @@ func hunt_wave(n: int) -> Array:
 	return [{"beast": bosses[m.rng.randi_range(0, bosses.size() - 1)], "n": 1, "boss": true, "scaleMul": grow}, {"beast": escorts[m.rng.randi_range(0, escorts.size() - 1)], "n": 2 + int((n - table.size()) / 3)}]
 
 func spawn_hunt_wave() -> void:
+	m.bring_in(_hunt_wave_specs())
+
+func _hunt_wave_specs() -> Array:
 	# (Every wave comes onto a clean sand: the monsters the last one left lying are carried off, a player's own body excepted; user, #431.)
 	m.clear_foe_corpses()
 	var groups := hunt_wave(wave)
@@ -281,8 +291,6 @@ func spawn_hunt_wave() -> void:
 		total += 1 if g.get("boss", false) else int(g.n) + int((players - 1) / 2)
 	var i := 0
 	var names := []
-	# (A wave that comes in while the hunt goes on: over the frames that follow, Match.bring_in.)
-	var staged: bool = m.staging()
 	var specs := []
 	for g in groups:
 		var n: int = 1 if g.get("boss", false) else int(g.n) + int((players - 1) / 2)
@@ -297,14 +305,10 @@ func spawn_hunt_wave() -> void:
 				pos.y = 0.1
 			var scale := float(sp.get("scale", 1.0)) * float(g.get("scaleMul", 1.0)) * (1.15 if g.get("boss", false) else 1.0)
 			var spec := {"kind": "beast", "beast": g.beast, "scale": scale, "name": g.get("name", sp.get("name", g.beast)), "boss": g.get("boss", false), "team": 1, "pos": pos, "yaw": atan2(-pos.x, -pos.z)}
-			if staged:
-				specs.append(spec)
-			else:
-				m.spawn_beast(spec)
+			specs.append(spec)
 		names.append((Loc.t("%s (boss)") % g.get("name", sp.get("name", g.beast))) if g.get("boss", false) else ("%d × %s" % [n, sp.get("name", g.beast)]))
-	if staged:
-		m.bring_in(specs)
 	m.feed.emit(Loc.t("Wave %d: %s") % [wave, ", ".join(names)])
+	return specs
 
 ## The fallen of a party stand up again as a wave of the hunt is beaten (those at death's door too), as in the endless arena: nobody lies through the rest of it (user: every mode of the Arena fits many players).
 func _raise_fallen() -> void:

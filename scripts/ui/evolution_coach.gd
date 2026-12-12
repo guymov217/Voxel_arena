@@ -27,6 +27,12 @@ const CRESTS := {
 		".ib...b...bd.", "..bd.dbd.db..", "...bbdddbb...", "...ibb.bbd...",
 		"...ib...bd...", "...i.....d...", "............."],
 }
+const FAMILY_HINTS := {
+	"guard": "Blocking and stamina",
+	"duelist": "Footwork and precise hits",
+	"berserker": "Low health and finishing blows",
+	"hunter": "Boss openings and weak points",
+}
 static var _icons := {}
 
 static func _icon(family: String) -> Texture2D:
@@ -100,6 +106,7 @@ static func build(menu, v: VBoxContainer) -> void:
 		header.add_child(leave)
 	leave.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	StationKit.shrink(leave, 17, 16, 9)
+	_text(v, Loc.t("Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights."), 20)
 	_summary(v, personal, shield)
 	var scroll := ScrollContainer.new()
 	scroll.follow_focus = true
@@ -157,12 +164,15 @@ static func _section(parent: Control, title: String, subtitle := "") -> HBoxCont
 	return row
 
 static func _style_choices(body: VBoxContainer, personal: Dictionary, session) -> void:
-	var line := _section(body, Loc.t("Specialization"), Loc.t("Favor a skill family in future rewards. Equipment and training remain available."))
+	var line := _section(body, Loc.t("Specialization"), Loc.t("Specialization affects future reward choices only. It grants no bonus by itself."))
 	if not personal.style.is_empty():
 		var clear := UIStyle.button("No preference", func(): session.request("style", {"id": ""}))
 		StationKit.shrink(clear, 16)
 		line.add_child(clear)
-	var row := _row(body)
+	var row := GridContainer.new()
+	row.columns = Skills.STYLES.size()
+	row.add_theme_constant_override("h_separation", 14)
+	body.add_child(row)
 	for style in Skills.STYLES:
 		var selected: bool = style == personal.style
 		var title := Loc.t(String(Skills.STYLES[style]))
@@ -180,14 +190,28 @@ static func _style_choices(body: VBoxContainer, personal: Dictionary, session) -
 		b.add_theme_stylebox_override("normal", plate)
 		b.add_theme_stylebox_override("hover", StationKit.plate(UIStyle.GOLD_LIGHT, 2, 12, 5, Color("493523")))
 		row.add_child(b)
+	for style in Skills.STYLES:
+		_text(row, Loc.t(FAMILY_HINTS[style]), 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-static func _replacement(parent: Control, equipped: Array) -> OptionButton:
-	var pick := OptionButton.new()
-	pick.add_item(Loc.t("Keep the current skills equipped"))
+# Open a choice only on a card that actually needs one. The action is sent
+# once, after selecting a target. A new reward may also be kept in reserve.
+static func _replacement(equipped: Array, change: Callable, reward := false) -> Button:
+	var pick := MenuButton.new()
+	pick.flat = false
+	pick.add_theme_font_override("font", UIStyle.serif(1, 700))
+	pick.focus_mode = Control.FOCUS_ALL
+	pick.text = Loc.t("Choose" if reward else "Equip") + "…"
+	pick.tooltip_text = Loc.t("Choose a skill to replace")
+	var popup := pick.get_popup()
+	if reward:
+		pick.add_theme_stylebox_override("normal", StationKit.plate(UIStyle.GOLD, 2, 12, 8, UIStyle.RED))
+		popup.add_item(Loc.t("Save for later"))
+		popup.set_item_metadata(0, "")
 	for id in equipped:
-		pick.add_item(Loc.t("Replace %s") % Loc.t(String(Skills.SKILLS[id][1])))
-		pick.set_item_metadata(pick.item_count - 1, id)
-	parent.add_child(pick)
+		var caption := Loc.t("Replace %s") % Loc.t(String(Skills.SKILLS[id][1]))
+		popup.add_item(caption)
+		popup.set_item_metadata(popup.item_count - 1, id)
+	popup.index_pressed.connect(func(index: int): change.call(String(popup.get_item_metadata(index))))
 	return pick
 
 static func _effect(id: String, level: int) -> String:
@@ -197,15 +221,15 @@ static func _effect(id: String, level: int) -> String:
 static func _name(id: String, level: int) -> String:
 	return Loc.t("%s · rank %s") % [Loc.t(String(Skills.SKILLS[id][1])), "I" if level == 1 else "II"]
 
-static func _cards(parent: Control) -> GridContainer:
+static func _cards(parent: Control, count := 3) -> GridContainer:
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = mini(3, count)
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	parent.add_child(grid)
 	return grid
 
-static func _card(grid: GridContainer, id: String, level: int, shield: bool, action: Button) -> void:
+static func _card(grid: GridContainer, id: String, level: int, shield: bool, action: Button, status := "") -> void:
 	var skill := Skills.SKILLS.has(id)
 	var family := String(Skills.SKILLS[id][0]) if skill else ""
 	var tint := Color(CRESTS[family][0]) if skill else UIStyle.GOLD
@@ -216,6 +240,7 @@ static func _card(grid: GridContainer, id: String, level: int, shield: bool, act
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	card.add_child(column)
+	var action_parent: Container = column
 	if skill:
 		var head := _row(column, 10)
 		var crest := TextureRect.new()
@@ -227,18 +252,32 @@ static func _card(grid: GridContainer, id: String, level: int, shield: bool, act
 		nameplate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nameplate.add_theme_constant_override("separation", 0)
 		head.add_child(nameplate)
-		_text(nameplate, Loc.t(Skills.STYLES[family]).to_upper(), 17, tint)
+		var family_line := _row(nameplate, 8)
+		_text(family_line, Loc.t(Skills.STYLES[family]).to_upper(), 17, tint)
+		if status != "":
+			var active := status == "Equipped" and not _inactive(id, shield)
+			var marker := _text(family_line, Loc.t(status), 18, Color("b6d586") if active else UIStyle.MUTED)
+			marker.size_flags_stretch_ratio = 0.7
+			marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_text(nameplate, _name(id, level), 24, UIStyle.GOLD_LIGHT)
-		_text(column, _effect(id, level))
+		if grid.columns == 1:
+			action_parent = _row(column)
+			action.custom_minimum_size.x = 190
+			action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var details := VBoxContainer.new()
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action_parent.add_child(details)
+		_text(details, _effect(id, level))
 		if _inactive(id, shield):
-			_text(column, Loc.t("Inactive · needs a working shield"), 19, StationKit.BAD)
+			_text(details, Loc.t("Inactive · needs a working shield"), 19, StationKit.BAD)
 	else:
 		_text(column, Loc.t(Skills.FINISHES[id]), 24, UIStyle.GOLD_LIGHT)
 		_text(column, Loc.t("A cosmetic finish for this boss and campaign lap."))
-	UIStyle.push_down(column)
 	StationKit.shrink(action, 19, 12, 8)
 	action.set_meta("key", "skill:" + id + ":" + action.text)
-	column.add_child(action)
+	if grid.columns != 1:
+		UIStyle.push_down(column)
+	action_parent.add_child(action)
 
 static func _offer(body: VBoxContainer, personal: Dictionary, session, shield: bool) -> void:
 	var receipt: Dictionary = personal.pending[0]
@@ -246,32 +285,36 @@ static func _offer(body: VBoxContainer, personal: Dictionary, session, shield: b
 	var boss_title := Ladder.foe_name(bout.get("foes", []))
 	body.add_child(HSeparator.new())
 	_section(body, Loc.t("Boss reward · %s") % boss_title, Loc.t("%d pending. You can return to the coach when you are ready.") % personal.pending.size())
-	var pick: OptionButton
-	if personal.equipped.size() >= Skills.slots(personal.receipts.size()):
-		pick = _replacement(body, personal.equipped)
+	var full: bool = personal.equipped.size() >= Skills.slots(personal.receipts.size())
 	var grid := _cards(body)
 	for id in receipt.offer:
-		var select := func():
-			var replace_id := "" if pick == null or pick.selected <= 0 else str(pick.get_item_metadata(pick.selected))
+		var select := func(replace_id: String):
 			session.request("choose", {"id": id, "receipt": receipt.id, "replace": replace_id})
-		_card(grid, id, int(personal.ranks.get(id, 0)) + 1, shield, UIStyle.button("Choose", select, true))
+		# A stale offer from an imported save can refer to an already maxed skill.
+		var level := int(personal.ranks.get(id, 0)) + 1
+		var swap: bool = full and level <= 2 and Skills.SKILLS.has(id) and not personal.equipped.has(id)
+		var action := _replacement(personal.equipped, select, true) if swap else UIStyle.button("Choose", select.bind(""), true)
+		action.disabled = level > 2
+		_card(grid, id, mini(level, 2), shield, action)
 
 static func _collection(body: VBoxContainer, personal: Dictionary, session, shield: bool) -> void:
 	var slots := Skills.slots(personal.receipts.size())
 	if not personal.ranks.is_empty():
 		body.add_child(HSeparator.new())
-		if slots < 3 and not personal.equipped.is_empty():
-			_text(body, Loc.t("Slots unlock at your first, second, and fourth boss wins."), 19, UIStyle.MUTED)
-		var pick: OptionButton
-		if personal.equipped.size() >= slots:
-			pick = _replacement(body, personal.equipped)
-		var grid := _cards(body)
+		var full: bool = personal.equipped.size() >= slots
+		var hint := ""
+		if full and personal.ranks.size() > slots:
+			hint = Loc.t("All slots are full. Choose which skill to replace.")
+		elif slots < 3 and not personal.equipped.is_empty():
+			hint = Loc.t("Slots unlock at your first, second, and fourth boss wins.")
+		_section(body, Loc.t("Unlocked skills"), hint)
+		var grid := _cards(body, personal.ranks.size())
 		for id in personal.ranks:
 			var equipped: bool = personal.equipped.has(id)
-			var change := func():
-				var replace_id := "" if pick == null or pick.selected <= 0 else str(pick.get_item_metadata(pick.selected))
+			var change := func(replace_id: String):
 				session.request("equip", {"id": id, "replace": replace_id, "equipped": not equipped})
-			_card(grid, id, int(personal.ranks[id]), shield, UIStyle.button("Unequip" if equipped else "Equip", change))
+			var action := _replacement(personal.equipped, change) if full and not equipped else UIStyle.button("Unequip" if equipped else "Equip", change.bind(""))
+			_card(grid, id, int(personal.ranks[id]), shield, action, "Equipped" if equipped else "In reserve")
 	if not personal.trophies.is_empty():
 		_section(body, Loc.t("Trophy finishes: %d") % personal.trophies.size())
 		for receipt in personal.trophies.keys().slice(-16):

@@ -3440,5 +3440,17 @@
  "Read the injury": "Yaraların etkisini gör",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "Yaralı bacak adımı kısaltır. Yaralı kol darbeyi zayıflatır.",
  "Skip lesson": "Dersi atla",
- "Growl": "Hırıltı"
+ "Growl": "Hırıltı",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "Bossu yen ve bir ödül seç. Takılı beceriler kampanya dövüşlerinde otomatik olarak devreye girer.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "Uzmanlık yalnızca gelecekteki ödül seçeneklerini etkiler. Tek başına bonus vermez.",
+ "Blocking and stamina": "Blok ve dayanıklılık",
+ "Footwork and precise hits": "Ayak oyunları ve isabetli vuruşlar",
+ "Low health and finishing blows": "Düşük can ve bitirici darbeler",
+ "Boss openings and weak points": "Boss açıkları ve zayıf noktaları",
+ "Unlocked skills": "Açılan beceriler",
+ "Equipped": "Takılı",
+ "In reserve": "Yedekte",
+ "All slots are full. Choose which skill to replace.": "Tüm yuvalar dolu. Hangi beceriyi değiştireceğini seç.",
+ "Save for later": "Sonrası için sakla",
+ "Choose a skill to replace": "Değiştirilecek beceriyi seç"
 }

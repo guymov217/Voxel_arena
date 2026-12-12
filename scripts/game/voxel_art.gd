@@ -28,6 +28,62 @@ const KINDS := {
 static var _templates := {}
 static var _materials := {}
 
+## Retain imported resources for the selected court only. Godot shares them with
+## the usual load() calls. Only the loader touches a worker, all scene creation
+## stays in make(). Each request must be collected even if the player moves on.
+static var _preview := {}
+static var _loading := ""
+
+static func _cleanup_on_exit() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and not tree.root.tree_exiting.is_connected(_clear):
+		tree.root.tree_exiting.connect(_clear, CONNECT_ONE_SHOT)
+
+static func _clear() -> void:
+	# Template roots intentionally never enter the tree. They are Nodes,
+	# so the resource cache will not dispose of them at shutdown.
+	if _loading != "":
+		ResourceLoader.load_threaded_get(_loading)
+		_loading = ""
+	_preview.clear()
+	for template in _templates.values():
+		template.free()
+	_templates.clear()
+
+static func prefetch(models: Array, textures: Array) -> void:
+	_cleanup_on_exit()
+	var paths := textures.duplicate()
+	for model in models:
+		if not _templates.has(model):
+			paths.append(DIR + model + ".glb")
+	var next := {}
+	for path in paths:
+		if Arena.imported(path):
+			next[path] = _preview.get(path)
+	_preview = next
+	if _loading == "":
+		_advance_preview()
+
+static func _advance_preview() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	if _loading != "":
+		if ResourceLoader.load_threaded_get_status(_loading) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			tree.process_frame.connect(_advance_preview, CONNECT_ONE_SHOT)
+			return
+		var result := ResourceLoader.load_threaded_get(_loading)
+		if _preview.has(_loading) and result != null:
+			_preview[_loading] = result
+		else:
+			_preview.erase(_loading)
+		_loading = ""
+	for path in _preview:
+		if _preview[path] == null and ResourceLoader.load_threaded_request(path) == OK:
+			_loading = path
+			tree.process_frame.connect(_advance_preview, CONNECT_ONE_SHOT)
+			return
+
 ## A material by its surface name ("stone@10": stone, 10 cm voxels).
 static func material(tag: String) -> ShaderMaterial:
 	if _materials.has(tag):
@@ -54,7 +110,9 @@ static func make(name_: String) -> Node3D:
 		t = _load(name_)
 		if t == null:
 			return null
+		_cleanup_on_exit()
 		_templates[name_] = t
+		_preview.erase(DIR + name_ + ".glb")
 	return t.duplicate()
 
 ## A model's meshes, by node name (for the bowl, cut into sectors).

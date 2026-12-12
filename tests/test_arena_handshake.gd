@@ -14,6 +14,14 @@ func test_the_build_tag_changes_with_arena_configuration() -> void:
 	altered.terrain.LAVA_PERIOD += 1.0
 	t.check(Net._arena_config_digest(altered) != digest, "changing a timed hazard changes the signature")
 
+func test_moved_temple_props_are_part_of_the_room_tag_only() -> void:
+	var cover := Net._temple_cover().duplicate(true)
+	var digest := Net._arena_config_digest(cover)
+	t.check(Net.build_tag().ends_with("." + digest + "." + Net.arena_digest()), "room tag includes cover alongside the saved practice signature")
+	cover.jars[1].x -= 1.0
+	t.check(Net._arena_config_digest(cover) != digest, "moving an amphora changes the room signature")
+	t.eq(Net.arena_digest(), Net._arena_config_digest(Net._arena_configuration()), "practice still checks the original configuration")
+
 func test_the_host_turns_away_a_matching_version_with_different_arenas() -> void:
 	var tag := Net.build_tag()
 	var version := tag.substr(0, tag.rfind("."))

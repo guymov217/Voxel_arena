@@ -34,15 +34,29 @@ const LOBBY_KEY := "voxelarena"
 const PROTOCOL := 3
 const BUILD_TAG_LIMIT := 80
 static var _arena_digest := ""
+static var _temple_digest := ""
 
 ## What every player of a room must be running: the game's version, net protocol, edition and arena configuration (the demo and
 ## the full game are separate apps on Steam and never meet there, but a join by address could mix them). A guest
 ## whose "hello" says another is sent away with the reason, and a Steam lobby carries its host's, so a friend on an
 ## older or newer build is told before he joins: an update rolling out never puts two builds in one fight.
 static func build_tag() -> String:
+	if _temple_digest.is_empty():
+		_temple_digest = _arena_config_digest(_temple_cover())
+	return "%s.%d.%s.%s.%s" % [ProjectSettings.get_setting("application/config/version", "0"), PROTOCOL, "demo" if Edition.demo() else "full", _temple_digest, arena_digest()]
+
+## A live peer must agree on where the props stand. Practice saves only
+## equipment and the opponent, so this detail need not expire old lessons.
+static func _temple_cover() -> Dictionary:
+	return {"rubble": ArenaMap.TEMPLE_RUBBLE, "stelae": ArenaMap.TEMPLE_STELAE,
+		"jars": ArenaMap.TEMPLE_JARS, "braziers": ArenaMap.TEMPLE_BRAZIERS}
+
+## Shared by the lobby and saved practice checks. The authored geometry and
+## terrain constants stay fixed for the lifetime of this build.
+static func arena_digest() -> String:
 	if _arena_digest.is_empty():
 		_arena_digest = _arena_config_digest(_arena_configuration())
-	return "%s.%d.%s.%s" % [ProjectSettings.get_setting("application/config/version", "0"), PROTOCOL, "demo" if Edition.demo() else "full", _arena_digest]
+	return _arena_digest
 
 static func _arena_configuration() -> Dictionary:
 	var spawns := {}

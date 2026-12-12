@@ -10425,5 +10425,42 @@
 ],
 "Growl": [
 "scripts/ui/campaign_cues.gd:118"
+],
+"Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": [
+"scripts/ui/evolution_coach.gd:109"
+],
+"Specialization affects future reward choices only. It grants no bonus by itself.": [
+"scripts/ui/evolution_coach.gd:167"
+],
+"Blocking and stamina": [
+"scripts/ui/evolution_coach.gd:31"
+],
+"Footwork and precise hits": [
+"scripts/ui/evolution_coach.gd:32"
+],
+"Low health and finishing blows": [
+"scripts/ui/evolution_coach.gd:33"
+],
+"Boss openings and weak points": [
+"scripts/ui/evolution_coach.gd:34"
+],
+"Unlocked skills": [
+"scripts/ui/evolution_coach.gd:299"
+],
+"Equipped": [
+"scripts/ui/evolution_coach.gd:256",
+"scripts/ui/evolution_coach.gd:306"
+],
+"In reserve": [
+"scripts/ui/evolution_coach.gd:306"
+],
+"All slots are full. Choose which skill to replace.": [
+"scripts/ui/evolution_coach.gd:296"
+],
+"Save for later": [
+"scripts/ui/evolution_coach.gd:207"
+],
+"Choose a skill to replace": [
+"scripts/ui/evolution_coach.gd:203"
 ]
 }

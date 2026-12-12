@@ -105,9 +105,9 @@ static func _temple_cover() -> Array:
 	cover.append(_temple_box(Vector2(6.4, -5.4), Vector2(0.92, 0.5), true, PI))
 	cover.append(_temple_box(Vector2(-10.0, -3.3), Vector2(2.35, 0.6), true))
 	cover.append(_temple_box(Vector2(10.2, 3.6), Vector2(2.35, 0.6), true, 0.35))
-	for p: Vector2 in [Vector2(-14.3, 6.2), Vector2(14.3, -6.0), Vector2(-5.6, -10.5), Vector2(5.8, 10.3)]:
+	for p: Vector2 in ArenaMap.TEMPLE_STELAE:
 		cover.append(_temple_box(p, Vector2(0.45, 0.25), true, 0.0 if absf(p.x) < 14.0 else PI * 0.5))
-	for p: Vector3 in [Vector3(-13.6, -9.6, 0.5), Vector3(13.6, 9.2, 3.4), Vector3(-13.8, 9.6, 1.9)]:
+	for p: Vector3 in ArenaMap.TEMPLE_JARS:
 		cover.append(_temple_box(Vector2(p.x, p.y), Vector2(0.7, 0.55), true, p.z))
 	for p: Vector2 in ArenaMap.TEMPLE_BRAZIERS:
 		cover.append(_temple_box(p, Vector2.ONE * ArenaMap.BRAZIER_FOOT))

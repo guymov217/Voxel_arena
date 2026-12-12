@@ -22,6 +22,8 @@ static var _art: Script
 static var _lava_mesh: BoxMesh
 static var _haze_material: ShaderMaterial
 static var _smoke_mesh: QuadMesh
+static var _ridge_mesh: ArrayMesh
+static var _ridge_shading: ShaderMaterial
 
 static func build(holder: Node3D, spec: Dictionary, id: String) -> void:
 	if id not in ["lava_cave", "dragon_lair"]:
@@ -36,8 +38,11 @@ static func build(holder: Node3D, spec: Dictionary, id: String) -> void:
 	var distant := []
 	var details := []
 	var luminous := []
-	var skyline := SurfaceTool.new()
-	skyline.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# The dragon court's distant mountains are fixed, including their normals.
+	var skyline: SurfaceTool
+	if id == "dragon_lair" and _ridge_mesh == null:
+		skyline = SurfaceTool.new()
+		skyline.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in 4:
 		var gate := side % 2 == 1
 		var span: float = h.y if gate else h.x
@@ -48,17 +53,21 @@ static func build(holder: Node3D, spec: Dictionary, id: String) -> void:
 			_caldera_face(holder, stone, distant, details, luminous, wall, span, gate, side, rng)
 		else:
 			_keep_face(stone, details, luminous, wall, span, gate, side, rng)
-			_rocky_ridges(skyline, wall, span, side)
+			if skyline != null:
+				_rocky_ridges(skyline, wall, span, side)
 	_art.batch(holder, "CalderaRelief" if id == "lava_cave" else "CitadelMasonry", stone, false)
 	if id == "lava_cave":
 		_art.batch(holder, "BrokenCavernVault", distant, false)
 	else:
 		var ridge := MeshInstance3D.new()
 		ridge.name = "WeatheredRidgelines"
-		skyline.index()
-		skyline.generate_normals()
-		ridge.mesh = skyline.commit()
-		ridge.material_override = _ridge_material()
+		if skyline != null:
+			skyline.index()
+			skyline.generate_normals()
+			_ridge_mesh = skyline.commit()
+			_ridge_shading = _ridge_material()
+		ridge.mesh = _ridge_mesh
+		ridge.material_override = _ridge_shading
 		ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(ridge)
 	_art.batch(holder, "SmelterRelics" if id == "lava_cave" else "CitadelStandardsAndHoard", details, false)

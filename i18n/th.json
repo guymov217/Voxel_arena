@@ -3440,5 +3440,17 @@
  "Read the injury": "สังเกตผลของอาการบาดเจ็บ",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "ขาบาดเจ็บทำให้ก้าวสั้นลง แขนบาดเจ็บทำให้โจมตีเบาลง",
  "Skip lesson": "ข้ามบทเรียน",
- "Growl": "เสียงคำราม"
+ "Growl": "เสียงคำราม",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "ชนะบอสแล้วเลือกรางวัลหนึ่งอย่าง ทักษะที่ใส่ไว้จะทำงานอัตโนมัติเมื่อต่อสู้ในแคมเปญ",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "ความถนัดมีผลเฉพาะกับตัวเลือกรางวัลในอนาคต การเลือกความถนัดเพียงอย่างเดียวไม่ให้โบนัส",
+ "Blocking and stamina": "การป้องกันและกำลัง",
+ "Footwork and precise hits": "การก้าวเท้าและโจมตีแม่นยำ",
+ "Low health and finishing blows": "พลังชีวิตต่ำและการปิดฉาก",
+ "Boss openings and weak points": "จังหวะเปิดช่องและจุดอ่อนของบอส",
+ "Unlocked skills": "ทักษะที่ปลดล็อกแล้ว",
+ "Equipped": "ใช้อยู่",
+ "In reserve": "สำรอง",
+ "All slots are full. Choose which skill to replace.": "ช่องทักษะเต็มแล้ว เลือกทักษะที่ต้องการแทนที่",
+ "Save for later": "เก็บไว้ใช้ภายหลัง",
+ "Choose a skill to replace": "เลือกทักษะที่ต้องการแทนที่"
 }

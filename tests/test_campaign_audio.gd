@@ -179,7 +179,7 @@ func test_boss_entry_by_actual_bout_and_party_votes() -> void:
 	boss.enraged = true
 	t.eq(show._request(), 2, "eye injury rage immediately requests the peak mix")
 
-func test_boss_phase_remains_legible_with_sound_and_flash_off() -> void:
+func test_boss_phase_changes_stay_quiet_without_hiding_attacks() -> void:
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode": "campaign", "stage": 4, "evolution": true, "headless": true, "hazards": [], "decrees": []})
@@ -191,18 +191,16 @@ func test_boss_phase_remains_legible_with_sound_and_flash_off() -> void:
 	add_child(cues)
 	cues._process(0.0)
 	t.check(not cues.visible, "quiet at rest")
-	f.boss_phase = 2
-	f.boss_warn("sweepL", 0.55)
-	cues._process(0.0)
-	t.check(cues.visible and cues.current == f and cues.phase_actor == f and cues.phase_time > 1.0, "phase and attack information coexist without audio")
-	cues._process(0.3)
-	t.check(cues.phase_time < Cues.PHASE_HOLD, "no repeated banner on the same phase")
-	f.boss_phase = 3
-	cues._process(0.1)
-	t.eq(cues.phase_time, Cues.PHASE_HOLD, "a new transition renews the banner")
-	f.boss_warn("", 0.0)
-	cues._process(2.0)
-	t.check(not cues.visible, "the banner expires independently of the attack")
+	for phase in [1, 2, 3]:
+		f.boss_phase = phase
+		cues._process(0.01)
+		t.check(not cues.visible, "phase %d never takes over the screen" % phase)
+		f.boss_warn("sweepL", 0.55)
+		cues._process(0.0)
+		t.check(cues.visible and cues.current == f, "the attack cue remains with audio and flashes off")
+		f.boss_warn("", 0.0)
+		cues._process(0.01)
+		t.check(not cues.visible, "only the warning occupies the overlay")
 	f.boss_open(0.8)
 	var pose := Pose.FaceMotion.new()
 	var head_at := f.head.global_transform

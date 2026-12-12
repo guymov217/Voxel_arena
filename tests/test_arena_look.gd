@@ -86,3 +86,52 @@ func test_every_stand_of_the_crowd_is_drawn_at_any_distance() -> void:
 	t.eq(gaps, 0, "every pair meets at one line, no margin either side")
 	a.queue_free()
 	await get_tree().process_frame
+
+func test_circus_shares_detailed_spectators_without_sharing_animation_state() -> void:
+	var old := Physique.forced
+	Physique.forced = "human"
+	var court := Arena.new()
+	add_child(court)
+	ArenaMap._circus_crowd(court, ArenaMap.half_of("hippodrome"))
+	var near := {}
+	var far := {}
+	for mi: MultiMeshInstance3D in court.find_children("*", "MultiMeshInstance3D", true, false):
+		var key := mi.position.snapped(Vector3.ONE * 0.001)
+		if mi.visibility_range_end > 0:
+			near[key] = mi
+			t.check(mi.material_override == court.crowd_mat, "the nearby detailed crowd has its own material")
+		else:
+			far[key] = mi
+			t.check(mi.material_override == court.crowd_far_mat, "a cheaper version across the track")
+	t.eq(near.size(), 12, "one near section per bay")
+	t.eq(far.size(), 12, "one far section per bay")
+	for k in near:
+		t.check(far.has(k), "each nearby bay also has a distant version")
+		if not far.has(k):
+			continue
+		var n: MultiMeshInstance3D = near[k]
+		var f: MultiMeshInstance3D = far[k]
+		t.eq(n.visibility_range_end, f.visibility_range_begin, "no missing distance")
+		t.eq(n.multimesh.instance_count, f.multimesh.instance_count, "no spectators disappear")
+		for i in n.multimesh.instance_count:
+			t.eq(n.multimesh.get_instance_transform(i), f.multimesh.get_instance_transform(i), "same seat")
+			t.eq(n.multimesh.get_instance_custom_data(i), f.multimesh.get_instance_custom_data(i), "same identity and animation")
+	for mesh: ArrayMesh in [Arena._fine_mesh, Arena._box_mesh]:
+		t.check(mesh.surface_get_array_index_len(0) > mesh.surface_get_array_len(0), "the crowd reuses vertices")
+	var other := Arena.new()
+	add_child(other)
+	ArenaMap._circus_crowd(other, ArenaMap.half_of("hippodrome"))
+	court.set_excitement(1.0)
+	court._physics_process(0.01)
+	t.check(court.crowd_mat != other.crowd_mat, "the fight has a separate reaction from the preview")
+	t.eq(court.crowd_mat.get_shader_parameter("excitement"), court.crowd_far_mat.get_shader_parameter("excitement"), "near and far cheer together")
+	Physique.forced = "strong"
+	var low := Arena.new()
+	add_child(low)
+	ArenaMap._circus_crowd(low, ArenaMap.half_of("hippodrome"))
+	t.eq(low.get_child_count(), 1, "the lightweight setting retains one batch")
+	t.check(low.crowd_far_mat == null and low.get_child(0).multimesh.mesh == Arena._box_mesh, "no fine geometry for low graphics")
+	Physique.forced = old
+	for a in [court, other, low]:
+		a.queue_free()
+	await get_tree().process_frame

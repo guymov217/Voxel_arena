@@ -3440,5 +3440,17 @@
  "Read the injury": "觀察受傷的影響",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "腿部受傷會讓步幅變短，手臂受傷會讓揮擊變弱。",
  "Skip lesson": "跳過教學",
- "Growl": "低吼聲"
+ "Growl": "低吼聲",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "擊敗首領後可選一項獎勵。已裝備的技能會在戰役戰鬥中自動觸發。",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "專精只影響日後可選的獎勵，本身不提供加成。",
+ "Blocking and stamina": "格擋與耐力",
+ "Footwork and precise hits": "步法與精準打擊",
+ "Low health and finishing blows": "低生命值與致命一擊",
+ "Boss openings and weak points": "首領的破綻與弱點",
+ "Unlocked skills": "已解鎖技能",
+ "Equipped": "已裝備",
+ "In reserve": "備用",
+ "All slots are full. Choose which skill to replace.": "技能欄位已滿。請選擇要替換的技能。",
+ "Save for later": "留待日後使用",
+ "Choose a skill to replace": "選擇要替換的技能"
 }

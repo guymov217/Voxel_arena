@@ -3440,5 +3440,17 @@
  "Read the injury": "부상의 영향 살피기",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "다리를 다치면 보폭이 짧아지고, 팔을 다치면 공격이 약해진다.",
  "Skip lesson": "강습 건너뛰기",
- "Growl": "으르렁거리는 소리"
+ "Growl": "으르렁거리는 소리",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "보스를 쓰러뜨리고 보상 하나를 고르세요. 장착한 기술은 캠페인 전투에서 자동으로 발동합니다.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "전문화는 앞으로 제시되는 보상에만 영향을 줍니다. 선택만으로는 보너스가 생기지 않습니다.",
+ "Blocking and stamina": "방어와 기력",
+ "Footwork and precise hits": "발놀림과 정밀 타격",
+ "Low health and finishing blows": "낮은 생명력과 마무리 일격",
+ "Boss openings and weak points": "보스의 빈틈과 약점",
+ "Unlocked skills": "잠금 해제한 기술",
+ "Equipped": "장착 중",
+ "In reserve": "예비",
+ "All slots are full. Choose which skill to replace.": "기술 칸이 가득 찼습니다. 교체할 기술을 선택하세요.",
+ "Save for later": "나중을 위해 보관",
+ "Choose a skill to replace": "교체할 기술 선택"
 }

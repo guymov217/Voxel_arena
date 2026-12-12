@@ -3440,5 +3440,17 @@
  "Read the injury": "Zwracaj uwagę na urazy",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "Rana nogi skraca krok. Rana ręki osłabia cios.",
  "Skip lesson": "Pomiń lekcję",
- "Growl": "Warczenie"
+ "Growl": "Warczenie",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "Pokonaj bossa i wybierz jedną nagrodę. Wybrane umiejętności działają automatycznie w walkach w kampanii.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "Specjalizacja wpływa tylko na przyszłe propozycje nagród. Sama nie daje premii.",
+ "Blocking and stamina": "Blok i wytrzymałość",
+ "Footwork and precise hits": "Praca nóg i celne ciosy",
+ "Low health and finishing blows": "Mało zdrowia i dobicia",
+ "Boss openings and weak points": "Odsłonięcia i słabe punkty bossów",
+ "Unlocked skills": "Odblokowane umiejętności",
+ "Equipped": "Wybrana",
+ "In reserve": "W rezerwie",
+ "All slots are full. Choose which skill to replace.": "Wszystkie miejsca są zajęte. Wybierz umiejętność do zastąpienia.",
+ "Save for later": "Zachowaj na później",
+ "Choose a skill to replace": "Wybierz umiejętność do zastąpienia"
 }

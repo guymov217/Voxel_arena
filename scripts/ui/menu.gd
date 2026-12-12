@@ -13,6 +13,7 @@ var evo_skill_session := EvolutionSkillSession.new(self)
 var evo_yard_lesson: EvolutionYardLesson
 var hud: Hud = null
 var screen := "main"
+const PANEL_MARGIN_Y := 40
 var panel: PanelContainer
 var world_root: Node3D
 var pause_layer: CanvasLayer
@@ -146,8 +147,8 @@ func _ready() -> void:
 	var side := MarginContainer.new()
 	side.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	side.add_theme_constant_override("margin_left", 72)
-	side.add_theme_constant_override("margin_top", 40)
-	side.add_theme_constant_override("margin_bottom", 40)
+	side.add_theme_constant_override("margin_top", PANEL_MARGIN_Y)
+	side.add_theme_constant_override("margin_bottom", PANEL_MARGIN_Y)
 	add_child(side)
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -469,6 +470,8 @@ func show_screen(s: String, msg := "") -> void:
 	if Save.boxed and not Net.active():
 		_box_off()   # (out of the friends' room by any way: the campaign's own gladiator again)
 	var was := screen
+	if was == "training" and s != was and not backdrop_off:
+		ArenaMap.prefetch("")
 	var focus_was := StationKit.focus_key(panel)
 	if s == "main":
 		# Back at the main menu he has left the yard: a fight picked from here ends here.
@@ -1236,27 +1239,41 @@ func _tutorial() -> void:
 	# (A kit of its own: the pot it hands over for the kit's step, and none of the campaign's.)
 	start({"mode": "training", "tutorial": true, "training": {"enemy": "none", "respawn": false}, "inventory_override": {}})
 
-func _practice_controls(row: HBoxContainer, immediate: bool) -> void:
+## Give a wrapping notice the full panel width. Inside an HBox it can shrink
+## to one letter and stretch every adjacent button to the height of the text.
+func _practice_controls(parent: VBoxContainer, immediate: bool) -> void:
 	if "story" in EvolutionDebug.solo("local", Save.coop(), Net.active()):
 		return
 	var lesson := StoryLesson.latest()
 	if lesson.is_empty():
 		return
+	var notice := ""
 	if Net.active():
-		if immediate:
-			row.add_child(UIStyle.label("Practise solo from Training after leaving the party.", 15, UIStyle.MUTED))
+		if not immediate:
+			return
+		notice = "Practise solo from Training after leaving the party."
+	elif not StoryLesson.valid(lesson):
+		notice = "The arena or foe has changed. Use regular training."
+	if not notice.is_empty():
+		var hint := UIStyle.label(notice, 15, UIStyle.MUTED)
+		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if immediate else HORIZONTAL_ALIGNMENT_LEFT
+		parent.add_child(hint)
 		return
-	if not StoryLesson.valid(lesson):
-		row.add_child(UIStyle.label("The arena or foe has changed. Use regular training.", 15, UIStyle.MUTED))
-		return
-	var title := Loc.t("Practise gaze" if lesson.gaze else "Practise from the start")
+
+	var actions := HFlowContainer.new()
+	actions.alignment = FlowContainer.ALIGNMENT_CENTER if immediate else FlowContainer.ALIGNMENT_BEGIN
+	actions.add_theme_constant_override("h_separation", 10)
+	actions.add_theme_constant_override("v_separation", 6)
+	parent.add_child(actions)
+	var title := Loc.t("Practise gaze" if lesson.get("gaze", false) else "Practise from the start")
 	if not immediate:
 		title = Loc.t("Last defeat · bout %d") % int(lesson.stage)
-	if lesson.party:
+	if lesson.get("party", false):
 		title += Loc.t(" · solo practice of group bout")
-	row.add_child(UIStyle.button(title, _start_practice.bind(false, immediate)))
-	if int(lesson.phase) > 1:
-		row.add_child(UIStyle.button(Loc.t("Practise phase %d") % int(lesson.phase), _start_practice.bind(true, immediate)))
+	actions.add_child(UIStyle.button(title, _start_practice.bind(false, immediate)))
+	var phase := int(lesson.get("phase", 1))
+	if phase > 1:
+		actions.add_child(UIStyle.button(Loc.t("Practise phase %d") % phase, _start_practice.bind(true, immediate)))
 
 func _start_practice(at_phase: bool, immediate: bool) -> void:
 	if "story" in EvolutionDebug.solo("local", Save.coop(), Net.active()):
@@ -1295,9 +1312,11 @@ func _training(v: VBoxContainer) -> void:
 	var tt := UIStyle.title("Training", 34)
 	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tt)
-	_practice_controls(head, false)
-	head.add_child(UIStyle.button("Tutorial", _tutorial))
+	var tutorial := UIStyle.button("Tutorial", _tutorial)
+	tutorial.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tutorial)
 	v.add_child(head)
+	_practice_controls(v, false)
 	# Two columns: who you face and what you carry on the left, the bag on the right.
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 28)
@@ -1336,11 +1355,14 @@ func _training(v: VBoxContainer) -> void:
 		training[key] = keys[at]
 		o.select(at)
 		o.item_selected.connect(func(i): training[key] = keys[i])
+		if key == "arena" and not backdrop_off:
+			ArenaMap.prefetch(keys[at])
+			o.item_selected.connect(func(i): ArenaMap.prefetch(keys[i]))
 		g.add_child(o)
 	# The arena: the colosseum's round, or one of the maps (a court of its own with its own trap): the list, and no more under it (the owner: no long description there).
 	training.arena = ArenaMap.clean_choice(training.get("arena", ArenaMap.COLOSSEUM))
 	var gar: GridContainer = form.call("THE ARENA")
-	var arenas := ArenaMap.choices()
+	var arenas := ArenaMap.training_choices()
 	pick.call(gar, "Arena", arenas, arenas.map(func(k): return ArenaMap.name_of(k)), "arena")
 	var ge: GridContainer = form.call("THE ENEMY")
 	var foes: Array = Data.campaign.enemies.keys().map(func(k): return "foe:" + k)
@@ -4430,6 +4452,7 @@ func start(opts: Dictionary) -> void:
 	match_ = Match.new()
 	world_root.add_child(match_)
 	match_.setup(opts)
+	ArenaMap.prefetch("")
 	_apply_input_settings()
 	match_.finished.connect(_on_finished)
 	if opts.mode == "campaign" and opts.get("evolution") == true:
@@ -4452,14 +4475,21 @@ func start(opts: Dictionary) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if Sfx.music:
 		var mood := fight_mood(match_)
-		Sfx.music.set_state(mood)
+		_bout_music(mood)
 		# The guests hear the bout the host hears (they learn of its foes only as they come).
 		if Net.active() and Net.is_host():
 			Net.send_all("music", mood)
 
+func _bout_music(mood: String) -> void:
+	var opening: AudioStream
+	if is_instance_valid(match_) and match_.presentation and not match_.over:
+		opening = match_.presentation.opening_music()
+	Sfx.music.set_state(mood, false, opening)
+
 ## The music a bout calls for: a boss's, a beast hunt's, or a fight's; on a map with a tune of its own, the map's for the last two (ArenaMap.mood_of).
 static func fight_mood(m: Match) -> String:
 	var foes := m.enemies()
+	foes.append_array(m.opening_foes)
 	if m.evolution and m.arena != null and m.arena.theme in ["hippodrome", "temple"]:
 		return m.arena.theme
 	if foes.any(func(e): return e.get("boss", false)):
@@ -5541,6 +5571,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				series_note = {}
 				var local_skills := evo_skill_session.equipped_for_guest() if data.mode == "campaign" else {}
 				match_.setup({"mode": data.mode, "evo_skill_loadouts": {1: local_skills}, "evolution": evolved, "bout": int(Net.num(data.get("bout", data.stage))), "lap": start_lap, "result_id": str(data.get("result_id", "")).left(96), "ring": data.get("ring") == true, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": ArenaMap.sky_of(ArenaMap.clean_choice(data.get("arena")), Arena.clean_sky(data.get("sky"))), "arena": ArenaMap.clean_choice(data.get("arena")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
+				ArenaMap.prefetch("")
 				_apply_input_settings()
 				if evolved and data.mode == "campaign":
 					match_.campaign_decided.connect(_settle_evolution)
@@ -5667,7 +5698,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				match_.guest_message(type, data)
 		"music":
 			if not Net.is_host() and data is String and Music.MOODS.has(data) and Sfx.music:
-				Sfx.music.set_state(data)
+				_bout_music(data)
 		"kit":
 			# My bag as the bout left it (the host's word: what I threw is spent, as the host's is).
 			if not Net.is_host() and data is Dictionary:
@@ -6005,6 +6036,7 @@ func _report(v: VBoxContainer) -> void:
 	v.add_child(UIStyle.title(String(report_info.get("title", "")), 38))
 	var rep: Dictionary = report_info.get("report", {}) if report_info.get("report") is Dictionary else {}
 	var sc := ReportScreen.new(rep, String(Save.get_value("name", "Gladiator")))
+	sc.outer_height = 2 * PANEL_MARGIN_Y + panel_style.get_minimum_size().y
 	v.add_child(sc)
 	v.add_child(_verdict_row(rep))
 	var go := UIStyle.button(Loc.t("Continue") + "  (Space)", func():
@@ -6012,13 +6044,8 @@ func _report(v: VBoxContainer) -> void:
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.custom_minimum_size = Vector2(260, 0)
 	if report_info.get("practice", false):
-		var actions := HBoxContainer.new()
-		actions.alignment = BoxContainer.ALIGNMENT_CENTER
-		_practice_controls(actions, true)
-		actions.add_child(go)
-		v.add_child(actions)
-	else:
-		v.add_child(go)
+		_practice_controls(v, true)
+	v.add_child(go)
 
 ## "How was this bout?": three buttons, the picked one kept in the save (BoutFeedback), so that the campaign's difficulty can be set by what players say. The answer may be changed until he goes on.
 func _verdict_row(rep: Dictionary) -> Control:

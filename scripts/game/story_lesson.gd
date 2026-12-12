@@ -122,7 +122,7 @@ static func signature(arena: String, bout: int) -> String:
 	var card := Ladder.bout(bout)
 	if card.is_empty():
 		return ""
-	var data := [ArenaMap.info(arena), MapProps.places(arena), card, Net._arena_config_digest(Net._arena_configuration())]
+	var data := [ArenaMap.info(arena), MapProps.places(arena), card, Net.arena_digest()]
 	for en in card.foes + card.get("late", []):
 		var kind: Dictionary = Data.beasts.get(en.beast, {}) if en.has("beast") else Data.enemy_type(en.e)
 		if kind.is_empty():

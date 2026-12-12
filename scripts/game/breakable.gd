@@ -30,10 +30,14 @@ const KINDS := {
 	"clay": {"hp": 32.0, "density": 1.6, "dust": Color(0.78, 0.5, 0.35, 0.4), "chip": Color(0.8, 0.42, 0.25), "snd": ["shatter", "shatter"]},
 }
 
+const Collapse := preload("res://scripts/game/court_collapse.gd")
+
 static var all: Array = []        # every whole or part-broken prop of the scene
 static var pieces: Array = []     # the pieces lying about, oldest first
 static var quiet := false         # a headless match draws and plays nothing
 static var _shapes := {}          # "model:index" -> the piece's convex shape (made once)
+static var _hulls: Dictionary
+static var _hulls_loaded := false
 
 ## One of the lumps: a body of its own on the rubble's layer, still after a while and then fixed where it lies (a frozen body costs the solver nothing).
 class Piece extends RigidBody3D:
@@ -136,10 +140,29 @@ static func warm(model_: String) -> void:
 			by[ch.name] = ch
 	names.sort()
 	for i in names.size():
-		_shapes["%s:%d" % [model_, i]] = _shape_of(by[names[i]] as MeshInstance3D)
+		_shapes["%s:%d" % [model_, i]] = _shape_of(by[names[i]] as MeshInstance3D, model_)
 	tpl.free()
 
-static func _shape_of(mi: MeshInstance3D) -> Shape3D:
+## Generating hundreds of convex hulls at first entry can take seconds. The
+## bake (tools/bake_map_hulls.gd) contains the exact hull points, keyed by
+## model, piece and imported geometry. A changed or missing bake falls back
+## to the original builder for that piece, including unimported checkouts.
+static func _shape_of(mi: MeshInstance3D, model_: String) -> Shape3D:
+	if not _hulls_loaded:
+		_hulls_loaded = true
+		var path := "res://art/voxel/chunk_hulls.res"
+		if ResourceLoader.exists(path):
+			var data := load(path)
+			var entries = data.get_meta("hulls", {}) if data != null else {}
+			if entries is Dictionary:
+				_hulls = entries
+	var entry = _hulls.get(model_ + "/" + String(mi.name))
+	if (entry is Array and entry.size() == 2 and entry[0] is int
+			and entry[1] is PackedVector3Array and entry[1].size() >= 4
+			and entry[0] == hash(mi.mesh.get_faces())):
+		var baked := ConvexPolygonShape3D.new()
+		baked.points = entry[1]
+		return baked
 	var sh: Shape3D = mi.mesh.create_convex_shape(true, true)
 	if sh == null:
 		var box := BoxShape3D.new()
@@ -207,10 +230,12 @@ func _map_struck(at: Vector3, J: float, dir: Vector3) -> bool:
 	if hp <= 0.0:
 		_map_phase = 1 if map_fall.is_valid() and map_fall.call(self, dir) else 2
 		if _map_phase == 2:
+			Collapse.release(self)
 			away()
 	elif not has_meta("map_fall"):
+		var previous := _map_sections
 		_map_sections = 2 if hp < hp_max * 0.34 else (1 if hp < hp_max * 0.67 else 0)
-		_map_look()
+		_map_look(previous, true)
 	if not quiet:
 		_dust(at, dir, J, 0.5)
 		_sound(at, "crack" if kind == "wood" else "scrape", clampf(J / 55.0, 0.26, 0.65))
@@ -223,13 +248,15 @@ func finish_map_fall() -> void:
 	_map_revision += 1
 	_map_phase = 2
 	var at := global_position
+	# If a hazard was cancelled during its warning, the visual still belongs to us.
+	Collapse.release(self)
 	away()
 	hit.emit(self, at, 0.0, Vector3.ZERO)
 
 func map_state() -> Array:
 	return [pid, _map_revision, snappedf(hp, 0.01), _map_phase, _map_sections]
 
-func apply_map_state(row: Array) -> void:
+func apply_map_state(row: Array, animate := true) -> void:
 	if not has_meta("map_sectional") or broken or row.size() != 5 or row[0] != pid:
 		return
 	if not row[1] is int or row[1] <= _map_revision or not (row[2] is float or row[2] is int) or not is_finite(float(row[2])):
@@ -239,13 +266,15 @@ func apply_map_state(row: Array) -> void:
 	_map_revision = row[1]
 	hp = clampf(float(row[2]), 0.0, hp_max)
 	_map_phase = row[3]
+	var previous := _map_sections
 	_map_sections = row[4]
 	if _map_phase == 2:
+		Collapse.release(self, -1.0, animate)
 		away()
 	else:
-		_map_look()
+		_map_look(previous, animate)
 
-func _map_look() -> void:
+func _map_look(previous: int, animate: bool) -> void:
 	if not has_meta("map_rock") or not is_instance_valid(whole_shape):
 		return
 	var size: Vector3 = get_meta("map_size")
@@ -254,8 +283,7 @@ func _map_look() -> void:
 	sh.set_deferred("size", Vector3(size.x, height, size.z))
 	whole_shape.set_deferred("position", Vector3(0, height * 0.5, 0))
 	if is_instance_valid(visual):
-		visual.get_node("RockCap").visible = _map_sections == 0
-		visual.get_node("RockMiddle").visible = _map_sections <= 1
+		Collapse.shed(self, previous, animate)
 
 ## A guest's: the blow the host says it took (Match, "mapb"). It is drawn and heard as the host's was, and the prop goes when the host says it went (`gone`), never by a count of the
 ## guest's own (a blow that did not reach him would leave his prop standing where the host's is rubble, or the other way about).
@@ -384,7 +412,7 @@ func _assemble() -> void:
 		var key := "%s:%d" % [model, i]
 		var sh: Shape3D = _shapes.get(key)
 		if sh == null:
-			sh = _shape_of(_chunks[i].node as MeshInstance3D)
+			sh = _shape_of(_chunks[i].node as MeshInstance3D, model)
 			_shapes[key] = sh
 		var cs := CollisionShape3D.new()
 		cs.shape = sh

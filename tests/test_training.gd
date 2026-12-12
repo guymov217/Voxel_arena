@@ -236,11 +236,16 @@ func test_a_beast_is_brought_in_over_a_few_frames() -> void:
 				await get_tree().process_frame
 			t.check(not is_instance_valid(making), "the arena gone under it: it went with it, and the game goes on")
 			continue
+		# Keep the original 900 frames at 120 Hz (7.5 s) as a wall-time limit.
+		# Fixed-step headless runs can simulate thousands of frames while the
+		# first sculpt is being read and painted by a background worker.
+		var started := Time.get_ticks_msec()
 		var frames := 0
-		while not box[1] and frames < 900:
+		while not box[1] and Time.get_ticks_msec() - started < 7500:
 			await get_tree().process_frame
 			frames += 1
-		t.check(frames > 8 and frames < 900, "made over the frames that follow (%d of them)" % frames)
+		var elapsed := Time.get_ticks_msec() - started
+		t.check(box[1] and frames > 8 and elapsed < 7500, "built across %d frames in %d ms" % [frames, elapsed])
 		var e = box[0]
 		if not t.check(e != null and m.entities.has(e), "then in the fight"):
 			m.queue_free()

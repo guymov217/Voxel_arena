@@ -1,6 +1,6 @@
 class_name Music
 extends Node
-## Procedural music (music.js): no files, a small band synthesised into loops and cross-faded on
+## Procedural music (music.js): no files, a small band synthesised into loops and played on
 ## the "Music" bus. The band: frame drums and war toms, a riq's jingles, hand claps, a smith's
 ## anvil, a low drone, a plucked lyre, a reed pipe (the aulos), bowed strings, a choir, a brass
 ## horn and a bell. Each piece has its own mode, key, tempo and band (STATES). A mood has a few
@@ -95,6 +95,11 @@ var active := 0
 var thread: Thread = null
 var fade: Tween = null
 var _before_bench := ""
+var _opening: AudioStream
+var _after_opening: AudioStream
+var _gain := 0.0
+const RELEASE_S := 0.22
+const ATTACK_S := 0.36
 
 func _ready() -> void:
 	if not AudioServer.get_bus_index("Music") >= 0:
@@ -111,6 +116,7 @@ func _ready() -> void:
 		p.bus = "Music"
 		p.volume_db = -60.0
 		add_child(p)
+		p.finished.connect(_finished.bind(p))
 		players.append(p)
 	# Each game starts its moods at a piece of their own: not the same first fight every time.
 	for m in MOODS:
@@ -411,12 +417,13 @@ func peek(mood: String) -> String:
 	var list: Array = MOODS.get(mood, [mood])
 	return list[(int(turn.get(mood, -1)) + 1) % list.size()]
 
-## Switches the music to a mood ("off" for silence), cross-fading; `again` plays the mood's last
-## piece once more instead of its next.
-func set_state(s: String, again := false) -> void:
-	if s == state or DisplayServer.get_name() == "headless":
+## The chapter opening, when supplied, plays alone between the old and new songs.
+## Sfx creates no Music node in a headless game.
+func set_state(s: String, again := false, opening: AudioStream = null) -> void:
+	if s == state or players.is_empty():
 		return
 	state = s
+	_opening = opening
 	if not MOODS.has(s) and not STATES.has(s):
 		piece = ""
 		_fade_to(null)
@@ -425,9 +432,11 @@ func set_state(s: String, again := false) -> void:
 	if cache.has(piece):
 		_fade_to(cache[piece])
 		_prerender()
-	elif thread == null:
-		_start(piece)
-	# (else: the piece being made now finishes first, then this one)
+	else:
+		# A late render must not leave the yard song running over a new fight.
+		_fade_to(null)
+		if thread == null:
+			_start(piece)
 
 ## A forge (for weapons or armour) opened: its own music; closed: back to the tune before it.
 func bench(on: bool) -> void:
@@ -485,24 +494,52 @@ func _prerender() -> void:
 			_start(p)
 			return
 
-## One loop at a time: the one playing fades out and stops while the next fades in. A fade
-## still going is cut short first, so two quick changes never leave two loops playing over
-## each other (the music doubled, out of step with itself).
-func _fade_to(stream) -> void:
+## The pieces have different keys and tempos. Release the old one completely
+## before starting the next. A newer request cancels both pending handoffs.
+func _fade_to(stream: AudioStream) -> void:
 	if fade and fade.is_valid():
 		fade.kill()
+	_after_opening = null
 	var old: AudioStreamPlayer = players[active]
+	if old.playing:
+		fade = create_tween()
+		fade.tween_method(_set_gain, _gain, 0.0, RELEASE_S)
+		fade.tween_callback(old.stop)
+		if stream:
+			fade.tween_callback(_begin.bind(stream))
+	elif stream:
+		_begin(stream)
+
+func _begin(stream: AudioStream) -> void:
 	active = 1 - active
-	var nu: AudioStreamPlayer = players[active]
-	nu.stop()
-	fade = create_tween().set_parallel()
-	fade.tween_property(old, "volume_db", -60.0, 1.2)
-	if stream:
-		nu.stream = stream
-		nu.volume_db = -60.0
-		nu.play()
-		fade.tween_property(nu, "volume_db", linear_to_db(maxf(0.001, volume * 0.8)), 1.5)
-	fade.chain().tween_callback(old.stop)
+	if _opening != null:
+		var intro := _opening
+		_opening = null
+		_after_opening = stream
+		_play(intro, 0.52, 0.03)
+	else:
+		_play(stream, 0.8, ATTACK_S)
+
+func _finished(player: AudioStreamPlayer) -> void:
+	if player != players[active] or _after_opening == null:
+		return
+	# Wait for audio completion, independent of frame rate and game time.
+	var stream := _after_opening
+	_after_opening = null
+	_play(stream, 0.8, ATTACK_S)
+
+func _play(stream: AudioStream, gain: float, attack: float) -> void:
+	var player: AudioStreamPlayer = players[active]
+	player.stream = stream
+	_set_gain(0.0)
+	player.play()
+	fade = create_tween()
+	fade.tween_method(_set_gain, 0.0, gain, attack)
+
+func _set_gain(value: float) -> void:
+	_gain = value
+	var player: AudioStreamPlayer = players[active]
+	player.volume_linear = volume * _gain
 
 var muted := false
 
@@ -517,9 +554,7 @@ func set_volume(v: float) -> void:
 	set_muted(muted)
 	if players.is_empty():
 		return
-	var p: AudioStreamPlayer = players[active]
-	if p.playing:
-		p.volume_db = linear_to_db(maxf(0.001, volume * 0.8))
+	_set_gain(_gain)
 
 func _exit_tree() -> void:
 	if thread:

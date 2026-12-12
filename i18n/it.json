@@ -3440,5 +3440,17 @@
  "Read the injury": "Osserva le ferite",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "Una gamba ferita accorcia il passo. Un braccio ferito indebolisce il colpo.",
  "Skip lesson": "Salta la lezione",
- "Growl": "Ringhio"
+ "Growl": "Ringhio",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "Sconfiggi un boss e scegli una ricompensa. Le abilità equipaggiate si attivano da sole negli scontri della campagna.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "La specializzazione influisce solo sulle ricompense proposte in futuro. Da sola non dà bonus.",
+ "Blocking and stamina": "Parate e fiato",
+ "Footwork and precise hits": "Gioco di gambe e colpi precisi",
+ "Low health and finishing blows": "Poca salute e colpi di grazia",
+ "Boss openings and weak points": "Varchi e punti deboli dei boss",
+ "Unlocked skills": "Abilità sbloccate",
+ "Equipped": "Equipaggiata",
+ "In reserve": "In riserva",
+ "All slots are full. Choose which skill to replace.": "Tutti gli slot sono occupati. Scegli quale abilità sostituire.",
+ "Save for later": "Conserva per dopo",
+ "Choose a skill to replace": "Scegli quale abilità sostituire"
 }

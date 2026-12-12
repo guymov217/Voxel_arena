@@ -3440,5 +3440,17 @@
  "Read the injury": "負傷の影響を知る",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "脚を負傷すると歩幅が狭くなり、腕を負傷すると攻撃が弱くなる。",
  "Skip lesson": "レッスンをスキップ",
- "Growl": "うなり声"
+ "Growl": "うなり声",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "ボスを倒すと報酬を1つ選べます。装備中のスキルはキャンペーンの戦闘で自動的に発動します。",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "専門分野は今後の報酬候補にのみ影響します。選ぶだけではボーナスは付きません。",
+ "Blocking and stamina": "防御とスタミナ",
+ "Footwork and precise hits": "足さばきと正確な攻撃",
+ "Low health and finishing blows": "体力低下時の効果ととどめの一撃",
+ "Boss openings and weak points": "ボスの隙と弱点",
+ "Unlocked skills": "解放済みスキル",
+ "Equipped": "装備中",
+ "In reserve": "控え",
+ "All slots are full. Choose which skill to replace.": "装備枠がいっぱいです。入れ替えるスキルを選んでください。",
+ "Save for later": "後で使う",
+ "Choose a skill to replace": "入れ替えるスキルを選択"
 }

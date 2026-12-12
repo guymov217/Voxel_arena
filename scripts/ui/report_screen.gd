@@ -17,6 +17,8 @@ const FILL_S := 0.85     # (s) a bar takes to fill
 
 const RESERVE := 330.0   # (px of the window's height left to the rest of the screen: the title, the button, the panel's margins)
 
+var _fit_pending := false
+var outer_height := 0.0   # Optional menu margins outside the title, report and actions.
 var report: Dictionary = {}
 var me := ""
 var body := VBoxContainer.new()   # everything on the report; it scrolls when the window is too low for it
@@ -37,13 +39,27 @@ func _init(rep: Dictionary, my_name := "") -> void:
 
 func _ready() -> void:
 	_play()
+	get_viewport().size_changed.connect(_fit)
 	_fit()
 
 ## As high as what is on it, or as high as the window leaves room for (and then it scrolls): once the rows have their width and their lines are counted.
 func _fit() -> void:
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var room := maxf(260.0, get_viewport_rect().size.y - RESERVE)
+	if _fit_pending or not is_inside_tree():
+		return
+	_fit_pending = true
+	var tree := get_tree()
+	await tree.process_frame
+	await tree.process_frame
+	_fit_pending = false
+	if not is_inside_tree():
+		return
+	# Measure the other rows after translation and wrapping. Only the stats
+	# scroll, so a long party report always leaves Continue in reach.
+	var reserve := RESERVE
+	var column := get_parent() as VBoxContainer
+	if column != null and outer_height > 0:
+		reserve = outer_height + column.get_combined_minimum_size().y - get_combined_minimum_size().y
+	var room := maxf(100.0, get_viewport_rect().size.y - reserve)
 	custom_minimum_size.y = minf(body.get_combined_minimum_size().y + 4.0, room)
 
 # ---------- Building ----------

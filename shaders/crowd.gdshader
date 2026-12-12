@@ -1,7 +1,7 @@
 shader_type spatial;
-// Spectators in the stands (one MultiMesh): each bobs, jumps and throws its arms up as the
+// Spectators in the stands (one MultiMesh per section): each bobs, jumps and throws its arms up as the
 // fight gets exciting. UV2.x tags the box a vertex belongs to: 0 tunic, 1 head, 2 left arm,
-// 3 right arm, 4 legs, 5 hair, 6 hat, 7 belt, 8 eyes, 9 sash, 10 long hair, 11 a sign's stick,
+// 3 right arm, 4 legs, 5 hair, 6 wreath, 7 belt, 8 eyes, 9 sash, 10 long hair, 11 a sign's stick,
 // 12 the sign, 13 a vendor's basket. UV2.y is a baked shade (faces turned up lit, down in
 // shadow, darker toward each box's foot). INSTANCE_CUSTOM: skin colour (rgb) and a phase (a),
 // which also picks each one's hair, and who wears a hat or a sash, who is a woman (long hair,
@@ -15,63 +15,98 @@ uniform float excitement : hint_range(0.0, 1.0) = 0.2;
 uniform bool fine = false;
 varying vec3 col;
 
-float h1(float x) {
-	return fract(sin(x * 91.3458) * 47453.5453);
+// The same shoulder and elbow transforms move the arm and whatever it holds.
+vec2 swing(vec2 p, vec2 cs) {
+	return vec2(dot(p, cs), dot(p, vec2(-cs.y, cs.x)));
 }
 
 void vertex() {
 	float tag = UV2.x;
-	float shade = UV2.y > 0.0 ? UV2.y : 1.0;
+	float shade = UV2.y;
 	float ph = INSTANCE_CUSTOM.a;
 	float t = TIME * (3.0 + ph * 2.5) + ph * 40.0;
+	float beat = sin(t);
 	float keen = step(0.55 - excitement * 0.5, fract(ph * 7.31));
 	float role = COLOR.a;
 	bool toga = role > 0.35 && role < 0.75;
 	bool vendor = role < 0.35;
-	bool woman = !vendor && h1(ph + 0.61) < 0.3;
-	bool waves_sign = !vendor && keen > 0.5 && h1(ph + 0.83) < 0.16;
-	float jump = max(0.0, sin(t)) * 0.13 * excitement * keen;
-	float stand = vendor ? 0.0 : smoothstep(0.62, 0.92, excitement) * keen * 0.2;
-	vec3 lift = vec3(0.0, jump + stand + sin(TIME * 0.7 + ph * 9.0) * 0.008, 0.0);
-	if ((tag > 1.5 && tag < 3.5) || (tag > 10.5 && tag < 12.5)) {
-		float side = tag > 2.5 ? 1.0 : -1.0;
-		// Up to nearly straight over the head: thrown out wide, they reached into the next man's.
-		float raise = clamp(excitement * 1.6 - 0.3 + 0.35 * sin(t * 1.3), 0.0, 1.0) * 2.95 * mix(0.25, 1.0, keen);
-		// (A sign is held high as soon as he waves it, and swung about up there.)
-		if (tag > 10.5) {
-			raise = mix(2.75, 3.05, 0.5 + 0.5 * sin(t * 0.9));
-		}
-		vec3 sh = vec3(side * 0.175, 0.44, 0.0);   // the shoulder, at the top of the arm
-		vec3 p = VERTEX - sh;
-		float a = raise * side;
-		p = vec3(p.x * cos(a) - p.y * sin(a), p.x * sin(a) + p.y * cos(a), p.z);
-		VERTEX = p + sh;
-	}
-	// Not everyone has a hat or a sash: the boxes of those who don't fold away to nothing.
-	bool has_hat = h1(ph + 0.17) < 0.28 && !woman;
-	bool has_sash = (h1(ph + 0.53) < 0.4 || toga) && !vendor;
-	bool hide = (tag > 5.5 && tag < 6.5 && !has_hat) || (tag > 8.5 && tag < 9.5 && !has_sash);
+	bool woman = !vendor && fract(ph * 23.91) < 0.3;
+	bool waves_sign = !vendor && keen > 0.5 && fract(ph * 47.3) < 0.12;
+	bool wreath = fract(ph * 19.3) < 0.24 && !vendor;
+	bool sash = (fract(ph * 36.7) < 0.4 || toga) && !vendor;
+	bool prop = tag > 10.5 && tag < 12.5;
+	bool hide = (tag > 5.5 && tag < 6.5 && !wreath) || (tag > 8.5 && tag < 9.5 && !sash);
 	hide = hide || (tag > 9.5 && tag < 10.5 && !woman);
-	hide = hide || (tag > 10.5 && tag < 12.5 && !waves_sign);
-	hide = hide || (tag > 12.5 && !vendor);
+	hide = hide || (prop && !waves_sign) || (tag > 12.5 && !vendor);
+	float cheer = vendor ? 0.0 : smoothstep(0.22, 0.92, excitement) * keen;
+	float lift = cheer * (0.11 + 0.05 * beat) + 0.008 * (1.0 + beat);
+	bool legs = tag > 3.5 && tag < 4.5;
+	if ((tag > 1.5 && tag < 3.5) || prop) {
+		// Reach towards the arena instead of swinging into adjacent spectators.
+		float side = tag > 2.5 ? 1.0 : -1.0;
+		float pulse = sin(t + side * (ph * 4.0));
+		float up = clamp(cheer * (0.85 + 0.3 * pulse) + excitement * 0.12, 0.0, 1.0);
+		float angle = 0.16 + 0.14 * pulse + 2.84 * up;
+		float bend = (0.34 + 0.94 * fract(ph * 27.8)) * (1.0 - up);
+		if (waves_sign && side > 0.0) {
+			angle = 2.85 + 0.18 * beat;
+			bend = 0.0;
+		}
+		vec2 pivot = vec2(fine ? 0.405 : 0.435, 0.0);
+		// Open the foreshortened seated pose into a full reach. Keep the
+		// shoulder anchored and carry the sign with the hand.
+		float reach = waves_sign && side > 0.0 ? 1.0 : up;
+		float forearm = max(0.0, pivot.x - VERTEX.y);
+		VERTEX.x += side * min(0.05, forearm * 0.22) * reach;
+		if (fine && VERTEX.y < 0.285) {
+			vec2 elbow = vec2(0.285, 0.0);
+			vec2 rot = vec2(cos(bend), sin(bend));
+			VERTEX.yz = elbow + swing(VERTEX.yz - elbow, rot);
+			NORMAL.yz = swing(NORMAL.yz, rot);
+		}
+		VERTEX.y -= min(0.25, forearm) * 0.38 * reach;
+		vec2 rot = vec2(cos(angle), sin(angle));
+		VERTEX.yz = pivot + swing(VERTEX.yz - pivot, rot);
+		NORMAL.yz = swing(NORMAL.yz, rot);
+	}
+	// Small differences in posture and gaze break up a line of identical faces.
+	// Stay attached to the steps as the spectators rise to cheer.
+	if (legs) {
+		VERTEX.y += lift * smoothstep(0.02, 0.135, VERTEX.y);
+	} else {
+		bool head = (tag > 0.5 && tag < 1.5) || (tag > 4.5 && tag < 6.5)
+			|| (tag > 7.5 && tag < 8.5) || (tag > 9.5 && tag < 10.5) || tag > 12.5;
+		if (head) {
+			float gaze = (fract(31.7 * ph) - 0.5) * 0.46 + 0.11 * sin(t * 0.28);
+			vec2 turn = vec2(cos(gaze), sin(gaze));
+			VERTEX.xz = swing(VERTEX.xz, turn);
+			NORMAL.xz = swing(NORMAL.xz, turn);
+		}
+		float lean = 0.05 + 0.15 * fract(ph * 13.17) - 0.15 * cheer + 0.028 * beat;
+		VERTEX.z += lean * (VERTEX.y - 0.13);
+		VERTEX.y += lift;
+	}
 	if (hide) {
 		VERTEX = vec3(0.0, 0.3, 0.0);
 	}
-	VERTEX += lift;
-	vec3 tunic = toga ? vec3(0.9, 0.88, 0.82) : COLOR.rgb;
+	vec3 tunic = toga ? vec3(0.92, 0.85, 0.70) : COLOR.rgb;
+	float k = fract(ph * 17.71);
+	vec3 hair = k < 0.35 ? vec3(0.068, 0.045, 0.038) : (k < 0.65 ? vec3(0.24, 0.125, 0.064) :
+		(k < 0.8 ? vec3(0.47, 0.21, 0.092) : (k < 0.91 ? vec3(0.71, 0.49, 0.23) : vec3(0.62, 0.57, 0.51))));
+	vec3 gilt = vec3(0.96, 0.70, 0.28);
 	if (tag > 9.5 && tag < 10.5) {
-		float k = h1(ph + 0.91);
-		col = k < 0.35 ? vec3(0.05, 0.04, 0.035) : (k < 0.65 ? vec3(0.22, 0.12, 0.06) : (k < 0.8 ? vec3(0.42, 0.18, 0.08) : (k < 0.92 ? vec3(0.78, 0.62, 0.32) : vec3(0.6, 0.58, 0.55))));
+		col = hair;
 	} else if (tag > 10.5 && tag < 11.5) {
 		col = vec3(0.36, 0.24, 0.12);
 	} else if (tag > 11.5 && tag < 12.5) {
-		// The colours of the factions, and white with a red slogan.
-		float k = h1(ph + 0.37);
+		k = fract(ph * 53.61);
 		col = k < 0.3 ? vec3(0.7, 0.12, 0.08) : (k < 0.55 ? vec3(0.14, 0.26, 0.62) : (k < 0.75 ? vec3(0.18, 0.5, 0.2) : vec3(0.92, 0.88, 0.78)));
+		if (tag > 12.1) { col = gilt; }
 	} else if (tag > 12.5) {
 		col = vec3(0.5, 0.34, 0.16);
 	} else if (tag > 0.5 && tag < 1.5) {
-		col = INSTANCE_CUSTOM.rgb;
+		bool beard = !woman && fract(ph * 93.7) < 0.44;
+		col = tag > 1.1 && beard ? hair : INSTANCE_CUSTOM.rgb;
 	} else if (tag > 3.5 && tag < 4.5) {
 		float sub = fract(tag + 0.001);
 		if (!fine) {
@@ -86,20 +121,18 @@ void vertex() {
 	} else if (tag > 1.5 && tag < 3.5) {
 		col = !fine ? mix(tunic, INSTANCE_CUSTOM.rgb, 0.5) : (fract(tag + 0.001) > 0.1 ? INSTANCE_CUSTOM.rgb : tunic);
 	} else if (tag > 4.5 && tag < 5.5) {
-		float k = h1(ph + 0.91);
-		col = k < 0.35 ? vec3(0.05, 0.04, 0.035) : (k < 0.65 ? vec3(0.22, 0.12, 0.06) : (k < 0.8 ? vec3(0.42, 0.18, 0.08) : (k < 0.92 ? vec3(0.78, 0.62, 0.32) : vec3(0.6, 0.58, 0.55))));
+		col = tag > 5.1 ? mix(hair, INSTANCE_CUSTOM.rgb, 0.68) : hair;
 	} else if (tag > 5.5 && tag < 6.5) {
-		float k = h1(ph + 0.33);
-		col = k < 0.5 ? vec3(0.82, 0.68, 0.36) : (k < 0.8 ? vec3(0.25, 0.45, 0.15) : vec3(0.55, 0.1, 0.08));
+		col = fract(ph * 11.89) < 0.55 ? vec3(0.45, 0.55, 0.19) : gilt;
 	} else if (tag > 6.5 && tag < 7.5) {
 		col = vec3(0.2, 0.12, 0.06);
 	} else if (tag > 7.5 && tag < 8.5) {
 		// The eyes; the lips (.25) a darker red of the skin.
 		col = fract(tag + 0.001) > 0.1 ? INSTANCE_CUSTOM.rgb * vec3(0.66, 0.42, 0.38) : vec3(0.04, 0.03, 0.03);
 	} else if (tag > 8.5) {
-		col = toga ? vec3(0.42, 0.1, 0.38) : vec3(0.9, 0.86, 0.76);
+		col = toga ? vec3(0.55, 0.105, 0.14) : vec3(0.96, 0.83, 0.61);
 	} else {
-		col = tunic;
+		col = tag > 0.1 ? mix(tunic, gilt, 0.48) : tunic;
 	}
 	col *= shade;
 }

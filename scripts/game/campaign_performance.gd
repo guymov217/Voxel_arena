@@ -9,7 +9,7 @@ var surface := "sand"
 var ambience := ""
 var pressure := Music.Pressure.new()
 var tracks := {}
-var motif := ""
+var _rhythm_base: AudioStream
 var pending := ""
 var actor_id := -1
 var remaining := 0.0
@@ -42,7 +42,6 @@ func _init(match_, automatic: bool, show_visuals := true, play_audio := true) ->
 	var theme := String(m.arena.theme)
 	surface = Score.SURFACE.get(theme, "sand")
 	ambience = Score.AIR.get(theme, "")
-	motif = "theme" + str(clampi(floori(float(m.stage - 1) / 8.0), 0, 7))
 	reduced = bool(Save.get_value("settings", {}).get("reduced_flashes", false))
 	if audio_on and not ambience.is_empty() and not m.headless:
 		Sfx.ambience(false)
@@ -256,8 +255,20 @@ func _request() -> int:
 			count += 1
 	return maxi(level, 1 if count >= 2 else 0)
 
+## Only the first bout of each eight-stage chapter opens with its melody.
+## Pass it once to Music. A late bank load must never interrupt a battle song.
+func opening_music() -> AudioStream:
+	if not audio_on or m.story_practice or (m.stage - 1) % 8 != 0:
+		return null
+	var index := clampi(floori(float(m.stage - 1) / 8.0), 0, Score.THEMES.size() - 1)
+	return Sfx.campaign_clip("theme" + str(index))
+
 func _track(key: String, gain: float, bus: String, bpm := 0.0) -> void:
 	var player: AudioStreamPlayer = tracks.get(key)
+	if gain <= 0.0:
+		if player != null and player.playing:
+			player.stop()
+		return
 	if player == null:
 		var clip := Sfx.campaign_clip(key)
 		if clip == null:
@@ -265,16 +276,17 @@ func _track(key: String, gain: float, bus: String, bpm := 0.0) -> void:
 		player = AudioStreamPlayer.new()
 		player.stream = clip
 		player.bus = bus
-		player.volume_linear = gain
 		add_child(player)
 		tracks[key] = player
-		if bpm > 0.0:
-			player.pitch_scale = bpm / 120.0
-			var base: AudioStreamPlayer = Sfx.music.players[Sfx.music.active]
-			player.play(fmod(base.get_playback_position() * player.pitch_scale, 2.0))
-		else:
-			player.play()
 	player.volume_linear = gain
+	if player.playing:
+		return
+	if bpm > 0.0:
+		player.pitch_scale = bpm / 120.0
+		var base: AudioStreamPlayer = Sfx.music.players[Sfx.music.active]
+		player.play(fmod(base.get_playback_position() * player.pitch_scale, 2.0))
+	else:
+		player.play()
 
 func _music(dt: float) -> void:
 	var music := Sfx.music
@@ -282,13 +294,18 @@ func _music(dt: float) -> void:
 		return
 	if not ambience.is_empty():
 		_track("air_" + ambience, Sfx.volume * 0.34, "Crowd")
-	if m.over or music.state in ["victory", "defeat"]:
-		return
-	_track(motif, music.volume * 0.52, "Music")
-	# The previous scene may still be playing while the new piece renders.
-	# Wait for this exact stream before reading its beat position.
+	# Rhythm only belongs to the selected battle song. Wait through the yard
+	# fade and the optional chapter opening, then start on its actual beat.
 	var base: AudioStreamPlayer = music.players[music.active]
-	if music.piece not in Music.STATES or not base.playing or base.stream != music.cache.get(music.piece):
+	var current: AudioStream = null
+	if not m.over and music.state in ["fight", "beast", "boss", "temple", "hippodrome"] and base.playing and base.stream == music.cache.get(music.piece):
+		current = base.stream
+	if _rhythm_base != current:
+		_rhythm_base = current
+		for key in ["tension", "peak"]:
+			if tracks.has(key):
+				tracks[key].stop()
+	if current == null:
 		return
 	check_mix -= dt
 	if check_mix <= 0.0:

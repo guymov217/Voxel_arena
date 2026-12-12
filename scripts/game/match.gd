@@ -710,7 +710,7 @@ func _guest_props_gone(data) -> void:
 			_evolution_terrain.apply_packet(self, data.terrain, false)
 		if data.get("sections") is Array:
 			for row in data.sections.slice(0, 16):
-				_guest_section(row)
+				_guest_section(row, false)
 		return
 	if not (data is Array):
 		return
@@ -720,12 +720,12 @@ func _guest_props_gone(data) -> void:
 			if b != null:
 				b.away()
 
-func _guest_section(row) -> void:
+func _guest_section(row, animate := true) -> void:
 	if not row is Array or row.size() != 5 or not row[0] is int:
 		return
 	var b := ArenaMap.breakable(arena, row[0])
 	if b != null:
-		b.apply_map_state(row)
+		b.apply_map_state(row, animate)
 
 ## Whether the bout is fought on a map with places of its own to come in at (ArenaMap `spawn`): the Temple Court, the Hippodrome. Not the colosseum's round.
 func on_map() -> bool:
@@ -789,12 +789,6 @@ func _bring_in(f: Fighter, spec: Dictionary):
 		p.snap_drawing()
 	return _fighter_in(f, spec)
 
-## Training's next foe, built over the frames that follow while the fight goes on.
-func _respawn_staged(spec: Dictionary, training_: String) -> void:
-	var ne = await spawn_fighter_staged(spec)
-	if ne:
-		ne.training = training_
-
 ## Foes brought into a fight that is going on (a bout's second wave, its next round, a wave of
 ## the endless arena, of a hunt, of the party's bouts): each built over the frames that follow,
 ## out of the world until whole, one after another (spawn_fighter_staged, spawn_beast_staged),
@@ -807,6 +801,8 @@ func _respawn_staged(spec: Dictionary, training_: String) -> void:
 ## screen (the tests, the benchmark fights) every foe is built in the frame that calls for him,
 ## as before, so a fight plays out the same to the bit.
 var coming := 0
+## The opening score is chosen before the first staged opponents enter the arena.
+var opening_foes := []
 var stage_in := true        # (false: never staged)
 var stage_always := false   # (a test's: staged without a screen too, from the first frame)
 ## (The e2e's `--staged`: a game without a screen builds as one with a screen does, to see the staged builds against real guests.)
@@ -817,9 +813,8 @@ static func _has_screen() -> bool:
 func staging() -> bool:
 	return stage_in and role != "guest" and (stage_always or (not headless and _has_screen() and time > 1.0))
 
-## The yard's own people (its dummies and the keepers of its stalls: YardPlay.setup) are built over the first frames of the
-## yard, not all before its first frame: with a screen from the start (a fight's first foes are there at its first
-## frame, the yard's people need not be), on the host's or a lone player's game only.
+## Build an opening group over the first frames, including the yard's keepers,
+## campaign foes, training partners and the hunt's pack. Guests use their own queue.
 func stage_start() -> bool:
 	return stage_in and role != "guest" and (stage_always or (not headless and _has_screen()))
 
@@ -894,6 +889,8 @@ func bring_in(specs: Array, on_in := Callable(), at_start := false) -> void:
 		return
 	# The start of a game in a room waits for everyone (see `hold`): the men of the start are counted, and the world does not begin until they are all in and every guest has built them too.
 	var held_start := at_start and _hold_wanted()
+	if at_start:
+		opening_foes = specs.filter(func(s): return s.get("team") == ENEMY_TEAM)
 	if held_start:
 		_begin_hold()
 		start_coming += specs.size()
@@ -928,6 +925,8 @@ func bring_in(specs: Array, on_in := Callable(), at_start := false) -> void:
 			start_coming -= 1
 			_check_assembled()
 	coming -= left
+	if at_start:
+		opening_foes.clear()
 	if held_start and left > 0:
 		start_coming -= left
 		_check_assembled()
@@ -1053,11 +1052,17 @@ func _guest_ready_check() -> void:
 		_ready_sent = true
 		Net.send_host("ready", {})
 
-## A fighter made for `spec` (in the tree, not yet built) and how he is to be built.
-func _new_fighter(spec: Dictionary) -> Array:
-	# Pieces designed at the armourer's bench come with the spec (a guest has never seen them).
-	if spec.get("loadout") is Dictionary and spec.loadout.get("armor_defs") is Dictionary:
-		Armory.register(spec.loadout.armor_defs)
+## A staged training group reserves each bot's seed immediately after its
+## equipment roll, before drawing the next partner's kit. Do not retain that
+## seed for respawns or send it as part of the guest's spawn message.
+func _spawn_seed(spec: Dictionary) -> int:
+	if not spec.has("_training_seed"):
+		return rng.randi()
+	var reserved := int(spec._training_seed)
+	spec.erase("_training_seed")
+	return reserved
+
+func _apply_spawn_decrees(spec: Dictionary) -> void:
 	# A decree on the weapons or the bodies goes into the spec, so guests build the same man.
 	if role != "guest" and not decrees.is_empty():
 		var lo_k: String = dec.get("loadout", "")
@@ -1069,6 +1074,14 @@ func _new_fighter(spec: Dictionary) -> Array:
 		for k in dec.mods:
 			mods[k] = dec.mods[k]
 		spec.mods = mods
+
+## A fighter made for `spec` (in the tree, not yet built) and how he is to be built.
+func _new_fighter(spec: Dictionary) -> Array:
+	# Pieces designed at the armourer's bench come with the spec (a guest has never seen them).
+	if spec.get("loadout") is Dictionary and spec.loadout.get("armor_defs") is Dictionary:
+		Armory.register(spec.loadout.armor_defs)
+	if not spec.has("_training_seed"):
+		_apply_spawn_decrees(spec)
 	var f := Fighter.new()
 	add_child(f)
 	var opts := {"name": spec.name, "slot": int(spec.get("slot", entities.size())), "team": spec.team, "mods": spec.get("mods", {}), "boss": spec.get("boss", false), "bot": spec.kind == "bot"}
@@ -1116,7 +1129,7 @@ func _fighter_in(f: Fighter, spec: Dictionary) -> Dictionary:
 	var e := {"id": spec.get("id", next_id), "f": f, "kind": spec.kind, "team": spec.team, "peer": spec.get("peer", -1), "boss": spec.get("boss", false), "spec": spec}
 	next_id = maxi(next_id, e.id) + 1
 	if spec.kind == "bot":
-		e.bot = Bot.new(f, clampf(float(spec.get("diff", 0.7)), 0.1, 1.0), spec.get("personality", "standard"), rng.randi())
+		e.bot = Bot.new(f, clampf(float(spec.get("diff", 0.7)), 0.1, 1.0), spec.get("personality", "standard"), _spawn_seed(spec))
 	f.gravity = dec.gravity
 	_register(e)
 	if (spec.kind == "remote" or spec.kind == "local") and not headless:
@@ -1173,8 +1186,8 @@ func spawn_beast(spec: Dictionary):
 	return _beast_in(b, spec)
 
 ## How a beast is built for `spec`.
-func _beast_opts(spec: Dictionary) -> Dictionary:
-	return {"name": spec.get("name", Data.beasts.get(spec.beast, {}).get("name", spec.beast)), "scale": spec.scale if spec.get("scale") != null else Data.beasts.get(spec.beast, {}).get("scale", 1.0), "boss": spec.get("boss", false), "team": spec.team, "seed": rng.randi()}
+func _beast_opts(spec: Dictionary, seed_: int = -1) -> Dictionary:
+	return {"name": spec.get("name", Data.beasts.get(spec.beast, {}).get("name", spec.beast)), "scale": spec.scale if spec.get("scale") != null else Data.beasts.get(spec.beast, {}).get("scale", 1.0), "boss": spec.get("boss", false), "team": spec.team, "seed": _spawn_seed(spec) if seed_ < 0 else seed_}
 
 ## The same, brought in while a fight goes on (bring_in, training's next beast as one dies): built
 ## a part a frame, out of the world (not moving, not drawn, not struck) until it is whole, then
@@ -1182,27 +1195,69 @@ func _beast_opts(spec: Dictionary) -> Dictionary:
 ## second. The entity when it is in, null if the match went first.
 func spawn_beast_staged(spec: Dictionary):
 	var b := Beast.new()
+	if not await _build_beast_apart(b, spec):
+		return null
+	return _bring_beast_in(b, spec)
+
+func _build_beast_apart(b: Beast, spec: Dictionary, seed_: int = -1) -> bool:
 	add_child(b)
 	b.process_mode = Node.PROCESS_MODE_DISABLED
 	b.visible = false
-	var opts := _beast_opts(spec)
+	var opts := _beast_opts(spec, seed_)
 	opts.staged = true
 	await b.build_beast(spec.beast, spec.pos, spec.get("yaw", 0.0), opts)
 	if not is_instance_valid(b) or not is_inside_tree() or over or b.torso == null:
 		if is_instance_valid(b):
 			b.queue_free()
-		return null
+		return false
+	return true
+
+func _bring_beast_in(b: Beast, spec: Dictionary) -> Dictionary:
 	b.process_mode = Node.PROCESS_MODE_INHERIT
 	b.visible = true
 	for p in b.parts:
 		p.snap_drawing()
 	return _beast_in(b, spec)
 
-## Training's next beast, built over the frames that follow while the fight goes on.
-func _respawn_beast_staged(spec: Dictionary, training_: String) -> void:
-	var nb = await spawn_beast_staged(spec)
-	if nb:
-		nb.training = training_
+## Lions' Den has a fixed deadline. Predict the gate without reserving it, changing
+## the match RNG or counting a foe before the decree actually takes effect.
+var _den_lion: Beast
+var _den_ready := false
+var _den_position := Vector3.ZERO
+
+func _den_spec(pos: Vector3) -> Dictionary:
+	return {"kind": "beast", "beast": "lion", "team": ENEMY_TEAM, "pos": pos, "yaw": ArenaMap.face_middle(pos) if on_map() else PI}
+
+func _prepare_den_lion() -> void:
+	_den_ready = false
+	_den_position = Vector3(0, 0.1, 12)
+	if on_map():
+		var taken := _taken.filter(func(k): return time + lion_t - float(k.t) < MAP_PLACE_HOLD)
+		_den_position = ArenaMap.spawn_pick(_map_id, "b", 0, true, taken) + Vector3(0, 0.08, 0)
+	var lion := Beast.new()
+	_den_lion = lion
+	if await _build_beast_apart(lion, _den_spec(_den_position), 0) and lion == _den_lion:
+		_den_ready = true
+
+func _tick_den(dt: float) -> void:
+	if lion_t > dt and not is_instance_valid(_den_lion) and stage_start():
+		_prepare_den_lion()
+	lion_t -= dt
+	if lion_t > 0.0:
+		return
+	var den := map_place("b", 0, true) + Vector3(0, 0.08, 0) if on_map() else Vector3(0, 0.1, 12)
+	var spec := _den_spec(den)
+	if _den_ready and is_instance_valid(_den_lion) and den == _den_position:
+		_den_lion.reset_brain(rng.randi())
+		_bring_beast_in(_den_lion, spec)
+	else:
+		# A late build or a newly occupied gate must not delay the decree.
+		if is_instance_valid(_den_lion):
+			_den_lion.queue_free()
+		spawn_beast(spec)
+	_den_lion = null
+	_den_ready = false
+	feed.emit("Lions' Den! Here comes the Emperor's pet.")
 
 ## A built beast into the fight: what it does to the match (its breath, its stomp, its cries), and
 ## the entity.
@@ -1821,43 +1876,77 @@ func _training_tick(dt: float) -> void:
 const TRAINING_BOSSES := ["cyclops", "giant", "minotaur", "titan", "medusa", "talos"]
 func _spawn_training() -> void:
 	var who: String = training.get("enemy", "gladiator")
+	if who == "none":
+		return
+	var staged := stage_start()
+	var specs := []
+	var skill := float(training.get("difficulty", 0.5))
+	var behaviour := String(training.get("behaviour", "fights"))
 	for i in clampi(int(training.get("count", 1)), 1, 3):
 		var pos := Vector3(i * 1.5, 0.1, 5.0)
-		if who == "none":
-			break
 		var yaw := PI
 		if on_map() and not who.begins_with("foe:"):
 			# (A map: across the court from the player, by the east gate. A campaign foe has his place from enemy_spec.)
 			pos = map_place("b", i, Data.beasts.has(who))
 			pos.y = 0.1
 			yaw = ArenaMap.face_middle(pos)
-		var e
-		var skill := float(training.get("difficulty", 0.5))
+		var spec: Dictionary
 		if Data.beasts.has(who):
-			e = spawn_beast({"beast": who, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw})
-			e.f.skill = skill
+			spec = {"kind": "beast", "beast": who, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw}
 		elif who.begins_with("foe:"):
 			# A campaign foe as he comes in the campaign, his own arms and size: the giant, the
 			# Cyclops, a troll, an archer.
 			var key := who.trim_prefix("foe:")
 			# The practice Troll uses the same phase AI without acquiring
 			# boss damage resistance or the campaign's death-only victory rule.
-			var practice_boss: bool = key == "troll" and training.get("behaviour", "fights") == "fights"
-			var spec := enemy_spec({"e": key, "boss": TRAINING_BOSSES.has(key), "practice_boss": practice_boss}, 0, 1)
+			var practice_boss: bool = key == "troll" and behaviour == "fights"
+			spec = enemy_spec({"e": key, "boss": TRAINING_BOSSES.has(key), "practice_boss": practice_boss}, 0, 1)
 			if not on_map():
 				spec.pos = Vector3(i * 3.0, 0.1, 6.0 if TRAINING_BOSSES.has(key) else 5.0)
 				spec.yaw = PI
 			spec.diff = skill   # the slider, not the campaign's stage
-			e = spawn_fighter(spec)
 		else:
 			var w: String = training.get("weapon", "random")
 			if w == "random":
 				w = ["gladius", "axe", "spear", "mace"][rng.randi_range(0, 3)]
-			e = spawn_fighter({"kind": "bot", "name": "Sparring partner", "loadout": {"main": "" if w == "fists" else w, "off": ""}, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw, "diff": skill, "personality": "archer" if w == "bow" or w == "crossbow" else "standard"})
-		if e:
-			e.training = String(training.get("behaviour", "fights"))
-			if e.training != "fights":
-				e.f.boss_phase = 0   # no false alerts from a dummy's discarded AI input
+			spec = {"kind": "bot", "name": "Sparring partner", "loadout": {"main": "" if w == "fists" else w, "off": ""}, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw, "diff": skill, "personality": "archer" if w == "bow" or w == "crossbow" else "standard"}
+		if staged:
+			if spec.kind == "bot":
+				_apply_spawn_decrees(spec)
+			spec._training_seed = rng.randi()
+			specs.append(spec)
+		else:
+			# Benchmarks draw each foe's random kit and seed in their original order.
+			var e = spawn_beast(spec) if spec.kind == "beast" else spawn_fighter(spec)
+			_training_ready(e, behaviour)
+	if not specs.is_empty():
+		bring_in(specs, _training_ready.bind(behaviour), true)
+
+func _training_ready(e: Dictionary, behaviour: String) -> void:
+	if e.kind == "beast":
+		e.f.skill = float(training.get("difficulty", 0.5))
+	e.training = behaviour
+	if behaviour != "fights":
+		e.f.boss_phase = 0   # no false alerts from a dummy's discarded AI input
+
+## Keep respawns behind the first group and each other on screen, even in the
+## first second. A headless fight keeps its immediate beasts and staged fighters.
+func _respawn_training(e: Dictionary) -> void:
+	var spec: Dictionary = e.spec.duplicate()
+	spec.erase("id")
+	var behaviour := String(e.get("training", "fights"))
+	var staged := stage_start()
+	if staged:
+		coming += 1
+	var next
+	if e.kind == "beast":
+		next = await spawn_beast_staged(spec) if staged else spawn_beast(spec)
+	else:
+		next = await spawn_fighter_staged(spec)
+	if staged:
+		coming -= 1
+	if next:
+		_training_ready(next, behaviour)
 
 # ---------- The loop ----------
 
@@ -2232,12 +2321,8 @@ func _physics_process(dt: float) -> void:
 	hazards.update(dt)
 	if _map_id != "":
 		ArenaMap.tick(self, dt)
-	if lion_t > 0.0:
-		lion_t -= dt
-		if lion_t <= 0.0:
-			var den := map_place("b", 0, true) + Vector3(0, 0.08, 0) if on_map() else Vector3(0, 0.1, 12)
-			spawn_beast({"beast": "lion", "team": ENEMY_TEAM, "pos": den, "yaw": ArenaMap.face_middle(den) if on_map() else PI})
-			feed.emit("Lions' Den! Here comes the Emperor's pet.")
+	if lion_t > 0.0 and not over:
+		_tick_den(dt)
 	if role == "host":
 		_sync_loose()
 	var chars := []
@@ -4152,18 +4237,10 @@ func _check_round(dt: float) -> void:
 				remove_corpse(e)
 				continue
 			if (not e.f.alive or yielded_out(e)) and not e.get("respawned", false) and training.get("respawn", true):
+				if coming > 0 and stage_start():
+					continue
 				e.respawned = true
-				var spec: Dictionary = e.spec.duplicate()
-				spec.erase("id")
-				if e.kind == "beast":
-					if staging():
-						_respawn_beast_staged(spec, String(e.get("training", "fights")))
-					else:
-						var nb = spawn_beast(spec)
-						if nb:
-							nb.training = e.get("training", "fights")
-				else:
-					_respawn_staged(spec, String(e.get("training", "fights")))
+				_respawn_training(e)
 		_training_tick(dt)
 		return
 	if mode == "yard":

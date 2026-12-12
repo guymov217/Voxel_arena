@@ -8,7 +8,7 @@ This experiment starts on the `codex/campaign-evolution` branch from `main` at `
 2. In the yard, look at the upcoming boss and try the optional coach lesson. At the gate, compare opponents, pay and terrain. Each chapter keeps all eight distinct encounters. Slots four and eight are bosses, and the last two encounters of the boss roster are the Hydra and the Dragon.
 3. Watch for formations, an interrupted heal, a flanking attacker or a slower opponent after injury. The second wave follows its actual encounter id. Of 32 second waves, 18 retain the original opening, eight respond to a wounded first wave and six use timed arrivals. Three of those have a single reinforcement and their cards simply announce a second wave.
 4. At slots 49 and 53 the first regular card can offer the centre challenge. Use its checkbox, C or the top gamepad face button. Everyone entering a party must agree within ten seconds. Holding the 3.5 m ring for 12 of the first 20 seconds pays an additional 15% of base pay upon victory. Earlier wins require 60% of the time actually fought. Ignoring it never changes victory.
-5. Return to the coach after a boss to choose a reward. Four preferences guide the draw. Twelve skills have two ranks, with equipped slots at boss wins one, two and four. Earned, unchosen rewards wait in the profile. The trophy wall and loss reports support rematches and practice.
+5. Return to the coach after a boss to choose a reward. Specialization favors one family in future offers. It grants no combat bonus itself. Equip an unlocked skill to trigger its effect automatically when its conditions are met. When all slots are full, choose a skill to replace or save the reward for later. Twelve skills have two ranks, with equipped slots at boss wins one, two and four. Earned, unchosen rewards wait in the profile. The trophy wall and loss reports support rematches and practice.
 6. Compare the five new settings and the original Temple Court. They include forest trees, sacred fire, shallow water, ice, vents and a choice of courts for the Dragon. A falling tree and the lava event can cost a standing fighter up to six percentage points of vitality once per event, with a one-percent floor. This temporary loss leaves blood, wounds and balance untouched. Water and ice change movement.
 7. Under graphics, switch **Enhanced creature details** independently of the original character quality setting. The Nemean Lion has a sand-coloured coat, dark brown mane and a light muzzle. Sculpt cells still attach to the physical parent voxels. Sound, music, warnings and the first boss introductions can be evaluated separately.
 
@@ -25,7 +25,14 @@ Check the rules on Continue or in the yard. A saved Original run keeps its curre
 | 41 and 42 | The Frozen Lake | Brake on ice, then on a rough patch |
 | 64, laps 1 through 5 | The Dragon's Lair | The first card offers the lair. The Colosseum is also available |
 
-The original Temple Court can also appear earlier through the classic gate draw. The Shattered Temple remains loadable by its old ID for compatibility. Other regular slots rotate the unlocked courts as compatible opponents allow. The first eight encounters and the standard training selector retain their existing arenas. In a party the chosen card determines the map for everyone.
+The original Temple Court can also appear earlier through the classic gate draw. The Shattered Temple remains loadable by its old ID for compatibility. Other regular slots rotate the unlocked courts as compatible opponents allow. The first eight encounters keep their original arenas. Training opens all eight active arenas immediately, including the original Temple Court. In a party the chosen card determines the map for everyone.
+
+### What to look for in a fight
+
+* The first fight of a chapter can play a short introduction before the battle song. The crowd and combat effects remain audible during the handoff.
+* The boss gauge keeps its diamonds and attack warnings. Mid-fight phase changes no longer display text across the screen. A saved practice fight can still start at a later phase.
+* In Twilight Forest, six trees are fixed cover. The two trunks with pale bands can fall. A marked lane warns of a hazardous fall. During protected openings or a competing warning, the trunk falls without a second hazard. A stump and chips mark the cleared ground.
+* In the lair, test a high shot after each layer of a marked rock falls. The remaining base still blocks a low shot until its last layer breaks.
 
 ## Saves and rollback
 
@@ -35,7 +42,7 @@ Return to the original checkout to resume the original save. The choice **Origin
 
 ## Testing
 
-The [review team](dev/roles/README.md) covers simulation, content, presentation, play and independent review.
+The [review team](dev/roles/README.md) covers simulation, content, presentation, performance, play and independent review. The permanent court interaction test checks the eight active arenas and the retired temple, including loose props, cover, collision and routes after destruction. When changing a chunk model, run `godot --headless --path . --script res://tools/bake_map_hulls.gd` after importing the model. If the geometry hash differs at runtime the game rebuilds that piece's collision shape.
 
 ```sh
 godot --headless --path . --import

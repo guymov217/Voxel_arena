@@ -109,3 +109,91 @@ func test_stall_fits_with_one_exit_and_three_visible_rewards() -> void:
 	menu.match_ = null
 	yard.free()
 	menu.queue_free()
+
+func _has_text(parent: Node, target: String) -> bool:
+	for label in parent.find_children("*", "Label", true, false):
+		if label.text == target:
+			return true
+	return false
+
+func test_first_visit_explains_skills_and_specialization() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	var yard := Match.new()
+	yard.mode = "yard"
+	menu.match_ = yard
+	Save.data.evolution = true
+	Save.data.evolution_run = 17
+	Save.data.evo_skills = Skills.state({}, 17)
+	menu.show_screen("evo_skills")
+	t.check(_has_text(menu.panel, Loc.t("Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.")), "how to earn and activate a skill")
+	t.check(_has_text(menu.panel, Loc.t("Slots unlock at your first, second, and fourth boss wins.")), "slot milestones before the first boss")
+	t.check(_has_text(menu.panel, Loc.t("Specialization affects future reward choices only. It grants no bonus by itself.")), "preference is separate from equipment")
+	for family in Skills.STYLES:
+		t.check(_has_text(menu.panel, Loc.t(Coach.FAMILY_HINTS[family])), "family effect %s" % family)
+	t.check(menu.panel.find_children("*", "MenuButton", true, false).is_empty(), "no swap without skills")
+	menu.match_ = null
+	yard.free()
+	menu.queue_free()
+
+func test_single_pressure_card_shows_effect_without_swap_controls() -> void:
+	var body := VBoxContainer.new()
+	add_child(body)
+	var session := Session.new()
+	var personal := Skills.award({}, 17, 1, 4, "cyclops", "a".repeat(32))
+	personal.pending.clear()
+	personal.ranks = {"pressure": 1}
+	personal.equipped = ["pressure"]
+	Coach._collection(body, personal, session, false)
+	t.eq(body.get_child(-1).columns, 1, "one skill occupies the full row")
+	t.check(_has_text(body, Loc.t("Equipped")), "equipped flag")
+	t.check(_has_text(body, Coach._effect("pressure", 1)), "shows trigger and exact bonus")
+	t.check(body.find_children("*", "OptionButton", true, false).is_empty(), "no redundant selection")
+	var buttons := body.find_children("*", "Button", true, false)
+	t.eq(buttons.size(), 1, "unequip is the only action")
+	buttons[0].pressed.emit()
+	t.eq(session.last.data.equipped, false, "can remove Pressure")
+	body.free()
+
+func test_replacements_are_explicit_and_rewards_can_be_saved() -> void:
+	var body := VBoxContainer.new()
+	add_child(body)
+	var session := Session.new()
+	var personal := Skills.award({}, 17, 1, 4, "cyclops", "a".repeat(32))
+	personal.pending[0].offer = ["cover", "brace", "silver"]
+	personal.ranks = {"brace": 1, "pressure": 1}
+	personal.equipped = ["brace"]
+	Coach._collection(body, personal, session, false)
+	t.check(_has_text(body, Loc.t("Inactive · needs a working shield")), "unusable equipped skill marked")
+	t.check(_has_text(body, Loc.t("In reserve")), "spare skills marked")
+	var swaps := body.find_children("*", "MenuButton", true, false)
+	t.eq(swaps.size(), 1, "only a reserve card offers replacement")
+	var swap: PopupMenu = swaps[0].get_popup()
+	t.eq(swap.item_count, 1, "must select a replacement to equip")
+	t.check(session.last.is_empty(), "no automatic replacement")
+	swap.index_pressed.emit(0)
+	t.eq(session.last.data, {"id": "pressure", "replace": "brace", "equipped": true}, "replace chosen equipped skill")
+	Coach._offer(body, personal, session, false)
+	var options := body.get_child(-1).find_children("*", "MenuButton", true, false)
+	t.eq(options.size(), 1, "rank upgrades and cosmetics do not prompt for a replacement")
+	var choice: PopupMenu = options[0].get_popup()
+	choice.index_pressed.emit(0)
+	t.eq(session.last.data.replace, "", "keep current loadout when saving a reward")
+	choice.index_pressed.emit(1)
+	t.eq(session.last.data.replace, "brace", "choose and equip in one request")
+	t.eq(session.last.data.id, "cover", "replacement applies to this reward only")
+	body.free()
+
+func test_stale_offer_cannot_exceed_rank_two() -> void:
+	var body := VBoxContainer.new()
+	add_child(body)
+	var personal := Skills.award({}, 17, 1, 4, "cyclops", "a".repeat(32))
+	personal.pending[0].offer = ["cover", "brace", "silver"]
+	personal.ranks = {"cover": 2}
+	Coach._offer(body, personal, Session.new(), false)
+	var actions := body.find_children("*", "Button", true, false)
+	t.eq(actions[0].disabled, true, "an outdated reward cannot grant a third rank")
+	t.eq(actions[1].disabled, false, "other rewards remain available")
+	t.check(_has_text(body, Coach._effect("cover", 2)), "display stays within the catalogue")
+	body.free()

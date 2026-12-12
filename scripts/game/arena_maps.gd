@@ -117,11 +117,45 @@ const COLOSSEUM := "colosseum"
 const COLOSSEUM_NAME := "The Colosseum"
 const COLOSSEUM_RULES := "The round arena of the games, with its crowd in the stands. Nothing but the fight."
 
-## The arenas a bout can be fought in, as Training offers them: the colosseum's round first, then the maps.
+## The original campaign draw must keep its order and pool.
 static func choices() -> Array:
 	return [COLOSSEUM] + MAPS.keys()
 
-## A choice read back from a save or a start, made safe: one of `choices()`, else the colosseum.
+## Warm only the large imports while the player is choosing a bout. A new
+## choice replaces the old one. An empty id drops the preview on leaving.
+static func prefetch(id: String) -> void:
+	var models := []
+	var textures := []
+	match id:
+		"colosseum":
+			models = ["arena", "pulvinar"]
+		"temple":
+			models = ["temple_floor", "temple_front2", "fallen_column_chunks", "ludus_gate",
+				"colossus", "fallen_column", "stoa", "statue_marble_chunks", "low_wall_chunks", "altar"]
+		"hippodrome":
+			models = ["circus_floor", "circus_carceres", "circus_east", "sol_colossus", "ludus_gate",
+				"circus_stand_blue", "circus_stand_green", "circus_stand_white", "circus_stand_red",
+				"palace", "circus_awning", "aqueduct", "low_wall_chunks"]
+		"lava_cave", "dragon_lair":
+			textures = ["res://art/textures/floor_slab_albedo.webp", "res://art/textures/floor_slab_normal.webp"]
+			models = ["ludus_gate"]
+		"twilight_forest", "marsh", "frozen_lake":
+			models = ["ludus_gate", "cypress_a", "cypress_b", "umbrella_pine"]
+	if has(id):
+		textures.append("res://art/sky/night_stars.jpg")
+	VoxelArt.prefetch(models, textures)
+	preload("res://scripts/game/court_wilderness.gd").prefetch(id)
+
+## Training can visit the active courts without a campaign unlock. The
+## retired temple stays readable by ID for old saves and practice records.
+static func training_choices() -> Array:
+	var arenas := choices()
+	for id: String in EVOLUTION_MAPS:
+		if id != "ruined_temple":
+			arenas.append(id)
+	return arenas
+
+## Accept any known arena from a save or a match start, including legacy IDs.
 static func clean_choice(v) -> String:
 	var s := String(v) if v is String or v is StringName else COLOSSEUM
 	return s if has(s) else COLOSSEUM
@@ -324,10 +358,9 @@ static func dress(arena: Arena, id: String, visuals := true) -> void:
 ## The sky of a map's look: the map shader (shaders/sky_map.gdshader) with the look's colours, the noise of the clouds and the photograph of the stars of the colosseum's own.
 static func sky_material(id: String) -> ShaderMaterial:
 	var look: Dictionary = info(id).get("look", {})
-	var old := Arena.sky_material(true)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/sky_map.gdshader")
-	m.set_shader_parameter("clouds_noise", old.get_shader_parameter("clouds_noise"))
+	m.set_shader_parameter("clouds_noise", Arena.cloud_noise())
 	m.set_shader_parameter("stars", Arena.load_texture("res://art/sky/night_stars.jpg"))
 	var sk: Dictionary = look.get("sky", {})
 	for k in sk:
@@ -634,11 +667,10 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 	_prop_box(holder, obs, "offering_table", "marble", Vector3(6.4, 0, -5.4), PI, 0.92, 0.5, 1.0, visuals)
 	_prop_box(holder, obs, "fallen_column", "stone", Vector3(-10.0, 0, -3.3), 0.0, 2.35, 0.6, 1.1, visuals, 1.3)
 	_prop_box(holder, obs, "fallen_column", "stone", Vector3(10.2, 0, 3.6), 0.35, 2.35, 0.6, 1.1, visuals, 1.3)
-	for p in [Vector2(-14.3, 6.2), Vector2(14.3, -6.0), Vector2(-5.6, -10.5), Vector2(5.8, 10.3)]:
+	for p: Vector2 in TEMPLE_STELAE:
 		_prop_box(holder, obs, "stele", "stone", Vector3(p.x, 0, p.y), 0.0 if absf(p.x) < 14.0 else (-PI / 2.0 if p.x > 0 else PI / 2.0), 0.45, 0.25, 1.9, visuals)
-	# Jars in the corners of the north and south walls.
-	for a in [[Vector3(-13.6, 0, -9.6), 0.5], [Vector3(13.6, 0, 9.2), 3.4], [Vector3(-13.8, 0, 9.6), 1.9]]:
-		_prop_box(holder, obs, "amphora_stack", "clay", a[0], a[1], 0.7, 0.55, 0.9, visuals)
+	for a: Vector3 in TEMPLE_JARS:
+		_prop_box(holder, obs, "amphora_stack", "clay", Vector3(a.x, 0, a.y), a.z, 0.7, 0.55, 0.9, visuals)
 	# The braziers' stands and the heaps of rubble are solid, seen or not.
 	for p in TEMPLE_BRAZIERS:
 		_pillar(holder, obs, Vector3(p.x, 0, p.y), BRAZIER_FOOT, BRAZIER_HEIGHT)
@@ -688,8 +720,12 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 ## or over it as he does a low wall: the owner, "the things in the middle of the map are to be solid, and a man is to be able to bump into them").
 ## (Solid, they keep a man's width off the places the fighters come in at, the hill and the loose things: the four of the nine that lay on places the fighters come in at, two of them in the
 ## gates' mouths, are gone, and the rest moved a step or two or not at all.)
-const TEMPLE_RUBBLE := [[-4.8, 5.2, "rubble_a", 0.4], [7.6, 5.6, "rubble_b", 2.0], [3.7, -8.2, "rubble_a", 3.6], [-1.2, 7.8, "rubble_b", 2.6], [-8.0, -7.8, "rubble_a", 0.2]]
+const TEMPLE_RUBBLE := [[-4.8, 5.2, "rubble_a", 0.4], [7.6, 5.6, "rubble_b", 2.0], [5.2, -8.2, "rubble_a", 3.6], [-1.2, 7.8, "rubble_b", 2.6], [-8.0, -7.8, "rubble_a", 0.2]]
 const RUBBLE_SIZE := {"rubble_a": Vector3(0.8, 0.55, 0.6), "rubble_b": Vector3(0.9, 0.5, 0.55)}
+## Keep the same prop IDs. The northern jars (x, z, yaw) stand just in
+## front of the tall plinths, clear of the stelae, braziers and gate lanes.
+const TEMPLE_STELAE := [Vector2(-14.3, 3.8), Vector2(14.3, -6.0), Vector2(-5.6, -10.5), Vector2(6.6, 10.3)]
+const TEMPLE_JARS := [Vector3(-13.6, -9.6, 0.5), Vector3(8.45, 7.9, PI), Vector3(-14.3, 5.1, PI * 0.5)]
 ## The tall braziers at the Temple Court's gates, at the temple's steps and at the south wall's middle, and at the Hippodrome's gates: a stand a man runs into (a pillar of its foot's width).
 const TEMPLE_BRAZIERS := [Vector2(-13.3, 3.6), Vector2(13.3, -3.6), Vector2(-13.3, -3.6), Vector2(13.3, 3.6), Vector2(-5.6, 10.0), Vector2(5.6, 10.0), Vector2(-4.6, -10.3), Vector2(4.6, -10.3)]
 const HIPPODROME_BRAZIERS := [Vector2(-16.8, 2.6), Vector2(-16.8, -2.6), Vector2(16.8, 2.6), Vector2(16.8, -2.6)]   # (clear of the scythes' 2.9 m by the race's lane at z -6.2)
@@ -850,15 +886,8 @@ static func _hippodrome(arena: Arena, holder: Node3D, obs: Array, visuals: bool)
 		_brazier(arena, holder, Vector3(p.x, 0, p.y), 111 + int(p.x + p.y * 3.0), "brazier_tall", 3.45)
 	_backdrop_circus(arena, holder, half)
 
-## The crowd of the circus: the colosseum's own spectators (Arena._spectator_mesh, the crowd shader, so that they cheer as the fight goes), six tiers in each of the twelve bays, each faction's bays in its colour.
+## Six tiers per faction bay, using the same spectators and gestures as the bowl.
 static func _circus_crowd(arena: Arena, half: Vector2) -> void:
-	var mesh: ArrayMesh = Arena._spectator_mesh()
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/crowd.gdshader")
-	mat.set_shader_parameter("excitement", 0.2)
-	mat.set_shader_parameter("fine", false)
-	mesh.surface_set_material(0, mat)
-	arena.crowd_mat = mat
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 909
 	var skins := [Color(0.88, 0.71, 0.55), Color(0.78, 0.56, 0.37), Color(0.6, 0.39, 0.25), Color(0.43, 0.27, 0.16), Color(0.95, 0.79, 0.65)]
@@ -895,7 +924,7 @@ static func _circus_crowd(arena: Arena, half: Vector2) -> void:
 					tun.a = 0.5 if rng.randf() < 0.06 else 1.0
 					var sk: Color = skins[rng.randi_range(0, skins.size() - 1)]
 					items.append([Transform3D(basis, wp), tun, Color(sk.r, sk.g, sk.b, rng.randf())])
-	arena._crowd_part(items, mesh, Vector3.ZERO, 0.0, 0.0)
+	arena._seat_crowd(items, true)
 
 ## What stands round the circus: the blocks of flats of the city behind the stands in two rows, the palaces of the hill, the aqueduct, the Sun's colossus, towers and obelisks, cypresses between.
 static func _backdrop_circus(arena: Arena, holder: Node3D, half: Vector2) -> void:

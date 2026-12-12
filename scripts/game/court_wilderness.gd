@@ -12,6 +12,57 @@ const HERBS := [Color("#364a20"), Color("#566937"), Color("#647a3d"), Color("#7d
 static var _brush: BoxMesh
 static var _grove_meshes := {}
 
+## Three deterministic banks, independent of gameplay. A single worker
+## writes a private SurfaceTool. Only the main thread commits the result,
+## after joining the job. Rapid selection changes replace the next request.
+static var _banks := {}
+static var _wanted := ""
+static var _building := ""
+static var _surface: SurfaceTool
+static var _task := -1
+
+static func prefetch(id: String) -> void:
+	_wanted = id if id in ["twilight_forest", "marsh", "frozen_lake"] else ""
+	if _task != -1 or _wanted == "" or _banks.has(_wanted):
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return
+	_building = _wanted
+	_surface = SurfaceTool.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id + "_wilderness")
+	_task = WorkerThreadPool.add_task(_terrain.bind(_surface, ArenaMap.half_of(id), id, _noise(rng)))
+	tree.process_frame.connect(_poll)
+	tree.root.tree_exiting.connect(_finish)
+
+static func _poll() -> void:
+	if WorkerThreadPool.is_task_completed(_task):
+		_finish(_building == _wanted)
+		prefetch(_wanted)
+
+static func _finish(keep := false) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	tree.process_frame.disconnect(_poll)
+	tree.root.tree_exiting.disconnect(_finish)
+	WorkerThreadPool.wait_for_task_completion(_task)
+	if keep:
+		_banks[_building] = _commit(_surface)
+	_task = -1
+	_building = ""
+	_surface = null
+
+static func _noise(rng: RandomNumberGenerator) -> FastNoiseLite:
+	var field := FastNoiseLite.new()
+	field.seed = int(rng.randi() & 0x7fffffff)
+	field.frequency = 0.061
+	field.fractal_octaves = 4
+	return field
+
+static func _commit(surface: SurfaceTool) -> ArrayMesh:
+	surface.set_material(_land_material())
+	return surface.commit()
+
 static func build(holder: Node3D, spec: Dictionary, id: String) -> void:
 	var landscape := Node3D.new()
 	landscape.name = "WildernessScenery"
@@ -27,11 +78,14 @@ static func build(holder: Node3D, spec: Dictionary, id: String) -> void:
 	floor_mat.albedo_color = edge.darkened(0.24)
 	far_floor.material = floor_mat
 	_set_mesh(landscape, "GroundBeyondCourt", far_floor, Vector3(0, -0.09, 0))
-	var noise_ := FastNoiseLite.new()
-	noise_.seed = int(rng.randi() & 0x7fffffff)
-	noise_.frequency = 0.061
-	noise_.fractal_octaves = 4
-	_terrain(landscape, half, id, noise_)
+	var noise_ := _noise(rng)
+	if _building == id:
+		_finish(true)
+	if not _banks.has(id):
+		var surface := SurfaceTool.new()
+		_terrain(surface, half, id, noise_)
+		_banks[id] = _commit(surface)
+	_set_mesh(landscape, "ContinuousVoxelBanks", _banks[id])
 	_groves(landscape, half, id, noise_, rng)
 	_landmarks(landscape, half, id, noise_, rng)
 	_foot_of_wall(landscape, half, id, rng)
@@ -65,7 +119,7 @@ static func _point(face: Vector2, along: float, out: float, height: float) -> Ve
 
 ## One continuous heightfield wraps the court. Each cell shows only the surfaces
 ## that touch air, so the dark bedrock connects to the bank under its snow or sod.
-static func _terrain(holder: Node3D, half: Vector2, id: String, field: FastNoiseLite) -> void:
+static func _terrain(mesh: SurfaceTool, half: Vector2, id: String, field: FastNoiseLite) -> void:
 	var bounds := half + Vector2.ONE * 36.0
 	var span := Vector2i(ceili(bounds.x * 2.0 / GRID), ceili(bounds.y * 2.0 / GRID))
 	var heights := PackedFloat32Array()
@@ -74,7 +128,6 @@ static func _terrain(holder: Node3D, half: Vector2, id: String, field: FastNoise
 		for ix in span.x:
 			var at := Vector2(ix, iz) * GRID - bounds
 			heights[iz * span.x + ix] = maxf(-0.09, _relief(half, id, field, at))
-	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var frozen := id == "frozen_lake"
 	var wet := id == "marsh"
@@ -114,8 +167,6 @@ static func _terrain(holder: Node3D, half: Vector2, id: String, field: FastNoise
 					b = lower_b
 				if a.y > below + 0.001:
 					_quad(mesh, a, Vector3(a.x, below, a.z), Vector3(b.x, below, b.z), b, outward, dark)
-	mesh.set_material(_land_material())
-	_set_mesh(holder, "ContinuousVoxelBanks", mesh.commit())
 
 static func _relief(half: Vector2, id: String, field: FastNoiseLite, at: Vector2) -> float:
 	var distance := maxf(absf(at.x) - half.x, absf(at.y) - half.y)

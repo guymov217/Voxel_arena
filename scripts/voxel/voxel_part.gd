@@ -1306,6 +1306,33 @@ static var _skin_material: StandardMaterial3D
 var skin: MeshInstance3D = null
 var _skin_dirty := false
 
+## A worker can pack a new beast's voxels without touching a node. The same
+## routine is used by direct builds. Only the main thread installs the arrays.
+static func pack_voxels(voxels: Array, dims_: Vector3i) -> Dictionary:
+	var n := voxels.size()
+	var x := PackedInt32Array()
+	var y := PackedInt32Array()
+	var z := PackedInt32Array()
+	var color := PackedColorArray()
+	var living := PackedByteArray()
+	var bones := PackedByteArray()
+	var materials := PackedByteArray()
+	var organs := PackedByteArray()
+	x.resize(n); y.resize(n); z.resize(n); color.resize(n)
+	living.resize(n); bones.resize(n); materials.resize(n); organs.resize(n)
+	for i in n:
+		var v: Array = voxels[i]
+		x[i] = int(v[0]); y[i] = int(v[1]); z[i] = int(v[2])
+		var c: Color = v[3]
+		var k := _grain_at(Vector3i(x[i], y[i], z[i]), dims_)
+		color[i] = Color(clampf(c.r * k, 0.0, 1.0), clampf(c.g * k, 0.0, 1.0), clampf(c.b * k, 0.0, 1.0), 1.0)
+		bones[i] = 1 if v[4] else 0
+		materials[i] = int(v[5]) if v.size() > 5 else 8
+		organs[i] = int(v[6]) if v.size() > 6 else 0
+		living[i] = 1
+	return {"n": n, "dims": dims_, "fx": x, "fy": y, "fz": z, "colors": color,
+		"alive": living, "bone": bones, "kinds": materials, "organ": organs}
+
 ## `voxels`: [[fx, fy, fz, Color, bone, kind, organ], ...] on the fine grid (kind and organ optional).
 ## `kept`: what keeps these voxels for the next part made of the very same (a man of the same skin
 ## and colours, a beast of the same kind: Fighter.build, Beast.build_beast), or null. What is
@@ -1339,32 +1366,20 @@ func setup(owner_node: Node, d: Dictionary, voxels: Array, scale_: float, mass_:
 		ca = _v3(d.ca) * scale_
 	var n := voxels.size()
 	var pk = kept.get("packed") if kept is Dictionary else null
-	if pk is Dictionary and int(pk.n) == n and pk.dims == dims:
-		# (Copies: a packed array given is the same array, and a wound on this part would be a
-		# wound on every part made of what was kept.)
-		fx = (pk.fx as PackedInt32Array).duplicate()
-		fy = (pk.fy as PackedInt32Array).duplicate()
-		fz = (pk.fz as PackedInt32Array).duplicate()
-		colors = (pk.colors as PackedColorArray).duplicate()
-		alive = (pk.alive as PackedByteArray).duplicate()
-		bone = (pk.bone as PackedByteArray).duplicate()
-		kinds = (pk.kinds as PackedByteArray).duplicate()
-		organ = (pk.organ as PackedByteArray).duplicate()
-	else:
-		fx.resize(n); fy.resize(n); fz.resize(n); colors.resize(n); alive.resize(n); bone.resize(n); kinds.resize(n); organ.resize(n)
-		for i in n:
-			var v: Array = voxels[i]
-			fx[i] = int(v[0]); fy[i] = int(v[1]); fz[i] = int(v[2])
-			# A little grain voxel to voxel (skin, cloth and fur are never one flat colour).
-			var c: Color = v[3]
-			var k := grain(i)
-			colors[i] = Color(clampf(c.r * k, 0.0, 1.0), clampf(c.g * k, 0.0, 1.0), clampf(c.b * k, 0.0, 1.0), 1.0)
-			bone[i] = 1 if v[4] else 0
-			kinds[i] = int(v[5]) if v.size() > 5 else 8
-			organ[i] = int(v[6]) if v.size() > 6 else 0
-			alive[i] = 1
+	if not (pk is Dictionary and int(pk.n) == n and pk.dims == dims):
+		pk = pack_voxels(voxels, dims)
 		if kept is Dictionary:
-			kept["packed"] = {"n": n, "dims": dims, "fx": fx.duplicate(), "fy": fy.duplicate(), "fz": fz.duplicate(), "colors": colors.duplicate(), "alive": alive.duplicate(), "bone": bone.duplicate(), "kinds": kinds.duplicate(), "organ": organ.duplicate()}
+			kept["packed"] = pk
+	# A wound must never change the cached template or a sibling creature.
+	var shared := kept is Dictionary
+	fx = pk.fx.duplicate() if shared else pk.fx
+	fy = pk.fy.duplicate() if shared else pk.fy
+	fz = pk.fz.duplicate() if shared else pk.fz
+	colors = pk.colors.duplicate() if shared else pk.colors
+	alive = pk.alive.duplicate() if shared else pk.alive
+	bone = pk.bone.duplicate() if shared else pk.bone
+	kinds = pk.kinds.duplicate() if shared else pk.kinds
+	organ = pk.organ.duplicate() if shared else pk.organ
 	alive_count = n
 	_index_cells()
 	# Physics: the box carries the weight; inertia from the whole box, centred, so a dent never
@@ -1388,7 +1403,10 @@ func setup(owner_node: Node, d: Dictionary, voxels: Array, scale_: float, mass_:
 ## The little brightness grain voxel to voxel (skin, cloth and fur are never one flat colour on
 ## blocks); the smooth skin takes it back out.
 func grain(i: int) -> float:
-	return 1.0 + (float(hash(Vector3i(fx[i], fy[i], fz[i]) + Vector3i(dims.x, dims.y, dims.z) * 131) % 1000) / 1000.0 - 0.5) * 0.09
+	return _grain_at(Vector3i(fx[i], fy[i], fz[i]), dims)
+
+static func _grain_at(pos: Vector3i, dims_: Vector3i) -> float:
+	return 1.0 + (float(hash(pos + dims_ * 131) % 1000) / 1000.0 - 0.5) * 0.09
 
 ## The shared material of every voxel box (bodies, armour, weapons), or one with every box
 ## drawn as `force` (an armour plate's metal...).

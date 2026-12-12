@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the automated evidence checks supporting the eleven Voxel Arena review roles."""
+"""Run the automated evidence checks supporting the twelve Voxel Arena review roles."""
 from __future__ import annotations
 
 import argparse
@@ -18,10 +18,14 @@ CHECKS = {
     "core": ("campaign_tactics", "giant_damage", "giant_recovery", "disarmed_giants",
              "tactical_injuries", "contact_lifetime"),
     "content": ("campaign_evolution", "evolution_skills", "loc"),
-    "view": ("gate_screen", "story_wall", "evolution_coach", "campaign_rules_indicator"),
+    "view": ("gate_screen", "story_wall", "evolution_coach", "campaign_rules_indicator",
+             "training_layout", "campaign_report_layout"),
     "art": ("campaign_scenery", "monster_art_variants", "campaign_model_art", "campaign_wear"),
-    "audio": ("campaign_audio", "clash_sounds", "campaign_hazard_cues"),
-    "tester": ("campaign_receipt_report", "map_party", "campaign_recovery", "gate_choice"),
+    "audio": ("campaign_audio", "campaign_music_transition", "clash_sounds", "campaign_hazard_cues"),
+    "optimizer": ("map_warmup", "monster_staging", "training_staging", "training_launch",
+                  "guest_staged", "start_hold", "fps_meter"),
+    "tester": ("campaign_receipt_report", "map_party", "campaign_recovery", "gate_choice",
+               "court_interactions", "court_safety", "forest_fall", "map_spawns"),
     "playtester": ("campaign_journey", "gate_choice", "evolution_maps"),
     "reviewer": ("campaign_receipt_report", "contact_lifetime", "campaign_recovery", "lobby"),
     "art_director": ("arena_look", "campaign_scenery", "campaign_audio", "campaign_wear"),

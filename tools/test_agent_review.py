@@ -19,7 +19,9 @@ class RoleDefinitions(unittest.TestCase):
         roles = review.verify_roles()
         cards = (review.ROOT / ".codex/agents").glob("*.toml")
         self.assertEqual(set(roles), {path.stem for path in cards})
-        self.assertEqual(len(roles), 11)
+        self.assertEqual(len(roles), 12)
+        self.assertIn("map_warmup", review.CHECKS["optimizer"])
+        self.assertIn("monster_staging", review.CHECKS["optimizer"])
         self.assertTrue(all(review.CHECKS.values()))
 
 

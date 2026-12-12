@@ -3440,5 +3440,17 @@
  "Read the injury": "Зважай на поранення",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "Поранена нога скорочує крок. Поранена рука послаблює удар.",
  "Skip lesson": "Пропустити урок",
- "Growl": "Гарчання"
+ "Growl": "Гарчання",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "Здолайте боса й виберіть одну нагороду. У боях кампанії вибрані навички спрацьовують автоматично.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "Спеціалізація впливає лише на майбутні пропозиції нагород. Сама по собі вона не дає бонусів.",
+ "Blocking and stamina": "Блок і витривалість",
+ "Footwork and precise hits": "Робота ніг і точні удари",
+ "Low health and finishing blows": "Мало здоров’я й добивання",
+ "Boss openings and weak points": "Миті вразливості й слабкі місця босів",
+ "Unlocked skills": "Відкриті навички",
+ "Equipped": "Вибрано",
+ "In reserve": "У резерві",
+ "All slots are full. Choose which skill to replace.": "Усі комірки зайняті. Виберіть навичку для заміни.",
+ "Save for later": "Зберегти на потім",
+ "Choose a skill to replace": "Виберіть навичку для заміни"
 }

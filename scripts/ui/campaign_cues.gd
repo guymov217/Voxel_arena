@@ -10,16 +10,12 @@ var m
 var face: Font
 var current
 var show_intro := false
-var phase_actor
-var phase_time := 0.0
-var phase_seen := {}
 var terrain_caption := ""
 var terrain_direction := Vector2.ZERO
 var _forest: Terrain
 var _growl_until := -1.0
 var _growl_side := Vector2.ZERO
 const GROWL_HOLD := 0.9
-const PHASE_HOLD := 1.35
 
 func _init(match_, font: Font) -> void:
 	m = match_
@@ -38,36 +34,27 @@ func _exit_tree() -> void:
 		_forest = null
 	_growl_until = -1.0
 
-func _process(dt: float) -> void:
+func _process(_dt: float) -> void:
 	terrain_caption = ""
 	terrain_direction = Vector2.ZERO
 	if not is_instance_valid(m) or not is_instance_valid(m.presentation):
 		visible = false
 		return
 	show_intro = m.presentation.waiting
-	phase_time = maxf(0.0, phase_time - dt)
-	if m.over or not is_instance_valid(phase_actor) or not phase_actor.alive or phase_actor.petrified:
-		phase_time = 0.0
 	current = null
 	if not m.over and not show_intro:
 		for e in m.entities:
 			var f = e.f
 			if not is_instance_valid(f) or not f.alive or f.petrified or f.boss_phase <= 0:
 				continue
-			# A persistent shape and name also convey the phase change when the
-			# enemy plate follows a different foe, or flashes and sound are off.
-			if m.presentation.visuals_on and f.boss_phase > int(phase_seen.get(e.id, 1)):
-				phase_actor = f
-				phase_time = PHASE_HOLD
-				phase_seen[e.id] = f.boss_phase
 			if f.boss_warn_t > 0.0 and f.boss_warn_len > 0.0:
 				if current == null or f.boss_warn_t < current.boss_warn_t:
 					current = f
-	if m.over or show_intro or current != null or phase_time > 0.0:
+	if m.over or show_intro or current != null:
 		_growl_until = -1.0
 	else:
 		_terrain_warning()
-	visible = show_intro or phase_time > 0.0 or is_instance_valid(current) or terrain_caption != "" or terrain_direction != Vector2.ZERO
+	visible = show_intro or is_instance_valid(current) or terrain_caption != "" or terrain_direction != Vector2.ZERO
 	if visible:
 		queue_redraw()
 
@@ -186,8 +173,6 @@ func _draw() -> void:
 			left += "    " + Loc.t("%s  skip") % Loc.t("Space / A")
 		_panel(left, y + 60.0, Color.WHITE, 21)
 		return
-	if phase_time > 0.0 and is_instance_valid(phase_actor):
-		_phase_banner()
 	if not is_instance_valid(current):
 		if terrain_caption != "":
 			_panel(terrain_caption, size.y * 0.72, AMBER, 20)
@@ -215,23 +200,3 @@ func _arrow(aim: Vector2) -> void:
 	var edge := aim.orthogonal() * 11.0
 	draw_circle(center, 22, INK)
 	draw_colored_polygon(PackedVector2Array([center + 15 * aim, center - 9 * aim + edge, center - 9 * aim - edge]), AMBER)
-
-func _phase_banner() -> void:
-	var phase := int(phase_actor.boss_phase)
-	var tint := GOLD if phase < 3 else Color(1.0, 0.55, 0.32)
-	var y := maxf(100.0, size.y * 0.23)
-	var text := String(phase_actor.display_name) + Loc.t(" · phase %d") % phase
-	_panel(text, y, tint, 19)
-	# The diamonds match the fixed enemy plate. Keep all three in view
-	# instead of relying on a sudden change of colour to carry the cue.
-	var origin := Vector2(size.x * 0.5, y + 49)
-	draw_rect(Rect2(origin - Vector2(39, 10), Vector2(78, 21)), INK)
-	for i in 3:
-		var c := origin + Vector2(21.0 * (i - 1), 0)
-		var r := 6.0 if i + 1 == phase else 4.0
-		var diamond := PackedVector2Array([c - Vector2(r, 0), c - Vector2(0, r), c + Vector2(r, 0), c + Vector2(0, r)])
-		if i < phase:
-			draw_colored_polygon(diamond, tint)
-		else:
-			diamond.append(diamond[0])
-			draw_polyline(diamond, GOLD, 1.25, true)

@@ -843,10 +843,12 @@ static func sand_material() -> Material:
 	old.normal_scale = 0.9
 	return old
 
-## The sky: a shader with drifting clouds and the sun's glare; at night a photographed starfield.
-static func sky_material(day: bool) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/sky.gdshader")
+## All skies sample the same immutable noise. The per-arena shader holds
+## the time of day, colour, wind and cloud cover.
+static var _cloud_noise: NoiseTexture2D
+static func cloud_noise() -> NoiseTexture2D:
+	if _cloud_noise != null:
+		return _cloud_noise
 	var n := FastNoiseLite.new()
 	n.seed = 5
 	n.frequency = 0.012
@@ -857,7 +859,14 @@ static func sky_material(day: bool) -> ShaderMaterial:
 	nt.seamless = true
 	nt.generate_mipmaps = true
 	nt.noise = n
-	m.set_shader_parameter("clouds_noise", nt)
+	_cloud_noise = nt
+	return nt
+
+## The sky: a shader with drifting clouds and the sun's glare; at night a photographed starfield.
+static func sky_material(day: bool) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/sky.gdshader")
+	m.set_shader_parameter("clouds_noise", cloud_noise())
 	if day:
 		m.set_shader_parameter("night", 0.0)
 		m.set_shader_parameter("top_color", Color(0.28, 0.47, 0.78))
@@ -871,11 +880,19 @@ static func sky_material(day: bool) -> ShaderMaterial:
 		m.set_shader_parameter("stars", load_texture("res://art/sky/night_stars.jpg"))
 	return m
 
+## The same starfield and two slab textures are decoded on every return to
+## the courts otherwise. Keep just these three, never arbitrary user paths.
+static var _court_textures := {}
 ## A texture from art/: the imported resource, or (in a checkout the editor has not imported,
 ## or not this file) the image file itself.
 static func load_texture(path: String) -> Texture2D:
+	if _court_textures.has(path):
+		return _court_textures[path]
 	if imported(path):
-		return load(path)
+		var texture := load(path) as Texture2D
+		if texture != null and path in ["res://art/sky/night_stars.jpg", "res://art/textures/floor_slab_albedo.webp", "res://art/textures/floor_slab_normal.webp"]:
+			_court_textures[path] = texture
+		return texture
 	if not FileAccess.file_exists(path):
 		return null
 	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
@@ -1062,7 +1079,7 @@ func _build_walls() -> void:
 			add_child(tier)
 	_build_crowd()
 
-## A crowd of little voxel people in the stands (one MultiMesh, animated by a shader): heads,
+## A crowd of voxel people in the stands (one MultiMesh per visible section): heads,
 ## tunics, arms that go up when the fight is worth watching.
 var crowd_mat: ShaderMaterial
 var excitement := 0.2
@@ -1093,7 +1110,7 @@ static func _spectator_mesh() -> ArrayMesh:
 				st.set_uv2(Vector2(tag, face * low * shade))
 				st.add_vertex(q[idx])
 	box.call(Vector3(0, 0.3, 0), Vector3(0.14, 0.17, 0.09), 0.0, 1.0)            # tunic
-	box.call(Vector3(0, 0.6, 0), Vector3(0.09, 0.1, 0.09), 1.0, 1.0)             # head
+	box.call(Vector3(0, 0.585, 0), Vector3(0.09, 0.12, 0.09), 1.0, 1.0)          # head
 	# Arms sunk a little into the tunic at the shoulder (a centimetre off it, they hung in the air;
 	# flush, they would flicker against it).
 	box.call(Vector3(-0.175, 0.31, 0), Vector3(0.04, 0.15, 0.05), 2.0, 1.0)      # arms
@@ -1116,6 +1133,7 @@ static func _spectator_mesh() -> ArrayMesh:
 	box.call(Vector3(0.175, 0.02, 0.0), Vector3(0.012, 0.15, 0.012), 11.0, 1.0)
 	box.call(Vector3(0.175, -0.21, 0.0), Vector3(0.14, 0.09, 0.01), 12.0, 1.0)
 	box.call(Vector3(0, 0.79, 0), Vector3(0.12, 0.05, 0.12), 13.0, 1.0)
+	st.index()
 	return st.commit()
 
 ## A spectator in the fighters' own grain (the new look): small voxels instead of a dozen boxes,
@@ -1210,19 +1228,27 @@ static func _spectator_mesh_fine() -> ArrayMesh:
 			cells[e] = 8.0
 		var br: Vector3i = front.call(sx * 0.03, 0.63)
 		if br.z > -999:
-			cells[br] = 5.0
+			cells[br] = 5.25
 	var nose: Vector3i = front.call(0.0, 0.57)
 	if nose.z > -999:
 		cells[nose + Vector3i(0, 0, 1)] = 1.0
 	var mouth: Vector3i = front.call(0.0, 0.54)
 	if mouth.z > -999:
 		cells[mouth] = 8.25
+	# Alternate clean cheeks and beards in the material, without extra geometry.
+	for c: Vector3i in cells:
+		if cells[c] == 1.0 and c.y == 18 and c.z >= 0 and abs(c.x) > 0:
+			cells[c] = 1.25
+		elif cells[c] == 0.0 and c.y == 14 and c.z > 0 and abs(c.x) <= 2:
+			cells[c] = 0.25  # woven collar
 	# The arms, hanging from the shoulders where the shader turns them up: a sleeve on the upper
 	# arm, the bare forearm below it and the hand.
 	for side in [-1.0, 1.0]:
 		var tag := 2.0 if side < 0.0 else 3.0
 		var ox: float = side * 0.172
-		fill.call(Vector3(ox - 0.05, 0.3, -0.05), Vector3(ox + 0.05, 0.465, 0.05), cyl_y.call(Vector3(ox, 0, 0), 0.046, 0.3, 0.465), tag, true)
+		# The shoulder stays inside the upper sleeve throughout the arm swing.
+		fill.call(Vector3(ox - 0.07, 0.34, -0.07), Vector3(ox + 0.07, 0.46, 0.07), ell.call(Vector3(side * 0.142, 0.39, 0), Vector3(0.064, 0.064, 0.067)), 0.0, false)
+		fill.call(Vector3(ox - 0.05, 0.3, -0.05), Vector3(ox + 0.05, 0.42, 0.05), cyl_y.call(Vector3(ox, 0, 0), 0.05, 0.3, 0.42), tag, true)
 		fill.call(Vector3(ox - 0.045, 0.19, -0.045), Vector3(ox + 0.045, 0.3, 0.045), cyl_y.call(Vector3(ox, 0, 0.004), 0.036, 0.19, 0.3), tag + 0.25, true)
 		fill.call(Vector3(ox - 0.045, 0.13, -0.045), Vector3(ox + 0.045, 0.2, 0.05), ell.call(Vector3(ox, 0.165, 0.008), Vector3(0.033, 0.042, 0.04)), tag + 0.25, true)
 	# Sitting: the thighs out in front, the shins down to the step, sandals.
@@ -1250,16 +1276,22 @@ static func _spectator_mesh_fine() -> ArrayMesh:
 	var long_hair := func(p: Vector3) -> bool:
 		return absf(p.x) <= 0.078 and p.z <= -0.045 and p.z >= -0.115 and Vector2(p.x / 0.08, (p.z + 0.06) / 0.06).length() <= 1.25
 	fill.call(Vector3(-0.09, 0.44, -0.13), Vector3(0.09, 0.64, -0.03), long_hair, 10.0, false)
-	# A hat: a brim and a crown.
-	fill.call(Vector3(-0.15, 0.7, -0.15), Vector3(0.15, 0.735, 0.15), cyl_y.call(Vector3.ZERO, 0.135, 0.7, 0.735), 6.0, false)
-	fill.call(Vector3(-0.09, 0.735, -0.09), Vector3(0.09, 0.8, 0.09), cyl_y.call(Vector3.ZERO, 0.078, 0.735, 0.8), 6.0, false)
+	# A low wreath around the hairline, with a raised pair of leaves at the temples.
+	var wreath := func(p: Vector3) -> bool:
+		var radius := Vector2(p.x, p.z).length()
+		return radius >= 0.086 and radius < 0.122 and (p.y < 0.68 or (absf(p.x) > 0.07 and p.z > 0))
+	fill.call(Vector3(-0.12, 0.66, -0.12), Vector3(0.12, 0.69, 0.12), wreath, 6.0, false)
 	# A sign on a stick hanging from the right hand, and a vendor's basket on the head.
-	var any := func(_p: Vector3) -> bool:
-		return true
 	var basket := func(p: Vector3) -> bool:
 		return Vector2(p.x, p.z).length() <= 0.12 - 0.25 * maxf(0.0, 0.76 - p.y)
 	fill.call(Vector3(0.15, -0.13, -0.02), Vector3(0.2, 0.14, 0.02), cyl_y.call(Vector3(0.172, 0, 0), 0.014, -0.13, 0.14), 11.0, false)
-	fill.call(Vector3(0.03, -0.3, -0.015), Vector3(0.31, -0.12, 0.015), any, 12.0, false)
+	# The pennant is one layer of voxels. Both sides carry a gilt diamond.
+	for x in range(-4, 5):
+		for y in range(-3, 4):
+			if abs(x) == 4 and abs(y) == 3:
+				continue
+			var gilt := absi(x) + absi(y) == 2 or absi(x) == 4
+			cells[Vector3i(6 + x, -7 + y, 0)] = 12.25 if gilt else 12.0
 	fill.call(Vector3(-0.13, 0.74, -0.13), Vector3(0.13, 0.84, 0.13), basket, 13.0, false)
 	return _voxel_crowd_mesh(cells, V)
 
@@ -1344,9 +1376,11 @@ static func _voxel_crowd_mesh(cells: Dictionary, V: float) -> ArrayMesh:
 					st.set_color(Color(1, 1, 1))
 					st.set_uv2(Vector2(float(key[0]), float(key[1])))
 					st.add_vertex(q[idx])
+	st.index()
 	return st.commit()
 
-static var _fine_mesh: ArrayMesh = null
+static var _fine_mesh: ArrayMesh
+static var _box_mesh: ArrayMesh
 ## The crowd in the fine grain unless the men are drawn as the classic blocks (Options, Graphics;
 ## low graphics).
 static func fine_crowd() -> bool:
@@ -1370,23 +1404,10 @@ static func _seat_free(a: float, rr: float) -> bool:
 	return true
 
 func _build_crowd() -> void:
-	var fine := fine_crowd()
-	var mesh: ArrayMesh
-	if fine:
-		if _fine_mesh == null:
-			_fine_mesh = _spectator_mesh_fine()
-		mesh = _fine_mesh.duplicate()
-	else:
-		mesh = _spectator_mesh()
-	crowd_mat = ShaderMaterial.new()
-	crowd_mat.shader = load("res://shaders/crowd.gdshader")
-	crowd_mat.set_shader_parameter("excitement", 0.2)
-	crowd_mat.set_shader_parameter("fine", fine)
-	mesh.surface_set_material(0, crowd_mat)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var skins := [Color(0.88, 0.71, 0.55), Color(0.78, 0.56, 0.37), Color(0.6, 0.39, 0.25), Color(0.43, 0.27, 0.16), Color(0.95, 0.79, 0.65)]
-	var tunics := [Color(0.85, 0.82, 0.74), Color(0.62, 0.15, 0.12), Color(0.2, 0.3, 0.55), Color(0.75, 0.6, 0.3), Color(0.35, 0.45, 0.25), Color(0.5, 0.3, 0.55), Color(0.9, 0.9, 0.86)]
+	var tunics := [Color("d8c099"), Color("ad3c24"), Color("365473"), Color("ba8849"), Color("687347"), Color("853d40"), Color("f1dec1")]
 	var list := []
 	for t in 6:
 		var rr := RADIUS + 1.4 + t * 1.3
@@ -1396,14 +1417,14 @@ func _build_crowd() -> void:
 		for i in n:
 			if rng.randf() < 0.18:
 				continue
-			var a := float(i) / n * TAU + rng.randf() * 0.012
+			var a := float(i) / n * TAU + rng.randf_range(-0.032, 0.032) / rr
 			var sc := 1.1 + rng.randf() * 0.15
 			if voxel and not _seat_free(a, rr):
 				continue
 			# Facing the sand (the mesh looks along +z).
-			var basis := Basis(Vector3.UP, a + PI).scaled(Vector3.ONE * sc)
+			var basis := Basis(Vector3.UP, a + PI + sin(i * 4.3 + t) * 0.12).scaled(Vector3.ONE * sc)
 			var tun: Color = tunics[rng.randi_range(0, tunics.size() - 1)]
-			tun = tun.lerp(Color.from_hsv(rng.randf(), 0.5, 0.6), 0.25)
+			tun = tun * rng.randf_range(0.82, 1.0)
 			# (The colour's alpha is who he is, for the shader: 1 the common crowd, 0.5 a citizen in
 			# his toga, white with a purple stripe, mostly in the two lowest tiers.)
 			tun.a = 0.5 if rng.randf() < (0.3 if t < 2 else 0.05) else 1.0
@@ -1426,49 +1447,70 @@ func _build_crowd() -> void:
 			var vt := Color(0.62, 0.48, 0.3, 0.25)
 			var vs := skins[k % skins.size()] as Color
 			list.append([Transform3D(vb, Vector3(p.x, 2.6 + t * 0.7 - 0.05, p.y)), vt, Color(vs.r, vs.g, vs.b, fposmod(k * 0.137, 1.0))])
-	if not fine:
-		# (The boxes themselves: they cast the crowd's shadow as they always did.)
-		_crowd_part(list, mesh, Vector3.ZERO, 0.0, 0.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	else:
-		# Near the eye, each spectator in the fine grain; further off than CROWD_NEAR the boxes, which
-		# show as much from there (the fine ones everywhere drew 1.4 times the frame's time with no
-		# graphics card). The stands in CROWD_SECTORS, each its own pair, measured from its middle.
-		var box := _spectator_mesh()
-		crowd_far_mat = crowd_mat.duplicate()
-		crowd_far_mat.set_shader_parameter("fine", false)
-		box.surface_set_material(0, crowd_far_mat)
-		var groups := {}
-		for e in list:
-			var o: Vector3 = (e[0] as Transform3D).origin
-			var k := int(floorf((atan2(o.x, o.z) + PI) / TAU * CROWD_SECTORS)) % CROWD_SECTORS
-			if not groups.has(k):
-				groups[k] = []
-			groups[k].append(e)
-		for k in groups:
-			var g: Array = groups[k]
-			var c := Vector3.ZERO
-			for e in g:
-				c += (e[0] as Transform3D).origin
-			c /= float(g.size())
-			_crowd_part(g, mesh, c, 0.0, CROWD_NEAR)
-			var far := _crowd_part(g, box, c, CROWD_NEAR, 0.0)
-			# The crowd's shadow is cast by its boxes, near or far: each man of it drawn again into
-			# the sun's shadow in all his faces was a million triangles a frame, a quarter of a
-			# fight's, for a shadow that could not be told from the boxes' on the stands (#130).
-			var sh := MultiMeshInstance3D.new()
-			sh.multimesh = far.multimesh
-			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			sh.position = c
-			add_child(sh)
+	_seat_crowd(list)
 	_build_upper()
 
 const CROWD_NEAR := 26.0
 const CROWD_SECTORS := 16
+const CIRCUS_NEAR := 16.0
 var crowd_far_mat: ShaderMaterial
+
+## Both venues share immutable geometry. Excitement belongs to each arena,
+## including when the menu and the game have separate arenas in memory.
+func _seat_crowd(items: Array, circus := false) -> void:
+	var fine := fine_crowd()
+	if _box_mesh == null:
+		_box_mesh = _spectator_mesh()
+	crowd_mat = ShaderMaterial.new()
+	crowd_mat.shader = preload("res://shaders/crowd.gdshader")
+	crowd_mat.set_shader_parameter("excitement", excitement)
+	crowd_mat.set_shader_parameter("fine", fine)
+	if not fine:
+		var low := _crowd_part(items, _box_mesh, Vector3.ZERO, 0.0, 0.0)
+		low.material_override = crowd_mat
+		if not circus:
+			low.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		return
+	if _fine_mesh == null:
+		_fine_mesh = _spectator_mesh_fine()
+	crowd_far_mat = crowd_mat.duplicate()
+	crowd_far_mat.set_shader_parameter("fine", false)
+	# The long stands have six bays per side. The shorter range here keeps
+	# the opposite side inexpensive even from the centre of the racetrack.
+	var radius := CIRCUS_NEAR if circus else CROWD_NEAR
+	var groups := {}
+	for item in items:
+		var o: Vector3 = (item[0] as Transform3D).origin
+		var k: int
+		if circus:
+			k = floori((o.x + 18.0) / 6.0) + (6 if o.z > 0 else 0)
+		else:
+			k = floori((atan2(o.x, o.z) + PI) / TAU * CROWD_SECTORS) % CROWD_SECTORS
+		if not groups.has(k):
+			groups[k] = []
+		groups[k].append(item)
+	for section: Array in groups.values():
+		var c := Vector3.ZERO
+		for item in section:
+			c += (item[0] as Transform3D).origin
+		c /= float(section.size())
+		var near := _crowd_part(section, _fine_mesh, c, 0.0, radius)
+		near.material_override = crowd_mat
+		var far := _crowd_part(section, _box_mesh, c, radius, 0.0)
+		far.material_override = crowd_far_mat
+		# Keep the existing lightweight shadow pass in the bowl. The circus
+		# has baked stand shading and no extra spectator shadow pass.
+		if not circus:
+			var sh := MultiMeshInstance3D.new()
+			sh.multimesh = far.multimesh
+			sh.material_override = crowd_far_mat
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			sh.position = c
+			add_child(sh)
 
 ## One MultiMesh of spectators (`items`: [transform, tunic, custom]) drawn with `mesh`, placed at
 ## `at` (the instances relative to it), seen from `begin` m to `end` m off (0: no limit). Casting no
-## shadow: the boxes cast the crowd's (_build_crowd).
+## shadow by default. The bowl uses a separate proxy in _seat_crowd.
 func _crowd_part(items: Array, mesh: Mesh, at: Vector3, begin: float, end: float) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

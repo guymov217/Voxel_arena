@@ -3440,5 +3440,17 @@
  "Read the injury": "Учитывай ранения",
  "A hurt leg shortens the step. A hurt arm weakens the swing.": "Раненая нога укорачивает шаг. Раненая рука ослабляет удар.",
  "Skip lesson": "Пропустить урок",
- "Growl": "Рычание"
+ "Growl": "Рычание",
+ "Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.": "Победите босса и выберите одну награду. В боях кампании выбранные навыки срабатывают автоматически.",
+ "Specialization affects future reward choices only. It grants no bonus by itself.": "Специализация влияет только на будущий выбор наград. Сама по себе она не даёт бонусов.",
+ "Blocking and stamina": "Блок и выносливость",
+ "Footwork and precise hits": "Работа ног и точные удары",
+ "Low health and finishing blows": "Мало здоровья и добивания",
+ "Boss openings and weak points": "Моменты уязвимости и слабые места боссов",
+ "Unlocked skills": "Открытые навыки",
+ "Equipped": "Выбран",
+ "In reserve": "В резерве",
+ "All slots are full. Choose which skill to replace.": "Все ячейки заняты. Выберите навык для замены.",
+ "Save for later": "Оставить на потом",
+ "Choose a skill to replace": "Выберите навык для замены"
 }
