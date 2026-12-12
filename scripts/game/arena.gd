@@ -90,15 +90,18 @@ var torches: Array = []
 ## Low is what the oldest machines can draw; ultra lets light bounce off the sand.
 static func apply_quality(e: Environment, sun_: DirectionalLight3D, q: String) -> void:
 	var lv: int = {"low": 0, "medium": 1, "high": 2, "ultra": 3}.get(q, 2)
-	e.ssao_enabled = lv >= 1
+	# Keep the selected model quality independent of the graphics backend.
+	# Compatibility and Mobile do not implement the Forward+ lighting passes.
+	var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
+	e.ssao_enabled = forward_plus and lv >= 1
 	e.ssao_radius = 1.0
 	e.ssao_intensity = 2.8
 	e.ssao_power = 1.6
 	e.ssao_light_affect = 0.15
 	e.ssao_detail = 0.6
-	e.ssil_enabled = lv >= 2
+	e.ssil_enabled = forward_plus and lv >= 2
 	e.ssil_intensity = 0.8
-	e.sdfgi_enabled = lv >= 3
+	e.sdfgi_enabled = forward_plus and lv >= 3
 	e.sdfgi_use_occlusion = true
 	e.sdfgi_energy = 0.8
 	e.sdfgi_cascades = 4
@@ -108,7 +111,7 @@ static func apply_quality(e: Environment, sun_: DirectionalLight3D, q: String) -
 	e.glow_bloom = 0.04
 	e.glow_hdr_threshold = 1.1
 	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	e.volumetric_fog_enabled = lv >= 2
+	e.volumetric_fog_enabled = forward_plus and lv >= 2
 	e.volumetric_fog_density = 0.0035   # air enough for the sun to show in, shafts through the arcade (more washed the colours out, user)
 	e.volumetric_fog_albedo = Color(0.85, 0.76, 0.6)
 	e.volumetric_fog_anisotropy = 0.6

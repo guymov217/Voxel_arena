@@ -41,11 +41,12 @@ godot --headless --fixed-fps 120 --path . -- --test test_campaign_,test_evolutio
 python3 tools/campaign_agent.py --critic --bouts 13 --court twilight_forest --rules evolution --pilots fast --first-seed 3 --seconds 27 --run /tmp/forest.log
 NET_MAP_EVOLUTION=1 NET_MAP_RECOVER=1 NET_LAG=80 NET_LOSS=2 sh tools/net_map_check.sh temple
 COURT_ONLY=temple,marsh sh tools/court_gallery.sh
+COURT_MATCHES=1 sh tools/court_gallery.sh
 BENCH_ARENA=ruined_temple BENCH_COLLAPSE=1 sh tools/host_bench.sh
 BENCH_ARENA=twilight_forest BENCH_COLLAPSE=1 sh tools/render_load.sh
 E2E=full sh run_tests.sh
 ```
 
-The gallery creates a fresh temporary output folder and prints its location. It uses Godot Compatibility at 960 × 540 and needs a display or xvfb-run. Omit COURT_ONLY to include the Colosseum, the original Temple Court and all five new environments plus the legacy ruined sanctuary. The two views are matched for comparing scale and surface detail.
+The gallery creates a fresh temporary output folder and prints its location. It uses Godot Compatibility and needs a display or xvfb-run. Omit COURT_ONLY to include the Colosseum, the original Temple Court and all five new environments plus the legacy ruined sanctuary. The two views are matched for comparing scale and surface detail. The scenery-only pass uses Low at 960 × 540. For character review, use COURT_MATCHES=1 to capture the real stage 25 and stage 9 alternate encounters with the gameplay camera at 1280 × 720 on High. This pass checks for the native core, smooth geometry and detailed fighters and refuses coarse fallbacks. Low without an explicit Characters selection uses the older Strong model. Both passes use Compatibility for software rendering, so Forward+ effects such as volumetric fog are absent.
 
 For debug builds, use a comma-separated value such as `VA_EVOLUTION_OFF=ai,terrain godot --path .`. The available names are `models`, `ai`, `injuries`, `waves`, `ring`, `skills`, `arenas`, `terrain`, `audio`, `presentation` and `story`. Debug launches with these switches write an isolated profile. Local gameplay overrides are ignored in multiplayer. See [campaign pilots](../tools/campaign_agent.md) for comparisons and definitions. Before release, inspect engine output as well as test totals, check the mammoth counter and loss of tusks, profile on target hardware and play with human participants.

@@ -16,7 +16,7 @@ func build(arena_: Node, day: bool, quality: String) -> void:
 	var lv: int = {"low": 0, "medium": 1, "high": 2, "ultra": 3}.get(quality, 2)
 	_motes(day, [60, 140, 240, 320][lv])
 	_wisps(day, [10, 24, 40, 56][lv])
-	if lv >= 2:
+	if lv >= 2 and RenderingServer.get_current_rendering_method() == "forward_plus":
 		_haze(day)
 	if day:
 		_birds(4 if lv == 0 else 7)
