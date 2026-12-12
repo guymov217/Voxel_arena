@@ -180,6 +180,8 @@ var _map_id := ""          # the map the arena is ("" for the colosseum's round)
 var props_gone: Array = []  # the numbers of the map's props broken so far (ArenaMap.breakables_of: told to one who joins late)
 var _evolution_terrain = null
 var _evolution_sections := {}
+var _timber := {}          # pid -> tree controller, which outlives the standing Breakable
+var _timber_last := {}     # pid -> last pose row sent by host or accepted by guest
 var _taken := []           # the map's places given out in the last seconds ([{p, r, t}]: map_place): who comes in with others is not put on them
 const MAP_PLACE_HOLD := 3.0
 var modes: Modes = null
@@ -480,12 +482,17 @@ func _setup(opts: Dictionary) -> void:
 			(b as Breakable).diagnostic_fixed = true
 	_evolution_terrain = arena.get_meta("evolution_terrain") if arena.has_meta("evolution_terrain") else null
 	_evolution_sections.clear()
-	if role != "guest":
-		for b in ArenaMap.breakables_of(arena):
-			(b as Breakable).hit.connect(_on_prop_hit)
-			(b as Breakable).broke.connect(_on_prop_broke)
-			if b.has_meta("map_fall"):
-				(b as Breakable).map_fall = _request_evolution_fall
+	_timber.clear()
+	_timber_last.clear()
+	for b: Breakable in ArenaMap.breakables_of(arena):
+		if is_instance_valid(b.timber):
+			_timber[b.pid] = b.timber
+		if role == "guest":
+			continue
+		b.hit.connect(_on_prop_hit)
+		b.broke.connect(_on_prop_broke)
+		if b.has_meta("map_fall"):
+			b.map_fall = _request_evolution_fall
 	if bool(opts.get("props", false)) and role != "guest" and not NO_PROP_MODES.has(mode) and not bool(opts.get("tutorial", false)) and not attract:
 		_spawn_props()
 	lion_t = 5.0 if dec.lions else -1.0
@@ -660,6 +667,7 @@ func _guest_prop(data) -> void:
 			return
 		match data.get("k"):
 			"section": _guest_section(data.get("row"))
+			"timber": _guest_timber(data.get("row"))
 			"terrain": _evolution_terrain.apply_packet(self, data)
 			"forest_cue": _evolution_terrain.forest_cue(self, data.get("p"))
 		return
@@ -669,7 +677,7 @@ func _guest_prop(data) -> void:
 		if not (data[k] is float or data[k] is int) or not is_finite(float(data[k])):
 			return
 	var b := ArenaMap.breakable(arena, int(data[0]))
-	if b == null:
+	if b == null or _timber.has(b.pid):
 		return
 	var h := ArenaMap.half_of(_map_id) + Vector2(8.0, 8.0)
 	var at := Vector3(clampf(float(data[1]), -h.x, h.x), clampf(float(data[2]), -2.0, 30.0), clampf(float(data[3]), -h.y, h.y))
@@ -711,21 +719,89 @@ func _guest_props_gone(data) -> void:
 		if data.get("sections") is Array:
 			for row in data.sections.slice(0, 16):
 				_guest_section(row, false)
+		# A falling trunk only has a proxy once its cut section is restored.
+		if data.get("timber") is Array:
+			for row in data.timber.slice(0, _timber.size()):
+				_guest_timber(row, true)
 		return
 	if not (data is Array):
 		return
 	for v in (data as Array).slice(0, 256):
 		if v is int or v is float:
 			var b := ArenaMap.breakable(arena, int(v))
-			if b != null:
+			if b != null and not _timber.has(b.pid):
 				b.away()
 
 func _guest_section(row, animate := true) -> void:
-	if not row is Array or row.size() != 5 or not row[0] is int:
+	if not row is Array or row.size() not in [5, 8] or not row[0] is int:
 		return
 	var b := ArenaMap.breakable(arena, row[0])
 	if b != null:
 		b.apply_map_state(row, animate)
+
+## The host alone solves the trunk's motion. A dropped pose is replaced by
+## the next one. The resting pose is reliable, even if it is the first pose.
+const TIMBER_EVERY := 8  # 15 Hz at 120 physics ticks per second
+const TIMBER_REFRESH := 120  # one second for a trunk temporarily lodged on a fighter
+
+func _timber_row(pid: int) -> Array:
+	var tree = _timber[pid]
+	if not is_instance_valid(tree) or not is_instance_valid(tree.log):
+		return []
+	var body: RigidBody3D = tree.log
+	return [pid, tick, body.global_transform, body.freeze]
+
+func _sync_timber() -> void:
+	if tick % TIMBER_EVERY != 0 or Net.peers.is_empty():
+		return
+	for pid in _timber:
+		var previous = _timber_last.get(pid)
+		if previous != null and previous[3]:
+			continue
+		var row := _timber_row(pid)
+		if row.is_empty():
+			continue
+		# Compare with the last transmitted pose so small movements accumulate.
+		# Refresh even an identical pose to recover from packet loss.
+		if previous != null and not row[3] and tick - previous[1] < TIMBER_REFRESH:
+			var old: Transform3D = previous[2]
+			var pose: Transform3D = row[2]
+			if (pose.origin.distance_squared_to(old.origin) < 0.005 * 0.005
+					and pose.basis.x.distance_squared_to(old.basis.x) < 0.002 * 0.002
+					and pose.basis.y.distance_squared_to(old.basis.y) < 0.002 * 0.002):
+				continue
+		Net.send_all("mapb", {"k": "timber", "map": _map_id, "row": row}, row[3])
+		_timber_last[pid] = row
+
+func _evolution_prop_snapshot() -> Dictionary:
+	var data := {"map": _map_id, "sections": _evolution_sections.values(), "terrain": _evolution_terrain.packet()}
+	if not _timber.is_empty():
+		data.timber = []
+		for pid in _timber:
+			var row := _timber_row(pid)
+			if not row.is_empty():
+				data.timber.append(row)
+	return data
+
+func _guest_timber(row, joining := false) -> void:
+	if role != "guest" or not row is Array or row.size() != 4 or not row[0] is int or not row[1] is int or not row[2] is Transform3D or not row[3] is bool:
+		return
+	var pid: int = row[0]
+	var tree = _timber.get(pid)
+	if not is_instance_valid(tree) or not is_instance_valid(tree.log):
+		return
+	var step: int = row[1]
+	var previous = _timber_last.get(pid)
+	if step < 0 or step > 0x7fffffff or (previous != null and (previous[3] or step <= previous[1])):
+		return
+	var pose: Transform3D = row[2]
+	var limit := ArenaMap.half_of(_map_id) + Vector2(3, 3)
+	if not pose.is_finite() or absf(pose.origin.x) > limit.x or absf(pose.origin.z) > limit.y or pose.origin.y < -2.0 or pose.origin.y > 30.0:
+		return
+	if not pose.basis.is_conformal() or not is_equal_approx(pose.basis.determinant(), 1.0):
+		return
+	_timber_last[pid] = row
+	tree.receive_pose(pose, joining or row[3], row[3])
 
 ## Whether the bout is fought on a map with places of its own to come in at (ArenaMap `spawn`): the Temple Court, the Hippodrome. Not the colosseum's round.
 func on_map() -> bool:
@@ -1396,7 +1472,7 @@ func _send_world_to(id: int, resuming := false) -> void:
 				spawn["resume_status"] = e.f.status_packed()
 			Net.send_to(id, "spawn", spawn)
 	if _evolution_terrain != null:
-		Net.send_to(id, "mapb_all", {"map": _map_id, "sections": _evolution_sections.values(), "terrain": _evolution_terrain.packet()})
+		Net.send_to(id, "mapb_all", _evolution_prop_snapshot())
 	elif ArenaMap.MAPS.has(_map_id):
 		var state := _classic_prop_snapshot()
 		if not state.hurt.is_empty() or not state.gone.is_empty():
@@ -2325,6 +2401,8 @@ func _physics_process(dt: float) -> void:
 		_tick_den(dt)
 	if role == "host":
 		_sync_loose()
+		if not _timber.is_empty():
+			_sync_timber()
 	var chars := []
 	for x in entities:
 		if is_instance_valid(x.f):

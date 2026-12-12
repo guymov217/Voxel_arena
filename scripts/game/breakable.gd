@@ -89,6 +89,7 @@ var _ep_peak := 0.0
 var _last_sound := -9.0          # (the clock's seconds: a sound is thinned out by it, and nothing else is)
 var _pieces_of: Node = null      # where the pieces are put (the map's holder)
 var map_fall: Callable
+var timber: Node3D
 var diagnostic_fixed := false
 var _map_revision := 0
 var _map_phase := 0              # 0 standing, 1 warned fall, 2 removed
@@ -225,13 +226,18 @@ func struck(at: Vector3, J: float, dir: Vector3) -> bool:
 func _map_struck(at: Vector3, J: float, dir: Vector3) -> bool:
 	if _map_phase != 0 or not is_finite(J):
 		return false
-	hp = maxf(0.0, hp - J * J * DAMAGE_K)
+	if is_instance_valid(timber):
+		if not at.is_finite() or not dir.is_finite():
+			return false
+		timber.chip(self, at, J, dir)
+		dir = timber.direction
+	else:
+		hp = maxf(0.0, hp - J * J * DAMAGE_K)
 	_map_revision += 1
 	if hp <= 0.0:
 		_map_phase = 1 if map_fall.is_valid() and map_fall.call(self, dir) else 2
 		if _map_phase == 2:
-			Collapse.release(self)
-			away()
+			_release_cover(true)
 	elif not has_meta("map_fall"):
 		var previous := _map_sections
 		_map_sections = 2 if hp < hp_max * 0.34 else (1 if hp < hp_max * 0.67 else 0)
@@ -248,20 +254,30 @@ func finish_map_fall() -> void:
 	_map_revision += 1
 	_map_phase = 2
 	var at := global_position
-	# If a hazard was cancelled during its warning, the visual still belongs to us.
-	Collapse.release(self)
-	away()
+	_release_cover(true)
 	hit.emit(self, at, 0.0, Vector3.ZERO)
 
+func _release_cover(animate: bool) -> void:
+	if is_instance_valid(timber):
+		timber.release(self)
+	else:
+		Collapse.release(self, -1.0, animate)
+	away()
+
 func map_state() -> Array:
-	return [pid, _map_revision, snappedf(hp, 0.01), _map_phase, _map_sections]
+	var row := [pid, _map_revision, snappedf(hp, 0.01), _map_phase, _map_sections]
+	if is_instance_valid(timber):
+		row.append_array([timber.mask, timber.band, timber.direction])
+	return row
 
 func apply_map_state(row: Array, animate := true) -> void:
-	if not has_meta("map_sectional") or broken or row.size() != 5 or row[0] != pid:
+	if not has_meta("map_sectional") or broken or row.size() != (8 if is_instance_valid(timber) else 5) or row[0] != pid:
 		return
 	if not row[1] is int or row[1] <= _map_revision or not (row[2] is float or row[2] is int) or not is_finite(float(row[2])):
 		return
 	if not row[3] is int or row[3] not in [0, 1, 2] or not row[4] is int or row[4] not in [0, 1, 2]:
+		return
+	if is_instance_valid(timber) and not timber.restore(self, row, animate):
 		return
 	_map_revision = row[1]
 	hp = clampf(float(row[2]), 0.0, hp_max)
@@ -269,8 +285,7 @@ func apply_map_state(row: Array, animate := true) -> void:
 	var previous := _map_sections
 	_map_sections = row[4]
 	if _map_phase == 2:
-		Collapse.release(self, -1.0, animate)
-		away()
+		_release_cover(animate)
 	else:
 		_map_look(previous, animate)
 

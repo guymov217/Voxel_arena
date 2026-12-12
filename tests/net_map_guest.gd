@@ -98,6 +98,11 @@ func _matches(data: Dictionary) -> bool:
 		var cover := ArenaMap.breakable(m.arena, int(row[0]))
 		if (cover == null and row[3] != 2) or (cover != null and cover.map_state() != row):
 			exact = false
+	if m._map_id == "twilight_forest":
+		var last = m._timber_last.get(data.get("log_pid"))
+		var settled: bool = last != null and last[3] and last[2].is_equal_approx(data.log_pose)
+		print("GUEST final log pose and settled flag match=", settled)
+		exact = exact and settled
 	print("GUEST map ", m._map_id, " breakables ", all.size(), " loose things ", props, "; gone=", gone_ok, " hurt=", hurt_ok, " exact=", exact)
 	var cover_ok: bool = gone_ok and hurt_ok and (data.get("gone", []) as Array).size() >= 1
 	if m._map_id in ["marsh", "lava_cave", "frozen_lake"]:

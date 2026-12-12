@@ -116,8 +116,14 @@ func _exercise(m: Match, id: String, b: Breakable) -> void:
 	await _steps(4)
 	t.check(ArenaMap.breakable(m.arena, pid) == null and not is_instance_valid(b), context + " is removed")
 	t.eq(m.props_gone.count(pid), 1, context + " single removal in match state")
-	t.check(not m._map_obs.has(mark) and m._map_obs.size() == bot_count - 1, context + " clears exactly its own bot footprint")
 	var ray := _floor_ray(m, at)
+	if id == "twilight_forest":
+		var tree := holder.get_node(tag)
+		t.check(not m._map_obs.has(mark) and m._map_obs.size() >= bot_count, context + " replaces the original footprint with the stump")
+		t.check(ray.get("collider") == tree.get_node("Root") and ray.position.y < 1.1, context + " the remaining wood is solid and short")
+		t.check(_drawn(tree.get_node("Root")) and _drawn(tree.get_node("FallenTrunk")), context + " visible stump and falling crown")
+		return
+	t.check(not m._map_obs.has(mark) and m._map_obs.size() == bot_count - 1, context + " clears exactly its own bot footprint")
 	t.check(ray.get("collider") == m.arena.get_node("Ground"), context + " leaves no phantom collider")
 	if falling or rock:
 		var remains := holder.get_node_or_null(tag)
@@ -154,7 +160,7 @@ func test_drawn_courts_keep_props_and_clear_destroyed_cover() -> void:
 			await _steps(310)
 			var holder: Node = m._evolution_terrain.holder
 			for pid in all.size():
-				var name_ := "Splinters" if id == "twilight_forest" else "Rubble"
+				var name_ := "Root/Stump/Timber" if id == "twilight_forest" else "Rubble"
 				var debris := holder.get_node_or_null("FallRemains_%d/%s" % [pid, name_]) as MultiMeshInstance3D
 				t.check(_drawn(debris) and debris.multimesh.instance_count > 8, "%s #%d keeps persistent visible debris" % [id, pid])
 		_fixed(m, id)

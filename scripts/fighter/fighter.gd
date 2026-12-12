@@ -3414,7 +3414,7 @@ func _drive_shaft(side: String, w: Weapon, w_aim: Quaternion, strength: float, d
 
 ## The arm model of any throw (launchVelocity): how fast the hand can send `mass` off, and the
 ## elevation that lands it on `aim_at` (the lower of the two arcs), with a little scatter.
-func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8, javelin := false, scatter := 0.0, arm_f := 1.0, speed_k := 1.0) -> Vector3:
+func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8, javelin := false, scatter := 0.0, arm_f := 1.0, speed_k := 1.0, direct := false) -> Vector3:
 	var m_arm := 2.5 * pow(S, 2.5)
 	var tired := 0.65 + 0.35 * minf(1.0, stamina / 100.0)
 	var v_hand := (31.0 if javelin else 24.0) * sqrt(S) * float(mods.strength) * (0.5 + 0.5 * arm_f) * (1.0 - 0.5 * injury) * (0.3 + 0.7 * power) * tired
@@ -3422,7 +3422,7 @@ func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8,
 	var d := aim_at - from
 	var dx := maxf(0.01, Vector2(d.x, d.z).length())
 	var dy := d.y
-	var g := gravity
+	var g := gravity * (Weapon.FLIGHT_GRAVITY if direct else 1.0)
 	# The angle it leaves at is the one a full throw would take to the mark, however hard this
 	# one is: the wind-up says how far, not which way (worked out at each throw's own speed, a
 	# short flick and a long wind-up at the same crosshair left the hand at angles a world
@@ -3432,6 +3432,9 @@ func launch_velocity(from: Vector3, aim_at: Vector3, mass_: float, power := 0.8,
 	# Out of reach (a mark on the far wall, the sky): it goes along the line it was aimed, a
 	# little above it, never off on a 45-degree lob somewhere else.
 	var theta := atan2(v_aim * v_aim - sqrt(disc), g * dx) if disc >= 0.0 else atan2(dy, dx) + 0.05
+	if direct:
+		# Far beyond a heavy throw's range keep the same sightline and let it fall short.
+		theta = minf(theta, atan2(dy, dx) + 0.12)
 	var yaw_ := atan2(d.x, d.z)
 	var pitch := theta
 	if scatter > 0.0:
@@ -3468,7 +3471,10 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 	# (A little stray, less than it was: every throw went off a different way.)
 	var scatter := (0.003 + 0.01 * (1.0 - power) + 0.002 * minf(6.0, w.mass) + 0.02 * (1.0 - arm_f)) * (THROW_MADE_SCATTER if made else 1.0)
 	var point_first := w.point_first() and not w.is_shield
-	var vel := launch_velocity(from, aim_at, w.mass, power, point_first, scatter, arm_f, (THROW_MADE_SPEED if made else 1.0) * burden)
+	var direct := not point_first and w.design.get("prop") == null and w.chain_head == null
+	var vel := launch_velocity(from, aim_at, w.mass, power, point_first, scatter, arm_f, (THROW_MADE_SPEED if made else 1.0) * burden, direct)
+	if direct:
+		w.direct_flight = Weapon.FLIGHT_TIME
 	w.linear_velocity = vel
 	if w.is_shield:
 		# A shield goes like a discus: flat, face up, spinning, rim first into the man.
@@ -3492,7 +3498,6 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 		var q := PD.quat_from_axes(UP.cross(sd).normalized(), UP, sd)
 		if (q * Vector3(1, 0, 0)).dot(fw) < 0.0:
 			q = q * Quaternion(UP, PI)
-		w.global_transform = Transform3D(Basis(q), from - q * w.center_of_mass)
 		w.angular_damp = 0.03
 		var spin := 15.5 if Weapon.spins_in_flight(w.design) else clampf(5.0 + 9.0 / sqrt(maxf(0.3, w.mass)), 6.0, 15.5)
 		# A thrower times the turns to the distance (axe throwing): whole turns over the flight,
@@ -3505,9 +3510,17 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 			var turns := roundf(spin * tof / TAU)
 			if turns >= 1.0:
 				spin = clampf(TAU * turns / tof, 4.0, 20.0)
+			elif direct:
+				# Even across a few paces show a partial turn. The old 0.04-turn
+				# shortcut made close throws appear frozen in the air.
+				spin = minf(TAU / tof, minf(22.0, spin * 2.0))
+				# Start the turn in the hand so the head leads on arrival even
+				# across a short gap. No reorientation after release.
+				q = Quaternion(sd, spin * tof - PI * 0.5) * q
 			elif tof > 0.05:
 				spin = clampf(TAU * 0.04 / tof, 0.0, 4.0)   # too close for a turn: thrown flat, edge on
 			spin *= 1.0 + randf_range(-1.0, 1.0) * (0.03 + 0.12 * (1.0 - power) + 0.1 * (1.0 - arm_f))
+		w.global_transform = Transform3D(Basis(q), from - q * w.center_of_mass)
 		w.angular_velocity = sd * -spin
 	w.thrower = self
 	w.thrown_t = 3.0

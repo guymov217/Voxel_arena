@@ -29,6 +29,11 @@ var thrower: Node = null:
 		return thrower if is_instance_valid(thrower) else null
 var impact_release_until := -1.0   # in the holder’s clock, while a heavy strike settles
 var thrown_t := 0.0
+# Briefly flatten the flight of spinning equipment. Keep the existing release speed and damage rules.
+# This ends at first contact, independently of thrown_t (which credits the hit).
+const FLIGHT_GRAVITY := 0.22
+const FLIGHT_TIME := 1.0
+var direct_flight := 0.0
 var own_by: Node = null            # the fighter it just left, ignored for `own_t` more
 var own_t := 0.0
 var is_shield := false
@@ -1302,6 +1307,7 @@ func velocity_at(p: Vector3) -> Vector3:
 func set_held_by(f: Node) -> void:
 	holder = f
 	if f:
+		direct_flight = 0.0
 		_lying = false
 		_lie_t = 0.0
 		collision_layer = VoxelPart.LAYER_WEAPON
@@ -1464,6 +1470,10 @@ func impale(c, part: VoxelPart, point: Vector3, dir := Vector3.ZERO, J := BURY_J
 	var at := _bury(c, part, point, dir, J, keen)
 	if at != null:
 		part = at
+	elif thrown_t > 0.0 and not point_first() and not is_shield and design.get("prop") == null:
+		# A spinning edge can skim a collider without crossing any voxels.
+		# Keep the collision response instead of welding a floating object.
+		return false
 	else:
 		# (None of him on its line, or no way in known: a hand's width on along its flight, as it always was.)
 		var sp := linear_velocity.length()
@@ -2021,6 +2031,14 @@ func _rope() -> void:
 			chain_head.linear_velocity -= nh * awayh
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	if direct_flight > 0.0:
+		if state.get_contact_count() > 0 or thrown_t <= 0.0:
+			direct_flight = 0.0
+		else:
+			# Ease back to the arena's gravity on a miss. Never steer after release.
+			var lift := (1.0 - FLIGHT_GRAVITY) * minf(1.0, direct_flight / 0.15)
+			state.linear_velocity -= state.total_gravity * (lift * state.step)
+			direct_flight = maxf(0.0, direct_flight - state.step)
 	# A chain's head is held to its speed inside the step too, not only between steps.
 	if chain_parent and is_instance_valid(chain_parent) and chain_parent.design.get("chain") is Dictionary:
 		var cap: float = chain_parent.chain_cap

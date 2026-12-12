@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKS = {
     "lead": ("campaign_journey", "campaign_recovery", "arena_handshake"),
     "core": ("campaign_tactics", "giant_damage", "giant_recovery", "disarmed_giants",
-             "tactical_injuries", "contact_lifetime"),
+             "tactical_injuries", "contact_lifetime", "throw_flight"),
     "content": ("campaign_evolution", "evolution_skills", "loc"),
     "view": ("gate_screen", "story_wall", "evolution_coach", "campaign_rules_indicator",
              "training_layout", "campaign_report_layout"),
@@ -25,10 +25,11 @@ CHECKS = {
     "optimizer": ("map_warmup", "monster_staging", "training_staging", "training_launch",
                   "guest_staged", "start_hold", "fps_meter"),
     "tester": ("campaign_receipt_report", "map_party", "campaign_recovery", "gate_choice",
-               "court_interactions", "court_safety", "forest_fall", "map_spawns"),
+               "court_interactions", "court_safety", "forest_fall", "timber_network", "map_spawns"),
     "playtester": ("campaign_journey", "gate_choice", "evolution_maps"),
     "reviewer": ("campaign_receipt_report", "contact_lifetime", "campaign_recovery", "lobby"),
-    "art_director": ("arena_look", "campaign_scenery", "campaign_audio", "campaign_wear"),
+    "art_director": ("arena_look", "campaign_scenery", "campaign_audio", "campaign_wear",
+                     "marsh_fx", "lava_fx", "lair_fx", "temple_air", "circus_air", "wilderness_fx"),
     "animation_reviewer": ("boss_cues", "gate_screen", "campaign_hazard_cues", "giant_down_man"),
 }
 

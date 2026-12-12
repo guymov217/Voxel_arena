@@ -31,7 +31,8 @@ const CAMPAIGN_PLAYERS := 4
 const LOBBY_KEY := "voxelarena"
 ## Bumped when what two games say to each other changes in a way an older game cannot follow. (2: a guest's inputs carry a number and
 ## the snapshot row of his man the host's word on it, so that his own man is walked ahead of the host's picture: Match._predict_own.)
-const PROTOCOL := 3
+## 4 adds marked-tree section rows and host poses. This is separate from saved practice signatures.
+const PROTOCOL := 4
 const BUILD_TAG_LIMIT := 80
 static var _arena_digest := ""
 static var _temple_digest := ""

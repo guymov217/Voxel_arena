@@ -1057,6 +1057,11 @@ const WAY_PAD := 0.6     # m: how far from the cover a man's middle is kept
 static var _grids := {}    # map id -> {blocked: PackedByteArray, w, h}
 static var _fields := {}   # map id -> {cell: {t: when, d: PackedInt32Array}}
 
+## Replacing a standing trunk with a stump can leave the count unchanged.
+static func invalidate_paths(id: String) -> void:
+	_grids.erase(id)
+	_fields.erase(id)
+
 static func _grid_of(id: String, obs: Array) -> Dictionary:
 	if _grids.has(id) and int(_grids[id].n) == obs.size() and is_same(_grids[id].source, obs):
 		return _grids[id]

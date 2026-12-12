@@ -14,13 +14,20 @@ var t := 0.0
 func build(arena_: Node, day: bool, quality: String) -> void:
 	arena = arena_
 	var lv: int = {"low": 0, "medium": 1, "high": 2, "ultra": 3}.get(quality, 2)
-	_motes(day, [60, 140, 240, 320][lv])
-	_wisps(day, [10, 24, 40, 56][lv])
-	if lv >= 2 and RenderingServer.get_current_rendering_method() == "forward_plus":
-		_haze(day)
-	if day:
+	# Sand and spectator petals belong to the two venues with stands.
+	# The other courts supply their own ground effects and airborne matter.
+	var court: String = arena_.theme
+	if court not in ["frozen_lake", "lava_cave", "dragon_lair", "marsh"]:
+		_motes(day, [60, 140, 240, 320][lv])
+	if ArenaMap.round_of(court) or court == "hippodrome":
+		_wisps(day, [10, 24, 40, 56][lv])
+		if lv >= 2 and RenderingServer.get_current_rendering_method() == "forward_plus":
+			_haze(day)
+		_petals()
+	if day and court not in ["lava_cave", "dragon_lair"]:
 		_birds(4 if lv == 0 else 7)
-	_petals()
+	if birds.is_empty() and petals == null:
+		set_process(false)
 
 func _soft_texture() -> GradientTexture2D:
 	var g := Gradient.new()

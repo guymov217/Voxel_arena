@@ -45,8 +45,8 @@ func test_lava_earns_a_single_six_point_debit_without_making_a_wound() -> void:
 	t.eq(f.status(), condition, "blood, stamina, body life and knockdown state stay the same")
 	t.eq(f.parts.map(func(p): return [p.bleed, p.severed, p.hanging]), parts, "no bleeding, separation or body damage")
 
-func test_falling_cover_caps_vitality_loss_near_the_floor_and_beasts_are_supported() -> void:
-	var match_ := _match("campaign", "local", true, "twilight_forest")
+func test_falling_column_caps_vitality_loss_near_the_floor_and_beasts_are_supported() -> void:
+	var match_ := _match("campaign", "local", true, "ruined_temple")
 	var terrain = match_._evolution_terrain
 	var f: Fighter = match_.me.f
 	var critical: Fighter = match_.enemies()[0].f

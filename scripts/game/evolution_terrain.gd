@@ -29,8 +29,8 @@ var _timer_warn: Node3D
 var _motion_origin := Vector3.ZERO
 var _fall_prop: Breakable
 var _water := Geometry.water_zones()
-var _wet := {}
-var _rough_art := {}
+var _surface_fx: Node
+var _falling := []
 var _forest_crouches := {}
 var _court_losses := {}
 var _court_revision := 0
@@ -40,6 +40,11 @@ func _init(id: String, parent: Node3D, draw: bool) -> void:
 	map_id = id
 	holder = parent
 	visuals = draw
+	if draw and is_instance_valid(holder):
+		if id == "lava_cave":
+			_surface_fx = holder.get_node_or_null("LavaFX")
+		elif id == "marsh":
+			_surface_fx = holder.get_node_or_null("MarshFX")
 
 func surface(p: Vector2) -> Vector2:
 	if map_id == "marsh":
@@ -70,12 +75,15 @@ func advance(m, dt: float) -> void:
 	_sync_court_losses(m)
 	if visuals:
 		_draw_step()
-		if map_id == "marsh" and m.tick % 5 == 0:
-			_water_entries(m)
+		if map_id == "marsh" and m.tick % 5 == 0 and is_instance_valid(_surface_fx):
+			_surface_fx.sample(m, _grounded)
 	if m.role == "guest":
 		return
-	if map_id == "twilight_forest" and m.tick % 4 == 0:
-		_forest_warnings(m)
+	if map_id == "twilight_forest":
+		if not _falling.is_empty():
+			_timber_contacts(m)
+		if m.tick % 4 == 0:
+			_forest_warnings(m)
 	if not event.is_empty() and left <= 0.0:
 		_resolve(m)
 	if not event.is_empty():
@@ -112,7 +120,12 @@ func request_fall(m, prop: Breakable, hit_dir: Vector3) -> bool:
 	var hit := _xz(hit_dir).normalized()
 	var chosen := Vector2.ZERO
 	var best := -2.0
-	for dir: Vector2 in data.directions:
+	var directions: Array = data.directions
+	if is_instance_valid(prop.timber):
+		# Preserve the actual blow direction. Never flip the trunk backwards
+		# simply because a nearby actor prevents a warning.
+		directions = [hit]
+	for dir: Vector2 in directions:
 		var score := dir.dot(hit)
 		if score > best and _safe_fall(m, prop, p, dir, float(data.length), float(data.radius)):
 			chosen = dir
@@ -133,7 +146,7 @@ func packet() -> Dictionary:
 func apply_packet(m, raw: Dictionary, cue := true) -> void:
 	if raw.get("map") != map_id or not raw.get("rough") is Dictionary or not raw.get("e") is Dictionary:
 		return
-	if m.role == "guest" and m.evolution and m.mode == "campaign":
+	if m.role == "guest" and (map_id == "twilight_forest" or (m.evolution and m.mode == "campaign")):
 		_apply_court_packet(m, raw)
 	var seq = raw.get("seq")
 	var timer = raw.get("left")
@@ -199,7 +212,7 @@ func _apply_court_hazard(m) -> void:
 	if m.role == "guest" or m.mode != "campaign" or not m.evolution or m.hold or m.coming > 0 or not _may_warn(m):
 		return
 	var kind = event.get("kind")
-	if kind not in ["lava", "fall"]:
+	if kind not in ["lava", "fall"] or (kind == "fall" and map_id == "twilight_forest"):
 		return
 	var active: bool = event.get("phase") == "active"
 	var changed := false
@@ -218,16 +231,70 @@ func _apply_court_hazard(m) -> void:
 		if p.distance_squared_to(center) > radius * radius:
 			continue
 		_court_resolved[e.id] = true
-		if not _court_losses.has(e.id) and _court_losses.size() >= COURT_ACTOR_LIMIT:
-			continue
-		var loss := minf(COURT_HIT, maxf(0.0, f.vitality() - COURT_FLOOR))
-		if loss > 0.0:
-			f.court_vitality_loss += loss
-			_court_losses[e.id] = f.court_vitality_loss
-			changed = true
+		changed = _debit(e, COURT_HIT) or changed
 	if changed:
-		_court_revision += 1
-		m.evolution_map_publish(packet())
+		_publish_losses(m)
+
+func _debit(e, amount: float) -> bool:
+	if not _court_losses.has(e.id) and _court_losses.size() >= COURT_ACTOR_LIMIT:
+		return false
+	var loss := minf(amount, maxf(0.0, e.f.vitality() - COURT_FLOOR))
+	if loss <= 0.0:
+		return false
+	e.f.court_vitality_loss += loss
+	_court_losses[e.id] = e.f.court_vitality_loss
+	return true
+
+func _publish_losses(m) -> void:
+	_court_revision += 1
+	m.evolution_map_publish(packet())
+
+static func timber_loss(mass: float, speed: float) -> float:
+	return clampf(mass * speed * speed / 34000.0, 0.0, 0.30)
+
+# A contact can knock someone off their feet during the physics step. Use
+# the state immediately before that step for the normal safety exclusions.
+func _snapshot_standing(m, tree) -> void:
+	tree.eligible.clear()
+	if m.hold or m.coming > 0 or not _may_warn(m):
+		return
+	for e in m.entities:
+		var f = e.f
+		if is_instance_valid(f) and is_instance_valid(f.torso) and not _court_protected(f) and not _near_entry(_xz(f.torso.global_position)):
+			tree.eligible[f.get_instance_id()] = true
+
+func _timber_contacts(m) -> void:
+	var changed := false
+	for i in range(_falling.size() - 1, -1, -1):
+		var tree = _falling[i]
+		if not is_instance_valid(tree) or not is_instance_valid(tree.log):
+			_falling.remove_at(i)
+			continue
+		var body = tree.log
+		if not body.impacts.is_empty() and not m.hold and m.coming <= 0 and _may_warn(m):
+			for e in m.entities:
+				if not is_instance_valid(e.f) or not e.f.alive:
+					continue
+				var id: int = e.f.get_instance_id()
+				if not body.impacts.has(id) or tree.struck.has(id):
+					continue
+				tree.struck[id] = true
+				if tree.eligible.has(id):
+					var amount := timber_loss(body.mass, body.impacts[id])
+					if _debit(e, amount):
+						changed = true
+						if amount >= 0.12 and not e.f is Beast and e.f.state == "stand" and e.f.S < 1.5:
+							e.f.knock_down(0.65)
+		body.impacts.clear()
+		if visuals and body.landed and not tree.sounded:
+			tree.sounded = true
+			m.sfx("thud", body.global_position, 0.9)
+		if not tree.impact_window_open():
+			_falling.remove_at(i)
+		else:
+			_snapshot_standing(m, tree)
+	if changed:
+		_publish_losses(m)
 
 static func _court_protected(f) -> bool:
 	if f.state != "stand" or not _grounded(f) or f.petrified or f.limp or not f.can_stand() or f.dying > 0.0 or f.kneeling:
@@ -267,8 +334,12 @@ func _resolve(m) -> void:
 				var prop := _fall_prop
 				_fall_prop = null
 				# Clear the collision only after the warning. Guests receive the fall before the prop's removal.
-				_set_event(m, _active(previous) if _may_warn(m) and _safe_segment(m, previous.at, previous.to) else {}, FALL_TIME)
+				var safe := _may_warn(m) and _safe_segment(m, previous.at, previous.to)
+				_set_event(m, _active(previous) if safe else {}, FALL_TIME)
 				if is_instance_valid(prop):
+					if safe and is_instance_valid(prop.timber):
+						_falling.append(prop.timber)
+						_snapshot_standing(m, prop.timber)
 					prop.finish_map_fall()
 				return
 			"lava":
@@ -292,6 +363,10 @@ func _safe_fall(m, prop: Breakable, p: Vector2, dir: Vector2, length: float, wid
 	var h := ArenaMap.half_of(map_id) - Vector2.ONE * (width + 2.1)
 	if absf(to.x) > h.x or absf(to.y) > h.y:
 		return false
+	# Nearby cover can catch a real trunk. A rectangular projection of a
+	# diagonal would incorrectly cancel both its warning and its damage.
+	if is_instance_valid(prop.timber):
+		return true
 	var side := Vector2(absf(dir.y), absf(dir.x)) * width
 	var path := Rect2(p.min(to) - side, (to - p).abs() + side * 2.0)
 	for bound in ArenaMap.obstacles_of(m.arena):
@@ -340,6 +415,10 @@ static func _grounded(f) -> bool:
 func _rebuild(m, cue: bool) -> void:
 	if not visuals or not is_instance_valid(holder):
 		return
+	if map_id == "lava_cave" and is_instance_valid(_surface_fx):
+		_surface_fx.show_event(event, left)
+	elif map_id == "frozen_lake" and is_instance_valid(_surface_fx):
+		_surface_fx.show_ice(event, left, rough, ICE_RADIUS, cue)
 	if is_instance_valid(_marker):
 		_marker.queue_free()
 	_marker = null
@@ -349,9 +428,6 @@ func _rebuild(m, cue: bool) -> void:
 	if is_instance_valid(_timer_warn):
 		_timer_warn.rotation = Vector3.ZERO
 	_timer_warn = null
-	for i in rough:
-		if not _rough_art.has(i):
-			_rough_art[i] = _disc(rough[i], ICE_RADIUS, Color("#b9d6d9"), false, 0.056)
 	if event.is_empty():
 		return
 	var p: Vector2 = event.at
@@ -361,23 +437,25 @@ func _rebuild(m, cue: bool) -> void:
 			var prop := ArenaMap.breakable(m.arena, int(event.pid))
 			if event.phase == "warn":
 				_marker = _fall_strip(p, event.to, clampf(float(event.width), 0.4, 1.3))
-				if prop != null:
+				if prop != null and not is_instance_valid(prop.timber):
 					_timer_warn = prop.visual
 				if cue:
 					m.sfx("hazard_scrape" if map_id == "twilight_forest" else "hazard_crack", at, 0.76)
+			elif map_id == "twilight_forest":
+				if cue:
+					m.sfx("crack", at, 0.85)
 			elif prop != null and is_instance_valid(prop.visual):
+				var air := holder.get_parent().get_node_or_null("TempleAir")
+				if air != null:
+					air.impact(p, event.to, FALL_TIME - left)
 				_motion = Breakable.Collapse.release(prop, left)
 				_motion_origin = _motion.position
 				if cue:
 					m.sfx("thud", at, 0.85)
 		"lava":
-			_marker = _disc(p, VENT_RADIUS, Color("#ff632b") if event.phase == "active" else Color("#ffb652"), event.phase == "warn", 0.07)
-			if event.phase == "warn":
-				_motion = _lava_rock(p)
 			if cue:
 				m.sfx("hazard_hiss" if event.phase == "warn" else "thud", at, 0.78)
 		"ice":
-			_marker = _disc(p, ICE_RADIUS, Color("#d7fdff"), true, 0.066)
 			if cue:
 				m.sfx("crack", at, 0.63)
 
@@ -389,31 +467,13 @@ func _draw_step() -> void:
 	if event.kind == "fall":
 		var direction: Vector2 = (event.to - event.at).normalized()
 		if is_instance_valid(_timer_warn):
-			var length := 1.2 if map_id == "twilight_forest" else 1.5
-			_timer_warn.rotation = Vector3(direction.y, 0.0, -direction.x) * (0.1 * (1.0 - clampf(left / length, 0.0, 1.0)))
+			_timer_warn.rotation = Vector3(direction.y, 0.0, -direction.x) * (0.1 * (1.0 - clampf(left / 1.5, 0.0, 1.0)))
 		if is_instance_valid(_motion):
 			var t := 1.0 - clampf(left / FALL_TIME, 0.0, 1.0)
 			_motion.rotation = Vector3(direction.y, 0, -direction.x) * lerpf(0.1, PI * 0.5, ease(t, 1.9))
 			_motion.position = _motion_origin + Vector3.UP * (0.28 * t)
-	elif event.kind == "lava" and is_instance_valid(_motion):
-		_motion.position.y = 0.32 + 11.0 * ease(clampf(left / 2.0, 0.0, 1.0), 0.43)
-
-func _water_entries(m) -> void:
-	var next := {}
-	for e in m.entities:
-		var f = e.f
-		if not _grounded(f):
-			continue
-		var p := _xz(f.torso.global_position)
-		if surface(p).x < 1.0:
-			next[e.id] = true
-			if not _wet.has(e.id):
-				var ripple := _disc(p, 0.52, Color("#9abdb5"), true, 0.061)
-				var tween := ripple.create_tween()
-				tween.tween_property(ripple, "scale", Vector3(2.0, 1.0, 2.0), 0.4)
-				tween.tween_callback(ripple.queue_free)
-				m.sfx("slap", Vector3(p.x, 0.15, p.y), 0.43)
-	_wet = next
+	elif event.kind in ["ice", "lava"] and is_instance_valid(_surface_fx):
+		_surface_fx.seek(left)
 
 func _fall_strip(p: Vector2, to: Vector2, width: float) -> Node3D:
 	var root := Node3D.new()
@@ -429,45 +489,6 @@ func _fall_strip(p: Vector2, to: Vector2, width: float) -> Node3D:
 		Geometry.stone(blocks, Vector3(0, 0, delta.length() * (float(i) / 5.0 - 0.4)), Vector3(width * 1.65, 0.02, 0.12), Color("#e98b4a"), -0.48)
 	Geometry.batch(root, "FallPath", blocks, false)
 	return root
-
-func _disc(p: Vector2, radius: float, color: Color, ring: bool, y: float) -> MeshInstance3D:
-	var mark := MeshInstance3D.new()
-	var shape := TorusMesh.new()
-	shape.outer_radius = radius
-	shape.inner_radius = radius * 0.86
-	shape.rings = 24
-	shape.ring_segments = 8
-	if ring:
-		mark.mesh = shape
-		mark.scale.y = 0.1
-	else:
-		var flat := CylinderMesh.new()
-		flat.top_radius = radius
-		flat.bottom_radius = radius
-		flat.radial_segments = 24
-		flat.height = 0.026
-		mark.mesh = flat
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mark.material_override = mat
-	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	holder.add_child(mark)
-	mark.position = Vector3(p.x, y, p.y)
-	return mark
-
-func _lava_rock(p: Vector2) -> MeshInstance3D:
-	var rock := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.94, 1.22, 0.84)
-	rock.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#de8259")
-	rock.material_override = mat
-	holder.add_child(rock)
-	rock.position = Vector3(p.x, 11.32, p.y)
-	rock.rotation = Vector3(0.35, 0.75, 0.45)
-	return rock
 
 func _valid_point(p) -> bool:
 	var h := ArenaMap.half_of(map_id)

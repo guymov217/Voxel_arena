@@ -31,7 +31,12 @@ The original Temple Court can also appear earlier through the classic gate draw.
 
 * The first fight of a chapter can play a short introduction before the battle song. The crowd and combat effects remain audible during the handoff.
 * The boss gauge keeps its diamonds and attack warnings. Mid-fight phase changes no longer display text across the screen. A saved practice fight can still start at a later phase.
-* In Twilight Forest, six trees are fixed cover. The two trunks with pale bands can fall. A marked lane warns of a hazardous fall. During protected openings or a competing warning, the trunk falls without a second hazard. A stump and chips mark the cleared ground.
+* In Twilight Forest, six trees are fixed cover. Each solid hit on a pale-banded trunk knocks loose wood at the point of contact. Once support fails, watch for the warning and move aside. The trunk swings under gravity, then breaks free and stays where it lands. A lower cut leaves more mass in the falling tree. Contact damage depends on mass and impact speed, with a single debit per character, a 30% cap and a 1% vitality floor. Protected openings and competing warnings still suppress the hazard.
+* In the Colosseum, wind moves sand across the arena and the crowd scatters petals. In the Hippodrome, look for the two tracks behind the passing chariot. Sand detail scales down at lower quality.
+* The Temple Court retains the original mosaic and sunset. Watch the glow and incense above the existing fires. In the Shattered Temple, collapsing marble sends up a brief dust cloud.
+* In the Frozen Lake, look for frost spreading from cracking ice. The Dragon Lair has its own windblown ash, fires along the breaches and scorched landing marks.
+* In the Marsh, watch for wakes and spray following actors in the shallows. The raised paths stay dry. In the Lava Cave, a glowing warning ring precedes a falling rock. Cracks, sparks and hot stone track the same active vent on every peer.
+* In training, throw a sword or axe across the lane with F. Spinning equipment flies more directly until contact. Spears and props keep their existing motion.
 * In the lair, test a high shot after each layer of a marked rock falls. The remaining base still blocks a low shot until its last layer breaks.
 
 ## Saves and rollback

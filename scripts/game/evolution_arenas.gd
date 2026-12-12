@@ -404,8 +404,10 @@ static func _forest(holder: Node3D, obs: Array, spec: Dictionary, vis: bool) -> 
 	for p in FOREST_MARKED:
 		var b := _breakable(holder, obs, p, FOREST_MARKED_SIZE, "wood", vis)
 		b.set_meta("map_fall", {"length": 5.6, "warning": 1.2, "radius": 1.15, "directions": [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]})
+		var variant := 10 + int(p.x > 0.0)
+		preload("res://scripts/game/forest_tree.gd").new().setup(b, variant)
 		if vis:
-			_tree(b.visual, 5.6, spec, true, 10 + int(p.x > 0.0))
+			_tree(b.visual, 5.6, spec, true, variant)
 	if not vis:
 		return
 	var ferns := []
@@ -531,8 +533,11 @@ static func _tree(node: Node3D, h: float, spec: Dictionary, marked: bool, varian
 		for face in [-1.0, 1.0]:
 			stone(boxes, Vector3(0.03, 1.45, face * 0.438), Vector3(0.91, 0.14, 0.045), Color("#dfb778"))
 			stone(boxes, Vector3(face * 0.456, 1.45, 0), Vector3(0.045, 0.14, 0.91), Color("#dfb778"))
+	var foliage_start := boxes.size()
 	_forest_leaf_shell(boxes, crown, unit, spec, variant)
 	_trees[variant] = _make_batch(boxes)
+	if marked:
+		preload("res://scripts/game/forest_wood.gd").remember(variant, boxes, foliage_start)
 	_draw_batch(node, "TrunkAndCanopy", _trees[variant], true)
 
 static func _forest_bough(boxes: Array, base: Vector3, tip: Vector3, bark: Color, girth: float, pieces: int) -> void:
@@ -591,43 +596,78 @@ static func _marsh(holder: Node3D, obs: Array, spec: Dictionary, vis: bool) -> v
 		_rock(holder, obs, p, MARSH_ROCK_SIZE, spec, vis, "marsh")
 	if not vis:
 		return
+	var fx := preload("res://scripts/game/marsh_fx.gd").new()
+	fx.name = "MarshFX"
+	holder.add_child(fx)
+	var zones := water_zones()
+	fx.build(zones, MARSH_ROCKS, MARSH_ROCK_SIZE)
+	var pollen := []
 	var pads := []
 	var reeds := []
 	var shore := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7097
-	for zone in water_zones():
-		var p := zone.get_center()
-		_patch(holder, "ShallowWater", p, zone.size, Color("#354a44"), 0.028, 0.09)
-		for i in 9:
-			var x := zone.position.x + zone.size.x * (float(i) + 0.6) / 9.0
-			var z := zone.position.y + zone.size.y * (0.15 + 0.20 * float(i % 4))
-			# Small clusters at the water's edge break up the flat reflection.
-			var bank_z := zone.position.y + (0.31 if i % 2 == 0 else zone.size.y - 0.31)
-			for leaf in rng.randi_range(3, 9):
-				var radius := rng.randf_range(0.064, 0.16)
-				var center := Vector3(x + rng.randf_range(-0.77, 0.77), 0.032, bank_z + rng.randf_range(-0.17, 0.17))
-				var olive := Color("#495f32").lerp(Color("#98a45c"), rng.randf())
-				stone(pads, center, Vector3(radius * 1.96, 0.008, radius * 1.21), olive)
-				stone(pads, center, Vector3(radius * 1.24, 0.009, radius * 1.94), olive)
-				if leaf == 0 and i % 3 == 1:
-					stone(pads, center + Vector3.UP * 0.018, Vector3(0.094, 0.035, 0.101), Color("#e4ccce"))
-					stone(pads, center + Vector3.UP * 0.044, Vector3(0.041, 0.031, 0.046), Color("#e9b165"))
-			var edge := zone.position.x + (0.15 if i % 2 == 0 else zone.size.x - 0.15)
-			for chip in 6:
-				var pebble := rng.randf_range(0.08, 0.23)
-				var bank := Vector3(edge + rng.randf_range(-0.42, 0.42), 0.034, z + rng.randf_range(-0.66, 0.66))
-				var gray := Color("#687665").lerp(Color("#928879"), rng.randf())
-				stone(shore, bank, Vector3(pebble, 0.024, pebble * 0.64), gray, rng.randf() * TAU)
-			for j in 5:
-				var height := rng.randf_range(0.20, 0.52)
-				var at := Vector3(edge + rng.randf_range(-0.23, 0.23), 0.5 * height, z + rng.randf_range(-0.32, 0.32))
-				stone(reeds, at, Vector3(0.043, height, 0.046), Color("#727849").lightened(rng.randf_range(0.0, 0.2)))
-				if j % 2 == 0:
-					stone(reeds, at + Vector3.UP * height * 0.51, Vector3(0.065, 0.08, 0.067), Color("#634b35"))
+	for zone in zones:
+		for side in [-1.0, 1.0]:
+			var bank_z: float = zone.get_center().y + side * zone.size.y * 0.5
+			var bank_x: float = zone.get_center().x + side * zone.size.x * 0.5
+			# Low, broken stone lips and floating rosettes keep both paths readable.
+			for i in 32:
+				var x := zone.position.x + zone.size.x * (i + rng.randf()) / 32.0
+				if rng.randf() < 0.67:
+					var edge := Vector3(x, 0.018, bank_z + rng.randf_range(-0.07, 0.07))
+					var size := Vector3(rng.randf_range(0.28, 0.89), rng.randf_range(0.041, 0.08), rng.randf_range(0.17, 0.40))
+					stone(shore, edge, size, Color("#697563").lerp(Color("#94876a"), rng.randf()), rng.randf_range(-0.18, 0.18))
+				if rng.randf() > 0.25:
+					continue
+				var at := Vector3(x, 0.040, bank_z - side * rng.randf_range(0.46, 0.9))
+				pollen.append(at + Vector3(0.1, 0.36 + 0.11 * cos(i), 0))
+				for leaf in rng.randi_range(5, 13):
+					var angle := leaf * 2.4
+					var center := at + Vector3(cos(angle), 0, sin(angle) * 0.49) * sqrt(leaf) * 0.21
+					var r := rng.randf_range(0.074, 0.175) if leaf > 0 else 0.185
+					var olive := Color("#476339").lerp(Color("#afba66"), rng.randf())
+					stone(pads, center, Vector3(r * 1.96, 0.011, r * 1.24), olive, angle)
+					stone(pads, center, Vector3(r * 1.24, 0.013, r * 1.94), olive, angle)
+				if i % 2 == 1:
+					for petal in 6:
+						var a := petal * TAU / 6.0
+						stone(pads, at + Vector3(cos(a) * 0.058, 0.041, sin(a) * 0.058), Vector3(0.087, 0.058, 0.057), Color("#ffdbce"), -a)
+					stone(pads, at + Vector3.UP * 0.069, Vector3(0.068, 0.061, 0.068), Color("#ffc05c"))
+			# Taller cattails grow just along the outer banks and in the lee of cover.
+			var clumps := []
+			for i in 7:
+				var z := zone.position.y + zone.size.y * (i + rng.randf()) / 7.0
+				clumps.append(Vector3(bank_x + rng.randf_range(-0.34, 0.34), 0, z))
+			for rock: Vector3 in MARSH_ROCKS:
+				if zone.has_point(Vector2(rock.x, rock.z)):
+					clumps.append(rock + Vector3(side * 0.93, 0.0, 0.48))
+			for clump: Vector3 in clumps:
+				pollen.append(clump + Vector3(0.12, 0.68, -0.24))
+				pollen.append(clump + Vector3(-0.3, 0.46, 0.21))
+				for chip in 8:
+					var width := rng.randf_range(0.13, 0.37)
+					var pos := clump + Vector3(rng.randf_range(-0.46, 0.46), 0.024, rng.randf_range(-0.53, 0.53))
+					stone(shore, pos, Vector3(width, width * 0.27, width * 0.67), Color("#657359").lerp(Color("#96897a"), rng.randf()), rng.randf() * TAU)
+				for j in rng.randi_range(12, 21):
+					var tall := j % 6 == 0
+					var h := rng.randf_range(0.56, 0.86) if tall else rng.randf_range(0.18, 0.53)
+					var at := clump + Vector3(rng.randf_range(-0.31, 0.31), 0.5 * h, rng.randf_range(-0.38, 0.38))
+					var color := Color("#52693e").lerp(Color("#b4ae58"), rng.randf())
+					var basis := Basis(Vector3.FORWARD, rng.randf_range(-0.53, 0.53) if not tall else 0.0)
+					reeds.append([Transform3D(basis.scaled_local(Vector3(0.042, h, 0.035)), at), color])
+					if tall:
+						stone(reeds, at + Vector3.UP * (h * 0.5 + 0.07), Vector3(0.063, 0.16, 0.065), Color("#a76636"))
+						stone(reeds, at + Vector3.UP * (h * 0.5 + 0.17), Vector3(0.031, 0.065, 0.032), Color("#ebc67c"))
 	batch(holder, "WaterLilies", pads, false)
 	batch(holder, "BankReeds", reeds, false)
 	batch(holder, "BankStones", shore, false)
+	var wind := ShaderMaterial.new()
+	wind.shader = preload("res://shaders/marsh_reeds.gdshader")
+	holder.get_node("BankReeds").material_override = wind
+	var arena := holder.get_parent() as Arena
+	if arena and Save.get_value("settings", {}).get("quality", "high") != "low":
+		arena._specks("MarshPollen", pollen, Color(1.0, 0.93, 0.64, 0.67), 0.0, 6.0, 0.19, 0.021, 714)
 	for z in [-DRY_Z, DRY_Z]:
 		_patch(holder, "DryCauseway", Vector2(0, z), Vector2(29.0, 2.40), Color("#857665"), 0.038)
 
@@ -639,14 +679,27 @@ static func _lava(holder: Node3D, obs: Array, spec: Dictionary, vis: bool) -> vo
 		_rock(holder, obs, p, LAVA_ROCK_SIZE, spec, vis, "basalt")
 	if not vis:
 		return
+	var fx := preload("res://scripts/game/lava_fx.gd").new()
+	fx.name = "LavaFX"
+	holder.add_child(fx)
+	fx.build(LAVA_VENTS, VENT_RADIUS)
 	var cinders := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 58419
 	for p in LAVA_VENTS:
-		_patch(holder, "Scoria", p, Vector2(1.46, 1.27), Color("#34222b"), 0.032)
-		for i in 7:
-			var a := float(i) * TAU / 7.0
-			var f := 0.52 + 0.08 * sin(a * 4.0)
-			stone(cinders, Vector3(p.x + cos(a) * f, 0.04, p.y + sin(a) * f), Vector3(0.53, 0.085 + 0.025 * cos(a * 3.0), 0.14), Color("#5c3c3b").lightened(i * 0.031), -a + PI * 0.5)
-		_patch(holder, "Vent", p, Vector2(0.67, 0.63), Color("#c4583a"), 0.036, 0.53)
+		# Broken lips and windblown chips sit flush with the paving.
+		for i in 64:
+			var a := float(i) * TAU / 22.0 + rng.randf_range(-0.1, 0.10)
+			var r := 0.52 + 0.10 * sin(a * 3.0) + rng.randf_range(-0.11, 0.11)
+			var w := rng.randf_range(0.12, 0.27)
+			if i >= 22:
+				r += rng.randf_range(0.07, 0.45)
+				w *= rng.randf_range(0.15, 0.55)
+			var y := w * rng.randf_range(0.12, 0.37)
+			var pos := Vector3(p.x + cos(a) * r, y * 0.47 + 0.023, p.y + sin(a) * r)
+			var size := Vector3(w, y, w * rng.randf_range(0.55, 1.31))
+			var color := Color("#373039").lerp(Color("#916254"), rng.randf())
+			stone(cinders, pos, size, color, -a + rng.randf_range(-0.33, 0.33))
 	batch(holder, "BasaltFissures", cinders, false)
 
 static func _frozen(holder: Node3D, obs: Array, spec: Dictionary, vis: bool) -> void:

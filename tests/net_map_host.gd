@@ -93,9 +93,19 @@ func _ready() -> void:
 	print("HOST prop ", gone_pid, " removed after ", tries, " steps: ", m.props_gone.has(gone_pid), "; prop ", hurt_pid, " hp ", snappedf(hp_before, 0.1), " -> ", snappedf(b2.hp if b2 else -1.0, 0.1), "; gone ", m.props_gone)
 	for i in 120 * 2:
 		await get_tree().physics_frame
+	if map == "twilight_forest":
+		# Wait for the reliable final pose and its navigation footprint.
+		for i in 720:
+			var last = m._timber_last.get(gone_pid)
+			if last != null and last[3]:
+				break
+			await get_tree().physics_frame
 	var sections := m._evolution_sections.values()
 	var answer := {"map": map, "breakables": all.size(), "props": props, "gone": m.props_gone.duplicate(), "hurt": hurt_pid, "sections": sections, "recovering": recovering,
 		"obstacles": ArenaMap.obstacles_of(m.arena).size(), "result_id": bout_id}
+	if map == "twilight_forest":
+		answer["log_pose"] = m._timber[gone_pid].log.global_transform
+		answer["log_pid"] = gone_pid
 	if recovering:
 		var first_peer: int = peers[0].id
 		var old_actor = _actor(first_peer)

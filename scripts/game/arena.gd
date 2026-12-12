@@ -79,6 +79,17 @@ func build(theme_ := "colosseum", visuals := true, sky_ := "noon") -> void:
 		_build_visuals()
 	ArenaMap.dress(self, theme, visuals)   # (a map's own court: its cover and, with visuals, its look)
 
+	if visuals:
+		match theme:
+			"colosseum", "hippodrome":
+				preload("res://scripts/game/circus_air.gd").install(self)
+			"dragon_lair":
+				preload("res://scripts/game/lair_fx.gd").install(self)
+			"twilight_forest", "frozen_lake":
+				preload("res://scripts/game/wilderness_fx.gd").install(self)
+			"temple", "ruined_temple":
+				preload("res://scripts/game/temple_air.gd").install(self)
+
 ## How far out the gatehouses' fronts stand from the middle (east and west, flat across).
 const GATE_FRONT := 14.7
 
@@ -499,7 +510,8 @@ func _build_skyline(day: bool) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_build_landmarks()
-	_build_birds(day)
+	if theme not in ["lava_cave", "dragon_lair"]:
+		_build_birds(day)
 
 ## What stands up out of the city and shows over the arcade, near enough to be seen (the hills and the flats of the skyline are far, in the haze, and the arcade hides most of them): the Colossus of the Sun,
 ## gilded, 42 m with its plinth. (An obelisk and a tower tried in its place were hidden by the arcade from everywhere inside, and cost for nothing.) It stands away from the gates and the Emperor's box,
