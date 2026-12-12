@@ -233,7 +233,7 @@ func blow(e: Dictionary, t: Fighter, spec: Dictionary, o: Vector3, d: Vector3) -
 		if t.feet[side]:
 			t.feet[side].swing = true
 	t.stagger = minf(1.0, t.stagger + 0.55 * k)
-	t.jolt_t = t.time
+	t.note_jolt()
 	t.last_attacker = e.f
 	if k >= 0.6 and t.state == "stand":
 		t.fall(1.1)

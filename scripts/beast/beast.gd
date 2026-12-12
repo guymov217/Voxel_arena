@@ -1664,7 +1664,7 @@ func _coil(dt: float) -> void:
 	var area: float = 2.0 * PI * r * (0.16 * tgt.S * coils.size())
 	var pressure := force / maxf(0.05, area)          # N/m^2
 	# He is held: no breath, arms pinned to his sides.
-	tgt.stamina = maxf(0.0, tgt.stamina - pressure * 0.004 * dt)
+	tgt.spend_breath(pressure * 0.004 * dt)
 	# He is not nailed to the spot: with breath left he keeps his feet and can tear away (the
 	# coils drag on him); only tight coils on a winded man bring him down.
 	var fresh: bool = tgt.stamina >= 35.0
@@ -2027,7 +2027,7 @@ func _rag_land(tgt, drop: float, first: bool) -> void:
 			Combat.current.hit.emit({"kind": "hit", "att_part": by_name.get("legFLLo"), "p": at, "dir": Vector3.DOWN, "J": J * pk[1], "type": "blunt", "char": tgt, "part": part, "attacker": self, "res": res, "killed": was and not tgt.alive, "rag": first and part == tgt.torso, "landing": true})
 	if tgt.alive:
 		tgt.concussion = minf(1.0, float(tgt.concussion) + 0.25 * J / 52.0)
-		tgt.stamina = maxf(0.0, tgt.stamina - J * 0.5)
+		tgt.spend_breath(J * 0.5)
 	if on_thump.is_valid():
 		on_thump.call(self)
 	if on_strike.is_valid():
@@ -2069,7 +2069,7 @@ func _death_roll(dt: float) -> void:
 	var pull := minf(1.0, lm.length()) * (0.5 + 0.5 * maxf(0.0, lm.normalized().dot(away.normalized()))) if lm.length_squared() > 0.01 and away.length_squared() > 0.0001 else 0.0
 	var breath := clampf(tgt.stamina / 100.0, 0.0, 1.0)
 	hug.pry = float(hug.get("pry", 0.0)) + dt * pull * (0.25 + 0.75 * breath) * float(tgt.mods.get("strength", 1.0)) * PRY_RATE
-	tgt.stamina = maxf(0.0, tgt.stamina - dt * 12.0 * pull)
+	tgt.spend_breath(dt * 12.0 * pull)
 	if not is_instance_valid(part) or part.severed or not tgt.alive or hug.t <= 0.0 or stagger > float(hug.stagger0) + 0.3 or float(hug.pry) >= 1.0 or not part_ok(head, 0.15) or not head.can_bite() or gap > 0.25 * S:
 		_release_roll()   # (the limb out of its jaws, the roll is over)
 		return
