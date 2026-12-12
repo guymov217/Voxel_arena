@@ -1081,7 +1081,13 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 		if ready and think <= 0.0 and _tactical_begin(world, target):
 			air_t = rng.randf_range(1.5, 3.0)
 			if big:
-				attack = _giant_pick()
+				# A horizontal sweep goes over a prone target. Keep the
+				# usual tell, stamina cost and recovery of a downward strike.
+				if c.boss_key == "cyclops" and target.get("state") == "down" and w.crusher():
+					giant_kind = "chop"
+					attack = GIANT.chop
+				else:
+					attack = _giant_pick()
 				feint_to = []
 			else:
 				giant_kind = ""
