@@ -367,8 +367,7 @@ func _rebuild(m, cue: bool) -> void:
 				_motion_origin = _motion.position
 				_motion.set_meta("fallen", true)
 				prop.visual = null
-				var rubble := _motion
-				holder.get_tree().create_timer(2.8, false).timeout.connect(func(): if is_instance_valid(rubble): rubble.queue_free())
+				holder.get_tree().create_timer(2.8, false).timeout.connect(_motion.queue_free)
 				if cue:
 					m.sfx("thud", at, 0.85)
 		"lava":

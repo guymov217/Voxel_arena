@@ -288,9 +288,7 @@ func _number_row() -> Control:
 	copy.pressed.connect(func():
 		DisplayServer.clipboard_set(str(n))
 		copy.text = Loc.t("Copied")
-		get_tree().create_timer(1.6).timeout.connect(func():
-			if is_instance_valid(copy):
-				copy.text = Loc.t("Copy")))
+		get_tree().create_timer(1.6).timeout.connect(copy.set_text.bind(Loc.t("Copy"))))
 	row.add_child(copy)
 	return row
 
@@ -710,9 +708,7 @@ func _free_card(n: int) -> Control:
 				return
 			DisplayServer.clipboard_set(String(addrs[0]))
 			cap.text = Loc.t("Copied")
-			get_tree().create_timer(1.6).timeout.connect(func():
-				if is_instance_valid(cap):
-					cap.text = caption))
+			get_tree().create_timer(1.6).timeout.connect(cap.set_text.bind(caption)))
 	return holder
 
 func _card(i: int, r: Dictionary) -> Control:
