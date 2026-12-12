@@ -50,16 +50,26 @@ func test_lava_rock_lands_once_in_campaign_and_training() -> void:
 		_close(f.blood, 100.0, mode + " warning does not hurt")
 		t.eq(f.state, "stand", mode + " warning does not knock down")
 		_land(m)
-		_close(f.blood, 64.0, mode + " centre impact removes 36 blood")
+		_close(f.blood, 88.0, mode + " centre impact removes 12 blood")
 		_close(f.court_vitality_loss, 0.0, "no secondary plate debit")
-		_close(f.vitality(), 0.64, "the plate reflects one real hit")
+		_close(f.vitality(), 0.88, "the plate reflects one real hit")
 		t.eq(f.state, "down", mode + " direct hit knocks the fighter down")
 		_close(f.down_timer, 0.85, "the knockdown is brief")
 		t.eq(f.parts.map(func(p): return [p.hp, p.bleed, p.severed, p.hanging]), parts, "no ongoing wound")
 		f.state = "stand"
 		_place(f, VENT)
 		terrain.advance(m, 1.0)
-		_close(f.blood, 64.0, "standing up on hot ground cannot add another hit")
+		_close(f.blood, 88.0, "standing up on hot ground cannot add another hit")
+
+func test_lava_blood_falloff_keeps_the_physical_impact() -> void:
+	var m := _match()
+	var f: Fighter = m.me.f
+	_place(f, VENT + Vector2.RIGHT * (Geometry.VENT_RADIUS * 0.5))
+	_warn(m)
+	_land(m)
+	_close(f.blood, 92.0, "halfway to the rim the burst costs eight blood")
+	_close(f.stagger, 0.48, "less blood loss preserves the existing stagger")
+	_close(f.down_timer, 0.85, "the inner half still knocks down")
 
 func test_lava_rim_outside_and_late_entry_are_distinct() -> void:
 	var m := _match()
@@ -71,19 +81,19 @@ func test_lava_rim_outside_and_late_entry_are_distinct() -> void:
 	_warn(m)
 	_place(late, VENT + Vector2.RIGHT * (Geometry.VENT_RADIUS + 0.01))
 	_land(m)
-	_close(rim.blood, 88.0, "rim hit removes 12 blood")
+	_close(rim.blood, 96.0, "rim hit removes 4 blood")
 	t.eq(rim.state, "stand", "the rim does not knock a fighter down")
 	_close(late.blood, 100.0, "leaving the ring before the rock lands is safe")
 	_place(late, VENT)
 	terrain.advance(m, 0.1)
-	_close(late.blood, 94.0, "entering after landing costs only six blood")
+	_close(late.blood, 98.0, "entering after landing costs only two blood")
 	t.eq(late.state, "stand", "heat cannot trigger the falling rock")
 	_place(late, Vector2.ZERO)
 	terrain.advance(m, 0.1)
 	_place(late, VENT)
 	terrain.advance(m, 0.1)
-	_close(late.blood, 94.0, "re-entering the same vent cannot charge heat twice")
-	_close(rim.blood, 88.0, "a rim hit cannot stack with ground heat")
+	_close(late.blood, 98.0, "re-entering the same vent cannot charge heat twice")
+	_close(rim.blood, 96.0, "a rim hit cannot stack with ground heat")
 	terrain.advance(m, 2.0)
 	t.check(terrain.event.is_empty(), "the hot ground expires")
 
@@ -95,7 +105,7 @@ func test_lava_reserves_standing_blood_without_healing() -> void:
 	_place(f, VENT)
 	_place(low, VENT + Vector2.RIGHT)
 	_place(beast, VENT + Vector2.LEFT)
-	f.blood = 30.0
+	f.blood = 25.0
 	low.blood = 14.5
 	beast.blood = 26.0
 	_warn(m)
@@ -165,7 +175,7 @@ func test_early_entries_and_protected_fighters_cannot_take_court_damage() -> voi
 	terrain.advance(match_, 0.1)
 	_place(f, Vector2.ZERO)
 	terrain.advance(match_, 0.1)
-	_close(f.blood, 94.0, "a safe actor entering during the active interval is charged once")
+	_close(f.blood, 98.0, "a safe actor entering during the active interval is charged once")
 
 func test_protected_ally_does_not_cancel_another_players_landing() -> void:
 	var host := _match("campaign", "host")
@@ -178,7 +188,7 @@ func test_protected_ally_does_not_cancel_another_players_landing() -> void:
 	ally.fall(1.2)
 	host.coming = 1  # a new wave is staging during the fight
 	_land(host)
-	_close(f.blood, 64.0, "a downed teammate does not cancel the rock for a standing fighter")
+	_close(f.blood, 88.0, "a downed teammate does not cancel the rock for a standing fighter")
 	_close(ally.blood, 100.0, "a downed teammate is protected")
 	_close(ally.down_timer, 1.2, "the landing does not reset an existing knockdown")
 	ally.state = "stand"
@@ -207,7 +217,7 @@ func test_lava_guest_uses_fighter_status_and_never_debits_the_plate_twice() -> v
 		guest.apply_snapshot(rows)
 		guest.guest_message("mapb", terrain)
 		guest._evolution_terrain.advance(guest, 0.1)
-		_close(puppet.blood, 64.0, "a repeated status packet preserves the host's blood")
+		_close(puppet.blood, 88.0, "a repeated status packet preserves the host's blood")
 		t.eq(puppet.state, "down", "the guest sees the host knockdown")
 		_close(puppet.court_vitality_loss, 0.0, "the guest never applies a column debit")
 		_close(puppet.vitality(), f.vitality(), "host and guest show the same remaining vitality")

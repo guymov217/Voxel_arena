@@ -50,7 +50,7 @@ func test_overhead_strike_and_ground_burst_leave_separate_local_patches() -> voi
 			else:
 				t.check(world.distance_to(Centre + Impact.LavaFX.IMPACT) < 0.55, "blast hits the low side next to the vent")
 	_check_skin(f)
-	t.check(is_equal_approx(f.blood, 64.0), "two patches share one damage charge")
+	t.check(is_equal_approx(f.blood, 88.0), "two patches share one damage charge")
 	# Include a complete Jolt step even when the test starts mid-frame.
 	for i in 2:
 		await get_tree().physics_frame
@@ -97,7 +97,7 @@ func test_heat_warning_and_protected_fighters_never_trigger_a_second_rock() -> v
 	t.eq(f.torso.linear_velocity, Vector3.ZERO, "outside receives no impulse")
 	_place(f, Vector3.ZERO)
 	m._evolution_terrain.advance(m, 0.3)
-	t.eq(f.blood, 94.0, "normal hot ground remains active")
+	t.eq(f.blood, 98.0, "normal hot ground remains active")
 	t.eq(Body.snapshot(f).holes, {}, "late entry does not carve the body")
 	t.eq(f.torso.linear_velocity, Vector3.ZERO, "late entry has no shockwave")
 
@@ -135,10 +135,13 @@ func test_real_solver_moves_the_fighter_and_lets_them_get_up() -> void:
 	var start := Vector3.ZERO
 	var dir := Vector3.ZERO
 	var hit := -1
+	var blood_at_impact := 100.0
 	for step in 850:
 		await get_tree().physics_frame
 		if hit < 0 and f.blood < 100.0:
 			hit = step
+			blood_at_impact = f.blood
+			t.check(blood_at_impact >= 88.0, "a direct hit cannot cost more than twelve blood")
 			start = f.torso.global_position
 			dir = (start - Centre) * Vector3(1, 0, 1)
 			dir = dir.normalized()
@@ -148,6 +151,7 @@ func test_real_solver_moves_the_fighter_and_lets_them_get_up() -> void:
 			var distance := (f.torso.global_position - start).dot(dir)
 			t.check(distance > 0.5 and distance < 2.5, "shock displacement after 375 ms is %.2f m" % distance)
 	t.check(hit > 0 and f.state == "stand" and f.alive, "the fighter recovers normally")
+	t.check(is_equal_approx(f.blood, blood_at_impact), "no extra blood loss from the voxel damage, fall or heat")
 
 func test_large_creature_can_take_both_contacts_on_its_trunk() -> void:
 	var m := _arena()
@@ -162,7 +166,7 @@ func test_large_creature_can_take_both_contacts_on_its_trunk() -> void:
 		high = high or y > 0.1
 		low = low or y < -0.1
 	t.check(high and low, "upper impact and underside scorch remain separate")
-	t.check(boar.alive and is_equal_approx(boar.blood, 64.0), "one total blood loss on a creature")
+	t.check(boar.alive and is_equal_approx(boar.blood, 88.0), "one total blood loss on a creature")
 	t.check(not body.severed and body.integrity >= Impact.KEEP, "large trunk still has support")
 
 func test_replayed_contact_is_idempotent_and_skips_restored_cells() -> void:

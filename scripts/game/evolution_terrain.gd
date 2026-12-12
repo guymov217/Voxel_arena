@@ -12,6 +12,8 @@ const LAVA_START := 12.0
 const LAVA_PERIOD := 16.0
 const SAFE_RADIUS := 4.0
 const COURT_HIT := 0.06
+# Keep the physical impact and stagger independent of the blood cost.
+const LAVA_BLOOD_SHARE := 1.0 / 3.0
 const LAVA_CENTER := 0.36
 const LAVA_RIM := 0.12
 const LAVA_HEAT := 0.06
@@ -248,7 +250,7 @@ func _apply_court_hazard(m, landing: bool) -> void:
 			var weight := 1.0 - p.distance_to(event.at) / VENT_RADIUS
 			var amount := lerpf(LAVA_RIM, LAVA_CENTER, weight) if landing else LAVA_HEAT
 			_court_resolved[e.id] = true
-			_body_impact(f, amount, 0.85 if landing and weight >= 0.5 else 0.0)
+			_body_impact(f, amount, 0.85 if landing and weight >= 0.5 else 0.0, LAVA_BLOOD_SHARE)
 			if landing:
 				LavaImpact.land(f, event.at, weight, visuals)
 		elif p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, event.at, event.to)) <= event.width * event.width:
@@ -259,11 +261,11 @@ func _apply_court_hazard(m, landing: bool) -> void:
 
 # The HUD, physical condition, training recovery and multiplayer snapshots
 # all use blood. Never subtract this hit again through the column ledger.
-static func _body_impact(f: Fighter, amount: float, down: float) -> void:
+static func _body_impact(f: Fighter, amount: float, down: float, blood_share := 1.0) -> void:
 	# Avoid permanent collapse from a single environmental hit. Do not heal
 	# anyone already below the standing threshold or start a bleeding wound.
 	var reserve := 22.0 if f is Beast else (Fighter.GIANT_STAND_BLOOD + 1.0 if f.giant_foe() else 15.0)
-	f.blood -= minf(amount * 100.0, maxf(0.0, f.blood - reserve))
+	f.blood -= minf(amount * blood_share * 100.0, maxf(0.0, f.blood - reserve))
 	f.stagger = maxf(f.stagger, minf(0.75, amount * 2.0))
 	if down > 0.0 and not f is Beast and f.S < 1.5 and f.state == "stand":
 		f.knock_down(down)
