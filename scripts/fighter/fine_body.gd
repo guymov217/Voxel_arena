@@ -168,6 +168,7 @@ static func dress_beast(b, on := true, staged := false) -> void:
 		else:
 			clear(p)
 			ModelArt.classic(p, String(b.species), art, true)
+	ModelArt.sync_motion(b, String(b.species))
 
 ## How much smaller than the game's head the build's fine head is drawn.
 static func head_scale(bn: String) -> float:
@@ -1242,11 +1243,21 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 	var smooth := key.contains("|smooth")
 	var skinned := key.contains("|geo")
 	var grain_k := FineSmooth.GRAIN if skinned else 1.0
+	var form := String(d.get("relief", ""))
 	for s in n:
 		var o := s * CELL
 		var j := p._cell(cells[o + 3], cells[o + 4], cells[o + 5])
 		par[s] = j
 		var lp := lo + (Vector3(cells[o], cells[o + 1], cells[o + 2]) + Vector3(0.5, 0.5, 0.5)) * fsz
+		if form != "" and j >= 0:
+			var uv := (lp - lo) / (Vector3(g) * vox)
+			var offsets := ModelArt.relief(form, uv) * fsz
+			var owner: Vector3 = lps[j]
+			var distance := lp - owner
+			var edge := Vector3.ONE * fsz * 0.49
+			# Keep the centre inside its original voxel footprint. Cells at a joint
+			# sometimes already reach further, but the art does not extend them.
+			lp = owner + (distance + offsets).clamp((-edge).min(distance), edge.max(distance))
 		cxf[s] = Transform3D(Basis(), lp)
 		var grain := 1.0 + (float(absi(hash(Vector3i(cells[o], cells[o + 1], cells[o + 2]))) % 1000) / 1000.0 - 0.5) * 0.05 * grain_k
 		shade[s] = float(cells[o + 6]) / 200.0 * grain

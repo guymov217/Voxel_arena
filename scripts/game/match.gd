@@ -747,7 +747,7 @@ func _build_apart(spec: Dictionary):
 	await f.build(spec.pos, spec.get("yaw", 0.0), _resolve_loadout(spec.loadout), opts)
 	if not is_instance_valid(f) or not is_inside_tree() or over:
 		if is_instance_valid(f):
-			f.queue_free()
+			_discard_fighter(f)
 		return null
 	return f
 
@@ -1222,6 +1222,9 @@ func _evolution_beast_route(from: Vector3, destination: Vector3) -> Vector3:
 	return ArenaMap.way(_map_id, _map_obs, from, destination)
 
 func _register(e: Dictionary) -> void:
+	if e.kind == "bot" and mode == "campaign" and not attract and evo_feature("models") and evo_feature("ai"):
+		var outfit := int(e.spec.get("costume", 0)) if role == "guest" else RoleCostume.at_spawn(e, entities)
+		RoleCostume.set_markers(e.f, outfit)
 	entities.append(e)
 	combat.fighters.append(e.f)
 	if e.kind == "beast" and evo_feature("injuries") and mode == "campaign" and e.team == ENEMY_TEAM and role != "guest" and not e.get("harmless", false):
@@ -1249,6 +1252,8 @@ func _register(e: Dictionary) -> void:
 		gaze.add(e)
 	if role == "guest":
 		e.f.stone_freeze = false   # (a guest's men are drawn from the host's snapshots: a statue there is held still by them)
+		if e.spec.get("resume_status") is Array:
+			e.f.apply_status(e.spec.resume_status)
 	e.f.voxels_lost.connect(_on_voxels_lost)
 	e.f.bone_bits_lost.connect(_on_bone_bits_lost)
 	e.f.guts_spilled.connect(_on_guts_spilled)
@@ -1293,22 +1298,38 @@ static func clean_worn(raw) -> Dictionary:
 		out[side] = list
 	return out
 
-## A guest who joins the room while it is in the yard: he gets the world as it stands, then a
-## fighter of his own by the gate (its spawn reaches everyone, him included).
-func add_peer(id: int, p: Dictionary) -> void:
-	if role != "host":
-		return
-	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "restore": Save.get_value("coop_evo_restore", []), "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
+## Build a joining guest's world from the host's current map and actors before ordinary updates resume.
+func _send_world_to(id: int, resuming := false) -> void:
+	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "restore": Save.get_value("coop_evo_restore", []), "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": not resuming and mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
 		"arena": ArenaMap.clean_choice(_map_id), "sky": arena.time_of_day})
 	if evolution:
 		Net.send_to(id, "fstat", fight_status().left(120))
 	for e in entities:
 		if is_instance_valid(e.f):
-			Net.send_to(id, "spawn", _spawn_msg(e))
+			var spawn := _spawn_msg(e)
+			if resuming:
+				spawn["resume_status"] = e.f.status_packed()
+			Net.send_to(id, "spawn", spawn)
 	if _evolution_terrain != null:
 		Net.send_to(id, "mapb_all", {"map": _map_id, "sections": _evolution_sections.values(), "terrain": _evolution_terrain.packet()})
 	elif not props_gone.is_empty():
 		Net.send_to(id, "mapb_all", props_gone)
+	for w in loose_ids.values():
+		if is_instance_valid(w) and w.holder == null and w.design.get("prop") is String and not w.design.get("broken", false):
+			var loose := _loose_spawn_record(w)
+			var wear := []
+			for voxel in w.alive.size():
+				if w.alive[voxel] == 0:
+					wear.append(voxel)
+			if not wear.is_empty():
+				loose["wear"] = wear
+			Net.send_to(id, "wspawn", loose)
+
+## The yard gives a new guest a body. The campaign reconnect path reuses the live one.
+func add_peer(id: int, p: Dictionary) -> void:
+	if role != "host":
+		return
+	_send_world_to(id)
 	var join_at := map_place("a", entities.size() + _joining) if on_map() else Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6)
 	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": join_at, "yaw": ArenaMap.face_middle(join_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
 	# (A man built in one frame was a stop of the host's game, and so of every guest's: over the frames, as a wave is.)
@@ -1330,6 +1351,43 @@ func add_peer(id: int, p: Dictionary) -> void:
 	if yard and yard.team_setup != null:
 		Net.send_to(id, "teams", yard.team_setup.state())   # (the circles are on the sand for him too)
 
+func _can_resume_bout() -> bool:
+	return role == "host" and evolution and coop and mode == "campaign" and not hold and not over
+
+func reserve_bout_peer(id: int, seat: int) -> void:
+	if not _can_resume_bout() or seat <= 0:
+		return
+	for e in entities:
+		if e.kind == "remote" and e.peer == id and is_instance_valid(e.f):
+			e["resume_seat"] = seat
+			e["resume_until"] = Time.get_ticks_msec() + Seats.KEEP_MS
+			return
+
+func resume_bout_peer(id: int, seat: int) -> bool:
+	if not _can_resume_bout() or seat <= 0 or not Net.peers.has(id) or Net.peers[id].get("back") != true or Net.peers[id].get("seq") != seat:
+		return false
+	for e in entities:
+		if e.kind != "remote" or e.get("resume_seat") != seat or int(e.get("resume_until", 0)) <= Time.get_ticks_msec() or not is_instance_valid(e.f):
+			continue
+		var old: int = e.peer
+		e.peer = id
+		e.spec.peer = id
+		e.erase("resume_seat")
+		e.erase("resume_until")
+		if evo_skill_roster.has(old):
+			evo_skill_roster[id] = evo_skill_roster[old]
+			evo_skill_roster.erase(old)
+			evo_skill_loadouts[id] = evo_skill_loadouts.get(old, {})
+			evo_skill_loadouts.erase(old)
+		elif _pending_skill_peers.has(old):
+			_pending_skill_peers[id] = _pending_skill_peers[old]
+			_pending_skill_peers.erase(old)
+		_send_world_to(id, true)
+		for actor in entities:
+			actor.erase("held_sig")
+		return true
+	return false
+
 ## The fights on offer at the gate (GateChoice), as many as the party is now (a friend more, a
 ## friend less, each bout is sized again), on the host's cards and on every guest's.
 func _send_yard_next() -> void:
@@ -1347,6 +1405,9 @@ func _send_yard_next() -> void:
 
 ## A guest who left: his fighter goes, here and on every guest's screen.
 func drop_peer(id: int) -> void:
+	for e in entities:
+		if e.kind == "remote" and e.peer == id and e.has("resume_seat"):
+			return
 	_pending_skill_peers.erase(id)
 	for e in entities.duplicate():
 		if e.kind == "remote" and int(e.get("peer", -1)) == id and is_instance_valid(e.f):
@@ -1366,6 +1427,8 @@ func drop_peer(id: int) -> void:
 func _spawn_msg(e: Dictionary) -> Dictionary:
 	var s: Dictionary = e.spec.duplicate(true)
 	s["id"] = e.id
+	if e.f.has_meta("role_costume"):
+		s["costume"] = e.f.get_meta("role_costume")
 	s["pos"] = [e.f.torso.global_position.x, 0.0, e.f.torso.global_position.z]
 	if s.kind == "local":
 		s["kind"] = "remote"
@@ -1631,8 +1694,9 @@ func _spawn_late() -> void:
 	# (In the middle of the fight: over the frames that follow, bring_in.)
 	bring_in(specs)
 	if arena and arena.has_method("open_gate"):
-		arena.open_gate(-1)
-	sfx("horn", Vector3(-Arena.RADIUS, 2.0, 0), 0.6)
+		arena.open_gate(1 if evo_feature("waves") and on_map() else -1)
+	var horn_at: Vector3 = specs[0].pos + Vector3.UP * 2.0 if evo_feature("waves") and on_map() and not specs.is_empty() else Vector3(-Arena.RADIUS, 2.0, 0)
+	sfx("horn", horn_at, 0.6)
 	feed.emit(Loc.t("The other gate opens: %s!") % Ladder.foe_name(list))
 
 ## The gates swing open as a wave comes in, with a blast of the horn.
@@ -1909,6 +1973,12 @@ func _physics_process(dt: float) -> void:
 	time += dt
 	dead_t = (dead_t + dt) if (me != null and is_instance_valid(me.f) and not me.f.alive) else 0.0
 	tick += 1
+	if tick % 120 == 0 and _can_resume_bout():
+		for e in entities.duplicate():
+			if e.has("resume_until") and Time.get_ticks_msec() >= int(e.resume_until):
+				e.erase("resume_seat")
+				e.erase("resume_until")
+				drop_peer(e.peer)
 	if attract:
 		_attract_tick(dt)
 	if hero and is_instance_valid(hero) and hero.get_meta("frozen", false):
@@ -2037,8 +2107,6 @@ func _physics_process(dt: float) -> void:
 					enemy_tactics.observe_target(e, tgt)
 				var adjusts_injury := injury_running and enemy_tactics.eligible(e)
 				var bot_world: Dictionary = _tactical_world(e, directed, adjusts_injury) if directed or adjusts_injury else _world_of(e)
-				if directed and evo_feature("models"):
-					RoleCostume.set_markers(f, RoleCostume.from_order(bot_world.order, e.bot.p.get("ability", "") == "heal"))
 				inp = e.bot.update(dt, tgt.f if tgt else null, bot_world)
 				if e.get("training", "fights") != "fights":
 					inp = _training_calm(e, inp, tgt)
@@ -2851,6 +2919,16 @@ static func lsnap_messages(rows: Array, haz) -> Array:
 	out[0]["h"] = haz
 	return out
 
+static func _loose_spawn_record(w: Weapon) -> Dictionary:
+	var key := Combat._preset_key(w.design)
+	var msg := {"w": w.net_id, "key": key, "p": [w.global_position.x, w.global_position.y, w.global_position.z]}
+	if not w.design.get("broken", false):
+		if w.design.get("prop") is String:
+			msg["prop"] = String(w.design.prop)
+		elif key == "":
+			msg["d"] = {"name": w.design.get("name", ""), "voxels": w.design.get("voxels", []), "grips": w.design.get("grips", {}), "kind": w.design.get("kind", "weapon")}
+	return msg
+
 func _sync_loose() -> void:
 	for w in combat.loose_weapons:
 		if not is_instance_valid(w) or w.net_id >= 0:
@@ -2862,13 +2940,7 @@ func _sync_loose() -> void:
 		if owner_e and w.last_side != "":
 			Net.send_all("wloose", {"w": w.net_id, "id": owner_e.id, "side": w.last_side})
 		else:
-			var key := Combat._preset_key(w.design)
-			var msg := {"w": w.net_id, "key": key, "p": [w.global_position.x, w.global_position.y, w.global_position.z]}
-			if key == "" and w.design.get("prop") is String and not w.design.get("broken", false):
-				msg["prop"] = String(w.design.prop)   # (a thing of the arena's, whole: built on the guest from its kind, MapProps)
-			if key == "" and w.design.get("broken", false):
-				msg["d"] = {"name": w.design.get("name", ""), "voxels": w.design.get("voxels", []), "grips": w.design.get("grips", {}), "kind": w.design.get("kind", "weapon")}
-			Net.send_all("wspawn", msg)
+			Net.send_all("wspawn", _loose_spawn_record(w))
 	for id in loose_ids.keys():
 		var w0 = loose_ids[id]   # (untyped: a weapon freed with the dead carried off is not assigned to a Weapon, that stopped this function at its first one, every step)
 		if not is_instance_valid(w0):
@@ -3140,7 +3212,7 @@ func guest_message(type: String, data) -> void:
 		"wspawn":
 			if data is Dictionary and data.get("p") is Array and not loose_ids.has(int(data.get("w", -1))):
 				var dz: Dictionary = Data.preset(str(data.get("key", "")))
-				if dz.is_empty() and data.get("prop") is String and MapProps.kinds().has(String(data.prop)):
+				if data.get("prop") is String and MapProps.kinds().has(String(data.prop)):
 					dz = MapProps.design(String(data.prop))   # a loose thing of the arena's
 				if dz.is_empty() and data.get("d") is Dictionary:
 					dz = _broken_piece_design(data.d)   # a piece broken off a weapon
@@ -3149,6 +3221,8 @@ func guest_message(type: String, data) -> void:
 					w.freeze = true
 					w.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 					loose_ids[int(data.w)] = w
+					if data.get("wear") is Array:
+						w.remove_voxels(clean_worn({"R": data.wear}).get("R", []))
 		"wpick":
 			var e2 = entity_by_id(int(data.get("id", -1))) if data is Dictionary else null
 			var w2 = loose_ids.get(int(data.get("w", -1)) if data is Dictionary else -1)
@@ -4828,7 +4902,7 @@ func _sand_strikes() -> void:
 
 func _on_hit(h: Dictionary) -> void:
 	if story_lesson and role != "guest" and h.get("res") is Dictionary and float(h.res.get("dmg", 0.0)) > 0.0:
-		story_lesson.record(self, h.get("char"), h.get("attacker"), h.get("part"), "hit")
+		story_lesson.record(self, h.get("char"), h.get("attacker"), h.get("part"), "hit", h.res.get("opened_bleed") == true)
 	var source = h.get("attacker")
 	var victim = h.get("char")
 	if (evolution or not evo_skill_loadouts.is_empty()) and role != "guest" and source is Fighter and is_instance_valid(source) and victim is Fighter and is_instance_valid(victim) and source.team != victim.team and float(h.get("J", 0.0)) >= 2.0:
@@ -5791,7 +5865,7 @@ func _rebuild_apart(e: Dictionary, body_: Dictionary) -> void:
 	var f = await _build_apart(spec)
 	if f == null or not entities.has(e) or e.f != old or not is_instance_valid(old):
 		if f != null:
-			f.queue_free()   # (he went meanwhile, or the match did)
+			_discard_fighter(f)   # (he went meanwhile, or the match did)
 		e.erase("swapping")
 		return
 	# He may have walked on while the new man was built (not in the world yet: moved to where the old one stands).
@@ -5830,7 +5904,7 @@ func _respawn_apart(e: Dictionary):
 	var f = await _build_apart(spec)
 	if f == null or not entities.has(e):
 		if f != null:
-			f.queue_free()
+			_discard_fighter(f)
 		e.erase("swapping")
 		return null
 	var struck := _struck_by(e.f)
@@ -5879,6 +5953,16 @@ func _struck_again_by(struck: Array, nf) -> void:
 		if is_instance_valid(c):
 			c.last_attacker = nf
 
+# Equipment is parented to the arena, including during a staged build.
+# Released items are no longer in either hand or the stowed inventory.
+static func _discard_fighter(f: Fighter) -> void:
+	for w in f.weapons.values() + f.stowed.values():
+		if is_instance_valid(w) and w.holder == f:
+			for body in w.bodies():
+				if is_instance_valid(body):
+					body.queue_free()
+	f.queue_free()
+
 func _remove_entity(e: Dictionary) -> void:
 	entities.erase(e)
 	for c in _struck_by(e.f):
@@ -5889,10 +5973,7 @@ func _remove_entity(e: Dictionary) -> void:
 		tags.erase(e.f)
 	if is_instance_valid(e.f):
 		combat.fighters.erase(e.f)
-		for w in e.f.weapons.values():
-			if w and is_instance_valid(w):
-				w.queue_free()
-		e.f.queue_free()
+		_discard_fighter(e.f)
 
 ## A guest drops the fighter the host is about to send again.
 func guest_despawn(id: int) -> void:
@@ -6540,7 +6621,8 @@ func apply_snapshot(s: Array) -> void:
 				_boss_phase_fx(e.f)
 		if row.size() > 5 and row[5] is PackedFloat32Array and is_same(e, me) and a is PackedByteArray:
 			_reconcile_own(e.f, a, row[5])
-		RoleCostume.set_markers(e.f, int(row[6]) if row.size() > 6 and row[6] is int else 0)
+		if row.size() > 6 and row[6] is int:
+			RoleCostume.set_markers(e.f, int(row[6]))
 		if row.size() > 4:
 			for bw in row[4]:
 				var bwp = e.f.weapons.get(bw[0]) if bw is Array and bw.size() >= 3 else null

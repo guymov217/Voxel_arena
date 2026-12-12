@@ -13,6 +13,8 @@ func _steps(n: int) -> void:
 func _arena(sp: String) -> Array:
 	# Each beast in a physics world of its own, as each test is (runner.gd): in the one before it,
 	# the second beast's fight came out as the first one's had left the world.
+	# Keep the outgoing world alive until the viewport has detached.
+	var _old := get_tree().root.world_3d
 	get_tree().root.world_3d = World3D.new()
 	var m := Match.new()
 	add_child(m)

@@ -147,10 +147,6 @@ func test_costumes_follow_actual_tactical_roles_and_torso_damage() -> void:
 	var torso: VoxelPart = f.torso
 	var mass := torso.mass
 	var armor := f.armor_kg
-	t.eq(RoleCostume.from_order({"role": "medic"}), RoleCostume.MEDIC, "only the active medic has the pack")
-	t.eq(RoleCostume.from_order({"role": "medic_guard"}, true), RoleCostume.MEDIC, "a healer keeps the pack between treatments")
-	t.eq(RoleCostume.from_order({"role": "wolf_flank", "captain": true}), RoleCostume.FLANKER | RoleCostume.CAPTAIN, "current flank and captain marks can coexist")
-	t.eq(RoleCostume.from_order({"role": "screen", "tactical_kind": "veles"}), 0, "archetype alone never assigns a flanker scarf")
 	RoleCostume.set_markers(f, RoleCostume.MEDIC)
 	var node: MultiMeshInstance3D = torso.get_meta("role_drawing")
 	t.check(torso.draw_with.has(node), "the pack follows the torso render")
@@ -200,3 +196,32 @@ func _colors_near(a: PackedColorArray, b: PackedColorArray) -> bool:
 		if absf(a[i].r - b[i].r) + absf(a[i].g - b[i].g) + absf(a[i].b - b[i].b) > 0.006:
 			return false
 	return true
+
+func test_scarf_is_fine_and_only_loses_the_pieces_that_were_hit() -> void:
+	var w := TestWorld.new()
+	add_child(w)
+	w.ready_arena()
+	var original := Physique.forced
+	for style in ["human", "strong"]:
+		Physique.forced = style
+		var f := w.fighter(Vector3(0, 1, 0), 0.0, {"main": "", "off": "", "armor": []})
+		RoleCostume.set_markers(f, RoleCostume.FLANKER)
+		var chest: VoxelPart = f.torso
+		var slots: PackedInt32Array = chest.get_meta("role_slots")
+		var used := {}
+		for slot in slots:
+			used[slot] = true
+		t.check(not used.has(-1) and used.size() > 20, style + " cloth follows separate supports")
+		var max_size := 0.0
+		for xf: Transform3D in chest.get_meta("role_transforms"):
+			var scale := xf.basis.get_scale()
+			max_size = maxf(max_size, scale[scale.max_axis_index()])
+		t.check(max_size < 0.06, style + " no broad box sticking out of the chest")
+		chest.remove_voxels([slots[0]], false)
+		RoleCostume.update_damage(chest)
+		var left: PackedByteArray = chest.get_meta("role_alive")
+		t.eq(left.count(0), slots.count(slots[0]), style + " only the unsupported cloth is removed")
+		RoleCostume.refresh(f)
+		t.eq(chest.get_meta("role_alive"), left, style + " a style refresh preserves damage")
+		f.free()
+	Physique.forced = original

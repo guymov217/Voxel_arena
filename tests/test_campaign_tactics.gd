@@ -218,3 +218,69 @@ func test_stampede_calls_the_bound_start_in_target_actor_order() -> void:
 	t.eq(int(m.enemy_tactics.starts[m.me.f.get_instance_id()].actor), int(e.id), "window is charged to this target and records the rhino")
 	t.check(not rhino._campaign_begin(), "second attempt observes the same window")
 	m.queue_free()
+
+func test_costume_follows_spawn_not_injury_triggered_orders() -> void:
+	const Costume := preload("res://scripts/fighter/role_costume.gd")
+	var m := _room()
+	m.mode = "campaign"
+	m.evolution = true
+	var plain := m.enemy_spec({"e": "recruit"}, 0, 1)
+	plain.pos = Vector3(0, 0.1, 3.4)
+	plain.loadout.off = ""
+	var buddy: Dictionary = m.spawn_fighter(plain)
+	# Use the authored shields, independent of early campaign gear rolls.
+	var guard: Dictionary
+	for i in 2:
+		var shield := m.enemy_spec({"e": "shieldbearer"}, i, 2)
+		shield.loadout = {"main": "gladius", "off": "scutum", "armor": []}
+		shield.pos = Vector3(0.5 + i, 0.1, 3.4)
+		guard = m.spawn_fighter(shield)
+	var duelist := _unit(m, "dimachaerus", Vector3(-4.0, 0.1, 11))
+	t.eq(duelist.f.get_meta("role_costume", 0), Costume.FLANKER, "the specialist arrives dressed outside engagement range")
+	var shirt: VoxelPart = duelist.f.torso
+	var drawing = shirt.get_meta("role_drawing", null)
+	t.check(is_instance_valid(drawing), "scarf is drawn before the first order")
+	t.eq(m._spawn_msg(duelist).get("costume", 0), Costume.FLANKER, "the spawn also clothes the guest before snapshots")
+	m.enemy_tactics.tick(1.0, 37, m.entities)
+	buddy.f.blood = 40.0
+	m.enemy_tactics.tick(1.3, 37, m.entities)
+	t.eq(m.enemy_tactics.order_for(guard).get("role"), "shield_flank", "the injury changes the guard's order")
+	t.check(not guard.f.torso.has_meta("role_drawing"), "the shield carrier did not get a new item of clothing")
+	t.eq(shirt.get_meta("role_drawing", null), drawing, "the specialist retains the original mesh")
+	var medic := _unit(m, "medicus", Vector3(-1, 0.1, 4))
+	var leader := _unit(m, "champion", Vector3(-1, 0.1, 6))
+	var other := _unit(m, "praetorian", Vector3(-1, 0.1, 8))
+	t.eq(medic.f.get_meta("role_costume", 0), Costume.MEDIC, "healer arrives with pack")
+	t.eq(leader.f.get_meta("role_costume", 0), Costume.CAPTAIN, "captain has a badge")
+	t.eq(other.f.get_meta("role_costume", 0), 0, "second officer has no duplicate command badge")
+	m.queue_free()
+
+func test_costume_reaches_guest_before_first_snapshot() -> void:
+	const Costume := preload("res://scripts/fighter/role_costume.gd")
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "campaign", "role": "guest", "stage": 9, "evolution": true,
+		"headless": true, "seed": 1, "decrees": [], "hazards": []})
+	m.set_physics_process(false)
+	var e: Dictionary = m.spawn_fighter({"id": 21, "kind": "bot", "team": 1, "name": "Test", "costume": Costume.FLANKER,
+		"pos": Vector3(2, 0.1, 6), "loadout": {"main": "gladius"}})
+	t.eq(e.f.get_meta("role_costume", 0), Costume.FLANKER, "honor the host assignment without simulating a role")
+	t.check(e.f.torso.has_meta("role_drawing"), "the guest has the costume immediately")
+	m.queue_free()
+
+func test_a_rising_player_does_not_trigger_a_second_windup_from_the_leader() -> void:
+	var m := _room()
+	var front := _unit(m, "hoplite", Vector3(0, 0.1, 2))
+	var a := m.enemy_tactics
+	a.tick(1.0, 26, m.entities)
+	var player: Fighter = m.me.f
+	t.check(a.begin(front, player), "a normal attack is possible")
+	player.state = "rising"
+	player.kneeling = false
+	a.tick(1.6, 26, m.entities)
+	t.check(player.can_stand() and not a.begin(front, player), "the leader waits for the actual rise")
+	t.eq(a.starts[player.get_instance_id()].at, 1.0, "a rejected attempt did not spend a start")
+	player.state = "stand"
+	a.tick(1.8, 26, m.entities)
+	t.check(a.begin(front, player), "no extra invulnerability after standing up")
+	m.queue_free()

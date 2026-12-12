@@ -98,3 +98,79 @@ func test_entry_skip_warning_pose_and_rescue() -> void:
 	m.time = 8.1
 	m.spectacle.clutch(m.me.f)
 	t.eq(m.spectacle.last_rescue, 8.1, "a later comeback can be heard")
+
+func test_boss_entry_by_actual_bout_and_party_votes() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "campaign", "stage": 4, "bout": 8, "evolution": true, "headless": true, "hazards": [], "decrees": []})
+	var boss: Fighter = m.enemies()[0].f
+	var original := Match.screen_emulated
+	Match.screen_emulated = true
+	m.headless = false
+	# The gate shuffled the lion into the fourth slot. Running the regular
+	# entry selection a second time must see the encounter recorded below.
+	var show := Match.PerformanceShow.new(m, false, true, false)
+	m.add_child(show)
+	t.eq(show.pending, "lion", "the encounter comes from the selected bout")
+	t.check(show.preflight(0.2), "the arrival runs once")
+	var again := Match.PerformanceShow.new(m, false, true, false)
+	t.eq(again.pending, "", "no wait on a retry")
+	again.free()
+	m.headless = true
+	Match.screen_emulated = original
+	m.role = "host"
+	Net.peers[6702] = {"name": "Guest"}
+	m.entities.append({"kind": "remote", "peer": 6702, "f": m.me.f})
+	show.votes[1] = true
+	show.vote(6702, show.actor_id + 1)
+	t.check(not show.unanimous(), "a personal skip or a stale vote cannot release the party")
+	show.vote(6702, show.actor_id)
+	t.check(show.unanimous(), "the last player can end the shared entry")
+	m.entities.pop_back()
+	Net.peers.erase(6702)
+	m.role = "local"
+	m.input = PlayerInput.new() if m.input == null else m.input
+	if m.input.get_parent() == null:
+		m.add_child(m.input)
+	m.input._edges.jump = true
+	t.check(not show.preflight(0.01) and not m.input.pressed("jump"), "the skip does not become a jump")
+	boss.enraged = true
+	t.eq(show._request(), 2, "eye injury rage immediately requests the peak mix")
+
+func test_boss_phase_remains_legible_with_sound_and_flash_off() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "campaign", "stage": 4, "evolution": true, "headless": true, "hazards": [], "decrees": []})
+	var show = m.presentation
+	show.audio_on = false
+	show.reduced = true
+	var f: Fighter = m.enemies()[0].f
+	var cues := Cues.new(m, ThemeDB.fallback_font)
+	add_child(cues)
+	cues._process(0.0)
+	t.check(not cues.visible, "quiet at rest")
+	f.boss_phase = 2
+	f.boss_warn("sweepL", 0.55)
+	cues._process(0.0)
+	t.check(cues.visible and cues.current == f and cues.phase_actor == f and cues.phase_time > 1.0, "phase and attack information coexist without audio")
+	cues._process(0.3)
+	t.check(cues.phase_time < Cues.PHASE_HOLD, "no repeated banner on the same phase")
+	f.boss_phase = 3
+	cues._process(0.1)
+	t.eq(cues.phase_time, Cues.PHASE_HOLD, "a new transition renews the banner")
+	f.boss_warn("", 0.0)
+	cues._process(2.0)
+	t.check(not cues.visible, "the banner expires independently of the attack")
+	f.boss_open(0.8)
+	var pose := Pose.FaceMotion.new()
+	var head_at := f.head.global_transform
+	pose.show(f, 0.5)
+	pose.clear_motion()
+	t.check(head_at == f.head.global_transform and f.boss_open_t == 0.8, "expression animation leaves physics and timers untouched")
+
+func test_surface_follows_the_landing_foot() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "campaign", "stage": 17, "arena": "marsh", "evolution": true, "headless": true, "hazards": [], "decrees": []})
+	t.eq(m.presentation.material_at(Vector3.ZERO), "water", "marsh water splashes")
+	t.eq(m.presentation.material_at(Vector3(0, 0, 4.6)), "wood", "a dry causeway does not splash")

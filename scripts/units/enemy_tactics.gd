@@ -78,7 +78,7 @@ func tick(at: float, stage: int, entities: Array) -> void:
 				_claim_patient(e, ally, patients)
 				break
 	for e in foes:
-		if e.kind != "bot" or not e.bot.p.get("support", false) or not e.bot.medic_available() or orders[e.id].has("patient"):
+		if e.kind != "bot" or not e.bot.p.get("support", false) or not e.bot.medic_available() or orders[e.id].has("patient") or now < float(orders[e.id].quiet_until):
 			continue
 		var most_hurt = null
 		for ally in foes:
@@ -88,7 +88,15 @@ func tick(at: float, stage: int, entities: Array) -> void:
 				if most_hurt == null or ally.f.blood < most_hurt.f.blood:
 					most_hurt = ally
 		if most_hurt != null:
-			_claim_patient(e, most_hurt, patients)
+			# A doctor pinned behind cover must not reserve the only patient
+			# indefinitely. Let his partner take over while he defends himself.
+			var offer: Dictionary = orders[e.id]
+			offer.role = "medic"
+			offer.goal = most_hurt.f.torso.global_position
+			_apply_progress(e, offer, past.get(e.id, {}), e.f.torso.global_position)
+			if offer.role == "medic":
+				_claim_patient(e, most_hurt, patients)
+			offer.erase("goal")
 	var assassin_assigned := {}
 	for e in foes:
 		var o: Dictionary = orders[e.id]
@@ -109,7 +117,7 @@ func tick(at: float, stage: int, entities: Array) -> void:
 				o.role = "archer"
 			elif e.bot.p.get("support", false) and not patients.is_empty():
 				o.role = "medic_guard"
-			elif stable and buddy != null and (kind == "dimachaerus" or e.spec.get("tactical_assassin", false)):
+			elif stable and buddy != null and flanker_kind(e):
 				var solo_assassin := not assassin_assigned.has(e.team)
 				if solo_assassin:
 					assassin_assigned[e.team] = e.id
@@ -120,10 +128,18 @@ func tick(at: float, stage: int, entities: Array) -> void:
 				var attending: bool = has_look or facing.dot(flat(buddy.f.torso.global_position - tp).normalized()) > 0.55
 				if attending and flat(p - tp).length() < 6.0:
 					var flank := _side_point(p, tp, buddy.f.torso.global_position, 0.85)
-					if route(p, flank) is Vector3:
+					if ArenaMap.line_clear(arena._map_obs, p, flank):
+						# Once alongside the front, close to striking distance.
+						# Refreshing a three-metre orbit every tick kept a short
+						# sword outside its reach even on clear sand.
+						if flat(p - flank).length_squared() < 0.36:
+							flank = tp + flat(flank - tp).normalized() * 1.25
 						o.goal = flank
+					else:
+						o.role = "guard"
+						o.goal = flank   # track the blocked destination for ROLE_TIMEOUT
 		elif stable and e.f.species == "wolf" and buddy != null and buddy.kind == "beast" and buddy.f.species == "wolf":
-			if int(buddy.id) < int(e.id):
+			if int(buddy.id) < int(e.id) or not _can_circle(buddy):
 				var flank = route(p, _side_point(p, tp, buddy.f.torso.global_position, 0.85))
 				if flank is Vector3:
 					o.role = "wolf_flank"
@@ -185,7 +201,7 @@ func observe_target(e: Dictionary, target) -> void:
 	o.since = now
 	o.erase("goal")
 	o.erase("buddy")
-	if String(o.role) in ["assassin", "duelist", "wolf_flank", "screen", "shield_flank"]:
+	if String(o.role) in ["assassin", "duelist", "guard", "wolf_flank", "screen", "shield_flank"]:
 		o.role = ""
 
 ## A start counts when an input or a visible wind-up is actually issued.
@@ -194,6 +210,10 @@ func can_begin(e: Dictionary, f: Fighter) -> bool:
 	if not eligible(e) or not is_instance_valid(f) or not f.alive or f.team == e.team:
 		return false
 	if not standing(e) and not (e.kind == "bot" and e.f.alive and e.f.fights_down()):
+		return false
+	# A committed swing still runs to completion, but let an upright-capable
+	# player finish the get-up animation before a new close attack starts.
+	if f.player and f.state == "rising" and not f.kneeling and f.can_stand():
 		return false
 	var start: Dictionary = starts.get(f.get_instance_id(), {})
 	var gap := START_WINDOW if place < 17 else VETERAN_GAP
@@ -246,7 +266,10 @@ func _can_circle(e: Dictionary) -> bool:
 		return not f.campaign_legs_hurt()
 	return ("injuries" in arena.evo_off or (not e.bot.tactical_leg_hurt() and f.ringing() < 0.2)) and (f.hand_works("R") or f.hand_works("L"))
 
-func _shield(e: Dictionary) -> bool:
+static func flanker_kind(e: Dictionary) -> bool:
+	return e.spec.get("tactical_kind", "") == "dimachaerus" or e.spec.get("tactical_assassin", false)
+
+static func _shield(e: Dictionary) -> bool:
 	return e.kind == "bot" and ((e.f.weapons.L != null and e.f.weapons.L.is_shield and e.f.hand_works("L")) \
 		or (e.f.weapons.R != null and e.f.weapons.R.is_shield and e.f.hand_works("R")))
 
@@ -259,7 +282,7 @@ func _anchor(e: Dictionary, foes: Array, target_id: int):
 			continue
 		if e.kind == "beast" and (o.kind != "beast" or o.f.species != e.f.species):
 			continue
-		if e.kind == "bot" and o.kind == "bot" and int(o.id) > int(e.id) and o.spec.get("tactical_kind") == key:
+		if e.kind == "bot" and o.kind == "bot" and int(o.id) > int(e.id) and o.spec.get("tactical_kind") == key and _can_circle(o):
 			continue
 		return o
 	return null
@@ -271,9 +294,9 @@ func _place_shield(e: Dictionary, foes: Array, o: Dictionary, tp: Vector3, prev:
 	for ally in foes:
 		if ally.id == e.id or ally.team != e.team or ally.kind != "bot" or _shield(ally):
 			continue
-		var vulnerable: bool = ally.bot.p.has("keepAway") or ally.f.blood < 65.0 or ally.bot.tactical_leg_hurt()
+		var vulnerable: bool = ally.bot.p.has("keepAway") or ally.f.blood < 65.0 or ally.bot.tactical_leg_hurt() or not ally.f.hand_works("R") or not ally.f.hand_works("L")
 		var d := flat(ally.f.torso.global_position - me).length()
-		if vulnerable and d < bd:
+		if vulnerable and d <= 4.0 and (friend == null or d < bd):
 			friend = ally
 			bd = d
 	if friend == null:
@@ -314,7 +337,7 @@ func _apply_progress(e: Dictionary, o: Dictionary, prev: Dictionary, pos: Vector
 		o.anchor = pos
 		o.progress = now
 		return
-	if o.role != prev.get("role") or flat(pos - (o.anchor as Vector3)).length_squared() > 0.16 or flat(pos - (o.goal as Vector3)).length_squared() < 0.25:
+	if o.role != prev.get("role") or (o.role != "guard" and (flat(pos - (o.anchor as Vector3)).length_squared() > 0.16 or flat(pos - (o.goal as Vector3)).length_squared() < 0.25)):
 		o.anchor = pos
 		o.progress = now
 	elif now - float(o.progress) >= ROLE_TIMEOUT:
@@ -388,7 +411,7 @@ func _update_morale(e: Dictionary, friends: Array, entities: Array) -> void:
 		if flat(at - (loss.pos as Vector3)).length() < (10.0 if rally else 7.0) and visible(at, loss.pos):
 			book.seen[ally.id] = true
 			_shock(book, 30.0 if rally else 20.0)
-	if not book.injured and (not e.f.hand_works("L") or not e.f.hand_works("R") or e.bot.tactical_leg_hurt()):
+	if not book.injured and (not e.f.hand_works("L") or not e.f.hand_works("R") or e.bot.tactical_weak.L or e.bot.tactical_weak.R or e.bot.tactical_leg_hurt()):
 		book.injured = true
 		_shock(book, 15.0)
 	if now - float(book.last) >= 3.0 and support != null:

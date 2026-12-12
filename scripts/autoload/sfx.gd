@@ -77,6 +77,16 @@ func _fill_bank() -> void:
 			if _bank_stop:
 				return
 			_make(kind, take)
+	# Bosses can enter directly from a retry. Prioritise their short cues
+	# before reading the secondary library of recorded voice variants.
+	for key in Score.bank():
+		if _bank_stop:
+			return
+		var rendered := Score.render(key)
+		_cache_lock.lock()
+		_cache["camp_" + key] = rendered
+		_cache_lock.unlock()
+
 	# The rendered voices with them (read from their files when a man first cried out, each was
 	# a few files read in the fight).
 	for key in _voice_keys():
@@ -91,13 +101,6 @@ func _fill_bank() -> void:
 		if _bank_stop:
 			return
 		_clash_takes(key)
-	for key in Score.bank():
-		if _bank_stop:
-			return
-		var rendered := Score.render(key)
-		_cache_lock.lock()
-		_cache["camp_" + key] = rendered
-		_cache_lock.unlock()
 
 func campaign_clip(key: String) -> AudioStream:
 	_cache_lock.lock()
@@ -120,7 +123,7 @@ func _apply_mute() -> void:
 		music.set_muted(muted)
 
 func priority(seconds: float) -> void:
-	warning_time = clampf(seconds, 0.0, 1.2)
+	warning_time = minf(1.2, maxf(warning_time, seconds)) if seconds > 0.0 else 0.0
 	for bus in ["Music", "Crowd"]:
 		var idx := AudioServer.get_bus_index(bus)
 		if idx >= 0:

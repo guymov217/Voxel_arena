@@ -125,9 +125,25 @@ func test_verified_stone_and_last_hit_within_eight_seconds() -> void:
 	t.check(Lesson.advice(lesson).contains("phase 2"), "actionable explanation")
 	t.eq(Lesson.clean({"phase": 99, "cause": "lie", "blocks": -3}).cause, "", "ignore unknown claims")
 
+func test_delayed_bleed_requires_a_verified_new_wound() -> void:
+	var m := _bout(1, 1)
+	var enemy = m.enemies()[0].f
+	var f = m.me.f
+	m.story_lesson.record(m, f, enemy, f.head, "hit")
+	m.time += 1.0
+	m.story_lesson.record(m, f, null, null, "bleed")
+	f.alive = false
+	t.check(not m.story_lesson.verdict(m, m.me).delayed, "a recent hit alone does not prove it opened a wound")
+	f.alive = true
+	m.story_lesson.record(m, f, enemy, f.head, "hit", true)
+	m.time += 1.0
+	m.story_lesson.record(m, f, null, null, "bleed")
+	f.alive = false
+	t.check(m.story_lesson.verdict(m, m.me).delayed, "confirmed onset and later bleed-out explain delayed loss")
+
 func test_loss_then_repeated_local_practice_leaves_the_campaign_untouched() -> void:
 	Save.new_rules(true)
-	var m := _bout(48, 48, {"inventory": {"bread": 2}, "loadout": {"main": "spear", "off": ""}, "lap": 2})
+	var m := _bout(48, 48, {"inventory": {"bread": 2}, "loadout": {"main": "spear", "off": ""}, "lap": 2, "seed": 14276})
 	m.me.inventory.clear()
 	m.me.f.blood = 15
 	m.story_lesson.save_loss(m, {"phase": 3, "gaze": true})
@@ -150,6 +166,7 @@ func test_loss_then_repeated_local_practice_leaves_the_campaign_untouched() -> v
 		t.eq(practice.me.inventory, {"bread": 2}, "kit at entry")
 		t.eq(practice.me.f.blood, 100.0, "no later injuries")
 		t.eq(practice.lap, 2, "same lap")
+		t.eq(practice.rng.seed, 14276, "encounter's authored random seed")
 		t.eq(boss.boss_key, "medusa", "same variant")
 		t.eq(boss.boss_phase, phase, "selected phase")
 		t.check(is_equal_approx(boss.vitality(), Lesson.LIFE[phase] / 100.0), "recorded vitality")

@@ -40,6 +40,7 @@ func test_warning_gives_time_and_never_delays_a_clear() -> void:
 	var p := Pace.new()
 	p.begin(29, 0.0)
 	t.check(not p.due(1, false, true), "early injury")
+	t.check(p.alerted, "an early injury warns immediately without advancing the entrance")
 	t.eq(p.deadline, 5.0, "minimum")
 	t.check(not p.due(2, true, false), "clear needs a warning")
 	t.check(p.alerted and p.due(3, true, false), "a clear expedites entry")

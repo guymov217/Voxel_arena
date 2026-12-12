@@ -14,6 +14,7 @@ extends Node
 
 signal message(type: String, data, from: int)
 signal peer_joined(id: int, info: Dictionary)
+signal peer_seat_lost(id: int, seat: int)
 signal peer_left(id: int)
 signal connected
 signal room_kind_known(kind: String)   # (a guest) the host has said what the room is for
@@ -1030,7 +1031,9 @@ func _on_peer_disconnected(id: int) -> void:
 	if peers.erase(id):
 		# (Unless he said he was going, or was turned out, the place stays his for a while: Seats.)
 		if is_host() and String(gone.get("token", "")) != "" and not bool(gone.get("bye", false)):
-			seats.keep(String(gone.token), String(gone.get("name", "Guest")), int(gone.get("seq", 0)), Time.get_ticks_msec())
+			var seat := int(gone.get("seq", 0))
+			if seats.keep(String(gone.token), String(gone.get("name", "Guest")), seat, Time.get_ticks_msec()):
+				peer_seat_lost.emit(id, seat)
 		_presence_size()
 		peer_left.emit(id)
 		send_roster()
@@ -1048,6 +1051,7 @@ func _retire_old_line(token: String, new_id: int) -> Dictionary:
 			guest_pings.erase(oid)
 			inputs.erase(oid)
 			_chat_last.erase(oid)
+			peer_seat_lost.emit(int(oid), int(seat.seq))
 			peer_left.emit(int(oid))
 			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(int(oid)):
 				multiplayer.multiplayer_peer.disconnect_peer(int(oid), true)

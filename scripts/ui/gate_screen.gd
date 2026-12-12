@@ -3,10 +3,9 @@ extends Control
 ## The arena gate (user: the choice of the next fight attractive, interactive, dynamic and easy to
 ## use; a real background behind every foe): a card for each fight on offer by it (GateChoice).
 ## On a card: its kind on a ribbon; the foes themselves as the bout will bring them (Match.bout_foes:
-## the same men, the same arms), standing in the arena they will be fought in (an arena of the
-## cards' own, in a world of its own: its wall, its stands and their crowd, its gates, the
-## Emperor's box, the evening sun), each kind of fight in its own place in it; their names, what
-## they carry, what the fight pays. The card the pointer is on (or ← → pick) comes forward, lit:
+## the same men, the same arms), standing in the evening Colosseum or a small set styled for
+## their Evolution court. The card lists their names, equipment and prize. The card the pointer
+## is on (or ← → pick) comes forward, lit:
 ## its foes stir (they stand as they stand in a fight; the others hold still), the view comes
 ## nearer, follows the pointer and turns with a drag. Its button, a double click, Enter or E goes
 ## through the gate; Esc, or the button in the corner, goes back to the yard. Each view is behind
@@ -27,6 +26,7 @@ const STAND := 0.5       # seconds a card's foes stand in their places before it
 const BUILD_US := 10000  # the share of a frame (us) the foes are built in while the cards are up
 const FOE_R := 9.0       # how far from the arena's middle a card's foes stand
 const FOV := 40.0
+const PortraitStage := preload("res://scripts/ui/gate_portrait_stage.gd")
 ## Where in the arena a fight of each kind is shown, in degrees round it (0: under the Emperor's
 ## box; 90 and 270: before the gates): the ladder's bout before a gate, the crowd's fight under
 ## the full stands, another bout under the stands to the side, a boss under the Emperor's eyes.
@@ -130,9 +130,7 @@ static func tags_of(o: Dictionary, specs: Array) -> Array:
 		out.append(Match.Pace.wave_hint(int(o.bout)) if evolved_wave else "A second wave")
 	if specs.any(func(f): return bool((f.spec as Dictionary).get("boss", false))):
 		out.append("A boss")
-	if o.get("evolution") == true and not o.has("arena"):
-		out.append("The Colosseum")
-	if ArenaMap.has(o.get("arena", "")):
+	if o.get("evolution") != true and ArenaMap.has(o.get("arena", "")):
 		out.append(ArenaMap.name_of(o.arena))   # the map the card's fight is fought on (GateChoice.offers): its name only
 	return out
 
@@ -394,7 +392,15 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		"color": k.color, "offer": o, "specs": specs, "foes": [], "dist": 4.4, "box": AABB(Vector3(-0.5, 0, -0.4), Vector3(1.0, 1.9, 0.8))}
 	_spot(c, i)
 	if world:
-		vp.world_3d = world.find_world_3d()
+		var portrait_map := PortraitStage.for_offer(o)
+		var actor_parent: SubViewport = world
+		if portrait_map.is_empty():
+			vp.world_3d = world.find_world_3d()
+		else:
+			PortraitStage.build(vp, portrait_map, c.spot, c.dir)
+			vp.msaa_3d = Viewport.MSAA_2X
+			actor_parent = vp
+		c["actor_parent"] = actor_parent
 		var cam := Camera3D.new()
 		cam.fov = FOV
 		cam.near = 0.1
@@ -409,7 +415,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		var beasts_only := specs.all(func(f): return String((f.spec as Dictionary).get("kind", "")) == "beast")
 		fill.light_energy = 3.0 if String(o.get("kind", "")) == "boss" else (2.2 if beasts_only else 0.8)
 		fill.shadow_enabled = false
-		world.add_child(fill)
+		actor_parent.add_child(fill)
 		c["fill"] = fill
 		_place(c, 0.0)
 		# A new view shows whatever was in the graphics memory until it has drawn once: kept clear till then.
@@ -460,15 +466,24 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tags.add_theme_constant_override("h_separation", 6)
 	tags.add_theme_constant_override("v_separation", 4)
-	tags.anchor_right = 1.0
-	tags.offset_left = 10
-	tags.offset_top = 10
-	tags.offset_right = -10
 	for tg in tags_of(o, specs):
 		tags.add_child(_chip(Loc.t(String(tg)), UIStyle.GOLD_LIGHT, Color(0.1, 0.07, 0.05, 0.82)))
 	if o.has("rival"):
 		tags.add_child(_chip(Loc.t("Rematch · %s") % String(o.rival.name), UIStyle.GOLD_LIGHT, Color("602e1c")))
-	svc.add_child(tags)
+	if o.get("evolution") == true:
+		# Name the court this offer actually starts, including the default when it has no override.
+		var actual_map := ArenaMap.clean_choice(o.arena) if o.has("arena") else Match.campaign_arena(stage, bout)
+		var overlay := VBoxContainer.new()
+		overlay.name = "ArenaOverlay"
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.add_theme_constant_override("separation", 6)
+		_place_portrait_header(overlay)
+		svc.add_child(overlay)
+		overlay.add_child(_arena_banner(actual_map))
+		overlay.add_child(tags)
+	else:
+		_place_portrait_header(tags)
+		svc.add_child(tags)
 	# What it is: its foes, what they carry, its line, what it pays.
 	var body := MarginContainer.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -560,6 +575,36 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 				# (The view follows the pointer a little.)
 				c.look_to = Vector2(clampf(e.position.x / panel.size.x - 0.5, -0.5, 0.5), clampf(e.position.y / panel.size.y - 0.5, -0.5, 0.5)))
 	return c
+
+static func _place_portrait_header(header: Control) -> void:
+	header.anchor_right = 1.0
+	header.offset_left = 10
+	header.offset_top = 10
+	header.offset_right = -10
+
+static func _arena_banner(map_id: String) -> PanelContainer:
+	var banner := PanelContainer.new()
+	banner.name = "ArenaBanner"
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.12, 0.085, 0.06, 0.97)
+	style.border_color = UIStyle.BRONZE.lightened(0.20)
+	style.set_border_width_all(1)
+	style.border_width_bottom = 2
+	style.set_corner_radius_all(5)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 5
+	style.content_margin_bottom = 6
+	banner.add_theme_stylebox_override("panel", style)
+	var title := UIStyle.label(Loc.t(ArenaMap.name_of(map_id)), 26, UIStyle.GOLD_LIGHT)
+	title.name = "ArenaTitle"
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_override("font", UIStyle.serif(2, 700))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	banner.add_child(title)
+	return banner
 
 ## A card's view: a lone card's bigger.
 func _view() -> Vector2i:
@@ -676,9 +721,8 @@ func _reveal(svc: Control) -> void:
 
 # ---------- The cards' arena, and the foes in it ----------
 
-## The arena the cards' foes stand in: the one they will be fought in, late in the day, in a world
-## of its own (nothing of the yard's in it, nothing of it in the yard). Built in a few tens of
-## milliseconds: the yard's own arena has made everything it is made of.
+## The unthemed portraits share an evening Colosseum, separate from the yard. Only make its
+## arena when at least one card needs it. Themed portraits build their scenery in their own views.
 func _build_world() -> void:
 	world = SubViewport.new()
 	world.name = "gate_world"
@@ -686,6 +730,8 @@ func _build_world() -> void:
 	world.size = Vector2i(2, 2)
 	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(world)
+	if offers.all(func(o: Dictionary) -> bool: return not PortraitStage.for_offer(o).is_empty()):
+		return
 	arena = Arena.new()
 	world.add_child(arena)
 	arena.build("colosseum", true, "golden")
@@ -728,13 +774,14 @@ func _budgets(on: bool) -> void:
 
 func _foes(c: Dictionary) -> void:
 	var list: Array = (c.specs as Array).slice(0, MOST_SHOWN)
+	var actor_parent: Node = c.actor_parent
 	var dir: Vector3 = c.dir
 	var side := Vector3(dir.z, 0, -dir.x)   # along the wall
 	var face := atan2(-dir.x, -dir.z)        # toward the middle of the arena: the view
 	var built := []
 	for k in list.size():
 		var spec: Dictionary = list[k].spec
-		if done or not is_instance_valid(world):
+		if done or not is_instance_valid(actor_parent):
 			break
 		var at_first: Vector3 = (c.spot as Vector3) + Vector3(0, 0.1, 0)
 		var w: Fighter
@@ -742,7 +789,7 @@ func _foes(c: Dictionary) -> void:
 			var b := Beast.new()
 			b.visible = false
 			b.process_mode = Node.PROCESS_MODE_DISABLED
-			world.add_child(b)
+			actor_parent.add_child(b)
 			var sc: float = float(spec.scale) if spec.get("scale") != null else float(Data.beasts.get(spec.beast, {}).get("scale", 1.0))
 			# (Half turned: a beast seen along its flank, its head toward the view.)
 			await b.build_beast(String(spec.beast), at_first, face + 0.75, {"name": spec.get("name", ""), "scale": sc, "boss": spec.get("boss", false), "team": 1, "seed": 1, "staged": true})
@@ -751,7 +798,7 @@ func _foes(c: Dictionary) -> void:
 			var f := Fighter.new()
 			f.visible = false
 			f.process_mode = Node.PROCESS_MODE_DISABLED
-			world.add_child(f)
+			actor_parent.add_child(f)
 			# (As Match._new_fighter builds him: his face is drawn from his name and his place.)
 			var fo := {"name": spec.get("name", ""), "slot": int(spec.get("slot", list[k].slot)), "team": 1, "mods": spec.get("mods", {}), "boss": spec.get("boss", false), "bot": true, "staged": true,
 				"team_color": Color.hex(int(spec.color) << 8 | 0xff) if spec.get("color") != null else Color(0.19, 0.19, 0.19)}

@@ -8,6 +8,9 @@ const VENT_RADIUS := Geometry.VENT_RADIUS
 const LAVA_START := 12.0
 const LAVA_PERIOD := 16.0
 const SAFE_RADIUS := 4.0
+const COURT_HIT := 0.06
+const COURT_FLOOR := 0.01
+const COURT_ACTOR_LIMIT := 32
 
 var map_id: String
 var holder: Node3D
@@ -27,6 +30,9 @@ var _water := Geometry.water_zones()
 var _wet := {}
 var _rough_art := {}
 var _forest_crouches := {}
+var _court_losses := {}
+var _court_revision := 0
+var _court_resolved := {}
 
 func _init(id: String, parent: Node3D, draw: bool) -> void:
 	map_id = id
@@ -59,6 +65,7 @@ func update_actor(f) -> void:
 
 func advance(m, dt: float) -> void:
 	left = maxf(0.0, left - dt)
+	_sync_court_losses(m)
 	if visuals:
 		_draw_step()
 		if map_id == "marsh" and m.tick % 5 == 0:
@@ -69,6 +76,8 @@ func advance(m, dt: float) -> void:
 		_forest_warnings(m)
 	if not event.is_empty() and left <= 0.0:
 		_resolve(m)
+	if not event.is_empty():
+		_apply_court_hazard(m)
 	if m.over or not event.is_empty() or map_id not in ["frozen_lake", "lava_cave"]:
 		return
 	if map_id == "lava_cave" and m.time >= _next_lava:
@@ -113,11 +122,17 @@ func request_fall(m, prop: Breakable, hit_dir: Vector3) -> bool:
 	return true
 
 func packet() -> Dictionary:
-	return {"k": "terrain", "map": map_id, "seq": serial, "e": event, "left": left, "rough": rough}
+	var message := {"k": "terrain", "map": map_id, "seq": serial, "e": event, "left": left, "rough": rough}
+	if _court_revision > 0:
+		message["court_revision"] = _court_revision
+		message["court_losses"] = _court_losses.duplicate()
+	return message
 
 func apply_packet(m, raw: Dictionary, cue := true) -> void:
 	if raw.get("map") != map_id or not raw.get("rough") is Dictionary or not raw.get("e") is Dictionary:
 		return
+	if m.role == "guest" and m.evolution and m.mode == "campaign":
+		_apply_court_packet(m, raw)
 	var seq = raw.get("seq")
 	var timer = raw.get("left")
 	if not seq is int or seq <= serial or not _finite(timer):
@@ -168,11 +183,77 @@ func _forest_warnings(m) -> void:
 	_forest_crouches = crouching
 
 func _set_event(m, next: Dictionary, duration: float) -> void:
+	if event.get("phase") != "warn" or next.get("phase") != "active":
+		_court_resolved.clear()
 	event = next
 	left = duration
 	serial += 1
 	_rebuild(m, true)
 	m.evolution_map_publish(packet())
+
+func _apply_court_hazard(m) -> void:
+	if m.role == "guest" or m.mode != "campaign" or not m.evolution or m.hold or m.coming > 0 or not _may_warn(m):
+		return
+	var kind = event.get("kind")
+	if kind not in ["lava", "fall"]:
+		return
+	var active: bool = event.get("phase") == "active"
+	var changed := false
+	for e in m.entities:
+		var f = e.f
+		if _court_resolved.has(e.id) or not is_instance_valid(f) or not is_instance_valid(f.torso):
+			continue
+		if _court_protected(f):
+			_court_resolved[e.id] = true
+			continue
+		var p := _xz(f.torso.global_position)
+		if not active or _near_entry(p):
+			continue
+		var center: Vector2 = event.at if kind == "lava" else Geometry2D.get_closest_point_to_segment(p, event.at, event.to)
+		var radius: float = VENT_RADIUS if kind == "lava" else event.width
+		if p.distance_squared_to(center) > radius * radius:
+			continue
+		_court_resolved[e.id] = true
+		if not _court_losses.has(e.id) and _court_losses.size() >= COURT_ACTOR_LIMIT:
+			continue
+		var loss := minf(COURT_HIT, maxf(0.0, f.vitality() - COURT_FLOOR))
+		if loss > 0.0:
+			f.court_vitality_loss += loss
+			_court_losses[e.id] = f.court_vitality_loss
+			changed = true
+	if changed:
+		_court_revision += 1
+		m.evolution_map_publish(packet())
+
+static func _court_protected(f) -> bool:
+	if f.state != "stand" or not _grounded(f) or f.petrified or f.limp or not f.can_stand() or f.dying > 0.0 or f.kneeling:
+		return true
+	if is_instance_valid(f.grabbed_by) or f.thrown_t > 0.0:
+		return true
+	return (f.has_meta("beast_hold") and is_instance_valid(f.get_meta("beast_hold"))) or (f.has_meta("rolled_by") and is_instance_valid(f.get_meta("rolled_by")))
+
+func _apply_court_packet(m, raw: Dictionary) -> void:
+	var revision = raw.get("court_revision")
+	var losses = raw.get("court_losses")
+	if not revision is int or revision <= _court_revision or not losses is Dictionary or losses.size() > COURT_ACTOR_LIMIT:
+		return
+	for id in losses:
+		var value = losses[id]
+		if not id is int or id <= 0 or not _finite(value) or float(value) < float(_court_losses.get(id, 0.0)) or float(value) > 1.0 - COURT_FLOOR + 0.000001:
+			return
+	for id in _court_losses:
+		if not losses.has(id):
+			return
+	_court_losses = losses.duplicate()
+	_court_revision = revision
+	_sync_court_losses(m)
+
+func _sync_court_losses(m) -> void:
+	if _court_losses.is_empty():
+		return
+	for e in m.entities:
+		if _court_losses.has(e.id) and is_instance_valid(e.f):
+			e.f.court_vitality_loss = _court_losses[e.id]
 
 func _resolve(m) -> void:
 	var previous := event
@@ -221,8 +302,7 @@ func _safe_segment(m, p: Vector2, to: Vector2) -> bool:
 	return true
 
 func _safe_point(m, p: Vector2) -> bool:
-	var gate_x := ArenaMap.half_of(map_id).x - 0.8
-	if Vector2(absf(p.x) - gate_x, p.y).length_squared() < SAFE_RADIUS * SAFE_RADIUS:
+	if _near_entry(p):
 		return false
 	for e in m.entities:
 		var f = e.f
@@ -233,6 +313,10 @@ func _safe_point(m, p: Vector2) -> bool:
 		if f.state != "stand" or (f is Beast and f.down_t > 0.0) or not f.can_stand():
 			return false
 	return true
+
+func _near_entry(p: Vector2) -> bool:
+	var gate_x := ArenaMap.half_of(map_id).x - 0.8
+	return Vector2(absf(p.x) - gate_x, p.y).length_squared() < SAFE_RADIUS * SAFE_RADIUS
 
 func _may_warn(m) -> bool:
 	if m.time < 5.0 or m.over or (m.modes and m.modes.frozen()):

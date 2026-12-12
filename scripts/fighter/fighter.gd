@@ -464,6 +464,7 @@ var hop_phase := 0.0   # on one leg he hops: 0..1 through each hop
 var on_ground := true  # this step: the trunk held up by the legs over the sand (not in the air)
 var map_ground_speed := 1.0
 var map_ground_brake := 1.0
+var court_vitality_loss := 0.0   # hazard loss applied to derived vitality for this bout only
 var cut_force := 99.0   # how hard the blow being dealt with cut (J x hardness x sharpness)
 var _cut_left := 1.0   # how much of the limb is left across the blade's cut being dealt with (apply_hit, break_loose)
 var throwing := {"R": false, "L": false}   # that arm winding up or letting go a throw
@@ -6918,6 +6919,11 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	# The arm's function, again below, is the same this step (unless a frost on it is thawing:
 	# that is read off the clock).
 	var af_now := af if upper.frozen_until <= 0.0 and fore.frozen_until <= 0.0 else -1.0
+	# Relax the drive of both hands after a large blunt impact. The head
+	# stays solid, but the arm stops trying to push it through a lighter body.
+	var driven_item: Weapon = weapons[two_side if two_handed else side]
+	if driven_item != null and driven_item.impact_release_until > time:
+		af *= lerpf(0.08, 1.0, smoothstep(0.0, 0.11, time - driven_item.impact_release_until + 0.11))
 	if fore.flinch_t > 0.0 or upper.flinch_t > 0.0:
 		af *= 0.6
 	# Caught by that arm: it cannot swing until it is wrenched free.
@@ -10447,6 +10453,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		if res.get("spilled", false) and not res.organs.has("guts"):
 			res.organs.append("guts")
 	res.part_name = part.part_name
+	res.opened_bleed = not detached and (part.bleed > bleed_before + 0.001 or torso.bleed > torso_bleed0 + 0.001)
 	hit_taken.emit(self, res)
 	return res
 
@@ -12352,7 +12359,11 @@ func apply_status(s) -> void:
 func vitality() -> float:
 	if not alive:
 		return 0.0
-	return clampf(minf(minf(minf(part_life(head), part_life(torso)), blood) / 100.0, organ_vitality()), 0.0, 1.0)
+	return _vitality_after_court(minf(minf(minf(part_life(head), part_life(torso)), blood) / 100.0, organ_vitality()))
+
+func _vitality_after_court(value: float) -> float:
+	var life := clampf(value, 0.0, 1.0)
+	return maxf(minf(life, 0.01), life - court_vitality_loss)
 
 ## What is left of a part's life, 0..100: its hp, and what is left of it above the share of it
 ## that it dies at (the torso under 40% of itself, the head under HEAD_DEATH: apply_hit sets its

@@ -195,20 +195,20 @@ func _build_visuals() -> void:
 	pc.size = Vector3(RADIUS * 2.0 + 4.0, 1.0, RADIUS * 2.0 + 4.0)
 	pc.position = Vector3(0, -0.5, 0)
 	add_child(pc)
-	# Sand: raked grain and the odd pebble, from noise.
-	var sand := MeshInstance3D.new()
-	var plane := CylinderMesh.new()
-	plane.top_radius = RADIUS
-	plane.bottom_radius = RADIUS
-	plane.height = 0.02
-	plane.radial_segments = 96
-	plane.material = sand_material()
-	sand.name = "Sand"
-	sand.mesh = plane
-	sand.position = Vector3(0, -0.01, 0)
-	add_child(sand)
 	var round_court := ArenaMap.round_of(theme)
 	if round_court:
+		# Sand: raked grain and the odd pebble, from noise.
+		var sand := MeshInstance3D.new()
+		var plane := CylinderMesh.new()
+		plane.top_radius = RADIUS
+		plane.bottom_radius = RADIUS
+		plane.height = 0.02
+		plane.radial_segments = 96
+		plane.material = sand_material()
+		sand.name = "Sand"
+		sand.mesh = plane
+		sand.position = Vector3(0, -0.01, 0)
+		add_child(sand)
 		_build_ground_details()
 	_build_walls()
 	if round_court:

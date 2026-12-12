@@ -24,3 +24,20 @@ The yard and skill save boundary has a separate scripted test. Run `--test test_
 ## Reproducing pictures
 
 With a display, launch once with `SHOT_DIR=/tmp/actors ONLY=nemean ON_SAND=1 godot --path . -- --probe campaign_model_shots` for matched before/after game renders. Omit `ON_SAND` for neutral lighting and four views. Use `ONLY=talos` for the heel, or `CLASSIC=1` for the low-detail renderer. `SHOT_DIR=/tmp/ui godot --path . -- --probe campaign_ui_shots` checks text layout without live gate actors.
+
+## Reviewing combat with `--critic`
+
+```sh
+python3 tools/campaign_agent.py --critic --bouts 26,37 --seconds 16 --pilots guard --rules evolution --first-seed 3 --run review.log --csv review.csv
+```
+
+The console prints a short summary. The JSON log and CSV include the following observations at 120 Hz.
+
+* `rises` lists each observed attempt to get up, its start and end in seconds and the next state. A return to `down` includes `can_stand` at that instant. Death, petrification, kneeling and going limp end observation with `excluded`. An attempt still in progress at the cutoff is `censored`. `rising_s` totals time spent getting up.
+* `damage_contacts` counts positive-damage `Combat.hit` events from opposing fighters during each rise. The state at the start of the physics step includes the contact that interrupts a rise. Several contacts can come from one attack. Hazards and other damage paths can go unrecorded.
+* `actors` uses entity IDs to distinguish enemies with identical names. It samples standing opponents. `actions` counts entries into observed phases. A single pounce can include `crouch`, `charge` and a `strike` that remains active as the beast recovers. Charges in response to damage and active strikes or rams also break a pause. Earlier reports could classify these as pauses. `first_action_s` is −1 if no action was observed. `role_s` tracks assignment time only.
+* `actions.draw` counts bow draws. `arrows_fired` counts newly spawned bow projectiles attributed to that actor. A draw may be cancelled and a shot may miss. `hero_contacts` counts positive-damage `Combat.hit` events against the player attributed to that opponent across the fight, excluding friendly fire. The count covers all attack types reported through that signal.
+* `near_s` measures time within 1.5 times enemy scale in horizontal metres. `moving_s` counts nearby time at horizontal torso speeds of at least 0.5 m/s, including movement from impacts. `near_rise_s` counts nearby time while the player gets up. `inactive_s` counts nearby time without a recorded action, boss warning or boss opening. `longest_s` gives the longest continuous such pause, and `longest_still_s` requires speed below 0.5 m/s throughout. Guarding, repositioning or allowing the player to get up can explain a pause.
+* `unarmed_s` and `unarmed_max_s` track nearby time and longest pause without a usable non-shield weapon. `low_stamina_s` counts nearby time below five stamina.
+
+`review` flags three-second close pauses, twelve consecutive seconds down while able to stand, six continuous seconds down or rising, and two returns from rising to down while still able to stand before regaining footing. A separate `pressure during rise` flag requires damaging contacts at least 0.30 seconds apart in a single attempt. These thresholds identify fights worth watching. They cannot establish whether an interruption was avoidable, whether an enemy was stuck or whether a fight felt fair.

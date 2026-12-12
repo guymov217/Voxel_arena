@@ -67,6 +67,7 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 			return
 		if row.first_damage < 0:
 			row.first_damage = snappedf(m.time, 0.01))
+	var critic = preload("res://tools/combat_critic.gd").new() if OS.get_environment("VA_COMBAT_CRITIC") == "1" else null
 	var previous := m.late_wave.size()
 	var ticks := 0
 	var down := 0
@@ -78,6 +79,8 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	while ticks < HZ * seconds and not m.over:
 		await get_tree().physics_frame
 		ticks += 1
+		if critic != null:
+			critic.sample(m, hero, ticks)
 		down = down + 1 if hero.state == "down" else 0
 		row.longest_down = maxi(down, row.longest_down)
 		able = able + 1 if down > 0 and hero.can_stand() else 0
@@ -103,6 +106,8 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	row.player_vitality = snappedf(hero.vitality(), 0.001)
 	if m.over and row.result == "timeout":
 		row.result = "unresolved"
+	if critic != null:
+		critic.report(row)
 	m.queue_free()
 	await get_tree().process_frame
 	return row

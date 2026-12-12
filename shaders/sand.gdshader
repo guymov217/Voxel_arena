@@ -24,6 +24,9 @@ uniform float step_amt = 0.0;            // 0: all one level, no steps between p
 uniform float grain = 0.1;               // how much of the map's own fine grain shows over a voxel
 uniform float rake = 1.0;                // 0: no raked rings (paving, the other arenas' floors: ArenaMap)
 
+// A rectangular campaign court uses the value and grain of the ground
+// textures with its own palette. The Colosseum keeps the original colour.
+uniform vec4 court_ground : source_color = vec4(0.0);
 varying vec3 wpos;
 
 float hash(vec2 p) {
@@ -158,6 +161,11 @@ void fragment() {
 	slope *= mix(0.35, 1.0, near);
 	vec3 n_world = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);
+	if (court_ground.a > 0.0) {
+		float value = dot(col, vec3(0.30, 0.55, 0.15));
+		float patina = smoothstep(0.30, 0.72, fbm(p * 0.38 + 12.0));
+		col = court_ground.rgb * (0.52 + 1.82 * value + 0.53 * patina) * mix(1.0, vj, 0.84);
+	}
 	ALBEDO = col * tint;
 	ROUGHNESS = mix(0.95, 0.88, k) - 0.12 * damp;
 	SPECULAR = 0.3;

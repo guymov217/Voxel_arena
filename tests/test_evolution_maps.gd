@@ -1,6 +1,7 @@
 extends Node
 
 const Geometry := preload("res://scripts/game/evolution_arenas.gd")
+const PortraitStage := preload("res://scripts/ui/gate_portrait_stage.gd")
 var t
 
 func _arena(id: String, draw := false) -> Arena:
@@ -91,6 +92,13 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 	await get_tree().process_frame
 	for i in gate.cards.size():
 		var portrait: Control = gate.cards[i].svc
+		var nameplate := portrait.get_node("ArenaOverlay/ArenaBanner") as PanelContainer
+		var title := nameplate.get_node("ArenaTitle") as Label
+		var map_name := Loc.t(ArenaMap.name_of(offers[i].arena))
+		t.eq(title.text, map_name, "every Evolution card names its actual arena")
+		t.eq(nameplate.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the banner leaves card interaction to its panel")
+		t.eq(title.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the arena title leaves card interaction to its panel")
+		t.check(not GateScreen.tags_of(offers[i], []).has(ArenaMap.name_of(offers[i].arena)), "the banner is the only map heading")
 		var thumbnail := portrait.get_node_or_null("ArenaMiniature") as Control
 		if i == 2:
 			t.check(thumbnail != null and thumbnail.size == Vector2(116, 72), "the evolved card displays a small map inside its portrait")
@@ -98,7 +106,84 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 				t.eq(thumbnail.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the thumbnail does not intercept card interaction")
 		else:
 			t.eq(thumbnail, null, "the classic card keeps its portrait")
+	var classic := {"bout": 3, "kind": "ladder", "arena": "temple"}
+	var classic_gate := GateScreen.open(holder, [classic], 3, 1, {"previews": false})
+	t.eq(classic_gate.find_child("ArenaBanner", true, false), null, "Original cards have no dedicated map banner")
+	t.check(GateScreen.tags_of(classic, []).has(ArenaMap.name_of("temple")), "the map still appears in the Original card's chips")
 	holder.queue_free()
+	await get_tree().process_frame
+
+func test_gate_arena_banner_preserves_long_localized_names_at_960_by_540() -> void:
+	var locale := Loc.code()
+	Loc.apply("it")
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(960, 540)
+	# Match the project's 1600 x 900 canvas scaled into a 960 x 540 window.
+	viewport.size_2d_override = Vector2i(1600, 900)
+	viewport.size_2d_override_stretch = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(viewport)
+	var holder := Control.new()
+	viewport.add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var offers := [{"bout": 9, "kind": "ladder", "evolution": true},
+		{"bout": 10, "kind": "crowd", "evolution": true},
+		{"bout": 11, "kind": "other", "arena": "twilight_forest", "evolution": true}]
+	var gate := GateScreen.open(holder, offers, 9, 1, {"previews": false})
+	for frame in 5:
+		await get_tree().process_frame
+	var default_title := (gate.cards[0].svc as Control).get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
+	t.eq(default_title.text, Loc.t(ArenaMap.COLOSSEUM_NAME), "a card without a map override names the default court")
+	var portrait: Control = gate.cards[2].svc
+	var title := portrait.get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
+	var italian := Loc.t("Twilight Forest")
+	t.eq(title.text, italian, "the full Italian arena title is used")
+	t.check(title.get_theme_font_size("font_size") * (float(viewport.size.x) / holder.size.x) >= 15.0,
+		"the main title stays at least 15 pixels at 960 x 540")
+	# Stress the wrap without introducing a fake localized entry into the catalog.
+	title.text = italian + " · " + italian
+	for frame in 5:
+		await get_tree().process_frame
+	t.check(title.get_line_count() >= 2 and title.get_visible_line_count() == title.get_line_count(), "the long title wraps without losing a line")
+	t.check(portrait.get_global_rect().encloses(title.get_global_rect()), "wrapped text stays inside the existing portrait")
+	for card in gate.cards:
+		t.check(holder.get_global_rect().encloses(card.panel.get_global_rect()), "card stays onscreen at 960 x 540")
+	viewport.queue_free()
+	Loc.apply(locale)
+	await get_tree().process_frame
+
+func test_gate_portraits_use_lightweight_themed_worlds_for_all_six_evolution_maps() -> void:
+	var expected := {"twilight_forest": "cypress_a", "marsh": "aqueduct", "ruined_temple": "column",
+		"lava_cave": "rubble_a", "frozen_lake": "rubble_b", "dragon_lair": "column_broken"}
+	var colors := {}
+	var only_evolved := GateScreen.new()
+	add_child(only_evolved)
+	only_evolved.offers = [{"evolution": true, "arena": "twilight_forest"}]
+	only_evolved._build_world()
+	t.eq(only_evolved.arena, null, "all-themed offers skip even the shared Colosseum build")
+	for id: String in ArenaMap.EVOLUTION_MAPS:
+		t.eq(PortraitStage.for_offer({"evolution": true, "arena": id}), id, "each Evolution court has a portrait set")
+		t.eq(PortraitStage.for_offer({"arena": id}), "", "Classic offers preserve the existing portrait")
+		var view := SubViewport.new()
+		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(view)
+		var set := PortraitStage.build(view, id, Vector3(9, 0, 0), Vector3.RIGHT)
+		var terrain := set.get_node("PortraitTerrain") as MultiMeshInstance3D
+		var env := set.get_node("PortraitEnvironment") as WorldEnvironment
+		colors[env.environment.background_color] = true
+		var bodies := set.find_children("*", "CollisionObject3D", true, false)
+		t.eq(bodies.map(func(body): return String(body.name)), ["PortraitFloor"], id + " only needs a floor collider for stance")
+		t.check(view.own_world_3d, id + " isolates its preview lighting and foes")
+		t.check(terrain.multimesh.instance_count < 80, id + " uses one small terrain batch")
+		var props := set.get_children().filter(func(child): return child.has_meta("voxel_prop"))
+		t.check(props.any(func(child): return child.get_meta("voxel_prop") == expected[id]), id + " uses familiar game scenery")
+		t.check(props.all(func(child): return child.position.z > 3.0), id + " keeps props behind the opponents")
+		view.queue_free()
+	t.eq(colors.size(), 6, "all six scenery palettes are distinguishable")
+	t.eq(PortraitStage.for_offer({"evolution": true, "arena": "colosseum"}), "", "the Colosseum keeps the legacy preview")
+	# This one built just the shared container, so it never changed the parent viewport's render state.
+	only_evolved.previews = false
+	only_evolved.queue_free()
 	await get_tree().process_frame
 
 func test_surfaces_and_vent_schedule() -> void:

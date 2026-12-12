@@ -141,6 +141,7 @@ static func dress(f, style := "", staged := false) -> void:
 			f.set_meta("physique", style)
 			if f.has_method("place_armor"):
 				f.place_armor()
+			ModelArt.sync_motion(f, giant_of(f) if look != "medusa" else look)
 		return
 	var bn := build_of(f) if style == "human" else ""
 	var look := String(f.mods.get("look", "")) if f is Fighter else ""
@@ -218,6 +219,7 @@ static func dress(f, style := "", staged := false) -> void:
 	MonsterLook.paint_body(f, look, true)
 	f.set_meta("physique", style)
 	f.set_meta("build", bn)
+	ModelArt.sync_motion(f, giant_of(f) if look != "medusa" else look)
 	if f.has_method("place_armor"):
 		if staged:
 			if not await _frame(f):

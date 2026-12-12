@@ -21,6 +21,7 @@ var normal_view := Transform3D.IDENTITY
 var seq := 0
 var heard := 0
 var light: OmniLight3D
+var expression := Pose.FaceMotion.new()
 var reduced := false
 var victory := 0.0
 var planted := {}
@@ -135,6 +136,7 @@ func _input(event: InputEvent) -> void:
 		votes[1] = true
 
 func _restore_view() -> void:
+	expression.clear_motion()
 	if waiting and not restored and is_instance_valid(m.cam):
 		m.cam.global_transform = normal_view
 	restored = true
@@ -146,6 +148,10 @@ func release() -> void:
 		pending = ""
 		_freeze(false)
 		PlayerInput.release_held()
+		# _process latches one-shot actions even while the match clock waits.
+		# Drain them without advancing the fight, so A / Space cannot also jump.
+		if is_instance_valid(m.input):
+			m.input.sample(0.0)
 
 func _introduce(f, progress: float) -> void:
 	if not is_instance_valid(m.cam) or skipped or not is_instance_valid(f.torso):
@@ -205,10 +211,12 @@ func receive(data: Dictionary, at: Vector3) -> void:
 			if key == "hydra":
 				pitch *= 0.85 + 0.08 * part.to_int()
 			Sfx.foley("call_" + key, at, 1.0, pitch, true)
-			if key == "giant" and data.kind in ["throw", "boulder"]:
+			if key == "giant" and data.get("kind", "") in ["throw", "boulder"]:
 				m.sfx("scrape", at, 0.6)
-			elif key == "titan" and e and is_instance_valid(e.f) and e.f.hand_works("L"):
-				Sfx.foley("step_metal", at, 0.52)
+			elif key == "titan" and e and is_instance_valid(e.f):
+				var shield = e.f.weapons.get("L")
+				if is_instance_valid(shield) and shield.is_shield and e.f.hand_works("L"):
+					Sfx.foley("step_metal", shield.global_position, 0.52)
 			elif key in ["lion", "nemean", "cerberus"]:
 				m.sfx("growl", at, 0.36 if key == "lion" else 0.52)
 
@@ -217,6 +225,7 @@ func react(at: Vector3) -> void:
 		m.sfx("cheer" if ambience.is_empty() else "grunt", at, 0.85)
 
 func finish(won: bool) -> void:
+	expression.clear_motion()
 	release()
 	if audio_on and not m.headless:
 		Sfx.priority(0.0)
@@ -240,6 +249,8 @@ func _request() -> int:
 		var f = e.f
 		if not is_instance_valid(f) or not f.alive or f.petrified or e.get("beaten", false) or e.get("harmless", false):
 			continue
+		if f.enraged:
+			return 2
 		level = maxi(level, f.boss_phase - 1)
 		if me.torso.global_position.distance_squared_to(f.torso.global_position) <= 16.0 and not f.is_beaten() and not m.yielded_out(e):
 			count += 1
@@ -299,6 +310,18 @@ func contact(source, part, height: float, scale_: float, now: float) -> bool:
 			return true
 	return false
 
+func material_at(sole: Vector3) -> String:
+	# A dry causeway through the marsh and rough, broken ice should
+	# sound like the ground under that foot, even mid-stride.
+	if surface in ["water", "ice", "lava"] and m._evolution_terrain != null:
+		var area = m._evolution_terrain
+		if area.surface(Vector2(sole.x, sole.z)) == Vector2.ONE:
+			if surface == "water":
+				return "wood"
+			if surface == "lava" or surface == "ice":
+				return "stone"
+	return surface
+
 func _steps(f: Fighter) -> void:
 	if f.state != "stand" or (f is Beast and f.flying):
 		return
@@ -308,9 +331,10 @@ func _steps(f: Fighter) -> void:
 			continue
 		var sole: Vector3 = pair[1]
 		sole.y = f._box_low(part) if f is Beast else (part.global_transform * Vector3(0, -4.0 * Fighter.V * f.S, 0)).y
-		if contact(f, part, sole.y - f.ground_level, f.S, m.time):
+		var floor_y: float = f.ground_y if f is Beast and f.ground_ok else f.ground_level
+		if contact(f, part, sole.y - floor_y, f.S, m.time):
 			var gain := clampf(0.32 * f.S, 0.18, 0.82)
-			Sfx.foley("step_" + surface, sole, gain, Voices.pitch_of(f))
+			Sfx.foley("step_" + material_at(sole), sole, gain, Voices.pitch_of(f))
 
 func _process(dt: float) -> void:
 	if m.headless or m.hold or (m.killcam and m.killcam.playing):
@@ -324,7 +348,7 @@ func _process(dt: float) -> void:
 		if f and not skipped:
 			var progress := 1.0 - remaining / INTRO
 			_introduce(f, progress)
-			Pose.signal_pose(f, progress, dt, true)
+			_tell(f, progress, dt, true)
 		return
 	if m.over:
 		if victory > 0.0:
@@ -334,6 +358,7 @@ func _process(dt: float) -> void:
 					Pose.salute(e.f, sin(PI * victory / 1.1))
 		return
 	contact_time -= dt
+	var face_active := false
 	for e in m.entities:
 		var f = e.f
 		if not is_instance_valid(f) or not f.alive or f.petrified:
@@ -344,17 +369,25 @@ func _process(dt: float) -> void:
 			continue
 		if f.boss_warn_t > 0.0 and f.boss_warn_len > 0.0:
 			var progress := clampf(1.0 - f.boss_warn_t / f.boss_warn_len, 0.0, 1.0)
-			Pose.signal_pose(f, progress, dt)
-			if not reduced and f.boss_key in ["dragon", "phoenix", "nemean"]:
-				if not light:
-					light = OmniLight3D.new()
-					add_child(light)
-				Pose.glow(f, progress, light)
+			_tell(f, progress, dt, false)
+			face_active = face_active or (f.boss_key in ["cyclops", "medusa"] and Pose.intact(f.head))
 		elif f.boss_key == "talos" and f.boss_open_t > 0.0:
 			Pose.heel(f)
+	if not face_active:
+		expression.clear_motion()
 	if contact_time <= 0.0:
 		contact_time = 0.025
 	if audio_on and m.ashes and not m.ashes.heaps.is_empty() and m.time >= next_ember:
 		var phase := sin(float(m.time) * 9.0)
 		Sfx.foley("embers", m.ashes.heaps[0].p, 0.56, 1.0 + 0.23 * phase)
 		next_ember = m.time + 0.43 + 0.15 * phase
+
+func _tell(f: Fighter, progress: float, dt: float, entry: bool) -> void:
+	Pose.signal_pose(f, progress, dt, entry)
+	if f.boss_key in ["cyclops", "medusa"] and Pose.intact(f.head):
+		expression.show(f, progress)
+	if not reduced and f.boss_key in ["dragon", "phoenix", "nemean"]:
+		if not light:
+			light = OmniLight3D.new()
+			add_child(light)
+		Pose.glow(f, progress, light)

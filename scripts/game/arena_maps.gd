@@ -306,6 +306,8 @@ static func dress(arena: Arena, id: String, visuals := true) -> void:
 		"hippodrome":
 			_hippodrome(arena, holder, obs, visuals)
 		_:
+			if visuals:
+				_outside(arena, Evolution.MAPS[id].edge)
 			Evolution.build(holder, obs, id, visuals)
 			arena.set_meta("evolution_terrain", EvolutionTerrain.new(id, holder, visuals))
 	arena.set_meta("obstacles", obs)
@@ -645,9 +647,6 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 		_block(holder, obs, Vector3(r[0], 0, r[1]), sz.x, sz.z, sz.y, r[3])
 	if not visuals:
 		return
-	var arena_floor := arena.get_node_or_null("Sand")
-	if arena_floor != null:
-		arena_floor.visible = false
 	_outside(arena, info("temple").get("look", {}).get("ground", Color(0.2, 0.15, 0.12)))
 	var floor_m := VoxelArt.place(holder, "temple_floor", Vector3.ZERO, 0.0)
 	if floor_m != null:
@@ -683,7 +682,7 @@ static func _temple(arena: Arena, holder: Node3D, obs: Array, visuals: bool) -> 
 		VoxelArt.place(holder, "colossus", Vector3(sx * 12.2, 0, 8.3), PI)
 	for r in TEMPLE_RUBBLE:
 		VoxelArt.place(holder, r[2], Vector3(r[0], 0, r[1]), r[3])
-	_backdrop_temple(arena, holder, half)
+	_backdrop_temple(holder, half)
 
 ## The heaps of rubble on the Temple Court's ground, [x, z, model, yaw], and the size of each model's pile (half its length, its height, half its width): low piles, solid to a man (he runs into one,
 ## or over it as he does a low wall: the owner, "the things in the middle of the map are to be solid, and a man is to be able to bump into them").
@@ -748,10 +747,10 @@ static func _wall_run(holder: Node3D, half: Vector2) -> void:
 			VoxelArt.place(holder, "column", Vector3(sx * (half.x + 0.7), 0, sz * (half.y + 0.7)), 0.0)
 
 ## What stands round the court against the dusk: cypresses in rows beside the walls, umbrella pines, watch towers with their fires, the porticoes of the sanctuary, obelisks.
-static func _backdrop_temple(arena: Arena, holder: Node3D, half: Vector2) -> void:
+static func _backdrop_temple(holder: Node3D, half: Vector2) -> void:
 	var ring := Node3D.new()
 	ring.name = "Backdrop"
-	arena.add_child(ring)
+	holder.add_child(ring)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4477
 	# Cypresses: two rows along each wall, the near one close (3 to 6 m off the wall), the far one 11 to 17 m off, the trees different in height and a little in girth.
@@ -824,9 +823,6 @@ static func _hippodrome(arena: Arena, holder: Node3D, obs: Array, visuals: bool)
 		_pillar(holder, obs, Vector3(p.x, 0, p.y), BRAZIER_FOOT, BRAZIER_HEIGHT)
 	if not visuals:
 		return
-	var arena_floor := arena.get_node_or_null("Sand")
-	if arena_floor != null:
-		arena_floor.visible = false
 	_outside(arena, info("hippodrome").get("look", {}).get("ground", Color(0.62, 0.5, 0.36)))
 	var floor_m := VoxelArt.place(holder, "circus_floor", Vector3.ZERO, 0.0)
 	if floor_m != null:

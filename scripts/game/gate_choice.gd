@@ -180,10 +180,12 @@ static func assign_maps(cards: Array, stage: int, lap: int, previous: String) ->
 	var foes: Array = (bout.foes + bout.get("late", [])).map(func(f): return f.get("e", f.get("beast", "")))
 	for offset in available:
 		var id: String = ArenaMap.EVOLUTION_MAPS[(pick + offset) % available]
-		if id == previous and available > 1 and (position >= 2 or chapter > 5):
+		if not ArenaMap.evolution_compatible(id, foes, lap):
 			continue
-		if ArenaMap.evolution_compatible(id, foes, lap):
-			card.arena = id
+		# Retain a valid repeat when every other unlocked layout is too
+		# narrow for the roster. Prefer the next safe alternative if any.
+		card.arena = id
+		if id != previous or position < 2 and chapter <= 5:
 			return
 
 ## Reliable, compact additions alongside the existing gate tuple, never a client-supplied roster.

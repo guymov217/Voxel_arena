@@ -79,6 +79,7 @@ var spectate_box: VBoxContainer   # "you are watching": a bout he has no man in
 var spectate_sub: Label
 var place_label: Label
 var place_sub: Label
+var campaign_rules_label: Label
 var tut_panel: PanelContainer
 var tut_title: Label
 var tut_text: Label
@@ -876,6 +877,9 @@ func _build_corner() -> void:
 	v.add_child(place_label)
 	place_sub = _label("", 12, MUTED, false, true)
 	v.add_child(place_sub)
+	campaign_rules_label = _label("", 13, GOLD_PALE)
+	campaign_rules_label.hide()
+	v.add_child(campaign_rules_label)
 	decree_label = _label("", 12, BLOOD_BRIGHT, false, true)
 	v.add_child(decree_label)
 
@@ -1312,6 +1316,8 @@ func _set_prompt(p: Array) -> void:
 ## Where you are: the arena and the bout, the yard and the stall you stand at, the training ground.
 func _place() -> void:
 	var m := match_
+	var friends_yard := m.mode == "yard" and Net.active() and Net.room_kind == Net.KIND_ARENA
+	campaign_rules_label.visible = m.mode == "yard" and not friends_yard and not Save.arena()
 	match m.mode:
 		"campaign":
 			place_label.text = "THE ARENA"
@@ -1329,8 +1335,9 @@ func _place() -> void:
 					sub = Loc.t("Bout %d") % m.stage
 			place_sub.text = sub
 		"yard":
-			var friends_yard: bool = Net.active() and Net.room_kind == Net.KIND_ARENA
 			place_label.text = "THE FRIENDS' YARD" if friends_yard else "THE LUDUS YARD"
+			if campaign_rules_label.visible:
+				campaign_rules_label.text = Loc.t("Evolution" if m.party_rules else "Original rules")
 			var at := Yard.station_at(m.me.f.torso.global_position) if m.me and is_instance_valid(m.me.f) else ""
 			place_sub.text = Loc.t(String(Yard.STATIONS[at].label)).to_upper() if at != "" else Loc.t("THE GATE OPENS THE ARENA'S FIGHTS" if friends_yard else "THE GATE LEADS TO THE ARENA")
 			if not friends_yard and m.yard and m.yard.boss_preview > 0 and at in ["", "gate"]:
@@ -1542,7 +1549,8 @@ func _process(dt: float) -> void:
 		tut_title.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if tv.get("ok", false) else GOLD_PALE)
 		tut_text.text = String(tv.text)
 	# The enemy in front of you.
-	var t = _plate_enemy(me, dt) if me else null
+	var introducing := match_.presentation != null and match_.presentation.waiting and not match_.presentation.skipped
+	var t = _plate_enemy(me, dt) if me and not introducing else null
 	if t and is_instance_valid(t.f):
 		plate.visible = true
 		var val: float = t.f.vitality()

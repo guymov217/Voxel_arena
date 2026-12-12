@@ -103,6 +103,12 @@ for map in temple hippodrome ruined_temple twilight_forest marsh lava_cave froze
 	grep -E "^(HOST|GUEST)" /tmp/va_netmap_host.log /tmp/va_netmap_guest.log | grep -E "map |ok|FAIL"
 	if [ $gs -ne 0 ] || [ $hs -ne 0 ]; then echo "net (map, $map): FAIL (host $hs, guest $gs)"; fail=1; else echo "net (map, $map): ok"; fi
 done
+# Confirm that a dropped peer returns to the same body and receives the already changed arena. The pairs above exercise DTLS.
+export NET_PORT=$((NET_PORT + 1))
+if ! GODOT="$G" NET_LAG=80 NET_LOSS=2 NET_MAP_PLAIN=${NET_MAP_PLAIN:-1} NET_MAP_RECOVER=1 sh tools/net_map_check.sh ruined_temple; then
+	echo "net (map reconnect): FAIL"
+	fail=1
+fi
 # An Arena room through the game's own menus (tests/net_room_host.gd, net_room_guest.gd): the room's kind told to the guest, the
 # sandbox (each one's campaign purse untouched), the yard, the team circles and the fight begun on both sides.
 export NET_PORT=$((NET_PORT + 1))

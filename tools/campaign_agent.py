@@ -21,7 +21,7 @@ def run(args, bouts):
     if not (ROOT / ".godot/global_script_class_cache.cfg").is_file():
         raise ValueError("Import the project first with godot --headless --import")
     with tempfile.TemporaryDirectory() as tmp, args.run.open("x", encoding="utf8") as log:
-        env = dict(os.environ, SEEDS=str(args.seeds), FIRST_SEED=str(args.first_seed),
+        env = dict(os.environ, VA_COMBAT_CRITIC="1" if args.critic else "0", SEEDS=str(args.seeds), FIRST_SEED=str(args.first_seed),
                    PILOTS=",".join(args.pilots), RULES=",".join(args.rules),
                    BOUTS=",".join(map(str, bouts)), LIMIT_SECONDS=str(args.seconds))
         for name in ("COURT", "VA_EVOLUTION_OFF", "VA_MODEL_ART"):
@@ -87,6 +87,7 @@ def main():
     p.add_argument("--seeds", type=int, default=1)
     p.add_argument("--seconds", type=int, default=150)
     p.add_argument("--court")
+    p.add_argument("--critic", action="store_true", help="record actions, disarmament and long pauses per enemy")
     a = p.parse_args()
     bouts = list(range(4, 65, 4)) if a.bouts == "bosses" else list(map(int, a.bouts.split(",")))
     if not all(1 <= bout <= 64 for bout in bouts) or min(a.first_seed, a.seeds, a.seconds) <= 0:
@@ -103,6 +104,14 @@ def main():
         counts = [sum(r["result"] == result for r in group) for result in ("win", "loss", "timeout")]
         print(bout, pilot, rules, *counts, round(median(r["seconds"] for r in group), 2),
               max(r["longest_down"] for r in group))
+    if a.critic:
+        print("bout seed pilot rules bot close_s longest_pause_s unarmed_close_s unarmed_pause_s actions")
+        for r in records:
+            for actor in r["actors"]:
+                print(r["bout"], r["seed"], r["pilot"], r["rules"], actor["name"], actor["near_s"],
+                      actor["longest_s"], actor["unarmed_s"], actor["unarmed_max_s"], actor["actions"])
+            for flag in r["review"]:
+                print("REVIEW", r["bout"], r["seed"], r["pilot"], r["rules"], flag)
     if a.csv:
         with a.csv.open("x", newline="", encoding="utf8") as output:
             writer = csv.DictWriter(output, sorted(set().union(*(r.keys() for r in records))))

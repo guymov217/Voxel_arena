@@ -58,7 +58,13 @@ func test_the_player_does_not_enter_into_it() -> void:
 func test_bosses_giants_beasts_and_the_other_modes_are_left_alone() -> void:
 	for k in FOUR:
 		t.check(not _foe(20, {"e": "murmillo", "boss": true}).mods.has(k), "a boss: no %s of the bout" % k)
-		t.check(not _foe(20, {"e": "troll"}).mods.has(k), "a troll (a giant): no %s of the bout" % k)
+		# The troll has its own reduced blow, independent of the training curve.
+		for stage in [1, 20, 64]:
+			var mods: Dictionary = _foe(stage, {"e": "troll"}).mods
+			if k == "blow":
+				t.eq(mods.get(k), 0.58, "the ordinary troll keeps its authored blow at stage %d" % stage)
+			else:
+				t.check(not mods.has(k), "the troll receives no %s growth at stage %d" % [k, stage])
 		t.check(not _foe(20, {"e": "murmillo"}, "training").mods.has(k), "in the training ground: no %s of the bout" % k)
 		t.check(not _foe(20, {"e": "murmillo"}, "duel").mods.has(k), "in a duel: no %s of the bout" % k)
 	t.eq(String(_foe(20, {"beast": "wolf"}).get("kind", "")), "beast", "a beast is a beast still, with no mods of the bout")

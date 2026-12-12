@@ -44,8 +44,10 @@ static func paint_face(f, look: String) -> void:
 	var res := int(Data.body_res)
 	var front := head.dims.z * res - 1
 	var changed := []
+	var art := ModelArt.enabled()
+	var giant := String(f.mods.get("voice", "")) == "giant"
 	for i in head.fx.size():
-		if head.fz[i] != front:
+		if head.alive[i] == 0 or head.fz[i] != front:
 			continue
 		var x: int = head.fx[i]
 		var y: int = head.fy[i]
@@ -61,6 +63,10 @@ static func paint_face(f, look: String) -> void:
 					c = Color(0.35, 0.05, 0.04)
 				if x >= 2 and x <= 7 and y == 9:
 					c = f.skin.darkened(0.45)   # one heavy brow over it
+				if art and x >= 3 and x <= 6 and y == 8:
+					c = f.skin.darkened(0.56 if giant else 0.32)
+				if art and x == 4 and y == 7:
+					c = Color("d3a559") if giant else Color("cca86b")
 			"titan":
 				if y >= 6 and y <= 7 and ((x >= 2 and x <= 3) or (x >= 6 and x <= 7)):
 					c = Color(1.0, 0.78, 0.25)   # eyes that burn like the forge
@@ -73,6 +79,8 @@ static func paint_face(f, look: String) -> void:
 			"medusa":
 				if y >= 6 and y <= 7 and ((x >= 2 and x <= 3) or (x >= 6 and x <= 7)):
 					c = Color(0.86, 1.0, 0.22)   # eyes lit like her stare
+				elif art and y in [4, 5] and (x <= 2 or x >= 7):
+					c = f.skin.lerp(Color("507966"), 0.3 if (x + y) % 2 == 0 else 0.48)
 			"talos":
 				if y >= 6 and y <= 7 and ((x >= 2 and x <= 3) or (x >= 6 and x <= 7)):
 					c = Color(1.0, 0.93, 0.62)   # a furnace's white

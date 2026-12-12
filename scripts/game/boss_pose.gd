@@ -114,3 +114,80 @@ static func glow(f: Fighter, x: float, lamp: OmniLight3D) -> void:
 	lamp.global_position = start.lerp(end, x) + Vector3.UP * 0.28 * f.S
 	lamp.light_energy = sin(PI * x) * 1.6
 	lamp.visible = true
+
+## Medusa's snakes are separate accessories on Classic. In the detailed
+## model they are part of the same sculpt as her face. Animate only the
+## outer coils, and only the living voxels above the Cyclops' eye. Keep
+## offsets independent of the model data shared by all fighters.
+class FaceMotion:
+	var head: VoxelPart
+	var mesh: MultiMesh
+	var slots := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var offsets := PackedVector3Array()
+	var fine := false
+	var moving := false
+
+	func _bind(p: VoxelPart, key: String, mm: MultiMesh) -> void:
+		clear_motion()
+		head = p
+		mesh = mm
+		slots.clear()
+		offsets.clear()
+		weights.clear()
+		fine = p.fine.get("mm") == mesh
+		if not fine and key != "cyclops":
+			return
+		var scale := p.vf * p.part_scale
+		var cells: Array = p.fine.get("cells", []) if fine else []
+		for i in mesh.instance_count:
+			var displacement := Vector3.ZERO
+			var weight := 1.0
+			if not fine:
+				if p.fz[i] != p.grid.z - 1 or p.fy[i] != 9 or p.fx[i] < 2 or p.fx[i] > 7:
+					continue
+				displacement = Vector3(0, -0.55, 0.2) * scale
+			else:
+				var cell: Array = cells[i]
+				if key == "cyclops":
+					if cell[1] < 24 or cell[1] > 26 or cell[2] < 27 or cell[10] != 0x1d140d:
+						continue
+					displacement = Vector3(0, -0.56, 0.18) * scale
+				else:
+					var beyond := maxf(absf(float(cell[0]) - 14.5) - 14.5, float(cell[1]) - 35.0)
+					if beyond <= 0.0:
+						continue
+					weight = smoothstep(0.0, 11.0, beyond)
+					displacement = Vector3((14.5 - float(cell[0])) * 0.054, -0.31, 1.12) * scale
+			slots.append(i)
+			offsets.append(displacement)
+			weights.append(weight)
+
+	func show(f: Fighter, x: float) -> void:
+		var p := f.head
+		var selected: MultiMesh = p.fine.get("mm", p.mm)
+		if selected == null or (p.fine.has("mm") and not p.fine.has("giant")):
+			return
+		if head != p or mesh != selected:
+			_bind(p, f.boss_key, selected)
+		_apply(smoothstep(0.0, 0.48, x) * (1.0 - smoothstep(0.8, 1.0, x)))
+
+	func _apply(k: float) -> void:
+		moving = k > 0.0
+		# FineHead hides displaced and tucked cells individually. The
+		# supporting coarse voxel alone cannot tell us which remain visible.
+		var tucked: Dictionary = head.fine.get("tucked", {})
+		var gone: Dictionary = head.fine.get("gone", {})
+		for i in slots.size():
+			var slot := slots[i]
+			var support := int(head.fine.par[slot]) if fine else slot
+			if support < 0 or head.alive[support] == 0 or tucked.has(slot) or gone.has(slot):
+				continue
+			var tr: Transform3D = head.fine.xf[slot] if fine else head.drawn_xf(slot)
+			tr.origin += offsets[i] * weights[i] * k
+			mesh.set_instance_transform(slot, tr)
+
+	func clear_motion() -> void:
+		if moving and is_instance_valid(head) and is_instance_valid(mesh) and mesh == head.fine.get("mm", head.mm):
+			_apply(0.0)
+		moving = false

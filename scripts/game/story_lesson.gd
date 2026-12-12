@@ -2,7 +2,7 @@ extends RefCounted
 ## Per-match evidence, never a replay tape. Guests receive only the host's verdict.
 const HISTORY := 8.0
 const KEY := "story_practice"
-const VERSION := 1
+const VERSION := 2
 const LIFE := [100.0, 100.0, 65.0, 30.0]
 const ACTOR_KEYS := ["name", "skin", "build", "color", "body", "loadout", "worn", "mods", "inventory"]
 var events := {}
@@ -20,7 +20,7 @@ func _trim(rows: Array, time: float) -> void:
 	while not rows.is_empty() and (rows.size() > 64 or float(rows[0].time) < time - HISTORY):
 		rows.pop_front()
 
-func record(m, target, source, part, cause: String) -> void:
+func record(m, target, source, part, cause: String, opened_bleed := false) -> void:
 	if not is_instance_valid(target) or not target.player:
 		return
 	var actor = m.entity_of(target)
@@ -30,6 +30,7 @@ func record(m, target, source, part, cause: String) -> void:
 	var foe: bool = is_instance_valid(source) and source is Fighter and source.team != target.team
 	var event := {"time": m.time, "cause": cause, "part": "", "function": 1.0,
 		"decisive": not target.alive or target.petrified or target.is_out(),
+		"opened_bleed": opened_bleed,
 		"source": source.display_name if foe else "", "phase": source.boss_phase if foe else 0,
 		"warning": source.boss_warn_kind if foe else ""}
 	if is_instance_valid(part) and part is VoxelPart:
@@ -68,7 +69,7 @@ func verdict(m, e: Dictionary) -> Dictionary:
 	if not death.is_empty() and not e.f.alive:
 		fact.cause = death.cause
 		if death.cause == "bleed":
-			fact.delayed = not hit.is_empty() and float(death.time) - float(hit.time) > 0.5
+			fact.delayed = hit.get("opened_bleed", false) and float(death.time) - float(hit.time) > 0.5
 	if not hit.is_empty():
 		fact.source = hit.source
 		fact.part = hit.part
@@ -121,13 +122,13 @@ static func signature(arena: String, bout: int) -> String:
 	var card := Ladder.bout(bout)
 	if card.is_empty():
 		return ""
-	var data := [ArenaMap.info(arena), card]
+	var data := [ArenaMap.info(arena), MapProps.places(arena), card, Net._arena_config_digest(Net._arena_configuration())]
 	for en in card.foes + card.get("late", []):
 		var kind: Dictionary = Data.beasts.get(en.beast, {}) if en.has("beast") else Data.enemy_type(en.e)
 		if kind.is_empty():
 			return ""
 		data.append(kind)
-	return JSON.stringify(data).sha256_text()
+	return JSON.stringify(JSON.from_native(data), "", true, true).sha256_text()
 
 func save_loss(m, fact: Dictionary) -> void:
 	if entry.is_empty() or m.mode != "campaign" or not m.evolution:
@@ -138,6 +139,7 @@ func save_loss(m, fact: Dictionary) -> void:
 	# Preserve typed arrays and colour values in the JSON save without objects.
 	Save.set_value(KEY, {"version": VERSION, "arena": arena, "bout": bout, "stage": m.stage, "lap": m.lap,
 		"signature": signature(arena, bout), "actor": Marshalls.variant_to_base64(entry, false),
+		"seed": str(m.rng.seed), "sky": m.arena.time_of_day,
 		"party": m.coop, "players": int(fact.get("players", 1)), "crowd": bool(fact.get("crowd", false)),
 		"phase": int(fact.get("phase", 0)), "gaze": fact.get("cause", "") == "gaze"})
 
@@ -146,7 +148,10 @@ static func latest() -> Dictionary:
 	return record if record is Dictionary else {}
 
 static func valid(record: Dictionary) -> bool:
-	if int(record.get("version", 0)) != VERSION or not record.get("actor") is String or record.actor.length() > 4000000:
+	if int(Net.num(record.get("version"))) != VERSION or not record.get("actor") is String or record.actor.length() > 4000000:
+		return false
+	var stage := int(Net.num(record.get("stage")))
+	if stage < 1 or stage > Ladder.BOUTS.size() or int(Net.num(record.get("lap"))) < 1:
 		return false
 	var sig := signature(str(record.get("arena", "")), int(record.get("bout", 0)))
 	return sig != "" and sig == record.get("signature")
@@ -159,6 +164,7 @@ static func options(record: Dictionary, at_phase: bool) -> Dictionary:
 		return {}
 	var opts := {"mode": "training", "role": "local", "story_practice": true, "arena": record.arena,
 		"stage": clampi(int(record.stage), 1, Ladder.BOUTS.size()), "bout": int(record.bout), "lap": maxi(1, int(record.lap)),
+		"seed": str(record.get("seed", "")).to_int(), "sky": Arena.clean_sky(str(record.get("sky", "noon"))),
 		"story_players": clampi(int(record.get("players", 1)), 1, 4), "crowd": record.get("crowd") == true,
 		"story_phase": clampi(int(record.get("phase", 1)), 1, 3) if at_phase else 1,
 		"training": {"respawn": false}, "decrees": [], "hazards": [], "evo_skill_loadouts": {1: actor.get("ranks", {})}}

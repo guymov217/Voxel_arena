@@ -51,8 +51,10 @@ func due(now: float, cleared: bool, hurt: bool) -> bool:
 	if entered == 0:
 		if cleared:
 			deadline = minf(deadline, now + 1.0)
+			alerted = true
 		elif pattern == "reactive" and hurt:
 			deadline = minf(deadline, maxf(5.0, now + 1.0))
+			alerted = true
 	if now + EPS >= deadline - 1.0:
 		alerted = true
 	return now + EPS >= deadline

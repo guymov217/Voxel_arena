@@ -9977,6 +9977,10 @@
 " · solo practice of group bout": [
 "scripts/ui/menu.gd:1225"
 ],
+"Inactive · needs a working shield": [
+"scripts/ui/evolution_coach.gd:144",
+"scripts/ui/evolution_coach.gd:234"
+],
 "%d pending. You can return to the coach when you are ready.": [
 "scripts/ui/evolution_coach.gd:72"
 ],

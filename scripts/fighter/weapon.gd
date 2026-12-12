@@ -16,8 +16,18 @@ var vox: Array = []                # [x, y, z, mat, type]
 var alive := PackedByteArray()
 var vox_ver := 0                   # counts the times voxels have come off it (the swing's halo is measured again then: SwingTrail)
 var box_of: Array = []             # voxel index -> box dict
-var holder: Node = null            # the Fighter holding it
-var thrower: Node = null
+# The object lives in the arena and can outlast a fighter. Treat a freed
+# reference as absent for every reader, including physics and rendering.
+var holder: Node = null:
+	set(actor):
+		holder = actor
+		impact_release_until = -1.0
+	get:
+		return holder if is_instance_valid(holder) else null
+var thrower: Node = null:
+	get:
+		return thrower if is_instance_valid(thrower) else null
+var impact_release_until := -1.0   # in the holder’s clock, while a heavy strike settles
 var thrown_t := 0.0
 var own_by: Node = null            # the fighter it just left, ignored for `own_t` more
 var own_t := 0.0
@@ -402,6 +412,10 @@ func box_for_shape(shape_idx: int) -> Dictionary:
 	var kept = _box_memo.get(shape_idx)
 	if kept != null:
 		return kept
+	# Earlier contacts can break off a piece before this hit is processed.
+	# Godot logs an engine error if shape_find_owner sees the old index.
+	if shape_idx < 0 or shape_idx >= PhysicsServer3D.body_get_shape_count(get_rid()):
+		return {}
 	var owner_id := shape_find_owner(shape_idx)
 	var node = shape_owner_get_owner(owner_id)
 	if node and node.has_meta("box"):
@@ -1573,7 +1587,7 @@ func _keen_extent(lead: Vector3, ax: Vector3) -> float:
 ## or lets go of it. `need`: how hard it is to pull free (s of a good pull).
 var lodge_pending = null   # {char, part, lp (in the part), steps, need}
 
-## A giant's blow lands once: its weapon then goes on through the man it struck, and the weapons
+## For sweeping giant blades and planks only. Hammers always collide. A sweep can clear the man it struck and the weapons
 ## in his hands, for `secs` instead of carrying him off on it (a plank's low sweep took a downed
 ## man along at 13 m/s, his legs at 30; a chop on his head drove his sword, and him by it, into
 ## the sand at 18: what Fighter._no_fling takes off him each step, a weapon still pressing on

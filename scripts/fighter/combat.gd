@@ -553,7 +553,7 @@ func process_contacts(_dt: float) -> Array:
 			# (Each man read once of the many times he was: the two parts' men, then the attacker's and the victim's.)
 			var a_man = a.fighter
 			var b_man = b.fighter
-			if a_man == b_man:
+			if not is_instance_valid(a_man) or not is_instance_valid(b_man) or a_man == b_man:
 				continue
 			var af = a_man
 			var vf = b_man
@@ -624,6 +624,8 @@ func process_contacts(_dt: float) -> Array:
 		# flesh that skin lies on, which is where it is cut.
 		if not vic.skin_shapes.is_empty():
 			vic = vic.host_part(int(c[3]) if vic == b else int(c[2]))   # (a part with no shells laid over it is its own host)
+		if not is_instance_valid(vic.fighter):
+			continue
 		if vic.severed and not vic.fighter.alive and att is VoxelPart:
 			continue
 		# (The pair as the two ids: it was a string spelt out of them for every contact, eighty a step in a melee. The groups keep the order they were first met in.)
@@ -707,6 +709,8 @@ static func _clash_key(a: Weapon, b: Weapon, ba: Dictionary, bb: Dictionary, p: 
 	return ClashSound.for_clash(sa, sb, J)
 
 func _clang(g: Dictionary, out: Array) -> void:
+	if not is_instance_valid(g.a) or not is_instance_valid(g.b):
+		return
 	var a: Weapon = g.a
 	var b: Weapon = g.b
 	# A solid parry or shield block connects without producing a body hit.
@@ -803,9 +807,12 @@ static func kick_sweep(J: float, moving: bool, tired: bool, stagger: float, kick
 	return ((0.12 if moving else 0.0) + (0.12 if tired else 0.0) + 0.15 * stagger) * clampf(J / 22.0, 0.2, 1.0) * size * size
 
 func _blow(g: Dictionary) -> Dictionary:
+	# An earlier contact in the same batch can remove a participant.
+	if not is_instance_valid(g.vic) or not is_instance_valid(g.att):
+		return {}
 	var vic: VoxelPart = g.vic
 	var vic_char = vic.fighter
-	if vic_char != null and bool(vic_char.get("untouchable")):
+	if not is_instance_valid(vic_char) or bool(vic_char.get("untouchable")):
 		return {}   # (a man at a stall of the yard: the blade meets him as it would a wall, and no more)
 	var p: Vector3 = g.p
 	var att = g.att
@@ -814,13 +821,14 @@ func _blow(g: Dictionary) -> Dictionary:
 	# still promises time to react. Preserve physical contact and parries,
 	# but deal no damage from drawing back or lowering the arms to recover.
 	var owner_ = att.holder if is_weapon else att.fighter
-	if owner_ is Fighter and owner_.boss_phase > 0 and (owner_.boss_warn_t > 0.0 or owner_.boss_open_t > 0.0):
+	if not is_instance_valid(owner_):
+		if not is_weapon or (att.thrown_t <= 0.0 and not att.is_hazard):
+			return {}
+	elif owner_ is Fighter and owner_.boss_phase > 0 and (owner_.boss_warn_t > 0.0 or owner_.boss_open_t > 0.0):
 		return {}
 	var rel := _vel_at(att, p) - _vel_at(vic, p)
 	var speed := rel.length()
 	var dir := rel.normalized()
-	if is_weapon and att.holder == null and not att.thrown_t > 0.0 and not att.is_hazard:
-		return {}
 	var club: bool = not is_weapon and _is_club(att)
 	var kick: bool = not is_weapon and not club and att.part_name.begins_with("shin") and att.fighter.kick_strike()
 	# A push kick (the key held for a long press, Fighter.kick_push: 0 a plain kick, 1 a push kick) lands harder and shoves farther.
@@ -998,6 +1006,10 @@ func _blow(g: Dictionary) -> Dictionary:
 		return {}
 	var blow_key := "blow:%d:%d" % [att.get_instance_id(), vic_char.get_instance_id()]
 	var before = cool.get(blow_key)
+	# A heavy hammer can touch the arm, chest and shield during one swing.
+	# Keep solving every physical contact. Only the first solid hit scores.
+	if before != null and before.size() > 2 and time < float(before[2]):
+		return {}
 	if not bite and not _cooldown(blow_key, J, 0.32):
 		return {}
 	# One strike of a fist or a foot lands once on a man. A harder contact of the same strike (the
@@ -1034,8 +1046,10 @@ func _blow(g: Dictionary) -> Dictionary:
 			blade = att.blade_at(att.voxel_near(g.box, p), p)
 	elif club:
 		hardness = 0.4
-		attacker = att.wielder if att.wielder else att.thrown_by
-		thrown = att.wielder == null
+		thrown = not is_instance_valid(att.wielder)
+		attacker = att.thrown_by if thrown else att.wielder
+		if not is_instance_valid(attacker):
+			attacker = null
 	elif bite and att.def.get("fist", false):
 		# A gorilla's fist: a club of bone and muscle, blunt and heavy.
 		typ = "blunt"
@@ -1158,9 +1172,16 @@ func _blow(g: Dictionary) -> Dictionary:
 		var lk := lodge_chance(att, typ, J, thrust_k, res)
 		if lk > 0.0 and randf() < lk and att.lodge_in(vic_char, vic, p, 0.6 + clampf((J - 20.0) / 50.0, 0.0, 0.6) + (0.35 if res.get("bone", false) else 0.0)):
 			res.lodged = true
-	# A giant's blow lands once; then its weapon goes on through the man (Weapon.pass_through).
 	if is_weapon and att.holder and not thrown and J > 10.0 and not res.get("lodged", false) and vic_char is Fighter and not (vic_char is Beast) and "S" in att.holder and float(att.holder.S) > float(vic_char.S) * Fighter.GIANT_OVER:
-		att.pass_through(vic_char, 0.3)
+		if not att.is_shield and att.crusher():
+			cool[blow_key].append(time + 0.3)
+			att.impact_release_until = att.holder.time + 0.18
+			# Discard residual swing speed into the victim, never a rebound.
+			if att.linear_velocity.dot(dir) > 0.0:
+				att.linear_velocity -= dir * (0.72 * att.linear_velocity.dot(dir))
+			att.angular_velocity *= 0.42
+		else:
+			att.pass_through(vic_char, 0.3)
 	if punch and not vic.severed:
 		vic.bleed += J * (0.05 if vic == vic_char.head else 0.015)
 		if vic == vic_char.head:
@@ -1263,7 +1284,7 @@ static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Diction
 	return minf(0.7 if LODGE_K <= 1.0 else 1.0, k * LODGE_K)
 
 static func _is_club(p) -> bool:
-	return p is VoxelPart and p.severed and (p.wielder != null or p.thrown_t > 0.0)
+	return p is VoxelPart and p.severed and (is_instance_valid(p.wielder) or p.thrown_t > 0.0)
 
 static func _preset_key(design: Dictionary) -> String:
 	for k in Data.presets:

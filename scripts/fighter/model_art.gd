@@ -5,13 +5,15 @@ extends RefCounted
 const CELL := 9
 const OWN_COLOR := 1 << 30
 const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
+const Motion = preload("res://scripts/fighter/monster_art_motion.gd")
 const BRONZE := 4
 const COAT := 8
 const STONE := 6
 const NO_PAINT := Color(0, 0, 0, 0)
+const HYDRA_COLORS := [Color("aec270"), Color("719bba"), Color("cfad65"), Color("b8755f"), Color("6cae9f")]
 const SKIN := [0, 2, 8, 10, 11]
 const SIDES := [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.DOWN, Vector3i.UP, Vector3i.BACK, Vector3i.FORWARD]
-const BEASTS := ["nemean", "dragon", "hydra", "cerberus", "manticore", "elephant", "griffin", "phoenix", "basilisk"]
+const BEASTS := ["nemean", "dragon", "hydra", "cerberus", "manticore", "elephant", "griffin", "phoenix", "basilisk", "chimera", "mammoth"]
 const GIANTS := ["talos", "titan", "minotaur", "polyphemus", "cyclops"]
 
 static var _details := {}
@@ -19,6 +21,21 @@ static var _details := {}
 static func enabled() -> bool:
 	return OS.get_environment("VA_MODEL_ART") != "original" and bool(Save.get_value("settings", {}).get("campaignModelArt", true)) \
 		and "models" not in EvolutionDebug.solo("local", Save.coop(), Net.transport != "")
+
+static func sync_motion(actor: Node3D, species: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var current := actor.get_node_or_null("MonsterArtMotion")
+	var active := species in Motion.TYPES and enabled()
+	if current != null:
+		current.set_process(active)
+	elif active:
+		var motion := Motion.new()
+		motion.name = "MonsterArtMotion"
+		motion.actor = actor
+		motion.species = species
+		motion.process_priority = 45
+		actor.add_child(motion)
 
 static func _profile(species: String, part: String, beast: bool, detail: bool) -> String:
 	if beast:
@@ -42,28 +59,47 @@ static func _profile(species: String, part: String, beast: bool, detail: bool) -
 					return "dragon_ridge"
 				if head:
 					return "dragon_jaw"
+				if part in ["beastBody", "neck", "tail"]:
+					return "dragon_scales"
 			"hydra":
 				if head:
-					return "hydra_jaw"
+					return "hydra_head_" + ("0" if part == "beastHead" else part.right(1))
+				if part.begins_with("neck"):
+					return "hydra_neck_" + part.right(1)
 			"cerberus":
 				if head:
 					return "cerberus_" + part
+				if part.begins_with("neck"):
+					return "cerberus_ruff"
 			"manticore":
 				if head or part == "beastBody" or part == "stinger":
 					return "manticore_" + part
-			"elephant":
+				if wing:
+					return "manticore_wing"
+				if part.begins_with("tail"):
+					return "manticore_tail"
+			"elephant", "mammoth":
 				if head:
-					return "elephant_ear"
-				if part.begins_with("trunk") or part.begins_with("leg"):
+					return "elephant_ear" if species == "elephant" else "mammoth_head"
+				if part.begins_with("trunk"):
+					return "elephant_trunk"
+				if species == "elephant" and part.begins_with("leg"):
 					return "elephant_fold"
 			"griffin", "phoenix":
 				if wing:
 					return species + ("_left" if part.ends_with("L") else "_right")
 				if species == "phoenix" and part.begins_with("tail"):
 					return "phoenix_tail"
+				if part in ["beastBody", "ruff", "tuft", "neck"]:
+					return species + "_ruff"
 			"basilisk":
 				if part == "crest":
 					return "basilisk_crest"
+				if head or part == "neck":
+					return "basilisk_scales"
+			"chimera":
+				if head:
+					return "chimera_" + part
 	else:
 		match species:
 			"talos":
@@ -108,22 +144,34 @@ static func _paint(profile: String, q: Vector3) -> Color:
 			return Color("452c1e")
 		"dragon_ridge":
 			return Color("6d524a").lerp(Color("c2a58a"), clampf(y, 0.0, 1.0))
-		"dragon_jaw", "hydra_jaw":
-			if y < 0.35 and z > 0.44:
-				return Color("70664f") if profile == "hydra_jaw" else Color("706360")
+		"dragon_jaw":
+			if y < 0.42 and z > 0.43:
+				return Color("392925").lerp(Color("b18f70"), smoothstep(0.15, 0.48, y))
+			if y > 0.60 and z > 0.34 and side > 0.18:
+				return Color("6c3f31").lerp(Color("be8c58"), smoothstep(0.61, 0.83, y))
+		"dragon_scales":
+			if y < 0.31:
+				return Color("b79871") if fposmod(z * 8.0, 1.0) > 0.25 else Color("725744")
+			if y > 0.66:
+				return Color("51382d").lerp(Color("9d6954"), _scale_ridge(y * 8.0 + z, x * 9.0))
 		"cerberus_beastHead":
-			if y > 0.63 and z > 0.45 and side < 0.22:
-				return Color("a37d68")
-			if y > 0.66 and z > 0.52 and absf(x - 0.30 - (y - 0.7) * 0.32) < 0.045:
+			if y > 0.53 and z > 0.57 and absf(x - 0.28 - (y - 0.7) * 0.32) < 0.047:
 				return Color("d3a78c")
+			if y > 0.54 and z > 0.44 and side < 0.22:
+				return Color("ae6b49")
 		"cerberus_headL":
-			if y > 0.43 and z > 0.39 and absf(side - 0.27 - (y - 0.5) * 0.32) < 0.15:
-				return Color("77695c")
+			if z > 0.37 and y > 0.44 and absf(side - 0.25 - (y - 0.5) * 0.31) < 0.17:
+				return Color("b1ada5")
 		"cerberus_headR":
-			if y < 0.48 and z > 0.56:
-				return Color("b39a81")
 			if y > 0.45 and z > 0.63 and absf(x - 0.73 - (y - 0.65) * 0.32) < 0.065:
-				return Color("b48065")
+				return Color("9a735c")
+			if z > 0.54 and y < 0.51:
+				return Color("bc9b70")
+			if z > 0.51 and y > 0.54:
+				return Color("302d30")
+		"cerberus_ruff":
+			if z > 0.62 or y > 0.58:
+				return Color("332926").lerp(Color("74564b"), _scale_ridge(x * 6.0 + y, z * 7.0))
 		"manticore_beastHead":
 			if y > 0.58 and z > 0.62 and side > 0.12:
 				return Color("64423a")
@@ -131,20 +179,41 @@ static func _paint(profile: String, q: Vector3) -> Color:
 			if z > 0.52 and y > 0.42:
 				return Color("823f2c").lerp(Color("c57750"), 0.5 + 0.5 * cos(TAU * (z * 4.0 + y * 2.1)))
 		"manticore_stinger":
-			return Color("674238").lerp(Color("c59373"), clampf(z, 0.0, 1.0))
+			return Color("56352e").lerp(Color("d6aa64"), smoothstep(0.30, 0.84, z))
+		"manticore_wing":
+			return Color("462932").lerp(Color("85585e"), _scale_ridge(x * 3.0, z * 6.0 + x))
+		"manticore_tail":
+			if y > 0.34:
+				return Color("664337").lerp(Color("a07058"), _scale_ridge(y * 4.0 + x, z * 7.0))
 		"elephant_ear":
-			if side > 0.32:
-				var rim := clampf((side - 0.44) * 7.0, 0.0, 1.0)
-				return Color("775a5c").lerp(Color("a89896"), rim)
+			if side > 0.28:
+				var rim := smoothstep(0.33, 0.47, side)
+				var fold := _scale_ridge(y * 7.0 + side * 2.0, z * 4.0 + side)
+				return Color("684c50").lerp(Color("a98580"), maxf(rim, fold * 0.64))
+		"elephant_trunk":
+			return Color("625758").lerp(Color("a89083"), _scale_ridge(side * 3.0, y * 11.0 + z * 2.6))
+		"mammoth_head":
+			if y > 0.54:
+				return Color("503227").lerp(Color("896348"), _scale_ridge(x * 8.0, z * 6.0 + y))
 		"elephant_fold":
 			if y > 0.16 and y < 0.86 and fposmod(y * 4.7 + side * 0.55, 1.0) < 0.22:
 				return Color("625958")
 		"phoenix_tail":
 			if z < 0.43:
 				return Color("db7431").lerp(Color("f4bd66"), clampf(1.0 - z * 2.0, 0.0, 1.0))
+		"griffin_ruff", "phoenix_ruff":
+			if y > 0.42 or z > 0.58:
+				var feather := _scale_ridge(x * 9.0 + z, y * 7.0 + z * 4.0)
+				return Color("8a4029").lerp(Color("efad5d"), feather) if profile == "phoenix_ruff" else Color("6c4f36").lerp(Color("e3d0a3"), feather)
 		"basilisk_crest":
 			if y > 0.46:
 				return Color("a17237").lerp(Color("d5b567"), clampf((y - 0.46) * 1.65, 0.0, 1.0))
+		"basilisk_scales":
+			if y > 0.54 or (z > 0.45 and side < 0.27):
+				return Color("45553b").lerp(Color("9b9955"), _scale_ridge(x * 7.0, z * 8.0 + y * 3.0))
+		"chimera_beastHead", "chimera_goatHead", "chimera_snakeHead":
+			if z > 0.52 and (y > 0.55 or y < 0.33):
+				return Color("ad6d45") if profile == "chimera_beastHead" else (Color("b3a79b") if profile == "chimera_goatHead" else Color("7b8c4f"))
 		"titan_torso":
 			# A diagonal royal sash and a seal high on the rear. It reads on the unarmored
 			# body as cloth and paint; it has no armor entry.
@@ -167,6 +236,19 @@ static func _paint(profile: String, q: Vector3) -> Color:
 		"cyclops_torso":
 			if z > 0.58 and y > 0.69 and absf(side - 0.25) < 0.14:
 				return Color("c49375")
+	if profile.begins_with("hydra_head_"):
+		var index := clampi(profile.right(1).to_int(), 0, 4)
+		var brow: Color = HYDRA_COLORS[index]
+		if z > 0.34 and y > 0.46 and (side > 0.12 or y > 0.68):
+			return brow.darkened(0.37 - smoothstep(0.46, 0.76, y) * 0.29)
+		if y < 0.42 and z > 0.41:
+			return brow.darkened(0.46)
+	if profile.begins_with("hydra_neck_"):
+		var tint: Color = HYDRA_COLORS[clampi(profile.right(1).to_int(), 0, 4)]
+		if z > 0.55 and side < 0.28:
+			return tint.darkened(0.48 - _scale_ridge(z * 3.0, y * 7.0) * 0.22)
+		if z < 0.36:
+			return Color("334943").lerp(tint.darkened(0.55), _scale_ridge(x * 7.0, y * 10.0))
 	if profile.begins_with("talos_"):
 		if profile == "talos_head" and z > 0.64 and y > 0.39 and y < 0.79:
 			return NO_PAINT  # eyes and mouth
@@ -186,9 +268,10 @@ static func _paint(profile: String, q: Vector3) -> Color:
 		var rib := fposmod(z * 3.1 + 0.66 * reach + 0.8 * reach * reach, 1.0)
 		if profile.begins_with("dragon"):
 			if rib < 0.16:
-				return Color("67524d")
+				return Color("483a35")
 			if rib > 0.78:
-				return Color("b0836f")
+				return Color("be937c")
+			return Color("765147").lerp(Color("aa7860"), sin(PI * rib) * (0.9 - reach * 0.35))
 		elif profile.begins_with("griffin"):
 			if rib < 0.16:
 				return Color("6b4d36")
@@ -197,6 +280,26 @@ static func _paint(profile: String, q: Vector3) -> Color:
 		elif rib < 0.17 or rib > 0.75:
 			return Color("a94222") if rib < 0.17 else Color("f1ad52")
 	return NO_PAINT
+
+static func _scale_ridge(row: float, column: float) -> float:
+	var scale := fposmod(row + float(floori(column) % 2) * 0.5, 1.0)
+	return smoothstep(0.22, 0.71, scale) * (1.0 - smoothstep(0.79, 1.0, scale))
+
+## Shape the rendered relief of the membrane, brow and ear without assigning new
+## voxels to a part. FineBody clamps this inset to each cell's existing owner.
+static func has_relief(profile: String) -> bool:
+	return profile.begins_with("dragon_wing_") or profile.begins_with("hydra_head_") or profile == "elephant_ear"
+
+static func relief(profile: String, q: Vector3) -> Vector3:
+	if profile.begins_with("dragon_wing_"):
+		var tip := q.x if profile.ends_with("right") else 1.0 - q.x
+		var rib := 0.5 + 0.5 * cos(TAU * (q.z * 3.1 + 0.66 * tip + 0.8 * tip * tip))
+		return Vector3.DOWN * (0.28 * rib * smoothstep(0.06, 0.28, tip))
+	if profile.begins_with("hydra_head_"):
+		var brow := smoothstep(0.58, 0.83, q.y) * smoothstep(0.40, 0.85, q.z)
+		return Vector3.DOWN * (0.16 * brow * (0.6 + 0.2 * float(profile.right(1).to_int())))
+	var outer := smoothstep(0.30, 0.48, absf(q.x - 0.5))
+	return Vector3.BACK * (0.25 * outer * sin(PI * q.y))
 
 ## Only the ninth value in a fine cell can change here. The same filtered palette goes through
 ## native and script rendering, including material, fine-cell removal and repaint after damage.
@@ -223,12 +326,14 @@ static func detail(d: Dictionary, species: String, part: String, grid: Vector3i,
 			continue
 		if beast:
 			var source := Color8((old >> 16) & 255, (old >> 8) & 255, old & 255)
-			paint = source.lerp(paint, 0.55)
+			paint = source.lerp(paint, 0.76 if profile.begins_with("hydra_head_") else 0.55)
 		else:
 			kind = BRONZE if species == "talos" else (COAT if species == "minotaur" else 0)
 		cells[i + 8] = OWN_COLOR | (kind << 24) | (paint.to_rgba32() >> 8)
 	var out := d.duplicate()
 	out.cells = cells
+	if has_relief(profile):
+		out.relief = profile
 	_details[key] = out
 	return out
 

@@ -4,10 +4,14 @@ extends Node
 ## the other one hurt, and a place of the map's under his own feet.
 
 var m: Match
+var reconnect_peer := -1
+var reconnect_ok := false
 
 func _ready() -> void:
 	var port := int(OS.get_environment("NET_PORT")) if OS.get_environment("NET_PORT") != "" else 17777
 	var map := OS.get_environment("NET_MAP") if OS.get_environment("NET_MAP") != "" else "temple"
+	var recovering := OS.get_environment("NET_MAP_RECOVER") == "1"
+	Net.dtls = OS.get_environment("NET_MAP_PLAIN") != "1"
 	print("HOST listen ", await Net.host_enet(port))
 	Net.my_name = "Host"
 	var t0 := Time.get_ticks_msec()
@@ -22,10 +26,15 @@ func _ready() -> void:
 	for id in Net.peers:
 		peers.append({"id": id, "name": Net.peers[id].name, "loadout": {"main": "gladius"}})
 	var sky := ArenaMap.sky_of(map)
-	Net.send_all("start", {"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "arena": map, "sky": sky})
+	var bout_id := "map-probe/" + map
+	Net.send_all("start", {"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "arena": map, "sky": sky, "result_id": bout_id})
 	m = Match.new()
 	add_child(m)
-	m.setup({"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "role": "host", "headless": true, "autopilot": true, "peers": peers, "seed": 9, "arena": map, "sky": sky, "props": true})
+	m.setup({"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "role": "host", "headless": true, "autopilot": true, "peers": peers, "seed": 9, "arena": map, "sky": sky, "props": true, "result_id": bout_id})
+	if recovering:
+		Net.peer_seat_lost.connect(m.reserve_bout_peer)
+		Net.peer_left.connect(m.drop_peer)
+		Net.peer_joined.connect(_rejoin)
 	# Where the two stand as the bout opens: his place and the guest's, both the map's own (side a).
 	for i in 24:
 		await get_tree().physics_frame
@@ -47,7 +56,7 @@ func _ready() -> void:
 	# (By name: a plank is the game's own preset on a guest, and the same to look at, hold and swing as the host's, which is told by the kind only to bots.)
 	var props: Array = []
 	for w in m.combat.loose_weapons:
-		if is_instance_valid(w) and w.holder == null:
+		if is_instance_valid(w) and w.holder == null and w.design.has("prop") and not w.design.get("broken", false):
 			props.append(String(w.design.get("name", "")))
 	props.sort()
 	var all := ArenaMap.breakables_of(m.arena)
@@ -78,12 +87,35 @@ func _ready() -> void:
 	var hp_before := b2.hp if b2 else 0.0
 	if b2:
 		# A tree has less than half the integrity of a stone column.
-		var chip := minf(40.0, sqrt(hp_before * 0.5 / Breakable.DAMAGE_K))
+		var chip := sqrt(hp_before * 0.5 / Breakable.DAMAGE_K) if evolution_map else 40.0
 		b2.struck(b2.global_position + Vector3(0, 0.8, 0), chip, Vector3(0, 0.2, 1))
 	print("HOST prop ", gone_pid, " removed after ", tries, " steps: ", m.props_gone.has(gone_pid), "; prop ", hurt_pid, " hp ", snappedf(hp_before, 0.1), " -> ", snappedf(b2.hp if b2 else -1.0, 0.1), "; gone ", m.props_gone)
 	for i in 120 * 2:
 		await get_tree().physics_frame
-	Net.send_all("bye", {"map": map, "breakables": all.size(), "props": props, "gone": m.props_gone.duplicate(), "hurt": hurt_pid})
+	var sections := m._evolution_sections.values()
+	var answer := {"map": map, "breakables": all.size(), "props": props, "gone": m.props_gone.duplicate(), "hurt": hurt_pid, "sections": sections, "recovering": recovering,
+		"obstacles": ArenaMap.obstacles_of(m.arena).size(), "result_id": bout_id}
+	if recovering:
+		var first_peer: int = peers[0].id
+		var old_actor = _actor(first_peer)
+		if old_actor == null:
+			print("HOST FAIL no original guest body")
+			get_tree().quit(1)
+			return
+		answer["actor"] = old_actor.id
+		old_actor.f.blood = minf(old_actor.f.blood, 63.0)
+		answer["blood"] = old_actor.f.blood
+		Net.send_to(first_peer, "map_check_live", answer)
+		var until := Time.get_ticks_msec() + 14000
+		while reconnect_peer < 0 and Time.get_ticks_msec() < until:
+			await get_tree().process_frame
+		if not reconnect_ok or reconnect_peer == first_peer or not is_same(_actor(reconnect_peer), old_actor):
+			print("HOST FAIL rejoin did not keep the original actor on the new connection")
+			get_tree().quit(1)
+			return
+		for i in 72:
+			await get_tree().physics_frame
+	Net.send_all("bye", answer)
 	await get_tree().create_timer(0.5).timeout
 	var cover_ok: bool = all.size() >= (2 if evolution_map else 10) and m.props_gone.has(gone_pid) and b2 != null and b2.hp < hp_before
 	if fixed_cover:
@@ -91,3 +123,16 @@ func _ready() -> void:
 	var ok: bool = m._map_id == map and cover_ok and props.size() >= (4 if evolution_map else 5) and near_slot >= 2
 	print("HOST ", "ok" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+func _rejoin(id: int, info: Dictionary) -> void:
+	if not info.get("back", false):
+		return
+	reconnect_peer = id
+	reconnect_ok = m.resume_bout_peer(id, int(info.get("seq", 0)))
+	print("HOST rejoin reserved seat accepted=", reconnect_ok, " same live actor=", _actor(id) != null)
+
+func _actor(peer: int):
+	for e in m.entities:
+		if e.kind == "remote" and int(e.peer) == peer:
+			return e
+	return null

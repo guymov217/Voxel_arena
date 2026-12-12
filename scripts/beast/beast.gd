@@ -360,7 +360,10 @@ func _hit_react(part: VoxelPart, hit: Dictionary, res: Dictionary) -> void:
 	match String(sp.ai):
 		"hunter":
 			if ["stalk", "snarl", "recover", "dodge", "feint"].has(String(ai.mode)):
-				if not disarmed() and (fury > 0.0 or rng.randf() < 0.65):
+				# A counter skips the crouch. Reserve the same attack window
+				# here, before a pack can launch several bites at once.
+				if not disarmed() and (fury > 0.0 or rng.randf() < 0.65) and _campaign_begin():
+					_campaign_attack = campaign_active()
 					ai.mode = "charge"; ai.t = 1.2; ai.bite_cool = minf(float(ai.bite_cool), 0.35)
 				else:
 					ai.mode = "recover"; ai.t = 0.6
@@ -425,6 +428,21 @@ func _campaign_begin() -> bool:
 func _campaign_injury_step(dt: float) -> void:
 	if not campaign_injury:
 		return
+	# Stop the preparation as soon as its supporting part fails, even while
+	# the target is hidden or the beast is down. Released projectiles live on.
+	if float(ai.get("volley", 0.0)) > 0.0 and not _campaign_tail_ok():
+		ai.volley = 0.0
+		if _boss_attack == "volley":
+			_campaign_abort_attack()
+	if (ai.mode == "breathe" or (ai.mode == "swoop" and ai.get("swoop_kind") == "fire")) and not can_breathe():
+		ai.mode = "fly" if flying else "stalk"
+		ai.t = 0.5
+		if _boss_attack in ["breath", "venom"]:
+			_campaign_abort_attack()
+	if flying:
+		var power := wing_fns()
+		if minf(power.x, power.y) < 0.35:
+			_ground_on_wing_loss()
 	var leg_function := minf(front_fn(), hind_fn())
 	for leg in legs:
 		if leg_gone(leg):
@@ -432,6 +450,9 @@ func _campaign_injury_step(dt: float) -> void:
 			_campaign_leg_time = 0.0
 			return
 		leg_function = minf(leg_function, leg.function())
+		var lower := lower_of(leg)
+		if lower:
+			leg_function = minf(leg_function, lower.function())
 	var crossing := leg_function > 0.60 if _campaign_weak_legs else leg_function < 0.45
 	if not crossing:
 		_campaign_leg_time = 0.0
@@ -448,6 +469,22 @@ func _campaign_abort_attack() -> void:
 		boss_warn("", 0.0)
 		_boss_attack = ""
 		_boss_attack_left = 0.0
+
+func _ground_on_wing_loss() -> void:
+	flying = false
+	if campaign_injury and ai.mode == "swoop":
+		_campaign_abort_attack()
+	ai.mode = "stalk"
+	ai.t = 1.0
+	ai.fly_cool = 999.0 if wings.any(func(w): return w.severed) else 12.0
+
+func _campaign_tail_ok() -> bool:
+	if not part_ok(by_name.get("stinger"), 0.2) or fn_of(["tail"]) <= 0.3:
+		return false
+	for key in ["tail", "tail2", "tail3"]:
+		if by_name.has(key) and not part_ok(by_name[key], 0.1):
+			return false
+	return true
 
 func boss_attack_live() -> bool:
 	return _boss_attack != ""
@@ -995,7 +1032,7 @@ func vitality() -> float:
 		for p in parts:
 			if String(p.part_name).begins_with("neck"):
 				v = minf(v, 0.0 if p.severed or p.hanging else p.hp)
-	return clampf(minf(v / 100.0, organ_vitality(not many)), 0.0, 1.0)
+	return _vitality_after_court(minf(v / 100.0, organ_vitality(not many)))
 
 func die(cause := "") -> void:
 	if state == "dead":
@@ -1354,7 +1391,7 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 					# paws raking as the weight comes down.
 					ai.rear = float(ai.rear) - dt
 					want = to * (2.6 if dist > 1.0 * S else 1.2) * hurt   # it comes on at him on its hind legs
-					if campaign_injury and species == "bear" and not ai.get("slammed", false):
+					if (campaign_injury or campaign_active()) and species == "bear" and not ai.get("slammed", false):
 						want = Vector3.ZERO
 						if _campaign_weak_legs or front_fn() <= 0.35 or hind_fn() <= 0.5:
 							ai.rear = 0.0
@@ -1384,7 +1421,7 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 						ai.rear_cool = (4.0 + rng.randf() * 2.0) / nerve * (1.0 - 0.4 * fury)
 						ai.slammed = false
 						for n in ["legFL", "legFR"]:
-							if by_name.has(n) and not leg_gone(by_name[n]):
+							if not (campaign_active() and species == "bear") and by_name.has(n) and not leg_gone(by_name[n]):
 								_strike(by_name[n], 0.7, 0.0, [], 0.0)
 					elif dist < 1.5 * S and ai.bite_cool <= 0.0 and front_fn() > 0.35 and part_ok(head, 0.15) and not _paws_on(t, 0.05).is_empty() and _boss_can_start():
 						if rng.randf() > nerve:
@@ -1528,10 +1565,7 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 		var wfl := wing_fns()
 		if minf(wfl.x, wfl.y) < 0.35:
 			# Not enough wing left to stay up: down it comes, and fights on the ground.
-			flying = false
-			if campaign_injury and boss_warn_t > 0.0:
-				_campaign_abort_attack()
-			ai.mode = "stalk"; ai.t = 1.0; ai.fly_cool = 999.0 if wings.any(func(w): return w.severed) else 12.0
+			_ground_on_wing_loss()
 			return want
 		if ai.mode == "fly":
 			var r := 4.5 * S
@@ -1775,7 +1809,7 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 				ai.mode = "crouch" if rng.randf() < (0.6 if species == "tiger" else 0.4) else "stalk"
 				ai.t = 0.45 if ai.mode == "crouch" else ((0.6 + rng.randf() * 0.8) if species == "tiger" else 1.0 + rng.randf() * 1.5)
 				ai.circle = -ai.circle
-	if evolution_hunter and ai.mode == "crouch" and mode_before != "crouch":
+	if evolution_hunter and ai.mode in ["crouch", "charge"] and mode_before != ai.mode and not _campaign_attack:
 		if _campaign_begin():
 			_campaign_attack = true
 		else:
@@ -2535,6 +2569,12 @@ func _drive_legs(dt: float, speed: float, collapsed: bool, down: bool, moving: b
 				hip = 0.5; knee = 0.25
 			wn = 70.0
 			planted = false
+		elif campaign_active() and species == "bear" and _foreleg(leg) and float(ai.get("rear", 0.0)) > 0.4:
+			# Pose only. Arming the claws here made a warning deal damage.
+			hip = -1.1
+			knee = 0.25
+			wn = 60.0
+			planted = false
 		elif strikes.has(leg):
 			# Drawn up and back first, then lashed forward.
 			if float(wind.get(leg, 0.0)) > 0.0:
@@ -2773,7 +2813,7 @@ func wing_fns() -> Vector2:
 	var l := 1.0
 	var r := 1.0
 	for w in wings:
-		var f: float = 0.0 if w.severed else w.function()
+		var f: float = 0.0 if w.severed or (campaign_injury and (w.hanging or w.hp <= 0.0)) else w.function()
 		if float(w.def.wing) < 0.0:
 			l = f
 		else:
@@ -3308,6 +3348,10 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 			wn *= 1.6   # the thrust is quick and hard, not a slow sway forward
 		if st > 0.0:
 			off += _strike_pose(p, role, st, track, dist)
+			if species == "mammoth" and p == head and ai.get("gore", false) and not wind.has(p):
+				# As the head lifts, bring one curved tusk through the gap between
+				# the pair. Use the side chosen at wind-up, without tracking.
+				off.y = float(ai.get("gore_side", 0.0)) * 0.6
 			if role == "neck" or role == "head":
 				lim = NECK_DIP if role == "neck" else 1.2
 		if p.flinch_t > 0.0:
@@ -3551,7 +3595,46 @@ func _sting_reach() -> void:
 	Combat.current.hit.emit({"kind": "hit", "att_part": stg, "p": tip, "dir": dir, "J": J, "type": "point", "char": target, "part": q, "attacker": self, "res": res, "killed": was and not target.alive, "bite": true})
 	bit(stg, q, res, dir)
 
+func _campaign_strike_ok(p: VoxelPart) -> bool:
+	if not part_ok(p, 0.15):
+		return false
+	if p == head and species == "mammoth" and wind.has(p) and ai.get("gore", false):
+		return _mammoth_tusk_ok("L" if ai.gore_side > 0.0 else "R")
+	if p == by_name.get("stinger"):
+		return _campaign_tail_ok()
+	if p.def.get("leg", false):
+		return not leg_gone(p)
+	if heads.has(p) and p.parent_part and p.parent_part != torso:
+		return part_ok(p.parent_part, 0.2) and (not p.def.get("bite", false) or p.can_bite())
+	return true
+
+func _cancel_wind(p: VoxelPart) -> void:
+	strikes.erase(p)
+	wind.erase(p)
+	pending.erase(p)
+	if p == by_name.get("stinger"):
+		for key in ["tail", "tail2", "tail3"]:
+			if by_name.has(key):
+				strikes.erase(by_name[key])
+				wind.erase(by_name[key])
+	elif p.parent_part and String(p.parent_part.part_name).begins_with("neck"):
+		strikes.erase(p.parent_part)
+		wind.erase(p.parent_part)
+
 func _tick_strikes(dt: float) -> void:
+	if campaign_injury and not wind.is_empty():
+		# A broken lead invalidates its pending combination. A lost follower
+		# cannot cancel the lead. No replacement head inherits a live bite.
+		for p in wind.keys():
+			if not wind.has(p) or not p.get_meta("strike_lead", false) or _campaign_strike_ok(p):
+				continue
+			_cancel_wind(p)
+			if p == _campaign_warning_part:
+				if heads.has(p):
+					for h in heads:
+						if wind.has(h):
+							_cancel_wind(h)
+				_campaign_abort_attack()
 	_sting_reach()
 	if species == "gorilla":
 		_ape_drive()
@@ -3561,13 +3644,6 @@ func _tick_strikes(dt: float) -> void:
 	for p in strikes.keys():
 		strikes[p] -= dt
 		if wind.has(p) and is_instance_valid(p):
-			if campaign_injury and p.get_meta("strike_lead", false) and (not part_ok(p, 0.15) or (p == by_name.get("stinger") and fn_of(["tail"]) <= 0.3)):
-				strikes.erase(p)
-				wind.erase(p)
-				pending.erase(p)
-				if p == _campaign_warning_part:
-					_campaign_abort_attack()
-				continue
 			wind[p] -= dt
 			if wind[p] <= 0.0:
 				if p.get_meta("strike_lead", false) and (boss_phase <= 0 or not p.severed):
@@ -3688,11 +3764,33 @@ func _tusk_reach(tp: Vector3) -> float:
 			best = minf(best, Vector2(q.global_position.x - tp.x, q.global_position.z - tp.z).length())
 	return best
 
+func _mammoth_tusk_ok(suffix: String) -> bool:
+	for segment in ["tusk", "tuskMid", "tuskTip"]:
+		if not part_ok(by_name.get(segment + suffix), 0.2):
+			return false
+	return true
+
+## The nearer intact tusk, or neither if all it has left is its weight.
+func _mammoth_gore_side(tp: Vector3) -> float:
+	var side := 0.0
+	var best := INF
+	for suffix in ["L", "R"]:
+		if not _mammoth_tusk_ok(suffix):
+			continue
+		var tip: VoxelPart = by_name["tuskTip" + suffix]
+		var d := Vector2(tip.global_position.x - tp.x, tip.global_position.z - tp.z).length_squared()
+		if d < best:
+			best = d
+			side = 1.0 if suffix == "L" else -1.0
+	return side
+
 ## Whether `p` is in a strike now: its own, or the part's it hangs from; on a tusker (TUSKERS) a
 ## tusk's tip or its middle too, by the head that drives the tusk (a gore's blow is the tusk's,
 ## not the head's).
 const TUSKERS := ["elephant", "mammoth", "boar"]
 func strikes_with(p: VoxelPart) -> bool:
+	if campaign_active() and species == "bear" and float(ai.get("rear", 0.0)) > 0.4:
+		return false
 	if boss_phase > 0 and boss_open_t > 0.0:
 		return false
 	if strikes.has(p) or (p.parent_part != null and strikes.has(p.parent_part)):
@@ -3706,7 +3804,7 @@ func strikes_with(p: VoxelPart) -> bool:
 	return false
 
 func _ready_to_strike(p: VoxelPart) -> bool:
-	return _boss_can_start() and strike_cool.get(p, 0.0) <= 0.0 and not strikes.has(p)
+	return _boss_can_start() and strike_cool.get(p, 0.0) <= 0.0 and not strikes.has(p) and (not campaign_injury or _campaign_strike_ok(p))
 
 ## (The dragon rakes with its foreclaws a man who has got in under its chest, where no neck
 ## can bring the jaws down: a man with a sword stood there a whole bout and was bitten once.)
@@ -3737,6 +3835,8 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 			var reach_h: float = (h.parent_part.half_ext.y * 2.0 if h.parent_part != torso else 0.0) + h.half_ext.z * 2.0 + 0.4
 			if h.def.get("bite", false) and part_ok(h, 0.2) and h.can_bite() and _ready_to_strike(h) and Vector2(h.global_position.x - tp.x, h.global_position.z - tp.z).length() < reach_h:
 				_strike(h, 0.5, 1.4 + rng.randf() * 1.7, [h, Vector3.ZERO, "aim"])   # (fewer snaps, now that they land: about the old bites a minute)
+				if not strikes.has(h):
+					break   # A partner has this window. No lunge or cooldown on a declined start.
 				if boss_phase >= 2 and species in ["hydra", "cerberus", "chimera"]:
 					_boss_following_head(h, tp)
 				ai.heads_gap = HEADS_GAP
@@ -3756,9 +3856,11 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 	# The sting: the tail arches forward over the back and the stinger drives at the prey.
 	if by_name.has("stinger"):
 		var stg: VoxelPart = by_name.stinger
-		var chain_ok := fn_of(["tail"]) > 0.3
+		var chain_ok := _campaign_tail_ok() if campaign_injury else fn_of(["tail"]) > 0.3
 		if species != "manticore" and part_ok(stg, 0.2) and chain_ok and _ready_to_strike(stg) and dist < reach * 1.3 and facing > 0.3:
 			_strike(stg, 0.7, 2.2 + rng.randf(), [stg, (tp + Vector3(0, 0.3, 0) - stg.global_position).normalized() * maxf(30.0 * S, 4.0 * stg.mass)])
+			if not strikes.has(stg):
+				return
 			for n in ["tail", "tail2", "tail3"]:
 				if by_name.has(n) and part_ok(by_name[n], 0.1):
 					strikes[by_name[n]] = strikes[stg]
@@ -3820,6 +3922,10 @@ func _abilities(dt: float, t, to: Vector3, dist: float, cur: float) -> void:
 	# them across him, low. The blow is the tusks' own (strikes_with), as heavy and as fast as
 	# they come.
 	if (species == "elephant" or species == "mammoth") and horn_fn() > 0.2 and part_ok(head) and _ready_to_strike(head) and facing > 0.4 and (_tusk_reach(tp) < GORE_REACH or dist < reach * 0.95):
+		if species == "mammoth":
+			ai.gore_side = _mammoth_gore_side(tp)
+			if ai.gore_side == 0.0:
+				return   # No tusk blow. It can still charge, trample and stamp.
 		ai.gore = facing > 0.75 and rng.randf() < (0.9 if boss_phase >= 2 and species == "mammoth" else 0.75)
 		ai.sweep = -1.0 if rng.randf() < 0.5 else 1.0
 		var flat := Vector3(to.x, 0.0, to.z).normalized()
@@ -3840,6 +3946,8 @@ func _boss_following_head(first: VoxelPart, at: Vector3) -> void:
 	var next: VoxelPart = null
 	for h in heads:
 		if h == first or not part_ok(h, 0.2) or not h.can_bite() or strikes.has(h) or float(strike_cool.get(h, 0.0)) > 0.0:
+			continue
+		if campaign_injury and not _campaign_strike_ok(h):
 			continue
 		var reach: float = h.parent_part.half_ext.y * 2.0 + h.half_ext.z * 2.0 + 0.4
 		if Vector2(h.global_position.x - at.x, h.global_position.z - at.z).length() > reach:
@@ -3872,7 +3980,7 @@ func _volley(dt: float, tp: Vector3, dist: float, facing: float) -> void:
 		_start_volley()
 
 func _start_volley() -> void:
-	if not _boss_can_start():
+	if not _boss_can_start() or (campaign_injury and not _campaign_tail_ok()):
 		return
 	ai.volley = VOLLEY_WIND
 	ai.volley_cool = 5.0 + rng.randf() * 2.5

@@ -22,6 +22,7 @@ const CampaignStory = preload("res://scripts/game/campaign_story.gd")
 const StoryLesson = preload("res://scripts/game/story_lesson.gd")
 const StoryWall = preload("res://scripts/ui/story_wall.gd")
 var practice_return := ""
+var practice_report := {}
 var report_wait := false   # (the finished bout is held on its report until he goes on)
 var report_t0 := 0
 const REPORT_MAX_MS := 180000   # (a report left unread this long goes on by itself)
@@ -182,9 +183,14 @@ func _ready() -> void:
 			if in_yard() and match_.role == "host":
 				match_.add_peer(int(id), _peer_spec(int(id), true))
 				_coop_note_friends()   # (a friend who comes into the campaign's yard is one of the group it is)
+			elif match_ and _info.get("back") == true:
+				match_.resume_bout_peer(id, int(_info.get("seq", 0)))
 		if screen == "ff_setup":
 			show_screen(screen))   # (the waiting room follows the room by itself)
 	Net.connected.connect(evo_skill_session.reconnect)
+	Net.peer_seat_lost.connect(func(id, seat):
+		if match_:
+			match_.reserve_bout_peer(id, seat))
 	Net.peer_left.connect(func(id):
 		evo_skill_session.disconnected(id)
 		if match_ and match_.role == "host":
@@ -618,10 +624,19 @@ func _main(v: VBoxContainer) -> void:
 		else:
 			enter_yard()
 	var fresh_run := st <= 1 and not CampaignRun.chosen()
-	rows.append(UIStyle.hero_button("Continue the campaign" if not fresh_run else "Begin the campaign",
-		(Loc.t("Bout %s of %d · %s") % [str(st), Data.campaign.get("stages", []).size(), Loc.t(String(CampaignRun.MODES[CampaignRun.mode()].name))]) if not fresh_run else "Sixty-four bouts to freedom", go))
-	var gap2 := Control.new()
+	var campaign_sub := "Sixty-four bouts to freedom"
+	if not fresh_run:
+		var mode_name := Loc.t(String(CampaignRun.MODES[CampaignRun.mode()].name))
+		campaign_sub = Loc.t("Bout %s of %d · %s") % [str(st), Data.campaign.get("stages", []).size(), mode_name]
+	rows.append(UIStyle.hero_button("Begin the campaign" if fresh_run else "Continue the campaign", campaign_sub, go))
+	var gap2 := MarginContainer.new()
 	gap2.custom_minimum_size = Vector2(0, 10)
+	if not fresh_run:
+		gap2.add_theme_constant_override("margin_left", 31)
+		var rules_name := Loc.t("Evolution" if Save.evolution_active() else "Original rules")
+		var status := UIStyle.label(rules_name, 14, UIStyle.GOLD_LIGHT)
+		status.autowrap_mode = TextServer.AUTOWRAP_OFF
+		gap2.add_child(status)
 	rows.append(gap2)
 	var entries := []
 	if SHOW_CIRCUS:
@@ -1241,11 +1256,16 @@ func _start_practice(at_phase: bool, immediate: bool) -> void:
 		return
 	report_wait = false
 	practice_return = ("scroll" if scroll_due else "yard") if immediate else "training"
+	practice_report = report_info.duplicate(true) if immediate and report_info.has("after") else {}
 	start(opts)
 
 func _leave_practice() -> void:
 	_end_match()
-	if practice_return == "yard":
+	if not practice_report.is_empty():
+		var completed := practice_report
+		practice_report = {}
+		_continue_campaign_report(completed)
+	elif practice_return == "yard":
 		enter_yard(String(last_result.get("text", "")))
 	elif practice_return == "scroll":
 		scroll_due = false
@@ -5308,6 +5328,8 @@ func _apply_inventory_and_progress(r: Dictionary, was: Match, mode: String) -> v
 				if not party:
 					Save.set_value("hall", Circus.hall_add(Save.get_value("hall", []), Save.get_value("name", "Gladiator"),
 						{"day": 7, "won": true, "kills": kills, "bouts_won": int(r.stage), "campaign": true}, ""))
+					if was.evolution and was.role == "local":
+						_grant_rudis()
 				_result_achievement(r, was.evolution, "rudis")
 				if CampaignRun.won(bool(r.get("coop", false)), not was.evolution):
 					Save.set_value("unbroken_news", true)
@@ -5729,13 +5751,13 @@ func _unhandled_input(e: InputEvent) -> void:
 	if match_ and is_instance_valid(match_) and match_.killcam and match_.killcam.playing:
 		return
 	# R in the yard (a room's, or alone): up again by the gate (_respawn_key).
-	if e.is_action_pressed("va_restart") and not e.is_echo() and in_yard() and not visible and pause_layer == null and hub:
+	if InputMap.has_action("va_restart") and e.is_action_pressed("va_restart") and not e.is_echo() and in_yard() and not visible and pause_layer == null and hub:
 		_respawn_key()
 		return
 	# R: the stage (the bout, the training) again from the start. Alone only: in a room the
 	# host's match is everyone's.
 	# (Not in the campaign: a bout there is not taken back; Esc offers a fresh campaign instead.)
-	if e.is_action_pressed("va_restart") and not e.is_echo() and match_ and not visible and pause_layer == null and not Net.active() and not last_start.is_empty() and not in_yard() and String(last_start.get("mode", "")) != "campaign":
+	if InputMap.has_action("va_restart") and e.is_action_pressed("va_restart") and not e.is_echo() and match_ and not visible and pause_layer == null and not Net.active() and not last_start.is_empty() and not in_yard() and String(last_start.get("mode", "")) != "campaign":
 		start(last_start.duplicate(true))
 		return
 	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE and (in_yard() or over_match) and visible and match_:
@@ -5762,6 +5784,16 @@ func _report_data(r: Dictionary, was: Match) -> Dictionary:
 	if bool(r.get("won", false)):
 		title = Loc.t("Bout %d won" if duel else "Stage %d cleared") % int(r.get("stage", 1))
 	var info := {"report": r.report, "title": title, "stage": int(r.get("stage", 1)), "fb_id": int(Time.get_unix_time_from_system())}
+	if was.evolution and not was.coop:
+		info["run"] = Save.evolution_run()
+		info["after"] = "scroll" if not r.won and scroll_due else "yard"
+		if r.won and int(r.stage) >= Ladder.BOUTS.size():
+			info["after"] = "campaign_end"
+		elif r.won and Edition.demo_over(int(r.stage) + 1):
+			info["after"] = "demo_end"
+		if info.after == "scroll":
+			info["scroll"] = run_shown.duplicate(true)
+		info["banner"] = String(last_result.get("text", ""))
 	if was.evo_feature("story"):
 		var rep := int(Save.get_value("rep", 0))
 		var lines := []
@@ -5788,25 +5820,49 @@ func _report_data(r: Dictionary, was: Match) -> Dictionary:
 func _resume_campaign_report() -> void:
 	var saved: Dictionary = Save.get_value("evo_unread", {})
 	var report := BoutReport.clean(saved.get("report"))
-	if report.rows.is_empty():
+	if report.rows.is_empty() or int(saved.get("run", Save.evolution_run())) != Save.evolution_run():
 		Save.erase("evo_unread")
 		enter_yard()
 		return
 	var lines = saved.report.get("story_lines", [])
 	if lines is Array:
 		report.story_lines = lines.slice(0, 3).map(func(line): return str(line).left(320))
-	report_info = {"report": report, "title": str(saved.get("title", "")).left(128),
-		"stage": clampi(int(saved.get("stage", 1)), 1, Ladder.BOUTS.size()), "fb_id": int(saved.get("fb_id", 0))}
+	report_info = saved.duplicate(true)
+	report_info.report = report
+	report_info.title = str(saved.get("title", "")).left(128)
+	report_info.stage = clampi(int(saved.get("stage", 1)), 1, Ladder.BOUTS.size())
+	report_info.fb_id = int(saved.get("fb_id", 0))
+	report_info.practice = saved.get("practice") == true or (not report.won and not StoryLesson.latest().is_empty())
+	if not report_info.has("after"):
+		report_info.after = "campaign_end" if report.won and report_info.stage == Ladder.BOUTS.size() else ("demo_end" if report.won and Edition.demo_over(report_info.stage + 1) else "yard")
+	var resumed := report_info
 	report_wait = true
 	report_t0 = Time.get_ticks_msec()
 	show_screen("report")
-	while report_wait and screen == "report":
+	while report_wait and screen == "report" and Time.get_ticks_msec() - report_t0 < REPORT_MAX_MS:
 		await get_tree().process_frame
 	report_wait = false
 	report_info = {}
-	if screen == "report":
-		Save.erase("evo_unread")
-		enter_yard()
+	if screen == "report" and visible and match_ == null:
+		_continue_campaign_report(resumed)
+
+func _continue_campaign_report(saved: Dictionary) -> void:
+	match saved.get("after", "yard"):
+		"scroll":
+			run_shown = saved.get("scroll", {}) if saved.get("scroll") is Dictionary else {}
+			scroll_shown = {}
+			scroll_due = false
+			show_screen("scroll")
+		"demo_end":
+			show_screen("demo_end")
+		"campaign_end":
+			run_shown = _run_scroll()
+			Save.set_value("run_scroll", {})
+			rudis_end = {}
+			show_screen("campaign_end")
+		_:
+			enter_yard(str(saved.get("banner", "")))
+	Save.erase("evo_unread")
 
 func _report_wait(r: Dictionary, was: Match) -> void:
 	report_info = r.saved_report if r.has("saved_report") else _report_data(r, was)
@@ -6114,6 +6170,11 @@ func _demo_end(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 12)
 	v.add_child(UIStyle.title("The end of the demo", 40))
 	v.add_child(UIStyle.label(Loc.t("You have fought through all %d bouts of the demo.") % Edition.DEMO_STAGES, 17, UIStyle.TEXT))
+	if evo_skill_session.active():
+		var personal := evo_skill_session.profile()
+		for receipt in personal.receipts.keys().slice(0, 2):
+			var name_ := CampaignStory.boss_title(String(receipt).get_slice("/", 2).to_int())
+			v.add_child(UIStyle.label(Loc.t("Boss reward · %s") % name_, 16, UIStyle.GOLD))
 	if not Net.active() or Net.is_host():
 		v.add_child(UIStyle.button("Play the demo again from bout 1", func():
 			Save.set_value("coop_stage", 1)
