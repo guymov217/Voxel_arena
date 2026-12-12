@@ -1,6 +1,7 @@
 class_name Hud
 extends CanvasLayer
 const SHOW_CROWD := false
+const EvolutionSkillHint = preload("res://scripts/ui/evolution_skill_hint.gd")
 ## The fight's overlay, in dark iron, blood red and aged gold: your body drawn voxel by voxel
 ## (every piece knocked off it, every limb gone, bruises, cuts, fire), BLOOD and BREATH as iron
 ## gauges with their icons and numbers that pulse when they run low, the kit in riveted slots,
@@ -60,6 +61,7 @@ const PLATE_DWELL := 1.5
 const PLATE_CLOSER := 0.7
 const PLATE_FAR := 20.0
 var plate_flash := 0.0
+var reduce_flashes := false
 enum BossCue { IDLE, WINDUP, OPEN }
 var boss_strip: Control
 var boss_phase := 0
@@ -198,6 +200,7 @@ func _keycap(text: String) -> PanelContainer:
 	return p
 
 func _ready() -> void:
+	reduce_flashes = bool(Save.get_value("settings", {}).get("reduced_flashes", false))
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var sf := SystemFont.new()
 	sf.font_names = PackedStringArray(["Cinzel", "Trajan Pro", "Cormorant Garamond", "Georgia", "DejaVu Serif", "serif"])
@@ -219,6 +222,8 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	if match_ != null and match_.evo_skill_loadouts.get(1, {}).has("read_signs"):
+		add_child(EvolutionSkillHint.new(match_))
 	_build_vignette()
 	_build_body_panel()
 	_build_plate()
@@ -230,6 +235,10 @@ func _ready() -> void:
 	_build_bracket()
 	_build_board()
 	_build_crosshair()
+	if match_.evolution:
+		var cues = preload("res://scripts/ui/campaign_cues.gd").new(match_, font_ui)
+		root.add_child(cues)
+		cues.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	match_.feed.connect(add_feed)
 	match_.banner.connect(show_banner)
 	_fit()
@@ -715,7 +724,7 @@ func _update_boss_strip(f, dt: float, changed := false) -> void:
 		boss_open_max = 0.0
 		boss_phase_glow = 0.0
 	elif phase > boss_phase and boss_phase > 0:
-		boss_phase_glow = 1.0
+		boss_phase_glow = 0.0 if reduce_flashes else 1.0
 	else:
 		boss_phase_glow = maxf(0.0, boss_phase_glow - 2.5 * dt)
 	boss_phase = phase
@@ -1311,12 +1320,22 @@ func _place() -> void:
 				sub = Loc.t("CO-OP · BOUT %d · %s" if m.coop else "BOUT %d · %s") % [m.stage, String(m.stage_info.get("foe_name", "")).to_upper()]
 			else:
 				sub = Loc.t("STAGE %d · ROUND %d OF 3") % [m.stage, m.round + 1]
+			if m.evolution:
+				place_label.text = Match.Pace.chapter(m.stage).to_upper()
+				var pace := m.fight_status()
+				if pace != "":
+					sub = pace
+				elif m.role == "guest":
+					sub = Loc.t("Bout %d") % m.stage
 			place_sub.text = sub
 		"yard":
 			var friends_yard: bool = Net.active() and Net.room_kind == Net.KIND_ARENA
 			place_label.text = "THE FRIENDS' YARD" if friends_yard else "THE LUDUS YARD"
 			var at := Yard.station_at(m.me.f.torso.global_position) if m.me and is_instance_valid(m.me.f) else ""
 			place_sub.text = Loc.t(String(Yard.STATIONS[at].label)).to_upper() if at != "" else Loc.t("THE GATE OPENS THE ARENA'S FIGHTS" if friends_yard else "THE GATE LEADS TO THE ARENA")
+			if not friends_yard and m.yard and m.yard.boss_preview > 0 and at in ["", "gate"]:
+				var lead: Dictionary = Ladder.bout(m.yard.boss_preview).foes[0]
+				place_sub.text = (Loc.t("A boss") + "   →   " + Loc.t(String(lead.title))).to_upper()
 			if m.yard and m.yard.teams_on():
 				place_label.text = "CHOOSE YOUR TEAM"
 				place_sub.text = m.yard.team_line().to_upper()
@@ -1428,6 +1447,9 @@ func _process(dt: float) -> void:
 		hurt = maxf(0.0, hurt - dt * 1.2)
 		var low := clampf((35.0 - f.blood) / 35.0, 0.0, 1.0)
 		var beat := low * (0.35 + 0.25 * maxf(0.0, sin(Time.get_ticks_msec() / 1000.0 * 6.0)))
+		if reduce_flashes:
+			beat = low * 0.4
+			hurt = minf(hurt, 0.14)
 		vignette.modulate.a = clampf(maxf(hurt * 0.8, beat) + (0.6 if not f.alive else 0.0), 0.0, 1.0)
 		# (The view swims and doubles only where the player asked for it, Settings: left off, a head that rings leaves the view as it was before. In the yard he is shopping, not fighting: a head that rings there is the physician's to tell him, not a view that swims behind his menus.)
 		var ring: float = f.ringing() if head_blur and match_.yard == null else 0.0
@@ -1530,7 +1552,7 @@ func _process(dt: float) -> void:
 			plate_target = t.f
 			plate_trail = val
 		if val < plate_val - 0.01:
-			plate_flash = 1.0
+			plate_flash = 0.0 if reduce_flashes else 1.0
 		plate_val = val
 		plate_trail = maxf(plate_val, plate_trail - dt * 0.25)
 		plate_out = t.f.alive and t.f.is_beaten() and boss_phase == 0

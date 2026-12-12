@@ -4,7 +4,9 @@ class_name Yard
 ## throwing targets; and the progression the yard pays out: missions for the
 ## next fight, denarii and reputation, and the ranks that reputation buys.
 
+const TROPHY_WALL := {"p": Vector3(0, 0, -11), "r": 2.2, "label": "The trophy wall", "hint": "E · trophies, nickname and rematch invitations"}
 const STATIONS := {
+	"trophies": TROPHY_WALL,
 	"gate": {"p": Vector3(0, 0, 11.5), "r": 1.8, "label": "The arena gate", "hint": "E: into the arena, the next fight"},
 	"smith": {"p": Vector3(-9.5, 0, 5), "r": 2.0, "label": "The smith", "hint": "E: talk to the smith · buy, mend and reshape your weapons", "npc": {"name": "Vulcanus the smith", "main": "hammer", "color": 0x4a3020, "armor": ["leatherJerkin", "hat_bandana", "beard_braided"], "work": ""}},
 	"market": {"p": Vector3(9.5, 0, 5), "r": 2.0, "label": "The market", "hint": "E: talk to the trader · pots, bread and gadgets", "npc": {"name": "Mercator the trader", "main": "", "color": 0x2a5a8a, "armor": ["cape", "hat_straw", "hair_curly"], "work": "wares"}},
@@ -22,7 +24,7 @@ const SHOW_BOARD := false
 static func stations() -> Dictionary:
 	var out := {}
 	for id in STATIONS:
-		if id != "board" or SHOW_BOARD:
+		if id != "trophies" and (id != "board" or SHOW_BOARD):
 			out[id] = STATIONS[id]
 	return out
 

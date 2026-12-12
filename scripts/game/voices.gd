@@ -119,3 +119,17 @@ static func death_call(f) -> String:
 	if f.get("kind") == "beast":
 		return beast_call(String(f.species))
 	return "scream"
+
+## Each warning has a recognisable silhouette even before the species' own
+## recorded voice joins it. Initial and final frequencies, breath noise,
+## number of pulses and second partial. No network or external service.
+const SIGNATURES := {
+	"cyclops": [118, 56, 0.13, 2, 1.53], "lion": [170, 93, 0.47, 1, 1.48],
+	"elephant": [345, 597, 0.18, 1, 2.0], "giant": [205, 61, 0.78, 3, 1.16],
+	"griffin": [840, 511, 0.2, 2, 2.01], "cerberus": [177, 86, 0.51, 3, 1.37],
+	"talos": [284, 264, 0.04, 2, 2.73], "minotaur": [220, 103, 0.75, 2, 1.47],
+	"nemean": [123, 68, 0.44, 1, 1.11], "titan": [236, 192, 0.12, 3, 2.41],
+	"phoenix": [598, 996, 0.48, 2, 1.97], "medusa": [990, 622, 0.86, 1, 2.11],
+	"basilisk": [390, 266, 0.67, 1, 1.0], "manticore": [865, 431, 0.7, 5, 3.23],
+	"hydra": [148, 291, 0.37, 2, 1.06], "dragon": [88, 220, 0.69, 1, 2.03],
+}

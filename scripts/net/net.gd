@@ -30,14 +30,34 @@ const CAMPAIGN_PLAYERS := 4
 const LOBBY_KEY := "voxelarena"
 ## Bumped when what two games say to each other changes in a way an older game cannot follow. (2: a guest's inputs carry a number and
 ## the snapshot row of his man the host's word on it, so that his own man is walked ahead of the host's picture: Match._predict_own.)
-const PROTOCOL := 2
+const PROTOCOL := 3
+const BUILD_TAG_LIMIT := 80
+static var _arena_digest := ""
 
-## What every player of a room must be running: the game's version, the net protocol and the edition (the demo and
+## What every player of a room must be running: the game's version, net protocol, edition and arena configuration (the demo and
 ## the full game are separate apps on Steam and never meet there, but a join by address could mix them). A guest
 ## whose "hello" says another is sent away with the reason, and a Steam lobby carries its host's, so a friend on an
 ## older or newer build is told before he joins: an update rolling out never puts two builds in one fight.
 static func build_tag() -> String:
-	return "%s.%d.%s" % [ProjectSettings.get_setting("application/config/version", "0"), PROTOCOL, "demo" if Edition.demo() else "full"]
+	if _arena_digest.is_empty():
+		_arena_digest = _arena_config_digest(_arena_configuration())
+	return "%s.%d.%s.%s" % [ProjectSettings.get_setting("application/config/version", "0"), PROTOCOL, "demo" if Edition.demo() else "full", _arena_digest]
+
+static func _arena_configuration() -> Dictionary:
+	var spawns := {}
+	for id: String in ArenaMap.EVOLUTION_MAPS:
+		spawns[id] = ArenaMap.info(id).get("spawn", {})
+	var terrain := (ArenaMap.EvolutionTerrain as Script).get_script_constant_map()
+	terrain.erase("Geometry") # The layout's values are already included below.
+	return {
+		"world": [Arena.RADIUS, ArenaMap.WALL_H, ArenaMap.WALL_T, ArenaMap.SPAWN_Y, ArenaMap.PIT_R, ArenaMap.PIT_BED_R, ArenaMap.PIT_BED_H],
+		"classic": ArenaMap.MAPS, "layout": (ArenaMap.Evolution as Script).get_script_constant_map(),
+		"spawns": spawns, "water": ArenaMap.Evolution.water_zones(), "terrain": terrain, "props": MapProps.PLACES,
+	}
+
+static func _arena_config_digest(configuration: Dictionary) -> String:
+	# Keep engine types such as Vector2 and Rect2 and sort dictionary keys before hashing.
+	return JSON.stringify(JSON.from_native(configuration), "", true, true).sha256_text().left(12)
 
 var transport := ""             # "" | enet | steam
 var peers := {}                 # id -> {name, loadout}
@@ -555,8 +575,8 @@ func _describe(list: Array) -> Array:
 	var out := []
 	for id in list:
 		# (A stranger's lobby names itself: shown as a name, never as markup.)
-		var ver := clean_name(steam.call("getLobbyData", id, "ver"), 32, "")
-		out.append({"id": int(id), "name": clean_name(steam.call("getLobbyData", id, "name"), 40), "players": int(steam.call("getNumLobbyMembers", id)), "mode": clean_name(steam.call("getLobbyData", id, "mode"), 20, ""), "kind": clean_kind(steam.call("getLobbyData", id, "kind")), "pw": str(steam.call("getLobbyData", id, "pw")) == "1", "cap": clampi(int(str(steam.call("getLobbyData", id, "cap")).to_int()), 0, MAX_PLAYERS), "ver": ver, "ver_ok": ver == build_tag()})
+		var ver := str(steam.call("getLobbyData", id, "ver"))
+		out.append({"id": int(id), "name": clean_name(steam.call("getLobbyData", id, "name"), 40), "players": int(steam.call("getNumLobbyMembers", id)), "mode": clean_name(steam.call("getLobbyData", id, "mode"), 20, ""), "kind": clean_kind(steam.call("getLobbyData", id, "kind")), "pw": str(steam.call("getLobbyData", id, "pw")) == "1", "cap": clampi(int(str(steam.call("getLobbyData", id, "cap")).to_int()), 0, MAX_PLAYERS), "ver": clean_name(ver, BUILD_TAG_LIMIT, ""), "ver_ok": ver == build_tag()})
 	return out
 
 ## Join a Steam lobby: from the room list, or a friend's invite ("Join Game", or the overlay's). In a room already, that
@@ -605,7 +625,7 @@ func _on_lobby_joined(id: int, _perm: int, _locked: bool, response: int) -> void
 	if theirs != build_tag():
 		steam.call("leaveLobby", id)
 		lobby_id = 0
-		_fail(Loc.t("That room runs another version of the game (%s; yours is %s): update the game and join again.") % [theirs if theirs != "" else "?", build_tag()])
+		_fail(Loc.t("That room runs another version of the game (%s; yours is %s): update the game and join again.") % [clean_name(theirs, BUILD_TAG_LIMIT, "?"), build_tag()])
 		return
 	if str(steam.call("getLobbyData", id, "pw")) == "1" and join_password == "":
 		steam.call("leaveLobby", id)
@@ -1320,6 +1340,9 @@ func send_to(id: int, type: String, data, reliable := true) -> void:
 		return
 	if stats_on:
 		stats[type] = int(stats.get(type, 0)) + var_to_bytes(data).size()
+	# A peer in a simulated room has no transport. Still count bytes for budget tests.
+	if transport == "test" and multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		return
 	if reliable:
 		_msg.rpc_id(id, type, data)
 	else:
@@ -1391,7 +1414,7 @@ func _umsg(type: String, data) -> void:
 const MSG_PER_S := 240
 ## What a guest may say to the host at all: anything else (a snapshot, a spawn, a banner, the
 ## end of a bout) is the host's word alone and is dropped when a guest sends it.
-const FROM_GUESTS := ["hello", "me", "input", "vc", "_ping", "doctor_done", "ff_kit", "ff_ready", "rudis_vote", "gate_pick", "endless_pick", "stall", "respawn", "ready", "lready", "chat", "bye"]
+const FROM_GUESTS := ["entry_skip", "hello", "me", "input", "vc", "_ping", "doctor_done", "ff_kit", "ff_ready", "rudis_vote", "centre_reply", "gate_pick", "endless_pick", "stall", "respawn", "ready", "lready", "chat", "bye", "evo_skills"]
 var _rate := {}   # peer id -> [the second's start (ms), messages in it]
 
 func _flooding(from: int) -> bool:
@@ -1561,7 +1584,7 @@ func _receive(type: String, data, from: int) -> void:
 		return
 	if type == "kicked" and not is_host():
 		if data is Dictionary and str(data.get("why", "")) == "version":
-			leave_reason = Loc.t("The host's game is another version (%s; yours is %s): update the game and join again.") % [clean_name(data.get("ver", "?"), 24), build_tag()]
+			leave_reason = Loc.t("The host's game is another version (%s; yours is %s): update the game and join again.") % [clean_name(data.get("ver", "?"), BUILD_TAG_LIMIT), build_tag()]
 		elif data is Dictionary and str(data.get("why", "")) == "full":
 			leave_reason = Loc.t("The room is full")
 		elif data is Dictionary and str(data.get("why", "")) == "password":

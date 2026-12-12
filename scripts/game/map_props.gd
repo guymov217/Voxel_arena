@@ -17,6 +17,12 @@ const PLACES := {
 		["chunk", -6.6, -1.9, 0.2], ["chunk", 6.9, 1.4, 1.3], ["stool", 1.4, -9.6, 0.5]],
 	"hippodrome": [["wheel", 13.6, 9.6, 0.4], ["wheel", -13.4, 9.7, 2.0], ["pitchfork", -7.6, 9.7, 1.5], ["pitchfork", 6.4, -9.9, 0.2], ["plank", 10.9, -9.7, 0.8], ["plank", -14.3, -9.6, 2.4],
 		["amphora", 0.6, 9.7, 1.0], ["amphora", -5.9, -9.8, 2.9], ["stool", 10.6, 9.7, 0.3], ["chunk", 7.4, 0.0, 0.7]],
+	"twilight_forest": [["plank", -11.2, 4.5, 0.4], ["pitchfork", 11.2, -4.8, 1.6], ["amphora", 0.0, -9.8, 0.3], ["chunk", 2.4, 9.4, 2.1]],
+	"marsh": [["stool", -10.3, -4.6, 0.2], ["pitchfork", 8.8, -4.6, 2.2], ["amphora", 6.9, 4.6, 0.6], ["plank", -8.5, 4.6, 1.8]],
+	"ruined_temple": [["bust", -9.7, -2.6, 1.5], ["amphora", 10.2, 2.0, 0.3], ["censer", -7.2, 9.1, 1.8], ["chunk", 7.1, -9.3, 1.5]],
+	"lava_cave": [["chunk", -11.1, -3.0, 1.5], ["chunk", 11.6, 3.0, 0.1], ["amphora", -1.3, 8.6, 0.4], ["censer", 2.0, -11.2, 1.9]],
+	"frozen_lake": [["chunk", -8.7, 2.6, 1.1], ["pitchfork", 8.7, -2.6, 0.9], ["plank", 2.3, 10.2, 1.7], ["amphora", -2.8, -10.4, 0.3]],
+	"dragon_lair": [["chunk", -17.3, -6.0, 0.9], ["chunk", 17.4, 6.2, 0.2], ["censer", -11.8, 12.9, 1.0], ["amphora", 11.4, -13.3, 1.6]],
 }
 
 ## The kinds that stand where they are put (a stool on its legs, a bust on its plinth); the rest lie on their sides.

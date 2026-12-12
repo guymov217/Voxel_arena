@@ -105,6 +105,10 @@ CATS = {
     "tiger": dict(fur=0xd98a2b, light=0xf2ead8, dark=0xb06a1e, mane=None, mane2=None, nose=0xb06a6a, eye=0xe0b030, ear=0x2a2018, mane_on=False, stripes=True, head=1.08, leg=1.0),
 }
 
+NEMEAN = dict(CATS["lion"], fur=0xd3b27d, light=0xeee0c3, mane=0x967653,
+              mane2=0x544237, nose=0x392c28, ear=0x70503b, eye=0xe8b750,
+              nemean=True)
+
 
 def cat(sp, g, P):
     """A big cat over the parts of `sp` (data/beasts.json's): (distance, colour, kind) on `g`."""
@@ -190,6 +194,7 @@ def cat(sp, g, P):
     d = smin(d, sk, 0.08)
     # The lion's mane: a ruff of tufts round the face and down the chest.
     mane = None
+    mane_layers = None
     if P["mane_on"]:
         n1 = vnoise(np.abs(g.X), g.Y, g.Z, 0.07, 3)
         n2 = vnoise(np.abs(g.X), g.Y, g.Z, 0.03, 5)
@@ -206,6 +211,19 @@ def cat(sp, g, P):
         # same tufts: none of him shows through it, and its edge is one line.
         saddle = np.maximum((np.sqrt((g.X / 0.36) ** 2 + ((g.Z - (zf - 0.32)) / 0.46) ** 2) - 1.0) * 0.36 - 0.07 * (n1 - 0.5), (top - 0.3) - g.Y)
         mane = np.minimum(mane, np.maximum(saddle, d - (MANE_COAT + 0.05 * n1 + 0.02 * n2)))
+        if P.get("nemean"):
+            # Trim the lion's existing ruff into wide overlapping locks. The shoulder ridge
+            # keeps its full original height, while shorter locks expose the throat and jaw.
+            x = np.abs(g.X)
+            y = g.Y - hc[1]
+            z = g.Z - hc[2]
+            clumps = vnoise(g.X, g.Y, g.Z, 0.18, 21)
+            sweep = z * 6.7 - y * 3.1 + x * 3.4 + 4.2 * y * x + 1.55 * (clumps - 0.5)
+            mane_layers = 0.5 + 0.5 * np.cos(sweep * math.pi)
+            grooves = (1.0 - mane_layers) ** 2 * np.clip(0.24 + 0.86 * clumps, 0.0, 1.0)
+            back_ridge = np.exp(-((g.Z - (zf - 0.20)) / 0.29) ** 2) * np.clip((g.Y - top + 0.33) / 0.30, 0.0, 1.0)
+            throat = np.clip((hc[1] - 0.20 - g.Y) / 0.36, 0.0, 1.0) * np.clip((g.Z - hc[2] + 0.31) / 0.33, 0.0, 1.0)
+            mane = mane + (0.011 + 0.048 * grooves) * (1.0 - 0.72 * back_ridge) + 0.095 * throat
         d = np.minimum(d, mane)
     # The tail along its parts, the lion's tuft at its end. One curve through its joints (user:
     # the tail was a stick with a sharp bend in it, drawn straight from joint to joint): it falls
@@ -233,6 +251,8 @@ def cat(sp, g, P):
     clump = vnoise(np.abs(g.X), g.Y, g.Z, 0.045, 1)
     fine = hash3(np.floor(np.abs(g.X) / g.cell * 0.5), np.floor(g.Y / g.cell * 0.5), np.floor(g.Z / g.cell * 0.5), 2)
     base = fur[None, None, None, :] * (1.0 + 0.16 * (clump - 0.5) + 0.06 * (fine - 0.5))[..., None]
+    if P.get("nemean"):
+        base = 0.55 * base + 0.45 * fur
     back = np.clip((g.Y - (top - 0.25)) / 0.25, 0, 1) * (np.abs(g.X) < 0.25)
     base = base * (1 - 0.18 * back)[..., None]
     # Its underside pale, one tone running into the other (user: the cream lay in a band across
@@ -262,8 +282,17 @@ def cat(sp, g, P):
         # (And the tips of his ears where they stand a finger out of it: pale specks on the mane.)
         mk = (mane < 0.012) | ((ears < 0.004) & (mane < 0.05))
         mn = vnoise(np.abs(g.X), g.Y, g.Z, 0.035, 7)
+        if mane_layers is not None:
+            # Shade down the neck, with a lighter crown. Grooves change the silhouette
+            # only. Repeating their rhythm in the paint reads as tiger stripes in motion.
+            fall = np.clip((hc[1] + 0.30 - g.Y) / 0.79, 0.0, 1.0)
+            mn = np.clip(0.13 + fall * 0.72 + (clumps - 0.5) * 0.24 + (mn - 0.5) * 0.16, 0, 1)
         mc = hexc(P["mane"])[None, :] * (1 - mn[mk])[:, None] + hexc(P["mane2"])[None, :] * mn[mk][:, None]
         col[mk] = mc * (1.0 + 0.1 * (fine[mk] - 0.5))[:, None]
+        if mane_layers is not None:
+            # Light face and dark jaw line remain readable at arena distance.
+            col[near_mz & ~nose] = light
+            col[mouth & occ] = (0.13, 0.065, 0.034)
     if tuft is not None:
         col[tuft < 0.004] = hexc(P["mane2"] or P["dark"])
     if P["stripes"]:
@@ -379,6 +408,7 @@ EYES_QUAD = {
 
 
 SCULPTS = {name: (lambda sp, g, P=P: cat(sp, g, P)) for name, P in CATS.items()}
+SCULPTS["nemean"] = lambda sp, g: cat(sp, g, NEMEAN)
 
 
 # ---------- the dogs, the bear and the boar ----------

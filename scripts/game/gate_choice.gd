@@ -12,6 +12,9 @@ class_name GateChoice
 ## the card he wants, and the one most of them picked is fought (the host's, as many by two).
 ## DOM-free: the gate's cards show the fights, the menu starts what is chosen.
 
+const Pace := preload("res://scripts/game/campaign_pace.gd")
+const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
+const Story := preload("res://scripts/game/campaign_story.gd")
 const BAND := 8   # a stretch of the ladder: two bosses, six bouts between
 const MAP_FROM := 2   # the first stage one of whose cards is fought on a map
 
@@ -128,7 +131,79 @@ static func now(coop: bool) -> Array:
 ## `stage` are won.)
 static func at(stage: int, coop: bool) -> Array:
 	var lap := int(Save.get_value("coop_lap" if coop else "lap", 1))
-	return offers(stage, hash([int(Save.get_value("run_seed", 0)), lap]), _won_by(stage, coop))
+	var evolved := Save.evolution_active(coop)
+	var draw := Save.evolution_run(coop) if evolved else int(Save.get_value("run_seed", 0))
+	var cards := offers(stage, hash([draw, lap]), _won_by(stage, coop))
+	if not evolved:
+		return cards
+	var previous := String(Save.get_value("coop_last_map" if coop else "last_map", ""))
+	var disabled := EvolutionDebug.solo("local", coop, Net.active())
+	if "arenas" not in disabled:
+		assign_maps(cards, stage, lap, previous)
+	for card in cards:
+		card.evolution = true
+		if "waves" in disabled:
+			card.diagnostic_classic_wave = true
+		if "terrain" in disabled:
+			card.diagnostic_fixed_terrain = true
+		if "ring" not in disabled and Pace.can_offer(stage, card):
+			card.ring_offer = true
+		if "story" not in disabled:
+			var rival := Story.rival_for(stage, int(card.bout), coop)
+			if not rival.is_empty():
+				card.rival = rival
+	return cards
+
+## The draw for either boss depends on the run and lap, never on which regular card wins.
+static func next_boss(stage: int, coop: bool) -> int:
+	var target := clampi(ceili(stage / 4.0) * 4, 4, Ladder.BOUTS.size())
+	if not Save.evolution_active(coop) or Edition.demo_over(target):
+		return 0
+	return int(at(target, coop)[0].bout)
+
+## Keep the original first card and all fees. The final bout offers the same boss
+## in two courts. Save the played court, not the court the party declined.
+static func assign_maps(cards: Array, stage: int, lap: int, previous: String) -> void:
+	if stage <= BAND or Edition.demo() or cards.is_empty():
+		return
+	if stage == Ladder.BOUTS.size() and ArenaMap.evolution_compatible("dragon_lair", ["dragon"], lap):
+		cards.push_front({"bout": stage, "kind": "boss", "arena": "dragon_lair"})
+		return
+	if cards.size() < 2:
+		return
+	var chapter := (stage - 1) / BAND
+	var position := (stage - 1) % BAND
+	var available := mini(chapter, 5)
+	var pick := chapter - 1 if chapter <= 5 and position < 2 else ((chapter + position) % available)
+	var card: Dictionary = cards.back()
+	var bout := Ladder.bout(int(card.bout))
+	var foes: Array = (bout.foes + bout.get("late", [])).map(func(f): return f.get("e", f.get("beast", "")))
+	for offset in available:
+		var id: String = ArenaMap.EVOLUTION_MAPS[(pick + offset) % available]
+		if id == previous and available > 1 and (position >= 2 or chapter > 5):
+			continue
+		if ArenaMap.evolution_compatible(id, foes, lap):
+			card.arena = id
+			return
+
+## Reliable, compact additions alongside the existing gate tuple, never a client-supplied roster.
+static func preview_extra(cards: Array) -> Array:
+	var out := []
+	for card in cards:
+		var r: Dictionary = card.get("rival", {})
+		out.append([] if r.is_empty() else [r.name, r.kind, r.slot, r.late, r.index])
+	return out
+
+static func read_extra(card: Dictionary, extra, stage: int) -> void:
+	card.evolution = true
+	if Pace.can_offer(stage, card):
+		card.ring_offer = true
+	if not (extra is Array and extra.size() == 5 and extra[0] is String and extra[1] is String and extra[3] is bool):
+		return
+	var authored: Array = Ladder.bout(int(card.bout)).get("late" if extra[3] else "foes", [])
+	var i := int(Net.num(extra[4]))
+	if i >= 0 and i < authored.size() and Story.ordinary(authored[i]) and authored[i].e == extra[1]:
+		card.rival = {"name": Net.clean_name(extra[0]), "kind": extra[1], "mark": "cheek", "slot": clampi(int(Net.num(extra[2])), 1, 12), "late": extra[3], "index": i}
 
 ## The bouts won by `stage` this time round: the list, or for a run with none the stretch's bouts
 ## walked in order before it.

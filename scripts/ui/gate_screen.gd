@@ -52,6 +52,7 @@ var world: SubViewport     # the cards' arena and their foes: a world of its own
 var arena: Arena
 var fade: ColorRect
 var glows: Array = []      # the torchlight in the corners
+var ring_requested := false
 var done := false
 var lead_to := -1          # the card the party is led to (a room)
 var _t := 0.0
@@ -124,7 +125,8 @@ static func tags_of(o: Dictionary, specs: Array) -> Array:
 		out.append("One more foe")
 		out.append("Double prize")
 	if specs.any(func(f): return bool(f.get("late", false))):
-		out.append("A second wave")
+		var evolved_wave: bool = o.get("evolution") == true and o.get("diagnostic_classic_wave") != true
+		out.append(Match.Pace.wave_hint(int(o.bout)) if evolved_wave else "A second wave")
 	if specs.any(func(f): return bool((f.spec as Dictionary).get("boss", false))):
 		out.append("A boss")
 	if ArenaMap.has(o.get("arena", "")):
@@ -189,7 +191,7 @@ func _build() -> void:
 	col.add_theme_constant_override("separation", 8)
 	center.add_child(col)
 	var title := Label.new()
-	title.text = Loc.t("The arena gate")
+	title.text = Match.Pace.chapter(stage) if not offers.is_empty() and offers[0].get("evolution") == true else Loc.t("The arena gate")
 	title.add_theme_font_override("font", UIStyle.serif(4, 700))
 	title.add_theme_font_size_override("font_size", 38)
 	title.add_theme_color_override("font_color", UIStyle.GOLD)
@@ -321,10 +323,16 @@ static func _keycap(text: String) -> PanelContainer:
 ## turn, hover, chips, go, color, offer, specs, foes}.
 func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var k := kind_of(o)
+	if o.get("ring_offer", false):
+		k.line = "Optional · Hold the centre for 12 of the first 20 seconds. Win for +15% base pay."
+	if o.get("evolution") == true and String(o.kind) == "boss" and offers.size() > 1:
+		k.line = "Same opponent, same prize. Choose your ground."
+	if ArenaMap.is_evolution(String(o.get("arena", ""))) and o.get("diagnostic_fixed_terrain") != true:
+		k.line = ArenaMap.rules_of(o.arena)
 	var crowd := String(o.get("kind", "")) == "crowd"
 	var bout := int(o.get("bout", stage))
 	var foes := foe_lines(YardPlay.fight_text(stage, players, bout, crowd))
-	var specs := Match.bout_foes(stage, players, bout, crowd, lap)
+	var specs := Match.bout_foes(stage, players, bout, crowd, lap, o.get("rival", {}))
 	var view := _view()
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(view.x + 4, 0)
@@ -434,6 +442,17 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	foot_shade.anchor_right = 1.0
 	foot_shade.anchor_bottom = 1.0
 	svc.add_child(foot_shade)
+	var map_id := String(o.get("arena", ""))
+	if ArenaMap.is_evolution(map_id):
+		const ArenaMiniature := preload("res://scripts/ui/arena_miniature.gd")
+		var miniature := ArenaMiniature.new(map_id)
+		miniature.name = "ArenaMiniature"
+		svc.add_child(miniature)
+		miniature.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		miniature.offset_left = -ArenaMiniature.SIZE.x - 10.0
+		miniature.offset_top = -ArenaMiniature.SIZE.y - 9.0
+		miniature.offset_right = -10.0
+		miniature.offset_bottom = -9.0
 	var tags := HFlowContainer.new()
 	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tags.add_theme_constant_override("h_separation", 6)
@@ -444,6 +463,8 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	tags.offset_right = -10
 	for tg in tags_of(o, specs):
 		tags.add_child(_chip(Loc.t(String(tg)), UIStyle.GOLD_LIGHT, Color(0.1, 0.07, 0.05, 0.82)))
+	if o.has("rival"):
+		tags.add_child(_chip(Loc.t("Rematch · %s") % String(o.rival.name), UIStyle.GOLD_LIGHT, Color("602e1c")))
 	svc.add_child(tags)
 	# What it is: its foes, what they carry, its line, what it pays.
 	var body := MarginContainer.new()
@@ -471,7 +492,15 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var arms := arms_line(specs)
 	if arms != "":
 		info.add_child(UIStyle.label(Loc.t("Armed with: %s") % arms, 14, UIStyle.BRONZE))
-	info.add_child(UIStyle.label(Loc.t(String(k.line)), 14, UIStyle.MUTED))
+	var description := UIStyle.label(Loc.t(String(k.line)), 14, UIStyle.MUTED)
+	info.add_child(description)
+	if o.get("ring_offer", false) and (not party or host):
+		var accept := CheckBox.new()
+		accept.name = "CentreChallenge"
+		accept.text = Loc.t("Ask the party") if party else Loc.t("Try for the bonus")
+		accept.button_pressed = false
+		accept.toggled.connect(func(on): ring_requested = on)
+		info.add_child(accept)
 	UIStyle.push_down(info)
 	var pay_row := HBoxContainer.new()
 	pay_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -719,13 +748,15 @@ func _foes(c: Dictionary) -> void:
 			f.process_mode = Node.PROCESS_MODE_DISABLED
 			world.add_child(f)
 			# (As Match._new_fighter builds him: his face is drawn from his name and his place.)
-			var fo := {"name": spec.get("name", ""), "slot": int(list[k].slot), "team": 1, "mods": spec.get("mods", {}), "boss": spec.get("boss", false), "bot": true, "staged": true,
+			var fo := {"name": spec.get("name", ""), "slot": int(spec.get("slot", list[k].slot)), "team": 1, "mods": spec.get("mods", {}), "boss": spec.get("boss", false), "bot": true, "staged": true,
 				"team_color": Color.hex(int(spec.color) << 8 | 0xff) if spec.get("color") != null else Color(0.19, 0.19, 0.19)}
 			if spec.get("skin") != null:
 				fo["skin"] = int(spec.skin)
 			if spec.get("build") is String:
 				fo["build"] = spec.build
 			await f.build(at_first, face + (0.22 if k % 2 == 0 else -0.22), Match._resolve_loadout(spec.loadout), fo)
+			if is_instance_valid(f) and spec.get("rival", false):
+				GateChoice.Story.add_scar(f)
 			w = f
 		if not is_instance_valid(w):
 			break

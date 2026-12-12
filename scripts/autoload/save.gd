@@ -4,7 +4,17 @@ extends Node
 const PATH := "user://save.json"
 const DEFAULTS := {"name": "Gladiator", "coins": 150, "stage": 1, "checkpoint": 1, "arms": {}, "settings": {"sensitivity": 1.0, "volume": 0.8, "music": 0.6}}
 var data := DEFAULTS.duplicate(true)
-var path := PATH
+const EXPERIMENT_PATH := "user://campaign_evolution_v1.json"
+const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
+var path := EXPERIMENT_PATH
+var _debug_source := ""
+var _batch := false
+var _backup := {}
+var _backup_box := []
+var _remote_rules := {}
+var last_error := OK
+signal write_failed(code: int)
+
 
 func _ready() -> void:
 	# The tests and probes play on a save of their own, fresh each run: never on the player's
@@ -21,10 +31,21 @@ func _ready() -> void:
 		path = "user://friend_%s.json" % (args[i + 1] if i >= 0 and args.size() > i + 1 else "0")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return
+	if Edition.demo():
+		path = "user://campaign_evolution_demo_v1.json"
+	var isolated := EvolutionDebug.profile_path(path)
+	if isolated != path:
+		_debug_source = path
+		path = isolated
 	load_save()
 
 ## Back to a new player's save (the test runner, before each test).
 func reset() -> void:
+	_batch = false
+	_backup = {}
+	_backup_box = []
+	_remote_rules = {}
+	last_error = OK
 	data = DEFAULTS.duplicate(true)
 	boxed = false
 	box_kind = ""
@@ -32,17 +53,25 @@ func reset() -> void:
 	_box = {}
 
 func load_save() -> void:
-	if not FileAccess.file_exists(path):
-		_migrate_old_name()
+	# Read a legacy profile only on first use. Never rotate or modify the original, including its backup.
+	var source := path
+	if not _debug_source.is_empty() and not FileAccess.file_exists(source) and not FileAccess.file_exists(source + ".bak"):
+		source = _debug_source
+	if source == EXPERIMENT_PATH and not FileAccess.file_exists(source) and not FileAccess.file_exists(source + ".bak"):
+		source = PATH
+		if not FileAccess.file_exists(source) and not FileAccess.file_exists(source + ".bak"):
+			source = ProjectSettings.globalize_path("user://").trim_suffix("/").get_base_dir().path_join("Voxel Arena/save.json")
 	# The save, or, when it cannot be read (a write cut off by a crash or the power), the copy
 	# kept of the one before.
-	for p in [path, path + ".bak"]:
+	for p in [source, source + ".bak"]:
 		var d = _read(p)
 		if d is Dictionary:
-			if p != path:
+			if p != source:
 				push_warning("Save: %s could not be read; the backup was used" % path)
 			for k in d:
 				data[k] = d[k]
+			if source != path:
+				save()
 			return
 
 static func _read(p: String):
@@ -56,16 +85,91 @@ static func _read(p: String):
 ## Written to a file beside it and moved into place whole, the last good save kept as .bak:
 ## a crash or the power going mid-write leaves one of the two readable.
 func save() -> void:
+	if _batch:
+		return
+	last_error = _write_profile()
+	if last_error != OK:
+		push_error("Could not save campaign profile (%s)" % error_string(last_error))
+		write_failed.emit(last_error)
+
+func _write_profile() -> int:
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
-		return
-	f.store_string(JSON.stringify(data))
+		return FileAccess.get_open_error()
+	var encoded := JSON.stringify(data)
+	f.store_string(encoded)
+	f.flush()
+	var err := f.get_error()
 	f.close()
+	if err != OK:
+		return err
+	if FileAccess.get_file_as_string(tmp) != encoded:
+		return ERR_FILE_CORRUPT
 	var abs_path := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(path):
-		DirAccess.rename_absolute(abs_path, ProjectSettings.globalize_path(path + ".bak"))
-	DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), abs_path)
+	# Do not rotate a corrupt file over the only healthy backup.
+	if FileAccess.file_exists(path) and _read(path) is Dictionary:
+		err = DirAccess.rename_absolute(abs_path, abs_path + ".bak")
+		if err != OK:
+			return err
+	return DirAccess.rename_absolute(abs_path + ".tmp", abs_path)
+
+## Group the campaign result, the loadout and its checkpoint into one durable replace.
+## Never hold the batch over an await or a transition to another screen.
+func begin_result() -> void:
+	assert(not _batch)
+	_backup = data.duplicate(true)
+	_backup_box = [boxed, box_kind, box_run, _remote_rules.duplicate()]
+	_batch = true
+
+func commit_result() -> bool:
+	assert(_batch)
+	_batch = false
+	save()
+	if last_error != OK:
+		data = _backup
+		boxed = _backup_box[0]
+		box_kind = _backup_box[1]
+		box_run = _backup_box[2]
+		_remote_rules = _backup_box[3]
+		_box = data.get(COOP_KEY, {}).get(str(box_run), {}) if coop() else (data.get(BOX_KEY, {}) if arena() else {})
+	_backup = {}
+	_backup_box = []
+	return last_error == OK
+
+func evolution_active(party := false) -> bool:
+	if party and coop() and not _remote_rules.is_empty():
+		return _remote_rules.enabled
+	return data.get("coop_evolution" if party else "evolution") == true
+
+func evolution_run(party := false) -> int:
+	if party and coop() and not _remote_rules.is_empty():
+		return _remote_rules.run
+	return int(data.get("coop_run" if party else "evolution_run", 0))
+
+func evolution_revision(party := false) -> int:
+	if party and coop() and not _remote_rules.is_empty():
+		return _remote_rules.revision
+	return int(data.get("coop_evolution_revision" if party else "evolution_revision", 0))
+
+func accept_host_rules(enabled: bool, run: int, revision: int) -> void:
+	# Guests keep their own host slots intact while visiting another player's yard.
+	_remote_rules = {"enabled": enabled, "run": run, "revision": maxi(0, revision)}
+
+func new_rules(enabled: bool, party := false) -> void:
+	var prefix := "coop_" if party else ""
+	data[prefix + "evolution"] = enabled
+	data[prefix + "evolution_revision"] = 0
+	if not party:
+		data["evolution_run"] = randi_range(1, 2147483000)
+	for suffix in ["intro_seen", "story", "result_id", "last_map", "evo_lesson"]:
+		data.erase(prefix + suffix)
+	for key in ["personal_story", "evo_skills"]:
+		if party and coop():
+			_box.erase(key)
+		elif not party:
+			data.erase(key)
+	save()
 
 func get_value(key: String, default = null):
 	if boxed and BOX_KEYS.has(key):
@@ -103,7 +207,7 @@ const UNLIMITED := 999999      # (the friends' purse: no limit, shown as an infi
 const BOX_KEY := "arena_profile"
 const COOP_KEY := "coop_profiles"
 const COOP_KEPT := 40          # (runs of the party's campaign whose gladiator is kept: one for each group of friends the host plays with, and the oldest goes only past this many)
-const BOX_KEYS := ["coins", "arms", "kit", "armor_worn", "armor_wear", "body", "trainer", "virtus", "oddities_sold", "missions", "rep", "market_open", "coop_market_open"]
+const BOX_KEYS := ["personal_story", "coins", "arms", "kit", "armor_worn", "armor_wear", "body", "trainer", "virtus", "oddities_sold", "missions", "rep", "market_open", "coop_market_open", "evo_skills", "evo_skill_owner", "evo_guest_result_id", "evo_own_checkpoint"]
 var boxed := false
 var box_kind := ""             # "arena" | "coop" while a profile is open
 var box_run := 0               # (the party's campaign: the run whose gladiator it is)
@@ -111,6 +215,7 @@ var _box := {}
 
 ## Into a room's profile: the kept one (the arena's, or the run's), on top of which `fresh` is laid for what it has not got.
 func box_begin(fresh := {}, kind := "arena", run := 0) -> void:
+	_remote_rules = {}
 	if kind == "coop":
 		var all = data.get(COOP_KEY, {})
 		var runs: Dictionary = (all as Dictionary) if all is Dictionary else {}
@@ -135,6 +240,7 @@ func box_begin(fresh := {}, kind := "arena", run := 0) -> void:
 
 ## Out of it: the single campaign's own values are read again.
 func box_end() -> void:
+	_remote_rules = {}
 	boxed = false
 	box_kind = ""
 	box_run = 0
@@ -302,11 +408,3 @@ func _trim_slots() -> void:
 		var all = data.get(COOP_KEY, {})
 		if all is Dictionary:
 			(all as Dictionary).erase(oldest)
-
-## The game was called Voxel Arena: Godot keeps user:// by the project's name, so the old save
-## sits in a sibling folder. Copied over once, it keeps the campaign through the rename.
-func _migrate_old_name() -> void:
-	var here := ProjectSettings.globalize_path("user://")
-	var old := here.trim_suffix("/").get_base_dir().path_join("Voxel Arena").path_join("save.json")
-	if FileAccess.file_exists(old):
-		DirAccess.copy_absolute(old, ProjectSettings.globalize_path(PATH))

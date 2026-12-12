@@ -25,7 +25,7 @@ func build(theme_ := "colosseum", visuals := true, sky_ := "noon") -> void:
 	theme = theme_
 	time_of_day = clean_sky(sky_)
 	if visuals:
-		Sfx.ambience(true)
+		Sfx.ambience(not ArenaMap.is_evolution(theme))
 		_murmur_of = self
 	var ground := StaticBody3D.new()
 	ground.name = "Ground"
@@ -1884,7 +1884,7 @@ func open_gate(side: int, hold := 3.5) -> void:
 	tw.tween_property(door, "rotation:y", 0.0, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func _exit_tree() -> void:
-	if crowd_mat and is_same(_murmur_of, self):
+	if is_same(_murmur_of, self):
 		_murmur_of = null
 		Sfx.ambience(false)
 

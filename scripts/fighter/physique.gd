@@ -1,5 +1,7 @@
 class_name Physique
 extends RefCounted
+const ModelArt := preload("res://scripts/fighter/model_art.gd")
+const RoleCostume := preload("res://scripts/fighter/role_costume.gd")
 ## A gladiator's look (Options, Graphics): five ways of drawing the same man besides the classic
 ## blocks. Drawing only. Every voxel, organ, bone, joint, collider, mass and hp is the classic
 ## man's: a style changes what is drawn and how, never what is there.
@@ -125,12 +127,17 @@ static func dress(f, style := "", staged := false) -> void:
 	if not applies(f, style):
 		# (A giant out of the new look: his own voxels again, as he always was drawn.)
 		if f is Fighter and not (f is Beast):
+			var look := String(f.mods.get("look", ""))
+			var art := ModelArt.enabled()
+			var species := giant_of(f)
+			MonsterLook.unpaint_body(f, look)
 			for p in f.parts:
 				FineHead.clear(p)
 				FineBody.clear(p)
 				if p.shape_xf.size() > 0:
 					p.set_shape([])
-			MonsterLook.paint_body(f, String(f.mods.get("look", "")), true)   # (what his look paints on his own voxels)
+				ModelArt.classic(p, species, art, false)
+			MonsterLook.paint_body(f, look, true)   # (what his look paints on his own voxels)
 			f.set_meta("physique", style)
 			if f.has_method("place_armor"):
 				f.place_armor()
@@ -142,6 +149,7 @@ static func dress(f, style := "", staged := false) -> void:
 	for p in f.parts:
 		FineHead.clear(p)
 		FineBody.clear(p)
+		ModelArt.classic(p, "", false, false)
 		_undo(p)
 		if style == "classic" or p.missing or p.prosthetic != "":
 			p.set_look(PackedByteArray(), false)
@@ -250,6 +258,8 @@ static func restyle_all(root: Node) -> void:
 			continue
 		if n is Fighter:
 			dress(n)
+			if n.has_meta("role_costume"):
+				RoleCostume.refresh(n)
 			continue
 		stack.append_array(n.get_children())
 
@@ -1315,6 +1325,8 @@ static func talk(f, state: int) -> void:
 ## face up for a moment (eyes squeezed, brows down, teeth bared); his chest rises and falls,
 ## quicker and deeper as he runs out of breath. A dead man does none of it.
 static func live(f, dt: float) -> void:
+	if f.has_meta("role_costume"):
+		RoleCostume.update_damage(f.torso)
 	var head: VoxelPart = f.head
 	if head == null or not is_instance_valid(head) or head.missing or head.severed:
 		return
@@ -1354,8 +1366,10 @@ static func live(f, dt: float) -> void:
 		if absf(sw - float(st.get("sweat_drawn", 0.0))) > 0.04:
 			st.sweat_drawn = sw
 			for p in f.parts:
-				if is_instance_valid(p) and p.mmi:
-					p.mmi.set_instance_shader_parameter("sweat", sw)
+				if is_instance_valid(p) and not p.missing and not p.severed:
+					var draw: GeometryInstance3D = p.fine.get("mi", p.mmi)
+					if is_instance_valid(draw):
+						draw.set_instance_shader_parameter("sweat", sw)
 	elif torso.draw_scale != Vector3.ONE:
 		torso.draw_scale = Vector3.ONE
 

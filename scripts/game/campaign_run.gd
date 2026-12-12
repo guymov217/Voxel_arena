@@ -14,12 +14,12 @@ const MODES := {
 ## What a checkpoint keeps: every key a death takes. (The trainer's teaching is kept under
 ## "trainer" and Virtus under its own: under "training", an old save's key for it now holding the
 ## training ground's settings, a death left him what he had been taught since the checkpoint.)
-const KEPT := ["coins", "body", "arms", "armor_worn", "armor_wear", "trainer", "virtus", "kit", "run_seed", "oddities_sold"]
+const KEPT := ["personal_story", "coins", "body", "arms", "armor_worn", "armor_wear", "trainer", "virtus", "kit", "run_seed", "oddities_sold", "evo_skills"]
 
 ## What a guest in the co-op campaign keeps of his own (the run is the host's; all the rest is
 ## each player's, the host's as much as a guest's: Save.box_begin "coop"): his purse, his body, his
 ## arms, his armour, his teaching, his bag, the oddities he has bought at the smith.
-const OWN := ["coins", "body", "arms", "armor_worn", "armor_wear", "trainer", "virtus", "kit", "oddities_sold"]
+const OWN := ["personal_story", "coins", "body", "arms", "armor_worn", "armor_wear", "trainer", "virtus", "kit", "oddities_sold", "evo_skills"]
 
 static func _k(key: String, coop: bool) -> String:
 	return ("coop_" + key) if coop else key
@@ -40,8 +40,11 @@ static func begin(m: String, coop := false) -> void:
 
 ## A checkpoint bout won: what he walks out with is kept, to come back to after a death (and the
 ## bouts won by then, chosen at the gate: GateChoice).
+static func _kept_keys(coop: bool) -> Array:
+	return KEPT + [GateChoice.key(coop), _k("story", coop), _k("last_map", coop), _k("result_id", coop)] + (["coop_evo_skill_roster"] if coop else [])
+
 static func keep(coop := false) -> void:
-	var snap := _snap(KEPT + [GateChoice.key(coop)])
+	var snap := _snap(_kept_keys(coop))
 	snap["lap"] = Save.get_value(_k("lap", coop), 1)
 	Save.set_value(_k("checkpoint_save", coop), snap)
 
@@ -90,21 +93,25 @@ static func walks_in(stage: int, coop := false) -> bool:
 ## A guest walking into the co-op campaign's checkpoint bout `stage` of the host's run `run` (the
 ## host's word: walks_in on his side): his own as he goes in, kept to come back to if the party
 ## falls in a bout after it.
-static func keep_own(stage: int, run: int) -> void:
+static func keep_own(stage: int, run: int, lap := 0) -> void:
 	var snap := _snap(OWN)
 	snap["_at"] = [stage, run]
-	Save.set_value("coop_own_save", snap)
+	if lap > 0:
+		snap["_at"].append(lap)
+	Save.set_value("evo_own_checkpoint" if lap > 0 else "coop_own_save", snap)
 
 ## The party fallen and the host gone back to his checkpoint `stage` of run `run` (fall_back on
 ## his side): a guest's own put back as he walked into that bout. False if he kept nothing there
 ## (he came after it, or what he kept was another run's, another host's).
-static func fall_back_own(stage: int, run: int) -> bool:
-	var snap = Save.get_value("coop_own_save", {})
+static func fall_back_own(stage: int, run: int, lap := 0) -> bool:
+	var snap = Save.get_value("evo_own_checkpoint" if lap > 0 else "coop_own_save", {})
 	if not (snap is Dictionary) or (snap as Dictionary).is_empty():
 		return false
 	# (Read back from the save file its numbers are floats: compared as whole numbers.)
 	var at = snap.get("_at")
-	if not (at is Array) or (at as Array).size() != 2 or int(at[0]) != stage or int(at[1]) != run:
+	if not (at is Array) or (at as Array).size() != (3 if lap > 0 else 2) or int(at[0]) != stage or int(at[1]) != run:
+		return false
+	if lap > 0 and int(at[2]) != lap:
 		return false
 	_put_back(snap, OWN)
 	return true
@@ -128,19 +135,22 @@ static func fall_back(coop := false) -> int:
 	if not (snap is Dictionary) or (snap as Dictionary).is_empty():
 		return 0
 	at = maxi(1, at)
-	_put_back(snap, KEPT + [GateChoice.key(coop)])
+	if Save.evolution_active(coop):
+		Save.set_value(_k("evolution_revision", coop), Save.evolution_revision(coop) + 1)
+	_put_back(snap, _kept_keys(coop))
 	Save.set_value(_k("lap", coop), int(snap.get("lap", 1)))
 	Save.set_value(_k("stage", coop), at)
 	return at
 
 ## The rudis won: on an Ironman run the reward is his for good (every campaign after, too).
 ## True the first time it is earned.
-static func won(coop := false) -> bool:
+static func won(coop := false, announce := true) -> bool:
 	if mode(coop) != "ironman":
 		return false
 	var first := not unbroken()
 	Save.set_value("ironman_won", true)
-	Achievements.unlock("unbroken")
+	if announce:
+		Achievements.unlock("unbroken")
 	return first
 
 static func unbroken() -> bool:

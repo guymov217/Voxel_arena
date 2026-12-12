@@ -1,0 +1,169 @@
+extends Node
+
+const Geometry := preload("res://scripts/game/evolution_arenas.gd")
+var t
+
+func _arena(id: String, draw := false) -> Arena:
+	var a := Arena.new()
+	add_child(a)
+	a.build(id, draw, ArenaMap.sky_of(id))
+	return a
+
+func _match(id: String, role: String) -> Match:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "role": role, "arena": id, "headless": true, "training": {"enemy": "none", "respawn": false}, "decrees": [], "hazards": []})
+	m.set_physics_process(false)
+	return m
+
+func _wire(data):
+	return bytes_to_var(var_to_bytes(data))
+
+func test_all_campaign_maps_have_clear_human_spawns_and_open_routes() -> void:
+	t.eq(ArenaMap.choices(), ["colosseum", "temple", "hippodrome"], "the classic selector keeps its three arenas")
+	for id: String in ArenaMap.EVOLUTION_MAPS:
+		var a := _arena(id)
+		var obs := ArenaMap.obstacles_of(a)
+		var h := ArenaMap.half_of(id)
+		t.check(not obs.is_empty(), "%s has world cover" % id)
+		var thumbnail := Geometry.preview_cover(id)
+		t.eq(thumbnail.size(), obs.size(), "%s gate preview represents all cover" % id)
+		t.eq(thumbnail.filter(func(prop): return prop.breakable).size(), ArenaMap.breakables_of(a).size(), "%s gate preview marks each breakable" % id)
+		for i in mini(obs.size(), thumbnail.size()):
+			var bounds := Rect2(obs[i].min, obs[i].max - obs[i].min)
+			t.check(bounds.is_equal_approx(thumbnail[i].box), "%s gate preview uses the real cover positions and sizes" % id)
+		for list in ["a", "b", "ring"]:
+			var places := ArenaMap.spawn_list(id, list)
+			t.eq(places.size(), 8, "%s %s has eight spawn slots" % [id, list])
+			for p: Vector3 in places:
+				t.eq(ArenaMap.free_near(id, obs, p, 0.65), p, "%s %s %s has placement clearance" % [id, list, p])
+		for z in [-h.y + 1.25, h.y - 1.25]:
+			var end_x := h.x - 3.0
+			t.check(ArenaMap.line_clear(obs, Vector3(-end_x, 1, z), Vector3(end_x, 1, z)), "%s leaves a flank route at z=%.2f" % [id, z])
+		for prop in MapProps.places(id):
+			t.eq(ArenaMap.free_near(id, obs, prop.pos, 0.7), prop.pos, "%s %s is clear of cover" % [id, prop.kind])
+		a.queue_free()
+		await get_tree().process_frame
+	t.check(ArenaMap.evolution_compatible("dragon_lair", ["dragon"], 1), "dragon can enter its lair")
+	t.check(not ArenaMap.evolution_compatible("ruined_temple", ["dragon"], 1), "a dragon uses its open lair or the classic court")
+
+func test_temple_fall_warns_then_replicates_its_exact_cover_state() -> void:
+	var host := _match("ruined_temple", "solo")
+	var guest := _match("ruined_temple", "guest")
+	var p := ArenaMap.breakable(host.arena, 0)
+	var q := ArenaMap.breakable(guest.arena, 0)
+	var terrain = host.arena.get_meta("evolution_terrain")
+	t.eq(ArenaMap.breakables_of(host.arena).size(), 3, "three distinct marked columns")
+	t.eq(p.pid, q.pid, "host and guest produce stable IDs")
+	var before := ArenaMap.obstacles_of(host.arena).size()
+	host.time = 6.0
+	p.struck(p.global_position + Vector3.UP, 250.0, Vector3.RIGHT)
+	t.eq(terrain.event.get("phase"), "warn", "the column gives a warning before removal")
+	t.eq(ArenaMap.obstacles_of(host.arena).size(), before, "the column's collision remains during warning")
+	guest.guest_message("mapb", _wire(terrain.packet()))
+	guest.guest_message("mapb", _wire({"k": "section", "map": "ruined_temple", "row": p.map_state()}))
+	t.eq(q.map_state(), p.map_state(), "the exact warning and HP reach the guest")
+	var p2 := ArenaMap.breakable(host.arena, 1)
+	p2.struck(p2.global_position + Vector3.UP, 250.0, Vector3.LEFT)
+	t.check(p2.broken, "a competing column crumbles without starting a second timed fall")
+	t.eq(terrain.event.get("pid"), p.pid, "the original warning was kept")
+	terrain.advance(host, 1.6)
+	t.check(p.broken, "host removes the fallen column's collision")
+	t.eq(ArenaMap.obstacles_of(host.arena).size(), before - 2, "both prop footprints were removed")
+	var row := p.map_state()
+	guest.guest_message("mapb_all", _wire({"map": "ruined_temple", "sections": [row, p2.map_state()], "terrain": terrain.packet()}))
+	t.check(q.broken, "a late state packet removes the guest column")
+	t.eq(ArenaMap.obstacles_of(guest.arena).size(), before - 2, "late state produces the host's exact obstacles")
+	guest.guest_message("mapb", _wire({"k": "section", "map": "ruined_temple", "row": [p.pid, 1, p.hp_max, 0, 0]}))
+	t.check(q.broken, "an earlier warning cannot restore collision")
+	host.queue_free()
+	guest.queue_free()
+	await get_tree().process_frame
+
+func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
+	var holder := Control.new()
+	add_child(holder)
+	holder.size = Vector2(1280, 800)
+	var offers := [{"bout": 3, "kind": "ladder", "arena": "colosseum", "evolution": true},
+		{"bout": 3, "kind": "ladder", "arena": "temple", "evolution": true},
+		{"bout": 3, "kind": "ladder", "arena": "ruined_temple", "evolution": true}]
+	var gate := GateScreen.open(holder, offers, 3, 1, {"previews": false})
+	await get_tree().process_frame
+	for i in gate.cards.size():
+		var portrait: Control = gate.cards[i].svc
+		var thumbnail := portrait.get_node_or_null("ArenaMiniature") as Control
+		if i == 2:
+			t.check(thumbnail != null and thumbnail.size == Vector2(116, 72), "the evolved card displays a small map inside its portrait")
+			if thumbnail != null:
+				t.eq(thumbnail.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the thumbnail does not intercept card interaction")
+		else:
+			t.eq(thumbnail, null, "the classic card keeps its portrait")
+	holder.queue_free()
+	await get_tree().process_frame
+
+func test_surfaces_and_vent_schedule() -> void:
+	var marsh := _arena("marsh")
+	var mt = marsh.get_meta("evolution_terrain")
+	t.eq(mt.surface(Vector2.ZERO), Vector2(0.88, 1.0), "water only changes pace")
+	for z in [-4.6, 4.6]:
+		t.eq(mt.surface(Vector2(0, z)), Vector2.ONE, "causeways remain dry")
+	marsh.queue_free()
+	var lake := _arena("frozen_lake")
+	var it = lake.get_meta("evolution_terrain")
+	t.eq(it.surface(Vector2(0, -6.1)), Vector2(1.0, 0.85), "smooth ice only changes braking")
+	t.check(Fighter.map_braking(Vector2(-2.0, 1.0), Vector2.RIGHT, 0.85).is_equal_approx(Vector2(-1.7, 1.0)), "ice weakens stopping and preserves lateral acceleration")
+	t.eq(Fighter.map_braking(Vector2(2.0, 1.0), Vector2.RIGHT, 0.85), Vector2(2.0, 1.0), "ice does not weaken forward acceleration")
+	it.rough[0] = Vector2(0, -6.1)
+	t.eq(it.surface(Vector2(0, -6.1)), Vector2.ONE, "the rough patch restores normal braking")
+	t.eq(it.surface(Vector2(7, -6.1)), Vector2(1.0, 0.85), "the rest of the strip stays smooth")
+	lake.queue_free()
+	var m := _match("lava_cave", "solo")
+	var vt = m.arena.get_meta("evolution_terrain")
+	m.time = 11.99
+	vt.advance(m, 0.01)
+	t.check(vt.event.is_empty(), "no vent starts before 12 seconds")
+	m.time = 12.0
+	vt.advance(m, 0.01)
+	t.eq(vt.event.get("phase"), "warn", "a two-second warning comes before the hot ground")
+	t.eq(vt.surface(Geometry.LAVA_VENTS[0]), Vector2.ONE, "the warning is safe to cross")
+	m.time = 14.0
+	vt.advance(m, 2.0)
+	t.eq(vt.event.get("phase"), "active", "the marked vent activates")
+	t.eq(vt.surface(Geometry.LAVA_VENTS[0]), Vector2(0.88, 1.0), "hot radius slows grounded fighters")
+	m.time = 16.0
+	vt.advance(m, 2.0)
+	t.check(vt.event.is_empty(), "the vent clears after two seconds")
+	m.time = 28.0
+	vt.advance(m, 0.01)
+	t.eq(vt.event.get("at"), Geometry.LAVA_VENTS[1], "the next vent follows the same deterministic schedule")
+	m.queue_free()
+	await get_tree().process_frame
+
+func test_dragon_perimeter_cover_blocks_projectiles_and_loses_sections() -> void:
+	var m := _match("dragon_lair", "solo")
+	var a := m.arena
+	await get_tree().physics_frame
+	var space := a.get_world_3d().direct_space_state
+	var d := ArenaMap.breakable(a, 0)
+	for o: Dictionary in ArenaMap.obstacles_of(a):
+		var rect := Rect2(o.min, o.max - o.min)
+		t.check(rect.get_center().clamp(rect.position, rect.end).length() >= 13.0, "lair obstacle centers stay beyond the landing court")
+	var start := d.global_position + Vector3(0, 2.9, -4)
+	var finish := d.global_position + Vector3(0, 2.9, 4)
+	var ray := PhysicsRayQueryParameters3D.create(start, finish, VoxelPart.LAYER_WORLD)
+	t.eq(space.intersect_ray(ray).get("collider"), d, "the same world ray as breath strikes marked cover")
+	m.throwables.spit("fire", start, Vector3.BACK * Match.stream_speed(12.0), null)
+	for i in 35:
+		m.throwables._update_drops(1.0 / 120.0)
+	var glob: Dictionary = m.throwables.drops.front()
+	t.check(glob.p.z < d.global_position.z - 1.0, "a real breath glob hits and stays on the near side of the rock")
+	d.struck(d.global_position + Vector3.UP, 48.0, Vector3.FORWARD)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	t.check(not d.broken and d.map_state()[4] == 1, "one hit removes the top but keeps the base")
+	t.check(space.intersect_ray(ray).is_empty(), "removed upper cover lets a high ray through")
+	ray.from.y = 1.2
+	ray.to.y = 1.2
+	t.eq(space.intersect_ray(ray).get("collider"), d, "the base keeps blocking a low ray")
+	m.queue_free()
+	await get_tree().process_frame

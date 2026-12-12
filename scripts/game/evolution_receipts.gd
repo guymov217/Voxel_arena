@@ -1,0 +1,67 @@
+extends RefCounted
+## A party's pending settlements and each guest's saved acknowledgments.
+
+const OUTBOX := "coop_evo_outbox"
+const PAID := "evo_guest_receipts_paid"
+const LATEST := "evo_guest_result_id"
+const PENDING_LIMIT := 32
+const PAID_LIMIT := 64
+
+static func attempt(id, run: int, revision: int) -> int:
+	if not id is String or id.length() > 96:
+		return 0
+	var parts: PackedStringArray = id.split("/")
+	if parts.size() != 6 or parts[0] != str(run) or parts[4] != str(revision):
+		return 0
+	for index in [1, 2, 3, 5]:
+		var value := parts[index].to_int()
+		if value <= 0 or str(value) != parts[index]:
+			return 0
+	return parts[5].to_int()
+
+static func outbox() -> Array:
+	var records = Save.get_value(OUTBOX, [])
+	return records if records is Array else []
+
+## The host calls this inside the same write as progression and the reward roster.
+static func keep(recipients: Dictionary, run: int, revision: int) -> void:
+	var records := outbox().filter(func(row): return row is Dictionary and attempt(row.get("id"), run, revision) > 0)
+	for player in recipients:
+		var result: Dictionary = recipients[player]
+		if attempt(result.get("id"), run, revision) == 0:
+			continue
+		if records.any(func(row): return row.player == player and row.id == result.id):
+			continue
+		var row := result.duplicate(true)
+		row.player = player
+		records.append(row)
+	Save.set_value(OUTBOX, records.slice(-PENDING_LIMIT))
+
+static func pending(player: String, run: int, revision: int) -> Dictionary:
+	for row in outbox():
+		if row is Dictionary and row.get("player") == player and attempt(row.get("id"), run, revision) > 0:
+			return row
+	return {}
+
+static func acknowledge(player: String, id: String, run: int, revision: int) -> void:
+	if attempt(id, run, revision) == 0:
+		return
+	var records := outbox()
+	for index in records.size():
+		var row = records[index]
+		if row is Dictionary and row.get("player") == player and row.get("id") == id:
+			# It is safe to persist this deletion with the next normal save. A crash may resend it.
+			records.remove_at(index)
+			return
+
+static func paid_ids() -> Array:
+	var ids = Save.get_value(PAID, [])
+	return ids if ids is Array else []
+
+static func is_paid(id: String) -> bool:
+	return Save.get_value(LATEST, "") == id or paid_ids().has(id)
+
+static func mark(id: String, serial: int, run: int, revision: int) -> void:
+	Save.set_value(PAID, (paid_ids() + [id]).filter(func(old): return attempt(old, run, revision) > 0).slice(-PAID_LIMIT))
+	if serial > attempt(Save.get_value(LATEST), run, revision):
+		Save.set_value(LATEST, id)

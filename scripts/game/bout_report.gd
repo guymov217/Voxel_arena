@@ -96,7 +96,10 @@ static func build(order: Array, tallies: Dictionary, alive: Dictionary, favour: 
 			"earned": int(shares[i]) + bonus,
 			"alive": bool(alive.get(n, false)),
 		})
-	return {"rows": rows, "purse": {"each": int(purse.get("each", 0)), "base": int(purse.get("base", 0)), "rounds": int(purse.get("rounds", 0)), "crowd": int(purse.get("crowd", 0)), "fav": int(purse.get("fav", 0)), "favourite": String(purse.get("favourite", ""))}, "secs": snappedf(secs, 0.1), "won": won}
+	var report := {"rows": rows, "purse": {"each": int(purse.get("each", 0)), "base": int(purse.get("base", 0)), "rounds": int(purse.get("rounds", 0)), "crowd": int(purse.get("crowd", 0)), "fav": int(purse.get("fav", 0)), "favourite": String(purse.get("favourite", ""))}, "secs": snappedf(secs, 0.1), "won": won}
+	if int(purse.get("ring", 0)) > 0:
+		report.purse["ring"] = int(purse.ring)
+	return report
 
 ## The men that lead `key` in `rows`: the ones with the most of it, none when nobody has any of it or when every man has the same (nothing sets one apart).
 static func leaders(rows: Array, key: String) -> Array:
@@ -181,6 +184,8 @@ static func clean(v) -> Dictionary:
 	if p is Dictionary:
 		for k in ["each", "base", "rounds", "crowd", "fav"]:
 			out.purse[k] = _whole(p.get(k))
+		if _whole(p.get("ring")) > 0:
+			out.purse["ring"] = _whole(p.ring)
 		out.purse["favourite"] = Net.clean_name(p.get("favourite"), 24, "")
 	out["secs"] = clampf(Net.num(v.get("secs")), 0.0, 36000.0)
 	out["won"] = _yes(v.get("won"))

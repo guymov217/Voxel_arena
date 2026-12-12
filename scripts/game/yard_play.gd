@@ -11,6 +11,7 @@ const KEEPER_LAYER := 32
 var m: Node
 var dummies: Array = []
 var next_text := ""
+var boss_preview := 0
 var next_t := 0.0   # (the host says it again now and then: a guest whose yard was not up yet hears it)
 var best_throw := 0
 var hint := ""
@@ -229,6 +230,9 @@ func set_boards(texts: Array) -> void:
 		clean = [""]
 	board_texts_now = clean
 	next_text = String(clean[0])
+	if m is Match and m.role != "guest" and m.party_rules:
+		var party: bool = m.role == "host"
+		boss_preview = GateChoice.next_boss(int(Save.get_value("coop_stage" if party else "stage", 1)), party)
 
 const MOST_FIGHTS := 3            # fights on offer at the gate at most
 var board_texts_now: Array = []   # the fights on offer as they read (the host's own, or what he sent)
@@ -243,6 +247,8 @@ var picks_seen := {}              # (a guest's) the party's picks, as the host s
 
 ## What is under a man's feet: a station ("": none).
 func station_here(p: Vector3) -> String:
+	if m.party_rules and Vector2(p.x, p.z - Yard.TROPHY_WALL.p.z).length() < float(Yard.TROPHY_WALL.r):
+		return "trophies"
 	return Yard.station_at(p)
 
 ## The fight each of the party is for now (-1: none), the host first (GateChoice.majority): the
@@ -307,6 +313,9 @@ static func clean_gate(v) -> Dictionary:
 		return {}
 	var s = v.get("s", 1)
 	var l = v.get("l", 1)
+	if v.get("extra") is Array and v.extra.size() == b.size() and (s is int or s is float) and is_finite(float(s)):
+		for i in b.size():
+			GateChoice.read_extra(b[i], v.extra[i], int(s))
 	return {"s": clampi(int(s), 1, n) if (s is int or s is float) and is_finite(float(s)) else 1, "l": clampi(int(l), 1, 99) if (l is int or l is float) and is_finite(float(l)) else 1, "b": b}
 
 ## The party's picks as a guest is told them, made safe: names a fight (names as names, four at
@@ -375,6 +384,15 @@ const STATION_PROPS := {"smith": "smithy", "market": "market_stall", "board": "n
 
 func _dress_stations() -> void:
 	for id in STATION_PROPS:
+		if id == "board" and m.party_rules:
+			var state := preload("res://scripts/game/campaign_story.gd").personal()
+			var pos := Vector3(0, 0, -12.85)
+			preload("res://scripts/ui/story_wall.gd").build(m, pos, state.get("trophies", {}))
+			var title := Loc.t(String(Yard.TROPHY_WALL.label))
+			if state.has("nickname") and not state.get("hidden", false):
+				title += " · " + Loc.t(String(state.nickname))
+			_label(pos + Vector3.UP * 2.45, title)
+			continue
 		var sp: Vector3 = Yard.STATIONS[id].p
 		var out := Vector3(sp.x, 0, sp.z).normalized()
 		var p := sp + out * (float(Yard.STATIONS[id].r) + 0.9)

@@ -1,0 +1,478 @@
+extends RefCounted
+## The host's short-lived orders for ordinary campaign enemies. Bot and Beast
+## still choose and execute the legal moves available to the individual body.
+
+const INTERVAL := 0.2
+const ROLE_TIMEOUT := 1.5
+const START_WINDOW := 0.8
+const VETERAN_GAP := 0.45
+
+var arena: Node
+var orders := {}
+var starts := {}
+var protected_front := {}
+var morale := {}
+var lost := {}
+var champions := {}
+var next_step := 0.0
+var now := 0.0
+var place := 1
+
+func _init(match_: Node) -> void:
+	arena = match_
+
+static func standing(e: Dictionary) -> bool:
+	var f = e.get("f")
+	return is_instance_valid(f) and f.alive and not f.petrified and not e.get("harmless", false) and not e.get("beaten", false) and f.state == "stand"
+
+static func eligible(e: Dictionary) -> bool:
+	var f = e.get("f")
+	return e.get("kind") in ["bot", "beast"] and e.get("team") == 1 and not e.get("boss", false) \
+		and not e.get("spec", {}).get("practice_boss", false) and not e.get("harmless", false) and not e.has("drive") \
+		and e.get("training", "fights") == "fights" and is_instance_valid(f) and not f.enraged and not f.petrified and f.boss_phase == 0
+
+static func flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
+
+func tick(at: float, stage: int, entities: Array) -> void:
+	now = at
+	place = stage
+	if now < next_step:
+		return
+	next_step = now + INTERVAL
+	var foes := entities.filter(func(e): return eligible(e) and standing(e))
+	foes.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	var past := orders
+	orders = {}
+	var occupied := {}
+	var captains := {}
+	for e in foes:
+		var key: String = e.spec.get("tactical_kind", "")
+		if key in ["champion", "praetorian"] and not captains.has(e.team):
+			captains[e.team] = e.id
+			e.tactical_captain = true
+	for e in entities:
+		if e.get("team") == 1 and not e.get("boss", false) and not lost.has(e.id) and is_instance_valid(e.f) and _out(e):
+			lost[e.id] = {"at": now, "pos": e.f.torso.global_position, "captain": e.get("tactical_captain", false)}
+	for e in foes:
+		var prev: Dictionary = past.get(e.id, {})
+		orders[e.id] = {"previous": prev.get("target"), "since": prev.get("since", now), "role": "",
+			"progress": prev.get("progress", now), "anchor": prev.get("anchor", e.f.torso.global_position),
+			"quiet_until": prev.get("quiet_until", 0.0)}
+		var target = arena.nearest_enemy(e, true, self, occupied)
+		var order: Dictionary = orders[e.id]
+		order.target = target
+		order.captain = captains.get(e.team, -1) == e.id
+		if target != order.previous:
+			order.since = now
+		if target != null and _close_fighter(e):
+			occupied[target.id] = int(occupied.get(target.id, 0)) + 1
+		_update_morale(e, foes, entities)
+	var patients := {}
+	for e in foes:
+		if e.kind != "bot" or not e.bot.p.get("support", false) or not e.bot.medic_available():
+			continue
+		var current = e.bot.tactical_heal
+		for ally in foes:
+			if ally.f == current and not patients.has(ally.id):
+				_claim_patient(e, ally, patients)
+				break
+	for e in foes:
+		if e.kind != "bot" or not e.bot.p.get("support", false) or not e.bot.medic_available() or orders[e.id].has("patient"):
+			continue
+		var most_hurt = null
+		for ally in foes:
+			if ally.kind != "bot" or ally.id == e.id or ally.team != e.team or patients.has(ally.id):
+				continue
+			if e.bot.medic_hp_ready(ally.f) and visible(e.f.torso.global_position, ally.f.torso.global_position):
+				if most_hurt == null or ally.f.blood < most_hurt.f.blood:
+					most_hurt = ally
+		if most_hurt != null:
+			_claim_patient(e, most_hurt, patients)
+	var assassin_assigned := {}
+	for e in foes:
+		var o: Dictionary = orders[e.id]
+		if o.target == null or o.role == "medic":
+			continue
+		var target: Node3D = o.target.f
+		var buddy = _anchor(e, foes, o.target.id)
+		var kind: String = e.spec.get("tactical_kind", "")
+		var p: Vector3 = e.f.torso.global_position
+		var tp: Vector3 = target.torso.global_position
+		var stable := _can_circle(e)
+		if e.kind == "bot":
+			if kind == "champion":
+				_observe_champion(e, o)
+			if _shield(e):
+				_place_shield(e, foes, o, tp, past.get(e.id, {}))
+			elif e.bot.p.get("bow", false) and e.f.bow_hands_ok() and (Fighter.is_bow(e.f.weapons.R) or Fighter.is_bow(e.f.weapons.L)):
+				o.role = "archer"
+			elif e.bot.p.get("support", false) and not patients.is_empty():
+				o.role = "medic_guard"
+			elif stable and buddy != null and (kind == "dimachaerus" or e.spec.get("tactical_assassin", false)):
+				var solo_assassin := not assassin_assigned.has(e.team)
+				if solo_assassin:
+					assassin_assigned[e.team] = e.id
+				o.role = "assassin" if solo_assassin else "duelist"
+				o.buddy = buddy.f
+				var facing := Vector3(sin(target.yaw), 0.0, cos(target.yaw))
+				var has_look: bool = target.gaze is Vector3 and (target.gaze as Vector3).distance_squared_to(buddy.f.head.global_position) < 1.5
+				var attending: bool = has_look or facing.dot(flat(buddy.f.torso.global_position - tp).normalized()) > 0.55
+				if attending and flat(p - tp).length() < 6.0:
+					var flank := _side_point(p, tp, buddy.f.torso.global_position, 0.85)
+					if route(p, flank) is Vector3:
+						o.goal = flank
+		elif stable and e.f.species == "wolf" and buddy != null and buddy.kind == "beast" and buddy.f.species == "wolf":
+			if int(buddy.id) < int(e.id):
+				var flank = route(p, _side_point(p, tp, buddy.f.torso.global_position, 0.85))
+				if flank is Vector3:
+					o.role = "wolf_flank"
+					o.goal = flank
+		_apply_progress(e, o, past.get(e.id, {}), p)
+	for id in starts.keys():
+		if now - float(starts[id].at) > START_WINDOW:
+			starts.erase(id)
+	for e in entities:
+		var f = e.get("f")
+		if is_instance_valid(f) and f.state == "stand" and f.net_timer <= 0.0 and not is_instance_valid(f.grabbed_by):
+			protected_front.erase(f.get_instance_id())
+
+func _claim_patient(medic: Dictionary, patient: Dictionary, patients: Dictionary) -> void:
+	patients[patient.id] = medic.id
+	orders[medic.id].patient = patient.f
+	orders[medic.id].role = "medic"
+
+func pick_target(e: Dictionary, candidates: Array, occupied: Dictionary):
+	var o: Dictionary = orders.get(e.id, {})
+	var last = o.get("previous")
+	var locked: bool = now - float(o.get("since", now)) < 1.0
+	if e.kind == "bot":
+		locked = locked or e.bot.committed_attack()
+	elif e.kind == "beast":
+		locked = locked or e.f.campaign_committed()
+	if locked and last != null and candidates.has(last):
+		return last
+	var best = null
+	var cost := INF
+	var p: Vector3 = e.f.torso.global_position
+	for c in candidates:
+		var f: Fighter = c.f
+		var to: Vector3 = f.torso.global_position
+		var d := flat(p - to).length()
+		if not ArenaMap.line_clear(arena._map_obs, p, to):
+			var dir := ArenaMap.way(arena._map_id, arena._map_obs, p, to)
+			d += (2.5 if dir == Vector3.ZERO else 1.25 + d * (1.0 - maxf(0.0, dir.normalized().dot(flat(to - p).normalized()))))
+		d += 2.5 * int(occupied.get(c.id, 0)) + (6.0 if f.petrified else 0.0)
+		if c == last:
+			d -= 1.5
+		if d < cost or (is_equal_approx(d, cost) and best != null and int(c.id) < int(best.id)):
+			best = c
+			cost = d
+	return best
+
+func order_for(e: Dictionary) -> Dictionary:
+	return orders.get(e.id, {})
+
+func target_for(e: Dictionary, candidates: Array):
+	var last = order_for(e).get("target")
+	return last if last != null and candidates.has(last) else pick_target(e, candidates, {})
+
+func observe_target(e: Dictionary, target) -> void:
+	var o := order_for(e)
+	if o.is_empty() or o.get("target") == target:
+		return
+	o.target = target
+	o.since = now
+	o.erase("goal")
+	o.erase("buddy")
+	if String(o.role) in ["assassin", "duelist", "wolf_flank", "screen", "shield_flank"]:
+		o.role = ""
+
+## A start counts when an input or a visible wind-up is actually issued.
+## Read-only eligibility lets a bot keep guarding while a partner attacks.
+func can_begin(e: Dictionary, f: Fighter) -> bool:
+	if not eligible(e) or not is_instance_valid(f) or not f.alive or f.team == e.team:
+		return false
+	if not standing(e) and not (e.kind == "bot" and e.f.alive and e.f.fights_down()):
+		return false
+	var start: Dictionary = starts.get(f.get_instance_id(), {})
+	var gap := START_WINDOW if place < 17 else VETERAN_GAP
+	if now - float(start.get("at", -100.0)) + 0.00001 < gap:
+		return false
+	if f.state != "stand" or f.net_timer > 0.0 or is_instance_valid(f.grabbed_by):
+		var id := f.get_instance_id()
+		var prior := int(protected_front.get(id, start.get("actor", -1)))
+		var first: Dictionary = _first_attacker(f, e.team, prior)
+		if not first.is_empty():
+			protected_front[id] = first.id
+		if not first.is_empty() and first.id != e.id:
+			return false
+	return true
+
+func begin(e: Dictionary, f: Fighter) -> bool:
+	if not can_begin(e, f):
+		return false
+	starts[f.get_instance_id()] = {"at": now, "actor": e.id}
+	return true
+
+func _first_attacker(target: Fighter, team, prior: int) -> Dictionary:
+	var best := {}
+	var nearest := INF
+	for o in arena.entities:
+		if o.team != team or not eligible(o) or not standing(o):
+			continue
+		var aimed = order_for(o).get("target")
+		if aimed == null or aimed.f != target:
+			continue
+		if int(o.id) == prior:
+			return o
+		var d := flat(o.f.torso.global_position - target.torso.global_position).length_squared()
+		if d < nearest or (is_equal_approx(d, nearest) and int(o.id) < int(best.id)):
+			best = o
+			nearest = d
+	return best
+
+func _close_fighter(e: Dictionary) -> bool:
+	return e.kind == "beast" or not (e.bot.p.has("keepAway") and (not e.bot.p.get("bow", false) or e.f.bow_hands_ok()))
+
+func _can_circle(e: Dictionary) -> bool:
+	var f: Fighter = e.f
+	if e.kind == "beast":
+		return not f.campaign_legs_hurt()
+	return ("injuries" in arena.evo_off or (not e.bot.tactical_leg_hurt() and f.ringing() < 0.2)) and (f.hand_works("R") or f.hand_works("L"))
+
+func _shield(e: Dictionary) -> bool:
+	return e.kind == "bot" and ((e.f.weapons.L != null and e.f.weapons.L.is_shield and e.f.hand_works("L")) \
+		or (e.f.weapons.R != null and e.f.weapons.R.is_shield and e.f.hand_works("R")))
+
+func _anchor(e: Dictionary, foes: Array, target_id: int):
+	var key: String = e.spec.get("tactical_kind", "")
+	for o in foes:
+		if o.id == e.id or o.team != e.team or orders[o.id].target == null or orders[o.id].target.id != target_id or not _close_fighter(o):
+			continue
+		if flat(o.f.torso.global_position - orders[o.id].target.f.torso.global_position).length() > 4.5:
+			continue
+		if e.kind == "beast" and (o.kind != "beast" or o.f.species != e.f.species):
+			continue
+		if e.kind == "bot" and o.kind == "bot" and int(o.id) > int(e.id) and o.spec.get("tactical_kind") == key:
+			continue
+		return o
+	return null
+
+func _place_shield(e: Dictionary, foes: Array, o: Dictionary, tp: Vector3, prev: Dictionary) -> void:
+	var me: Vector3 = e.f.torso.global_position
+	var friend = null
+	var bd := 4.0
+	for ally in foes:
+		if ally.id == e.id or ally.team != e.team or ally.kind != "bot" or _shield(ally):
+			continue
+		var vulnerable: bool = ally.bot.p.has("keepAway") or ally.f.blood < 65.0 or ally.bot.tactical_leg_hurt()
+		var d := flat(ally.f.torso.global_position - me).length()
+		if vulnerable and d < bd:
+			friend = ally
+			bd = d
+	if friend == null:
+		return
+	var fp: Vector3 = friend.f.torso.global_position
+	var screen := fp + flat(tp - fp).normalized() * minf(1.5, flat(tp - fp).length() * 0.65)
+	if friend.bot.p.get("bow", false) and friend.bot.draw_t > 0.0 and prev.get("screen_id") == friend.id and prev.get("goal") is Vector3:
+		screen = prev.goal
+	if route(me, screen) == null:
+		return
+	for ally in foes:
+		if int(ally.id) >= int(e.id):
+			break
+		if _shield(ally) and ally.team == e.team and orders[ally.id].get("screen_id") == friend.id:
+			if _can_circle(e):
+				o.role = "shield_flank"
+				o.goal = _side_point(me, tp, ally.f.torso.global_position, 0.8)
+			return
+	o.role = "screen"
+	o.screen_id = friend.id
+	o.goal = screen
+
+func _side_point(me: Vector3, target: Vector3, buddy: Vector3, angle: float) -> Vector3:
+	var line := flat(buddy - target).normalized()
+	if line.length_squared() < 0.1:
+		line = flat(me - target).normalized()
+	var right := Vector3(line.z, 0.0, -line.x)
+	var sign_ := 1.0 if flat(me - target).dot(right) >= 0.0 else -1.0
+	var at := target + line.rotated(Vector3.UP, angle * sign_) * clampf(flat(me - target).length(), 1.6, 3.0)
+	return ArenaMap.limit(arena._map_id, at, 1.0)
+
+func _apply_progress(e: Dictionary, o: Dictionary, prev: Dictionary, pos: Vector3) -> void:
+	if now < float(o.quiet_until):
+		o.erase("goal")
+		o.role = ""
+		return
+	if not o.get("goal") is Vector3:
+		o.anchor = pos
+		o.progress = now
+		return
+	if o.role != prev.get("role") or flat(pos - (o.anchor as Vector3)).length_squared() > 0.16 or flat(pos - (o.goal as Vector3)).length_squared() < 0.25:
+		o.anchor = pos
+		o.progress = now
+	elif now - float(o.progress) >= ROLE_TIMEOUT:
+		o.erase("goal")
+		o.role = ""
+		o.quiet_until = now + 1.0
+	if o.role == "shield_flank" and prev.get("role") != "shield_flank":
+		arena.say(e.f, "taunt", 0.75, "call")
+
+func visible(a: Vector3, b: Vector3) -> bool:
+	return ArenaMap.line_clear(arena._map_obs, a, b) and (arena.throwables == null or not arena.throwables.has_smoke() or not arena.throwables.smoke_blocks(a, b))
+
+func route(a: Vector3, b: Vector3):
+	b = ArenaMap.limit(arena._map_id, b, 0.9)
+	if ArenaMap.line_clear(arena._map_obs, a, b):
+		return b
+	var detour := ArenaMap.way(arena._map_id, arena._map_obs, a, b)
+	return a + detour * 1.5 if detour != Vector3.ZERO else null
+
+func arrow_lane(e: Dictionary, f: Fighter, from: Vector3) -> bool:
+	if not is_instance_valid(f) or not f.alive:
+		return false
+	var end: Vector3 = f.torso.global_position + Vector3.UP * 0.3
+	if not visible(from, end):
+		return false
+	var ray := end - from
+	var n := maxf(0.01, ray.length_squared())
+	for o in arena.entities:
+		var a: Fighter = o.f
+		if o.id == e.id or o.team != e.team or not is_instance_valid(a) or not a.alive:
+			continue
+		var centre: Vector3 = a.torso.global_position + Vector3.UP * 0.2 * a.S
+		var frac := (centre - from).dot(ray) / n
+		if frac > 0.0 and frac < 1.0 and centre.distance_squared_to(from + ray * frac) < pow(0.55 * a.S, 2.0):
+			return false
+	return true
+
+func arrow_position(e: Dictionary, f: Fighter):
+	var p: Vector3 = e.f.torso.global_position
+	var side := flat(f.torso.global_position - p).normalized().cross(Vector3.UP)
+	for offset in [1.5, -1.5, 3.0, -3.0]:
+		var at := ArenaMap.limit(arena._map_id, p + side * offset, 0.9)
+		if route(p, at) is Vector3 and arrow_lane(e, f, at + Vector3.UP * 0.35):
+			return at
+	return null
+
+func _update_morale(e: Dictionary, friends: Array, entities: Array) -> void:
+	if e.kind != "bot" or e.f.S > 1.3 or bool(e.f.mods.get("unstoppable", false)) or e.spec.get("tactical_kind") in ["troll", "medusa", "talos"]:
+		return
+	var base := 85.0 if e.spec.get("tactical_kind") == "champion" else (45.0 if e.bot.p.get("ability") == "rock" else 70.0)
+	var book: Dictionary = morale.get_or_add(e.id, {"value": base, "last": -100.0, "events": 0, "seen": {}, "injured": false,
+		"shaken": false, "retreat_end": 0.0, "retreat_last": -100.0})
+	var at: Vector3 = e.f.torso.global_position
+	var support = null
+	var support_d := 4.0
+	for ally in friends:
+		if ally.id != e.id and ally.team == e.team and ally.kind == "bot" and (ally.f.hand_works("L") or ally.f.hand_works("R")):
+			var dp := flat(at - ally.f.torso.global_position).length()
+			if dp < support_d:
+				support = ally
+				support_d = dp
+	for ally in entities:
+		if ally.id == e.id or ally.team != e.team or ally.get("boss", false) or book.seen.has(ally.id) or not is_instance_valid(ally.f):
+			continue
+		if not lost.has(ally.id):
+			continue
+		var loss: Dictionary = lost[ally.id]
+		if now - float(loss.at) > INTERVAL * 1.1:
+			continue
+		var rally := bool(loss.captain)
+		if flat(at - (loss.pos as Vector3)).length() < (10.0 if rally else 7.0) and visible(at, loss.pos):
+			book.seen[ally.id] = true
+			_shock(book, 30.0 if rally else 20.0)
+	if not book.injured and (not e.f.hand_works("L") or not e.f.hand_works("R") or e.bot.tactical_leg_hurt()):
+		book.injured = true
+		_shock(book, 15.0)
+	if now - float(book.last) >= 3.0 and support != null:
+		book.value = minf(base, float(book.value) + 5.0 * INTERVAL)
+	elif support == null and now - float(book.last) >= 5.0:
+		book.shaken = false
+		book.value = base
+	if float(book.value) > 55.0:
+		book.shaken = false
+	elif float(book.value) < 40.0:
+		book.shaken = true
+	if float(book.value) < 20.0 and int(book.events) >= 2 and now - float(book.retreat_last) >= 10.0:
+		book.retreat_last = now
+		book.retreat_end = now + 2.0
+	var o: Dictionary = orders[e.id]
+	o.shaken = book.shaken
+	if now < float(book.retreat_end):
+		var focus = o.get("target")
+		var safe := Vector3.ZERO
+		if support != null:
+			safe = support.f.torso.global_position
+		elif focus != null:
+			safe = at + flat(at - focus.f.torso.global_position).normalized() * 2.5
+		var step = route(at, safe)
+		if step is Vector3:
+			o.retreat = step
+
+func _out(e: Dictionary) -> bool:
+	return not e.f.alive or e.f.petrified or e.get("beaten", false) or (e.get("yielded", false) and arena.yielded_out(e))
+
+func _shock(book: Dictionary, amount: float) -> void:
+	book.value = clampf(float(book.value) - amount, 0.0, 100.0)
+	book.last = now
+	book.events = int(book.events) + 1
+
+func _champion_info(id: int) -> Dictionary:
+	return champions.get_or_add(id, {"history": [], "moves": {}, "adapt": "", "until": 0.0, "next": 0.0})
+
+func _witness(e: Dictionary, player: Fighter) -> bool:
+	var p: Vector3 = e.f.torso.global_position
+	var at := player.torso.global_position
+	var facing := Vector3(sin(e.f.yaw), 0.0, cos(e.f.yaw))
+	return p.distance_squared_to(at) <= 64.0 and facing.dot(flat(at - p).normalized()) > 0.1 and visible(p, at)
+
+func record_shove(player: Fighter) -> void:
+	for e in arena.entities:
+		if eligible(e) and standing(e) and e.spec.get("tactical_kind") == "champion" and _witness(e, player):
+			_record_champion(e.id, "shove")
+
+func _observe_champion(e: Dictionary, order: Dictionary) -> void:
+	var book := _champion_info(e.id)
+	for o in arena.entities:
+		if o.kind not in ["local", "remote"] or not is_instance_valid(o.f) or not o.f.alive:
+			continue
+		var player: Fighter = o.f
+		var move := ""
+		if player.state == "stand" and _witness(e, player):
+			var toward := flat(e.f.torso.global_position - player.torso.global_position).normalized()
+			var speed := flat(player.torso.linear_velocity)
+			var closing := speed.dot(toward)
+			if o.get("input", {}).get("sprint", false) and closing > 1.6:
+				move = "rush"
+			elif absf(toward.cross(speed).y) > 1.25 and absf(closing) < 1.0:
+				move = "flank"
+		if move != String(book.moves.get(o.id, "")):
+			book.moves[o.id] = move
+			if move != "":
+				_record_champion(e.id, move)
+	var h: Array = book.history
+	while not h.is_empty() and now - float(h[0].at) > 8.0:
+		h.pop_front()
+	if h.size() >= 4 and now >= float(book.next) and ("injuries" in arena.evo_off or e.f.ringing() < 0.2) and not e.bot.committed_attack():
+		var counts := {}
+		for sample in h:
+			counts[sample.action] = int(counts.get(sample.action, 0)) + 1
+		for move in counts:
+			if int(counts[move]) >= 3:
+				book.adapt = move
+				book.until = now + 3.0
+				book.next = now + 11.0
+				arena.say(e.f, "taunt", 0.7, "call")
+				break
+	if now < float(book.until):
+		order.adapt = book.adapt
+
+func _record_champion(id: int, action: String) -> void:
+	var h: Array = _champion_info(id).history
+	if not h.is_empty() and h.back().action == action and now - float(h.back().at) < 0.45:
+		return
+	h.append({"action": action, "at": now})
+	if h.size() > 4:
+		h.pop_front()

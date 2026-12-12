@@ -414,7 +414,7 @@ func test_the_box_that_holds_a_parts_skin_follows_its_shapes() -> void:
 			if is_equal_approx(lo.x, sb.position.x) or is_equal_approx(hi.x, sb.end.x):
 				tight = true
 		t.check(tight, "and the box is no wider than the shapes need (%s)" % part.name)
-	t.check(parts >= 3 and worst <= 1e-6, "every shape of %d parts lies within its part's box (worst %.2g m out)" % [parts, worst])
+	t.check(parts >= 3 and worst <= 1e-6, "every shape of %d parts lies within its part's box (worst %.8f m out)" % [parts, worst])
 	var p: VoxelPart = f.torso
 	p.skin_set([[AABB(Vector3(0.1, 0.2, 0.3), Vector3(0.2, 0.2, 0.2)), ""], [AABB(Vector3(-0.2, 0.0, 0.0), Vector3(0.1, 0.1, 0.1)), ""]])
 	t.check(p.skin_box().is_equal_approx(AABB(Vector3(-0.2, 0.0, 0.0), Vector3(0.5, 0.4, 0.5))), "worked out again for new shapes (%s)" % str(p.skin_box()))

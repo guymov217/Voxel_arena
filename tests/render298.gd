@@ -6,6 +6,8 @@ extends Node
 ## env: N (men, 8), BEHAVIOR (idle|walk|brawl), FRAMES (measured, 120), WARM (frames to settle, 240), QUALITY (low|medium|high|ultra: Arena.apply_quality), SHADOWS (0: the sun casts none),
 ## MSAA (0: off), SCALE (the 3D resolution scale), FOG (0: no volumetric fog), SSIL (0/1), CROWD (0: the stands' people hidden), MEN_DRAW (0: the men not drawn at all).
 
+const Fixture := preload("res://tests/arena_bench_fixture.gd")
+
 func _env(k: String, d: String) -> String:
 	var v := OS.get_environment(k)
 	return v if v != "" else d
@@ -40,6 +42,13 @@ func _process(_dt: float) -> void:
 	phys_ms.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 
 func _ready() -> void:
+	var scenario := Fixture.scenario("yard")
+	if scenario.has("error"):
+		push_error(String(scenario.error))
+		get_tree().quit(2)
+		return
+	var arena_id: String = scenario.arena
+	var in_yard := arena_id == "yard"
 	var n_men := int(_env("N", "8"))
 	var behavior := _env("BEHAVIOR", "walk")
 	var frames := int(_env("FRAMES", "120"))
@@ -55,8 +64,15 @@ func _ready() -> void:
 		lo["armor"] = Array(_env("ARMOR_IDS", "").split(","))
 	if _env("ARMOR_IDS", "") == "none":
 		lo["armor"] = []
-	m.setup({"mode": "yard", "headless": false, "seed": 7, "decrees": [], "hazards": [], "loadout": lo, "role": "host"})
+	m.setup({"mode": "yard" if in_yard else "training", "training": {"enemy": "none"}, "arena": arena_id if not in_yard else ArenaMap.COLOSSEUM, "headless": false, "seed": 7, "decrees": [], "hazards": [], "loadout": lo, "role": "host"})
 	m.me.drive = func(_e): return {}
+	if not in_yard:
+		# The steady and collapse samples share a view of the court and its first marked prop.
+		var overview := Camera3D.new()
+		add_child(overview)
+		overview.global_position = Vector3(0.0, 7.2, -minf(12.0, ArenaMap.half_of(arena_id).y - 1.6))
+		overview.look_at(Vector3(0.0, 1.0, 1.0))
+		overview.make_current()
 	for e in m.entities.duplicate():
 		if e.kind == "npc":
 			m._remove_entity(e)
@@ -65,7 +81,8 @@ func _ready() -> void:
 	rng.seed = 7
 	for i in n_men - 1:
 		var a := TAU * float(i) / float(maxi(1, n_men - 1))
-		var spec := {"kind": "bot", "name": "F%d" % i, "loadout": lo.duplicate(true), "team": 10 + i, "pos": Vector3(cos(a) * 3.0, 0.1, sin(a) * 3.0 + 4.0), "yaw": a + PI}
+		var pos := m.fit_place(Vector3(cos(a) * 3.0, 0.1, sin(a) * 3.0 + 4.0))
+		var spec := {"kind": "bot", "name": "F%d" % i, "loadout": lo.duplicate(true), "team": 10 + i, "pos": pos, "yaw": a + PI}
 		var e = m.spawn_fighter(spec)
 		if behavior != "brawl":
 			e.erase("bot")
@@ -100,12 +117,35 @@ func _ready() -> void:
 		await get_tree().process_frame
 		if i % 10 == 0:
 			print("WARM ", i, " of ", warm, " at ", (Time.get_ticks_msec() - t_w) / 1000.0, " s")
+	var pid := -1
+	if scenario.collapse:
+		pid = Fixture.strike(m)
+		if pid < 0:
+			push_error("COLLAPSE failed to start a warned fall in %s" % arena_id)
+			get_tree().quit(2)
+			return
+		await get_tree().process_frame
+		# Use the next ordinary physics step to commit the fall. This places the transition inside even an eight-frame GPU sample.
+		m._evolution_terrain.left = 0.0
 	measuring = true
+	if scenario.collapse:
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if not Fixture.falling(m, pid):
+			push_error("COLLAPSE was cancelled before a moving prop was drawn in %s" % arena_id)
+			get_tree().quit(2)
+			return
 	for i in frames:
 		await get_tree().process_frame
 	measuring = false
-	print("RENDER n=%d %s q=%s shadows=%s msaa=%s scale=%s | frame %.1f ms (median %.1f) | engine record %.2f ms + setup %.2f ms | gpu(sw) %.1f ms | draw calls %d, objects %d, primitives %d | scripts' frame %.1f ms, physics step %.1f ms" % [
-		n_men, behavior, _env("QUALITY", "default"), _env("SHADOWS", "1"), _env("MSAA", "default"), _env("SCALE", "1"),
+	if scenario.collapse:
+		if ArenaMap.breakable(m.arena, pid) != null:
+			push_error("COLLAPSE did not finish in %s" % arena_id)
+			get_tree().quit(2)
+			return
+		print("COLLAPSE prop=%d removed=true" % pid)
+	print("RENDER arena=%s collapse=%s n=%d %s q=%s shadows=%s msaa=%s scale=%s | frame %.1f ms (median %.1f) | engine record %.2f ms + setup %.2f ms | gpu(sw) %.1f ms | draw calls %d, objects %d, primitives %d | scripts' frame %.1f ms, physics step %.1f ms" % [
+		arena_id, scenario.collapse, n_men, behavior, _env("QUALITY", "default"), _env("SHADOWS", "1"), _env("MSAA", "default"), _env("SCALE", "1"),
 		_avg_i(frame_us) / 1000.0, _median_i(frame_us) / 1000.0, _avg_f(rec_ms), _avg_f(setup_ms), _avg_f(gpu_ms), int(_avg_i(calls)), int(_avg_i(objs)), int(_avg_i(prims)), _avg_f(proc_ms), _avg_f(phys_ms)])
 	get_tree().quit(0)
 

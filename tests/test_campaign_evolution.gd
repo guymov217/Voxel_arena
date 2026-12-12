@@ -1,0 +1,232 @@
+extends Node
+## Integration coverage for run isolation, cards, warning timing and authoritative payout.
+const Vote := preload("res://scripts/game/centre_vote.gd")
+const Pace := preload("res://scripts/game/campaign_pace.gd")
+var t
+
+func test_all_routes_keep_one_of_every_bout_and_an_optional_centre() -> void:
+	Save.new_rules(true)
+	var maps := {}
+	for draw in range(1, 9):
+		var won := []
+		Save.data.evolution_run = draw
+		Save.data.gate_won = won
+		for st in range(1, 65):
+			var cards := GateChoice.at(st, false)
+			t.eq(cards, GateChoice.at(st, false), "preview is stable after reopening")
+			var slot := ceili(st / 4.0) * 4
+			t.eq(GateChoice.next_boss(st, false), GateChoice.at(slot, false)[0].bout, "yard follows the drawn boss")
+			t.check(not cards.is_empty() and cards.size() <= 3, "a playable gate")
+			t.eq(cards[0].get("ring_offer", false), st in [49, 53], "available twice only")
+			t.check(cards.any(func(c): return not c.has("arena")), "original court always available")
+			for card in cards:
+				t.check(not won.has(card.bout), "no repeat before the new lap")
+				t.eq(GateChoice.boss_bout(card.bout), st % 4 == 0, "boss schedule is stable")
+				if card.has("arena"):
+					maps[card.arena] = true
+				if card.get("ring_offer", false):
+					t.eq(card.kind, "ladder", "the crowd card cannot pay the challenge")
+			if st == 64:
+				t.eq(cards.size(), 2, "dragon has an accessible alternate court")
+				t.check(cards.all(func(c): return c.bout == 64), "both fight the dragon")
+			won.append(int(cards[(st + draw) % cards.size()].bout))
+		won.sort()
+		t.eq(won, range(1, 65), "all authored opponents remain")
+	for arena_id in ArenaMap.EVOLUTION_MAPS:
+		t.check(maps.has(arena_id), "court reached: " + str(arena_id))
+
+func test_warning_gives_time_and_never_delays_a_clear() -> void:
+	var p := Pace.new()
+	p.begin(29, 0.0)
+	t.check(not p.due(1, false, true), "early injury")
+	t.eq(p.deadline, 5.0, "minimum")
+	t.check(not p.due(2, true, false), "clear needs a warning")
+	t.check(p.alerted and p.due(3, true, false), "a clear expedites entry")
+	p.begin(29, 0.0)
+	t.check(not p.due(7, false, true) and p.alerted, "example at seven seconds")
+	t.check(p.due(8, false, false), "two doctors arrive together")
+	t.eq(p.take(8, 2), 2, "together")
+	p.begin(29, 0.0)
+	t.check(not p.due(14, false, false) and p.alerted, "backup cue")
+	t.check(p.due(15, false, false), "hard deadline")
+	p.begin(43, 0.0)
+	t.check(p.due(12, false, false), "first entry")
+	t.eq(p.take(12, 2), 1, "one at a time")
+	t.check(not p.due(12.5, true, false) and p.due(14, true, false), "no second opening too soon")
+	p.begin(49, 0.0)
+	t.check(not p.due(8.9, false, false) and p.due(9.0, false, false), "original time")
+
+func test_bonus_is_optional_proportional_capped_and_separate_from_victory() -> void:
+	var p := Pace.new()
+	t.eq(p.bonus(400), 0, "off by default")
+	p.ring = true
+	t.eq(p.bonus(400), 0, "no time zero")
+	p.advance(4.0, false)
+	p.advance(6.0, true)
+	t.eq(p.bonus(400), 60, "early win")
+	p.advance(4.0, false)
+	p.advance(5.99, true)
+	p.advance(0.01, false)
+	p.advance(30.0, true)
+	t.eq(p.bonus(400), 0, "no credit after twenty")
+	p.court_fault = true
+	t.eq(p.bonus(400), 60, "court failure preserves the promised extra upon victory")
+	var q := Pace.new()
+	q.ring = true
+	for i in 2400:
+		q.advance(1.0 / 120.0, i % 5 < 3)
+	t.eq(q.bonus(400), 60, "exact twelve at physics precision")
+	t.check(not Pace.can_offer(49, {"kind":"crowd"}), "never double")
+	t.check(not Pace.can_offer(49, {"kind":"ladder", "arena":"marsh"}), "safe court only")
+
+func test_vote_requires_same_roster_same_ticket_and_unanimity() -> void:
+	var v := Vote.new()
+	v.begin(42, [3, 5], 1000, {"stage":49})
+	v.reply(3, {"ticket":41, "accept":true})
+	v.reply(5, {"ticket":42, "accept":true})
+	v.reply(5, {"ticket":42, "accept":false})
+	t.eq(v.result(1050, [3, 5]), 0, "ignore stale and double votes")
+	v.reply(3, {"ticket":42, "accept":true})
+	t.eq(v.result(1051, [3, 5]), 1, "unanimous")
+	t.eq(v.result(1051, [3, 6]), -1, "a substitute never inherits a vote")
+	t.eq(v.result(1051, [3]), -1, "disconnect defaults to ordinary fight")
+	t.eq(v.result(11000, [3, 5]), -1, "timeout")
+
+func test_party_profiles_and_restore_revision_do_not_leak() -> void:
+	t.check(not Save.evolution_active(), "old profile uses classic")
+	Save.new_rules(true)
+	var solo := Save.evolution_run()
+	Save.set_value("story", {"stage": 2})
+	Save.coop_open(111)
+	Save.box_begin({}, "coop", 111)
+	Save.new_rules(true, true)
+	Save.set_value("coop_story", {"stage": 3})
+	Save.set_value("personal_story", {"trophies": [4]})
+	CampaignRun.begin("legionary", true)
+	Save.set_value("coop_checkpoint", 5)
+	CampaignRun.keep(true)
+	Save.erase("coop_story")
+	Save.erase("personal_story")
+	t.eq(CampaignRun.fall_back(true), 5, "restore")
+	t.eq(Save.evolution_revision(true), 1, "new revision")
+	t.eq(Save.get_value("coop_story").stage, 3, "invitation restored")
+	t.eq(Save.get_value("personal_story").trophies, [4], "trophy restored")
+	Save.box_end()
+	Save.coop_open(222)
+	t.check(not Save.evolution_active(true), "independent party")
+	Save.coop_open(111)
+	t.check(Save.evolution_active(true), "other party intact")
+	t.eq(Save.evolution_run(), solo, "solo id")
+	t.eq(Save.get_value("story").stage, 2, "solo story")
+	t.eq(Save.evolution_revision(), 0, "no revision leak")
+
+func test_campaign_match_actually_staggers_the_second_wave() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"campaign", "stage":41, "bout":43, "headless":true, "evolution":true, "decrees":[], "hazards":[]})
+	m.set_physics_process(false)
+	t.eq(m.late_wave.size(), 2, "two archers")
+	m.time = 11.0
+	m._check_round(Match.TICK)
+	t.check(m.pace.alerted and not m.over, "warning before the gate opens")
+	m.time = 12.0
+	m._check_round(Match.TICK)
+	t.eq(m.late_wave.size(), 1, "exactly one arrival")
+	m.enemies().map(func(e): e.beaten = true)
+	m.time = 13.0
+	m._check_round(Match.TICK)
+	t.check(not m.over and m.late_wave.size() == 1, "do not win in the gap")
+	m.time = 14.0
+	m._check_round(Match.TICK)
+	t.check(not m.over and m.late_wave.is_empty(), "last arrival")
+
+func test_bout_purse_adds_only_the_base_and_saves_before_report_once() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	Save.new_rules(true)
+	Save.set_value("stage", 49)
+	CampaignRun.begin("legionary")
+	menu.start({"mode":"campaign", "stage":49, "bout":49, "headless":true, "ring":true})
+	var m: Match = menu.match_
+	m.set_physics_process(false)
+	t.check(m.evolution and m.pace.ring, "experiment opt-in wired through Menu")
+	m.pace.advance(12, true)
+	m.pace.advance(8, false)
+	m._spawn_late()
+	for e in m.enemies():
+		e.beaten = true
+	m._check_round(Match.TICK)
+	t.check(m.over and m.result_saved, "synchronous result")
+	t.eq(m.bout_purse.ring, roundi(0.15 * m.bout_purse.base), "single base share")
+	t.eq(int(Save._read(Save.path).stage), 50, "durable before reading the report")
+	var money := int(Save.get_value("coins"))
+	menu._settle_evolution({"won":true, "stage":49, "pay":999})
+	t.eq(int(Save.get_value("coins")), money, "second delivery never pays again")
+	menu._end_match()
+	menu.queue_free()
+	await get_tree().process_frame
+
+func test_interrupted_party_write_restores_original_box() -> void:
+	Save.coop_open(223)
+	Save.box_begin({"coins": 499}, "coop", 223)
+	Save.accept_host_rules(true, 223, 7)
+	Save.begin_result()
+	Save.coop_restart(992)
+	Save.box_begin({"coins": 150}, "coop", 992)
+	var previous_path := Save.path
+	Save.path = "user://no-such-evolution-save-directory/test.json"
+	var committed := Save.commit_result()
+	Save.path = previous_path
+	t.check(not committed, "forced write failure was detected")
+	t.eq(Save.box_run, 223, "rollback reopens the old room profile")
+	t.eq(Save.evolution_revision(true), 7, "rollback restores the remote checkpoint revision")
+	t.eq(Save.get_value("coins"), 499, "the old gladiator survived the failed transition")
+	Save.set_value("coins", 500)
+	t.eq(Save._read(Save.path).coop_profiles["223"].coins, 500, "the restored profile still points into the save")
+
+func test_guest_receipt_is_saved_before_replay_and_scoped_to_attempt() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	Save.box_begin({"coins": 150, "kit": {"bandage": 1}}, "coop", 223)
+	Save.accept_host_rules(true, 223, 0)
+	var guest := Match.new()
+	add_child(guest)
+	guest.evolution = true
+	guest.role = "guest"
+	guest.result_id = "223/1/4/4/0/1"
+	guest.stage = 4
+	guest.evolution_bout = 4
+	menu.match_ = guest
+	guest.campaign_decided.connect(menu._settle_evolution)
+	guest.guest_evo_result({"id": "223/1/4/4/0/0", "won": true, "pay": 900})
+	t.eq(Save.get_value("coins"), 150, "stale attempts pay nothing")
+	var receipt := {"id": guest.result_id, "won": true, "pay": 50, "gear": {"kit": {"bandage": 2}}}
+	guest.guest_evo_result(receipt)
+	t.eq(Save.get_value("coins"), 200, "payout settles before end and replay")
+	t.eq(Save.get_value("kit").bandage, 2, "equipment and payout settle together")
+	t.eq(Save._read(Save.path).coop_profiles["223"].evo_guest_result_id, guest.result_id, "guest receipt is durable in the correct box")
+	guest.guest_evo_result(receipt)
+	t.eq(Save.get_value("coins"), 200, "reliable retransmission cannot pay twice")
+	# A lap-one snapshot from a different visit must never be applied in lap two.
+	CampaignRun.keep_own(5, 99, 1)
+	Save.set_value("coins", 320)
+	t.check(not CampaignRun.fall_back_own(5, 99, 2), "checkpoint identity includes the lap")
+	t.check(CampaignRun.fall_back_own(5, 99, 1), "exact checkpoint restored")
+	t.eq(Save.get_value("coins"), 200, "restore applies the saved equipment and purse")
+	menu.match_ = null
+	menu.queue_free()
+	await get_tree().process_frame
+
+func test_gate_flag_is_visual_only_and_expires() -> void:
+	var court := Node3D.new()
+	add_child(court)
+	Pace.wave_flag(court, Vector3(-8, 0, 1))
+	t.eq(court.get_child_count(), 1, "one warning")
+	t.check(court.get_child(0) is MeshInstance3D, "visual only")
+	for i in 125:
+		await get_tree().physics_frame
+	t.eq(court.get_child_count(), 0, "flag cleared")

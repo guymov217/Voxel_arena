@@ -504,8 +504,19 @@ func _fade_to(stream) -> void:
 		fade.tween_property(nu, "volume_db", linear_to_db(maxf(0.001, volume * 0.8)), 1.5)
 	fade.chain().tween_callback(old.stop)
 
+var muted := false
+
+func set_muted(on: bool) -> void:
+	muted = on
+	var idx := AudioServer.get_bus_index("Music")
+	if idx >= 0:
+		AudioServer.set_bus_mute(idx, muted or volume <= 0.0)
+
 func set_volume(v: float) -> void:
 	volume = clampf(v, 0.0, 1.0)
+	set_muted(muted)
+	if players.is_empty():
+		return
 	var p: AudioStreamPlayer = players[active]
 	if p.playing:
 		p.volume_db = linear_to_db(maxf(0.001, volume * 0.8))
@@ -513,3 +524,22 @@ func set_volume(v: float) -> void:
 func _exit_tree() -> void:
 	if thread:
 		thread.wait_to_finish()
+
+## Two independent envelopes over the base piece. A short lull between
+## strikes or a lone moment at the edge of reach should not change the mix.
+class Pressure:
+	var layer := 0
+	var pending := 0
+	var stable := 0.0
+	var tension := 0.0
+	var peak := 0.0
+
+	func advance(dt: float, request: int) -> void:
+		if pending != request:
+			pending = request
+			stable = 0.0
+		stable += dt
+		if stable >= (0.5 if pending > layer else 4.0):
+			layer = pending
+		tension = move_toward(tension, 1.0 if layer >= 1 else 0.0, dt)
+		peak = move_toward(peak, 1.0 if layer >= 2 else 0.0, dt)

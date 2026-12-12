@@ -208,3 +208,14 @@ func arena_drop() -> void:
 				Net.send_all("feed", pick[1])
 			m.sfx("cheer", cand, 0.4)
 			return
+
+## A crowd response only. It never calls add(), the reward or drop paths.
+var last_rescue := -9.0
+
+func clutch(f: Fighter) -> void:
+	if not m.evolution or m.role == "guest" or not m.presentation or m.time - last_rescue < 8.0:
+		return
+	last_rescue = m.time
+	var at := f.torso.global_position
+	m.presentation.react(at)
+	m._send_fx("rescue", at, 0, true)

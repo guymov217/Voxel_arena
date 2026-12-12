@@ -1,0 +1,169 @@
+extends Node
+
+const ModelArt := preload("res://scripts/fighter/model_art.gd")
+const SmoothSkin := preload("res://scripts/fighter/fine_smooth.gd")
+const RoleCostume := preload("res://scripts/fighter/role_costume.gd")
+
+var t
+
+func test_nemean_sculpt_keeps_the_same_body_and_wound_depth() -> void:
+	var w := TestWorld.new()
+	add_child(w)
+	w.ready_arena()
+	Physique.forced = "human"
+	Save.data.settings["campaignModelArt"] = false
+	t.check(not ModelArt.enabled(), "the art setting can disable only the campaign finish")
+	var original := _beast(w, "nemean", -4.0)
+	Save.data.settings["campaignModelArt"] = true
+	var revised := _beast(w, "nemean", 4.0)
+	Physique.forced = ""
+	t.check(revised.head.fine.cells != original.head.fine.cells, "Nemean has a separate fine sculpt")
+	t.check(is_same(FineBody.beast_data("nemean", "beastHead"), FineBody.beast_data("lion", "beastHead")), "physical fitting uses the lion's original sculpt")
+	for i in revised.parts.size():
+		var a: VoxelPart = original.parts[i]
+		var b: VoxelPart = revised.parts[i]
+		var name := String(a.part_name)
+		t.check(_body(a) == _body(b), name + " retains its physical body")
+		t.check(a.fine.code == b.fine.code, name + " retains wound-depth lookup")
+		t.check(not (b.fine.par as PackedInt32Array).has(-1), name + " has a physical parent for every visible cell")
+	var head: VoxelPart = revised.head
+	var affected: Array = (head.fine.of as Dictionary).values()[0]
+	var index: int = head.fine.par[affected[0]]
+	head.remove_voxels([index], false)
+	FineBody.dress_beast(revised, true)
+	t.check(head.alive[index] == 0, "rebuilding the drawing never restores a removed voxel")
+	for s in affected:
+		t.eq(head.fine.par[s], index, "the removed skin stays attached to its missing parent")
+	Save.data.settings.erase("campaignModelArt")
+
+func test_nemean_classic_switch_preserves_a_later_mark() -> void:
+	var w := TestWorld.new()
+	add_child(w)
+	w.ready_arena()
+	Physique.forced = "strong"
+	var b := _beast(w, "nemean", 0.0)
+	var p: VoxelPart = b.head
+	var paints: Dictionary = p.get_meta("campaign_art", {})
+	if t.check(not paints.is_empty(), "Classic model art is installed at spawn"):
+		var index: int = paints.keys()[0]
+		var other: int = paints.keys()[1]
+		p.colors[index] = VoxelPart.SMEAR
+		Save.data.settings["campaignModelArt"] = false
+		Physique.restyle_all(w)
+		t.eq(p.colors[index], VoxelPart.SMEAR, "switching to original Classic preserves blood")
+		t.eq(p.colors[other], paints[other][0], "switching to original Classic restores the old paint")
+		Save.data.settings["campaignModelArt"] = true
+		Physique.restyle_all(w)
+		t.eq(p.colors[index], VoxelPart.SMEAR, "reapplying Classic art keeps blood")
+		t.eq(p.colors[other], paints[other][1], "reapplying Classic art restores the new paint")
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = ""
+
+func test_talos_uses_a_cast_finish_without_changing_skin_geometry() -> void:
+	var source := FineBody.part_data("titan", "torso")
+	var native_on := Greedy.use_native
+	var smooth_amount := SmoothSkin.k
+	# Compare the common voxel layout. Smooth lighting is separately covered by test_smooth.
+	SmoothSkin.k = 0.0
+	var w := TestWorld.new()
+	add_child(w)
+	w.ready_arena()
+	var painted := {}
+	for native in [false, true]:
+		Greedy.use_native = native
+		for art in [false, true]:
+			Save.data.settings["campaignModelArt"] = art
+			var f := Fighter.new()
+			w.add_child(f)
+			Physique.forced = "human"
+			f.build(Vector3(0, 1, 0), 0.0, {"main": {}, "off": {}, "armor": []},
+				{"mods": {"look": "talos", "plug": "shinR", "bodyScale": 3.0}, "skin": MonsterLook.SKIN.talos})
+			var torso: VoxelPart = f.torso
+			var nail: VoxelPart = f.by_name.shinR
+			var body := _body(torso)
+			var cells: PackedInt32Array = torso.fine.cells
+			var d: Dictionary = torso.fine.d
+			var hits := MonsterLook.plug_cells(nail)
+			if not art:
+				t.check(d.cells == source.cells, "original art uses the original Titan body")
+				painted.body = body
+				painted.heel = hits
+			else:
+				t.check(cells != source.cells, "Talos uses a distinct bronze finish")
+				t.check(_xyz_and_owners(cells) == _xyz_and_owners(source.cells), "Talos paint leaves all visible cell positions and parents unchanged")
+				t.check(body == painted.body, "Talos paint leaves shell/physical boxes unchanged")
+				t.eq(hits, painted.heel, "Talos nail indices stay unchanged")
+				var own: PackedColorArray = torso.fine.own
+				if native:
+					var fallback: PackedColorArray = painted.fallback
+					t.check(_colors_near(own, fallback), "native and fallback packs agree on Talos colors")
+				else:
+					painted.fallback = own
+			f.free()
+			await get_tree().process_frame
+	Greedy.use_native = native_on
+	SmoothSkin.k = smooth_amount
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = ""
+
+func test_costumes_follow_actual_tactical_roles_and_torso_damage() -> void:
+	var w := TestWorld.new()
+	add_child(w)
+	w.ready_arena()
+	var f := w.fighter(Vector3(0, 1, 0), 0.0, {"main": "", "off": "", "armor": ["lorica"]})
+	var torso: VoxelPart = f.torso
+	var mass := torso.mass
+	var armor := f.armor_kg
+	t.eq(RoleCostume.from_order({"role": "medic"}), RoleCostume.MEDIC, "only the active medic has the pack")
+	t.eq(RoleCostume.from_order({"role": "medic_guard"}, true), RoleCostume.MEDIC, "a healer keeps the pack between treatments")
+	t.eq(RoleCostume.from_order({"role": "wolf_flank", "captain": true}), RoleCostume.FLANKER | RoleCostume.CAPTAIN, "current flank and captain marks can coexist")
+	t.eq(RoleCostume.from_order({"role": "screen", "tactical_kind": "veles"}), 0, "archetype alone never assigns a flanker scarf")
+	RoleCostume.set_markers(f, RoleCostume.MEDIC)
+	var node: MultiMeshInstance3D = torso.get_meta("role_drawing")
+	t.check(torso.draw_with.has(node), "the pack follows the torso render")
+	t.eq(node.multimesh.instance_count, 5, "pack and strap use the authored pieces")
+	t.eq(torso.mass, mass, "the costume adds no mass")
+	t.eq(f.armor_kg, armor, "the costume adds no armor")
+	var slots: PackedInt32Array = torso.get_meta("role_slots")
+	torso.remove_voxels([slots[0]], false)
+	RoleCostume.update_damage(torso)
+	var live: PackedByteArray = torso.get_meta("role_alive")
+	t.eq(live[0], 0, "pack piece disappears with its supporting voxel")
+	if DisplayServer.get_name() != "headless":
+		t.eq(node.multimesh.get_instance_transform(0).basis.get_scale(), Vector3.ZERO, "displayed pack piece collapses")
+	Save.data.settings["campaignModelArt"] = false
+	RoleCostume.refresh(f)
+	t.check(not torso.has_meta("role_drawing"), "art toggle hides costume geometry")
+	Save.data.settings.erase("campaignModelArt")
+	RoleCostume.refresh(f)
+	t.check(torso.has_meta("role_drawing"), "reenabling art keeps the current tactical assignment")
+
+func _beast(w: TestWorld, species: String, x: float) -> Beast:
+	var b := Beast.new()
+	w.add_child(b)
+	b.build_beast(species, Vector3(x, 1.0, 0.0), 0.0, {"seed": 7})
+	for p: VoxelPart in b.parts:
+		p.freeze = true
+	return b
+
+func _body(p: VoxelPart) -> Array:
+	var colliders := []
+	for c in p.get_children():
+		if c is CollisionShape3D and not c.disabled and c.shape is BoxShape3D and not c.is_queued_for_deletion():
+			colliders.append([c.position, c.shape.size])
+	return [p.mass, p.bone, p.organ, p.hp, p.pa, p.ca, colliders, p.alive.duplicate()]
+
+func _xyz_and_owners(cells: PackedInt32Array) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in range(0, cells.size(), FineBody.CELL):
+		for j in 6:
+			out.append(cells[i + j])
+	return out
+
+func _colors_near(a: PackedColorArray, b: PackedColorArray) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if absf(a[i].r - b[i].r) + absf(a[i].g - b[i].g) + absf(a[i].b - b[i].b) > 0.006:
+			return false
+	return true

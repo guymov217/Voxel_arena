@@ -263,7 +263,10 @@ func _ready() -> void:
 	_fit()
 	_fit.call_deferred()
 	if first != null:
-		first.grab_focus.call_deferred()   # (Enter, Space or the pad's A does the one thing to do)
+		# A room change can remove this lobby before the frame ends.
+		(func():
+			if is_instance_valid(first) and first.is_inside_tree():
+				first.grab_focus()).call_deferred()
 
 ## The room's number (a Steam room has one), for whoever is in it to give a friend, and its password beside it for its host if it has one: what a friend types to come in, with the password
 ## (user, #432: "a player who opens a room gets a number that the other player types, and a password if there is one"). A button copies the number.
@@ -447,7 +450,19 @@ func _campaign_bar(bar: HBoxContainer) -> Button:
 		mo.custom_minimum_size = Vector2(150, 62)
 		mo.name = "LobbyDeath"
 		bar.add_child(mo)
-	_start = _action("Begin the campaign" if cs <= 1 else "Continue the campaign", acts.enter, "LobbyCampaign", true)
+	var enter: Callable = acts.enter
+	if cs == 1 and int(Save.get_value("coop_lap", 1)) == 1 and not Save.data.has("coop_evolution"):
+		var rules := OptionButton.new()
+		rules.name = "CampaignRules"
+		rules.add_item(Loc.t("Evolution"))
+		rules.add_item(Loc.t("Original rules"))
+		rules.custom_minimum_size = Vector2(165, 62)
+		bar.add_child(rules)
+		enter = func():
+			if not Save.data.has("coop_evolution"):
+				Save.new_rules(rules.selected == 0, true)
+			acts.enter.call()
+	_start = _action("Begin the campaign" if cs <= 1 else "Continue the campaign", enter, "LobbyCampaign", true)
 	_start.custom_minimum_size.x = 340
 	bar.add_child(_start)
 	_cap = Label.new()

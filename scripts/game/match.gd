@@ -7,6 +7,8 @@ extends Node3D
 signal feed(text: String)
 signal banner(text: String, sub: String)
 signal finished(result: Dictionary)
+## Settle a host win before the replay or a report can be dismissed.
+signal campaign_decided(result: Dictionary)
 signal lost(result: Dictionary)   # a campaign bout lost: at once, before the kill cam (the save resets then)
 @warning_ignore("unused_signal")   # sent by the yard (YardPlay)
 signal station(id: String)
@@ -24,6 +26,32 @@ const PLAYER_SNAP_EVERY := 0.0125   # the players' fighters at most this often (
 
 var mode := "campaign"
 var stage := 1
+## Set once by the host when entering a campaign bout. A missing flag always means classic.
+const CampaignStory = preload("res://scripts/game/campaign_story.gd")
+const StoryLesson = preload("res://scripts/game/story_lesson.gd")
+var story_lesson: StoryLesson
+var story_practice := false
+var story_phase := 1
+var evolution := false
+const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
+var evo_off := PackedStringArray()
+
+func evo_feature(feature: String) -> bool:
+	return evolution and feature not in evo_off
+const PerformanceShow := preload("res://scripts/game/campaign_performance.gd")
+var presentation: PerformanceShow
+var evo_skill_loadouts := {}    # stable equipped ranks, copied when a fight begins
+var evo_skill_roster := {}      # initial peer ids mapped to persistent, non-secret participant ids
+var evo_skill_participated := {} # retained after a fighter disconnects or falls
+var evo_skill_run := 0
+var evo_skill_revision := 0
+var evolution_bout := 0
+const Pace := preload("res://scripts/game/campaign_pace.gd")
+var pace := Pace.new()
+var party_rules := false
+var result_id := ""
+var result_saved := false
+var _guest_result := {}
 var coop := false   # the co-op ladder: a campaign of its own for a party, saved apart
 var round := 0
 var role := "local"             # local | host | guest
@@ -144,6 +172,8 @@ var hazard_specs: Array = []
 var _map_obs: Array = []   # the footprints of the map's cover (ArenaMap.obstacles_of), told to the bots with the world
 var _map_id := ""          # the map the arena is ("" for the colosseum's round)
 var props_gone: Array = []  # the numbers of the map's props broken so far (ArenaMap.breakables_of: told to one who joins late)
+var _evolution_terrain = null
+var _evolution_sections := {}
 var _taken := []           # the map's places given out in the last seconds ([{p, r, t}]: map_place): who comes in with others is not put on them
 const MAP_PLACE_HOLD := 3.0
 var modes: Modes = null
@@ -330,6 +360,9 @@ const SMOOTH_BODIES_OFFERED := false
 func setup(opts: Dictionary) -> void:
 	var t0 := Time.get_ticks_usec()
 	_setup(opts)
+	if evo_feature("presentation") or evo_feature("audio"):
+		presentation = PerformanceShow.new(self, story_practice or bool(opts.get("autopilot", false)), evo_feature("presentation"), evo_feature("audio"))
+		add_child(presentation)
 	FpsMeter.note("match setup: %s as %s, %d men in %.0f ms%s" % [mode, role, entities.size(), float(Time.get_ticks_usec() - t0) / 1000.0, (", %d more on their way in" % coming) if coming > 0 else ""])
 
 func _setup(opts: Dictionary) -> void:
@@ -339,8 +372,23 @@ func _setup(opts: Dictionary) -> void:
 	Fighter.stance_level = Fighter.stance_level_of(Save.get_value("settings", {}).get("stance", Fighter.stance_default_word))   # (Settings, Game: how a man stands when still; one for the match, the host's: a guest only draws what the host simulates)
 	mode = opts.get("mode", "campaign")
 	stage = int(opts.get("stage", 1))
+	evo_off = EvolutionDebug.solo(String(opts.get("role", "local")), bool(opts.get("coop", false)) or Save.coop(), Net.active())
+	story_practice = mode == "training" and opts.get("story_practice") == true and opts.get("role", "local") == "local" and not Net.active() and "story" not in evo_off
+	evolution = (mode == "campaign" and opts.get("evolution") == true) or story_practice
+	if story_practice:
+		story_phase = clampi(int(opts.get("story_phase", 1)), 1, 3)
+	elif evo_feature("story"):
+		story_lesson = StoryLesson.new()
+	if evo_feature("skills"):
+		evo_skill_loadouts = opts.get("evo_skill_loadouts", {}).duplicate(true)
+		evo_skill_roster = opts.get("evo_skill_roster", {}).duplicate(true)
+		evo_skill_run = int(opts.get("evo_skill_run", 0))
+		evo_skill_revision = int(opts.get("evo_skill_revision", 0))
+	evolution_bout = clampi(int(opts.get("bout", 0)) if int(opts.get("bout", 0)) > 0 else stage, 1, Ladder.BOUTS.size())
+	party_rules = evolution or (mode == "yard" and opts.get("evolution") == true)
+	result_id = String(opts.get("result_id", ""))
 	coop = bool(opts.get("coop", false))
-	lap = maxi(1, int(opts.get("lap", Save.get_value("coop_lap" if coop else "lap", 1)))) if mode == "campaign" else 1
+	lap = maxi(1, int(opts.get("lap", Save.get_value("coop_lap" if coop else "lap", 1)))) if mode == "campaign" or story_practice else 1
 	role = opts.get("role", "local")
 	crowned = String(opts.get("crowned", "")) if role != "guest" else ""
 	training = opts.get("training", {})
@@ -357,7 +405,12 @@ func _setup(opts: Dictionary) -> void:
 	add_child(arena)
 	# (The arena: the one the start names, a map for a campaign bout whose ladder entry names one, the colosseum otherwise; a map under its own sky.)
 	var arena_id := arena_for(mode, opts.get("arena", campaign_arena(stage, int(opts.get("bout", 0))) if mode == "campaign" and role != "guest" else ArenaMap.COLOSSEUM))
+	if evolution and not evo_feature("arenas") and ArenaMap.is_evolution(arena_id):
+		arena_id = ArenaMap.COLOSSEUM
 	arena.build(arena_id, not headless, ArenaMap.sky_of(arena_id, str(opts.get("sky", "noon"))) if ArenaMap.has(arena_id) else str(opts.get("sky", "noon")))
+	pace.ring = evo_feature("ring") and opts.get("ring") == true and not opts.get("crowd", false) and Pace.can_offer(stage, {"kind": "ladder", "arena": arena_id})
+	if pace.ring and not headless:
+		pace.draw_ring(arena)
 	combat = Combat.new()
 	add_child(combat)
 	social = Social.new(self)
@@ -389,6 +442,8 @@ func _setup(opts: Dictionary) -> void:
 	if not opts.has("decrees") and role != "guest" and decree_n > 0 and (mode == "ffa" or opts.get("decree_setting", "sometimes") != "off"):
 		ids = Decrees.roll(1.0 if mode == "ffa" or opts.get("decree_setting") == "always" else 0.6, decree_n, rng).map(func(d): return d.id)
 	decrees = ids.map(func(i): return Decrees.by_id(str(i))).filter(func(d): return not d.is_empty())
+	if pace.ring:
+		decrees = decrees.filter(func(d): return Decrees.combine([d]).hazards.is_empty())
 	dec = Decrees.combine(decrees)
 	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, dec.gravity)
 	if dec.timeScale != 1.0:
@@ -397,7 +452,11 @@ func _setup(opts: Dictionary) -> void:
 	var hspecs: Array = opts.get("hazards", [])
 	if not opts.has("hazards") and not dec.hazards.is_empty():
 		hspecs = Hazards.random_specs(dec.hazards, rng)
-	if ArenaMap.has(arena.theme):   # (a map's own traps run on it all the bout: the guests are told them with the start)
+	if pace.ring:
+		hspecs = []
+	elif ArenaMap.is_evolution(arena.theme):
+		hspecs = []  # Campaign terrain warnings have their own single-event schedule.
+	elif ArenaMap.has(arena.theme):   # (a map's own traps run on it all the bout: the guests are told them with the start)
 		hspecs = hspecs + ArenaMap.hazards_of(arena.theme)
 	hazards.build(hspecs)
 	hazard_specs = hspecs
@@ -405,10 +464,18 @@ func _setup(opts: Dictionary) -> void:
 	_map_id = arena.theme if ArenaMap.has(arena.theme) else ""
 	# The map's props that can be broken: the host's blows on them are told to the guests (a guest breaks nothing by himself: Combat is off for him), and which are gone is kept for one who comes late.
 	props_gone = []
+	if evolution and not evo_feature("terrain") and arena.has_meta("evolution_terrain"):
+		arena.remove_meta("evolution_terrain")
+		for b in ArenaMap.breakables_of(arena):
+			(b as Breakable).diagnostic_fixed = true
+	_evolution_terrain = arena.get_meta("evolution_terrain") if arena.has_meta("evolution_terrain") else null
+	_evolution_sections.clear()
 	if role != "guest":
 		for b in ArenaMap.breakables_of(arena):
 			(b as Breakable).hit.connect(_on_prop_hit)
 			(b as Breakable).broke.connect(_on_prop_broke)
+			if b.has_meta("map_fall"):
+				(b as Breakable).map_fall = _request_evolution_fall
 	if bool(opts.get("props", false)) and role != "guest" and not NO_PROP_MODES.has(mode) and not bool(opts.get("tutorial", false)) and not attract:
 		_spawn_props()
 	lion_t = 5.0 if dec.lions else -1.0
@@ -442,11 +509,13 @@ func _setup(opts: Dictionary) -> void:
 		return
 	# Players: the local one, then a fighter for every friend in the room.
 	var lo: Dictionary = opts.get("loadout", {"main": "gladius", "off": "roundShield"})
-	var campaign := mode == "campaign"
+	var campaign := mode == "campaign" or story_practice
 	# (Where they come in: on a map the west gate's places, the first the host's own; in the colosseum where they always stood, south of the middle, the friends in a row beside him.)
 	var my_at := map_place("a", 0) if on_map() else Vector3(0, 0, -6)
 	me = spawn_fighter({"kind": "local", "name": opts.get("name", "Gladiator"), "loadout": lo, "team": 0, "pos": my_at, "yaw": ArenaMap.face_middle(my_at) if on_map() else 0.0, "worn": opts.get("worn", {}), "skin": opts.get("skin"), "build": opts.get("build", ""), "color": opts.get("color"), "mods": opts.get("mods", {}), "body": Body.sanitize(opts.get("body", {})) if campaign or mode == "yard" else null})
 	me.inventory = opts.get("inventory", {})
+	if story_lesson:
+		story_lesson.remember(me.spec, me.inventory, evo_skill_loadouts.get(1, {}))
 	# The yard with a screen: the friends' men are built over the frames that follow its start, not all before its first frame (the user's record: "match setup: yard as host,
 	# 8 men in 1484 ms", a stop of 1.6 s); the host's own man is in at once. Each is in the place he would have had (the host's man first, then the friends in order) and has his kit
 	# when he is in, and the boards by the gate are written again for the party when the last is. Without a screen, and in a fight, every man is built in the frame that asks, as before.
@@ -480,6 +549,11 @@ func _setup(opts: Dictionary) -> void:
 	if mode == "campaign":
 		# (The bout chosen at the gate: the ladder's own, another of its stretch, the crowd's fight.)
 		stage_info = Data.stage(stage, players_count, int(opts.get("bout", 0)), bool(opts.get("crowd", false)))
+		if evo_feature("story"):
+			CampaignStory.place(stage_info, CampaignStory.rival_for(stage, evolution_bout, coop))
+		if pace.ring:
+			for player in humans():
+				pace.eligible[player.id] = true
 		_spawn_round(0)
 		if stage_info.get("duel", false):
 			var first: Array = stage_info.get("rounds", [[]])[0]
@@ -487,6 +561,10 @@ func _setup(opts: Dictionary) -> void:
 			_banner(stage_info.get("title", Loc.t("Bout %d") % stage), Loc.t(sub) % stage_info.get("foe_name", Loc.t("your opponent")))
 		else:
 			_banner(stage_info.get("title", Loc.t("Stage %d") % stage), "Round 1 of 3")
+	elif story_practice:
+		stage_info = Data.stage(stage, clampi(int(opts.get("story_players", 1)), 1, 4), evolution_bout, bool(opts.get("crowd", false)))
+		_spawn_round(0)
+		_banner("Practice", "No rewards or lasting injuries")
 	elif mode == "training":
 		_spawn_training()
 		if opts.get("tutorial", false):
@@ -542,8 +620,20 @@ func _spawn_props() -> void:
 ## A blow on a prop of the map (Breakable.hit, the host's or a lone game's): the guests are told it, with whether the prop went of it, and do the same to theirs (Breakable.told).
 const PROP_J_MAX := 2000.0
 func _on_prop_hit(prop: Breakable, at: Vector3, J: float, dir: Vector3) -> void:
+	if prop.has_meta("map_sectional"):
+		var row := prop.map_state()
+		_evolution_sections[prop.pid] = row
+		evolution_map_publish({"k": "section", "map": _map_id, "row": row})
+		return
 	if role == "host":
 		Net.send_all("mapb", prop_row(prop, at, J, dir))
+
+func evolution_map_publish(data: Dictionary) -> void:
+	if role == "host":
+		Net.send_all("mapb", data)
+
+func _request_evolution_fall(prop: Breakable, dir: Vector3) -> bool:
+	return _evolution_terrain != null and _evolution_terrain.request_fall(self, prop, dir)
 
 ## The host's word of a blow on a prop, as it is sent: [its number, where (x, y, z), how hard, the way it went (x, y, z), whether the prop went of it].
 static func prop_row(prop: Breakable, at: Vector3, J: float, dir: Vector3) -> Array:
@@ -555,6 +645,14 @@ func _on_prop_broke(prop: Breakable) -> void:
 
 ## A guest's: the host's word of a blow on a prop ("mapb": [number, where x y z, how hard, the way x y z, gone]), made safe; and of the props gone before he came ("mapb_all": numbers).
 func _guest_prop(data) -> void:
+	if data is Dictionary:
+		if _evolution_terrain == null or data.get("map") != _map_id:
+			return
+		match data.get("k"):
+			"section": _guest_section(data.get("row"))
+			"terrain": _evolution_terrain.apply_packet(self, data)
+			"forest_cue": _evolution_terrain.forest_cue(self, data.get("p"))
+		return
 	if not (data is Array) or (data as Array).size() < 9:
 		return
 	for k in 8:
@@ -569,6 +667,15 @@ func _guest_prop(data) -> void:
 	b.told(at, clampf(float(data[4]), 0.0, PROP_J_MAX), dir, data[8] is bool and data[8])
 
 func _guest_props_gone(data) -> void:
+	if data is Dictionary:
+		if _evolution_terrain == null or data.get("map") != _map_id:
+			return
+		if data.get("terrain") is Dictionary:
+			_evolution_terrain.apply_packet(self, data.terrain, false)
+		if data.get("sections") is Array:
+			for row in data.sections.slice(0, 16):
+				_guest_section(row)
+		return
 	if not (data is Array):
 		return
 	for v in (data as Array).slice(0, 256):
@@ -576,6 +683,13 @@ func _guest_props_gone(data) -> void:
 			var b := ArenaMap.breakable(arena, int(v))
 			if b != null:
 				b.away()
+
+func _guest_section(row) -> void:
+	if not row is Array or row.size() != 5 or not row[0] is int:
+		return
+	var b := ArenaMap.breakable(arena, row[0])
+	if b != null:
+		b.apply_map_state(row)
 
 ## Whether the bout is fought on a map with places of its own to come in at (ArenaMap `spawn`): the Temple Court, the Hippodrome. Not the colosseum's round.
 func on_map() -> bool:
@@ -959,6 +1073,8 @@ func _fighter_in(f: Fighter, spec: Dictionary) -> Dictionary:
 		spec["wreath"] = true
 	if spec.get("wreath") is bool and bool(spec.wreath):
 		f.set_wreath(true)
+	if spec.get("rival", false):
+		CampaignStory.add_scar(f)
 	if spec.kind == "bot":
 		f.foe_dmg = clampf(float(spec.get("foe_dmg", 1.0)), 1.0, 3.0)   # (a party's foe lands harder: Data.duel)
 	var e := {"id": spec.get("id", next_id), "f": f, "kind": spec.kind, "team": spec.team, "peer": spec.get("peer", -1), "boss": spec.get("boss", false), "spec": spec}
@@ -1079,6 +1195,8 @@ func _beast_in(b: Beast, spec: Dictionary) -> Dictionary:
 		feed.emit(("%s beats its chest and roars!" if bb.species == "gorilla" else ("%s raises its spiked tail!" if bb.species == "manticore" else "%s trumpets and charges!")) % bb.display_name)
 	b.on_thump = func(bb):
 		sfx("thump", bb.torso.global_position, 1.0)
+	if _evolution_terrain != null and b.torso.half_ext.x <= 0.6:
+		b.map_route = _evolution_beast_route
 	if role == "guest":
 		b.make_puppet()
 	# A party's bout (Data.duel): a boss tougher and stronger for each friend, and every foe's blows harder and wits keener (a beast's skill is how soon it strikes again).
@@ -1094,13 +1212,24 @@ func _beast_in(b: Beast, spec: Dictionary) -> Dictionary:
 	_register(e)
 	return e
 
+func _evolution_beast_route(from: Vector3, destination: Vector3) -> Vector3:
+	return ArenaMap.way(_map_id, _map_obs, from, destination)
+
 func _register(e: Dictionary) -> void:
 	entities.append(e)
 	combat.fighters.append(e.f)
+	if e.kind == "beast" and evo_feature("injuries") and mode == "campaign" and e.team == ENEMY_TEAM and role != "guest" and not e.get("harmless", false):
+		e.f.campaign_injury = true
+	if role != "guest" and e.kind in ["local", "remote"]:
+		e.f.story_block_active = evolution
+		var peer: int = 1 if e.kind == "local" else int(e.peer)
+		e.f.configure_evolution_skills(evo_skill_loadouts.get(peer, {}))
 	# Register by role, not size. Hunt and Circus can have several enemies
 	# of the very same species, only one of them a boss.
 	if e.kind in ["bot", "beast"] and (e.boss or e.spec.get("practice_boss", false)):
-		e.f.boss_phase = 1
+		e.f.boss_phase = story_phase if story_practice else 1
+		if story_practice:
+			e.f.blood = StoryLesson.LIFE[story_phase]
 		e.f.boss_key = String(e.spec.get("beast", e.spec.get("boss_key", "")))
 		if role != "guest":
 			e.f.boss_warning.connect(_boss_warning)
@@ -1163,12 +1292,16 @@ static func clean_worn(raw) -> Dictionary:
 func add_peer(id: int, p: Dictionary) -> void:
 	if role != "host":
 		return
-	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
+	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
 		"arena": ArenaMap.clean_choice(_map_id), "sky": arena.time_of_day})
+	if evolution:
+		Net.send_to(id, "fstat", fight_status().left(120))
 	for e in entities:
 		if is_instance_valid(e.f):
 			Net.send_to(id, "spawn", _spawn_msg(e))
-	if not props_gone.is_empty():
+	if _evolution_terrain != null:
+		Net.send_to(id, "mapb_all", {"map": _map_id, "sections": _evolution_sections.values(), "terrain": _evolution_terrain.packet()})
+	elif not props_gone.is_empty():
 		Net.send_to(id, "mapb_all", props_gone)
 	var join_at := map_place("a", entities.size() + _joining) if on_map() else Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6)
 	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": join_at, "yaw": ArenaMap.face_middle(join_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
@@ -1201,6 +1334,9 @@ func _send_yard_next() -> void:
 		# (And the fights themselves, for a guest's gate screen to show: none at the demo's end.)
 		var cs := int(Save.get_value("coop_stage", 1))
 		var g := {"s": cs, "l": int(Save.get_value("coop_lap", 1)), "b": [] if Edition.demo_over(cs) else GateChoice.now(true).map(func(o): return [int(o.bout), String(o.kind)] + ([String(o.arena)] if o.has("arena") else []))}
+		if party_rules and not g.b.is_empty():
+			g.extra = GateChoice.preview_extra(GateChoice.now(true))
+			g.upcoming = yard.boss_preview
 		Net.send_all("yard_next", {"t": yard.next_text, "o": yard.board_texts_now, "g": g})
 
 ## A guest who left: his fighter goes, here and on every guest's screen.
@@ -1293,20 +1429,24 @@ static func ladder_skill(st: int) -> float:
 func _late_specs(list: Array) -> Array:
 	var out := []
 	for i in list.size():
-		out.append(enemy_spec(list[i], 2 * i + 1, 2 * (i + 1)))
+		var spec := enemy_spec(list[i], 2 * i + 1, 2 * (i + 1))
+		if evolution and i == 0 and int(stage_info.get("bout", -1)) == 10 and list[i].get("e") == "mimic":
+			spec["tactical_assassin"] = true
+		out.append(spec)
 	return out
 
 ## The foes of a campaign bout as the fight will bring them (the gate's cards stand them up:
 ## GateScreen), drawn as setup and _spawn_round draw them for a bout nobody seeded: the first wave,
 ## then the second. Each {"spec", "slot": his place among the fighters (a man's face is drawn from
 ## his name and it), "late": of the second wave}.
-static func bout_foes(st: int, players: int, bout: int, crowd: bool, lap_ := 1) -> Array:
+static func bout_foes(st: int, players: int, bout: int, crowd: bool, lap_ := 1, rival := {}) -> Array:
 	var m := Match.new()
 	m.mode = "campaign"
 	m.stage = st
 	m.lap = maxi(1, lap_)
 	m.rng.seed = st * 1009 + 7
 	var info := Data.stage(st, players, bout, crowd)
+	CampaignStory.place(info, rival)
 	var rounds: Array = info.get("rounds", [])
 	var first: Array = rounds[0] if not rounds.is_empty() else []
 	var out := []
@@ -1320,6 +1460,7 @@ static func bout_foes(st: int, players: int, bout: int, crowd: bool, lap_ := 1) 
 	return out
 
 func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
+	var on_ladder := mode == "campaign" or story_practice
 	var gx := 1.0 if i % 2 == 0 else -1.0
 	var row := i / 2
 	var big: bool = en.has("beast") or en.get("boss", false)
@@ -1342,11 +1483,11 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 	var off: Dictionary = temper(Data.preset(lo.off), g.get("temper")) if lo.get("off") else {}
 	# Later in the campaign foes come with coated weapons; the fire-thrower's always burns.
 	var coat := "fire" if en.get("e", "") == "pyro" else ""
-	if coat == "" and mode == "campaign" and stage >= 12 and rng.randf() < clampf((stage - 10) * 0.025, 0.0, 0.45):
+	if coat == "" and on_ladder and stage >= 12 and rng.randf() < clampf((stage - 10) * 0.025, 0.0, 0.45):
 		coat = Arms.COATINGS[rng.randi_range(0, Arms.COATINGS.size() - 1)]
 	# A boss of men late in the campaign comes better armed than the bosses before him: steel on
 	# him where they wore bronze and iron, and his weapon coated with his own.
-	var returning: bool = en.get("boss", false) and mode == "campaign" and stage > int(Data.campaign.get("bosses", []).size()) * int(Data.campaign.get("bossEvery", 4))
+	var returning: bool = en.get("boss", false) and on_ladder and stage > int(Data.campaign.get("bosses", []).size()) * int(Data.campaign.get("bossEvery", 4))
 	if returning:
 		coat = RETURN_COAT.get(String(en.get("e", "")), "fire")
 	# (Coatings are no longer sold at the smith, so Arms.can_upgrade says no to one; a foe's
@@ -1357,7 +1498,7 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 	if en.get("loadout") is String and en.loadout != "":
 		main = Data.preset(en.loadout)
 		off = {}
-	var ladder: bool = mode == "campaign" and not en.get("boss", false) and not (en.get("loadout") is String and en.loadout != "")
+	var ladder: bool = on_ladder and not en.get("boss", false) and not (en.get("loadout") is String and en.loadout != "")
 	# (An archer keeps his bow: the bout's weapon put in his hands, a Bowman came at a man with a
 	# mace, user.)
 	var shooter: bool = String(t.get("personality", "")) == "archer" or main.has("shoots")
@@ -1396,7 +1537,7 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 		mods[k] = en.mods[k]
 	# A gladiator of the campaign (a man: not a boss, a giant or a beast) grows with the bout in every ability the trainer teaches: the data gave his toughness and strength, Training.foe_mods
 	# gives the other four. By the bout only: what the man he fights has been taught does not enter into it.
-	if mode == "campaign" and not en.get("boss", false) and float(mods.get("bodyScale", 1.0)) <= 1.3:
+	if on_ladder and not en.get("boss", false) and float(mods.get("bodyScale", 1.0)) <= 1.3:
 		var grown := Training.foe_mods(stage)
 		for k in grown:
 			mods[k] = float(mods.get(k, 1.0)) * float(grown[k])
@@ -1410,8 +1551,16 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 	var spec := {"kind": "bot", "name": nm, "loadout": {"main": main, "off": off, "armor": armor}, "team": ENEMY_TEAM, "pos": pos, "yaw": atan2(-pos.x, -pos.z), "mods": mods,
 		"personality": t.get("personality", "standard"), "diff": float(t.get("diff", 0.8)) * float(g.get("diff", 1.0)) * (ladder_skill(stage) if ladder else 1.0) * float(en.get("party_skill", 1.0)), "color": t.get("color"), "boss": en.get("boss", false),
 		"foe_dmg": float(en.get("party_dmg", 1.0))}
+	if evolution and mode == "campaign":
+		spec["tactical_kind"] = String(en.get("e", "recruit"))
 	if en.get("practice_boss", false):
 		spec["practice_boss"] = true
+	if evo_feature("story") and CampaignStory.ordinary(en):
+		spec["story_kind"] = String(en.e)
+	if en.get("rival") is Dictionary:
+		spec["name"] = en.rival.name
+		spec["slot"] = int(en.rival.slot)
+		spec["rival"] = true
 	if spec.boss or spec.get("practice_boss", false):
 		spec["boss_key"] = String(en.get("e", "recruit"))
 	# The giants of myth look the part (MonsterLook): one eye, a bull's head, tusks, a crown.
@@ -1450,6 +1599,9 @@ func _spawn_round(r: int) -> void:
 	late_wave = stage_info.get("late", []).duplicate(true) if r == 0 else []
 	late_specs = _late_specs(late_wave)
 	late_at = time + Ladder.LATE_AFTER
+	if evo_feature("waves") and not late_wave.is_empty():
+		pace.begin(evolution_bout, time)
+		late_at = pace.deadline
 
 ## The bout's second wave (Ladder "late"): through the other gate, LATE_AFTER seconds in or as
 ## soon as the first wave is down, the horn and the feed its only warning (the board by the
@@ -1457,8 +1609,13 @@ func _spawn_round(r: int) -> void:
 func _spawn_late() -> void:
 	var list := late_wave
 	var specs := late_specs if late_specs.size() == list.size() else _late_specs(list)
-	late_wave = []
-	late_specs = []
+	var n := pace.take(time, list.size()) if evo_feature("waves") else list.size()
+	late_wave = list.slice(n)
+	late_specs = specs.slice(n)
+	list = list.slice(0, n)
+	specs = specs.slice(0, n)
+	if evo_feature("waves"):
+		late_at = pace.deadline
 	# (In the middle of the fight: over the frames that follow, bring_in.)
 	bring_in(specs)
 	if arena and arena.has_method("open_gate"):
@@ -1632,7 +1789,7 @@ static func dss(n: Node3D) -> PhysicsDirectSpaceState3D:
 ## reaching for a weapon or wrenching one free, a grip or a swap asked for, something readied to throw, a net on him, a fall, a death near. And not in his first second (the tables
 ## that are filled at a first use are filled on the main thread).
 func _threadable(f, inp: Dictionary) -> bool:
-	if not (f is Fighter) or f is Beast or not f.alive or f.state != "stand" or f.limp or f.time < 1.0 or f.blood < 25.0:
+	if not (f is Fighter) or f is Beast or f.evo_skills != null or not f.alive or f.state != "stand" or f.limp or f.time < 1.0 or f.blood < 25.0:
 		return false
 	if f.reach.R != null or f.reach.L != null or f.held_item != null or f.throw_anim != null or f.net_timer > 0.0 or f.stowed.R != null or f.stowed.L != null:
 		return false
@@ -1664,11 +1821,67 @@ func _run_jobs(dt: float) -> void:
 		PhysicsServer3D.get_process_info(PhysicsServer3D.INFO_ACTIVE_OBJECTS)
 	_jobs.clear()
 
+func _evo_skill_nearby(f, input_: Dictionary) -> void:
+	var runtime = f.evo_skills
+	var at: Vector3 = f.torso.global_position
+	runtime.near_foe = false
+	runtime.cover = players_count == 1 and f.vitality() < 0.5
+	runtime.has_approach = false
+	var closest := INF
+	var needs_approach: bool = runtime.ranks.has("approach") and input_.get("sprint", false)
+	for e in entities:
+		var other = e.f
+		if not is_instance_valid(other) or not other.alive or other == f:
+			continue
+		var point: Vector3 = other.torso.global_position
+		var dist := point.distance_squared_to(at)
+		if other.team == f.team:
+			if players_count > 1 and runtime.ranks.has("cover") and dist <= 9.0 and other.player and other.vitality() < 0.5:
+				runtime.cover = true
+			continue
+		if e.get("beaten", false) or e.get("harmless", false) or other.is_beaten() or yielded_out(e):
+			continue
+		runtime.near_foe = runtime.near_foe or dist < 16.0
+		if not needs_approach or dist <= 25.0 or dist >= closest or not (other is Beast or e.get("boss", false)):
+			continue
+		var origin: Vector3 = f.head.global_position
+		var ray := PhysicsRayQueryParameters3D.create(origin, point, VoxelPart.LAYER_WORLD)
+		if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			closest = dist
+			runtime.has_approach = true
+			runtime.approach_at = point
+
+## A participant returning on a new connection resumes the original match slot and ranks.
+## A new guest has no original slot, so cannot add a reward candidate mid-bout.
+func evo_skill_resume(peer: int, player: String) -> void:
+	for old in evo_skill_roster.keys():
+		if int(old) == 1 or evo_skill_roster[old] != player:
+			continue
+		if int(old) != peer:
+			evo_skill_roster[peer] = player
+			evo_skill_roster.erase(old)
+			evo_skill_loadouts[peer] = evo_skill_loadouts.get(old, {})
+			evo_skill_loadouts.erase(old)
+			for e in humans():
+				if e.kind == "remote" and int(e.peer) == peer:
+					e.f.configure_evolution_skills(evo_skill_loadouts[peer])
+		return
+
+func _evo_skill_participation(e: Dictionary) -> void:
+	if not evolution or e.kind not in ["local", "remote"]:
+		return
+	var peer: int = 1 if e.kind == "local" else int(e.peer)
+	var player: String = evo_skill_roster.get(peer, "")
+	if not player.is_empty():
+		evo_skill_participated[player] = true
+
 func _physics_process(dt: float) -> void:
 	if social == null:
 		return   # not set up (a Match made only to read its tables)
 	if hold:
 		PhysicsServer3D.set_active(false)   # (the start waits for everyone: nothing of the game is asked, and nothing wakes the world, a pause menu's closing included)
+		return
+	if presentation and presentation.preflight(dt):
 		return
 	time += dt
 	dead_t = (dead_t + dt) if (me != null and is_instance_valid(me.f) and not me.f.alive) else 0.0
@@ -1708,6 +1921,8 @@ func _physics_process(dt: float) -> void:
 		_send_guest_input(dt)
 		_drive_puppets()
 		_predict_own(dt)
+		if _evolution_terrain != null:
+			ArenaMap.tick(self, dt)
 		if yard:
 			yard.update(dt, last_local_inp)
 		if modes:
@@ -1718,12 +1933,24 @@ func _physics_process(dt: float) -> void:
 		local_inp = input.sample(dt)
 	_fair_update(dt)
 	_roster_begin()
+	var tactical_bout := evolution and mode == "campaign" and not attract and not over and (not modes or not modes.frozen())
+	var tactics_running := tactical_bout and evo_feature("ai")
+	var injury_running := tactical_bout and evo_feature("injuries")
+	if tactics_running or injury_running:
+		if enemy_tactics == null:
+			enemy_tactics = ENEMY_TACTICS.new(self)
+		if tactics_running:
+			enemy_tactics.tick(time, stage, entities)
+		else:
+			enemy_tactics.now = time
 	if Fighter.lying_ground_on and tick % 4 == 0:
 		_pass_lying()
 	for e in entities:
 		var f = e.f
 		if not is_instance_valid(f):
 			continue
+		if _evolution_terrain != null and f.alive:
+			_evolution_terrain.update_actor(f)
 		if f.boss_phase > 0 and f.boss_step(dt):
 			_boss_phase_fx(f)
 		# The dead at rest are seen to now and then, not every step: each body lying still cost
@@ -1774,7 +2001,8 @@ func _physics_process(dt: float) -> void:
 			"bot" when not f.alive:
 				pass   # the dead think no more (whatever a bot chose, his body takes no orders now)
 			"bot":
-				var tgt = nearest_enemy(e, true)
+				var directed := tactics_running and enemy_tactics.eligible(e)
+				var tgt = nearest_enemy(e, true, enemy_tactics if directed else null)
 				var mt = e.get("manual_target")
 				if mt != null and is_instance_valid(mt.f) and mt.f.alive and mt.team != e.team:   # (the man a bot was set on may have been taken off the sand since)
 					tgt = mt
@@ -1782,7 +2010,13 @@ func _physics_process(dt: float) -> void:
 					var d: Vector3 = tgt.f.torso.global_position - f.torso.global_position
 					f.yaw = atan2(d.x, d.z)
 					f.gaze = tgt.f.head.global_position
-				inp = e.bot.update(dt, tgt.f if tgt else null, _world_of(e))
+				if directed:
+					enemy_tactics.observe_target(e, tgt)
+				var adjusts_injury := injury_running and enemy_tactics.eligible(e)
+				var bot_world: Dictionary = _tactical_world(e, directed, adjusts_injury) if directed or adjusts_injury else _world_of(e)
+				if directed and evo_feature("models"):
+					RoleCostume.set_markers(f, RoleCostume.from_order(bot_world.order, e.bot.p.get("ability", "") == "heal"))
+				inp = e.bot.update(dt, tgt.f if tgt else null, bot_world)
 				if e.get("training", "fights") != "fights":
 					inp = _training_calm(e, inp, tgt)
 				# The Cyclops blinded bellows and roars every few seconds as he lashes about.
@@ -1791,7 +2025,13 @@ func _physics_process(dt: float) -> void:
 					f.set_meta("rage_gap", rng.randf_range(2.2, 4.2))
 					say(f, "scream", 1.4, "rampage")
 			"beast":
-				var tb = nearest_enemy(e, true)
+				var directed := tactics_running and enemy_tactics.eligible(e)
+				var tb = nearest_enemy(e, true, enemy_tactics if directed else null)
+				if directed:
+					enemy_tactics.observe_target(e, tb)
+					f.set_campaign_order(enemy_tactics.order_for(e), enemy_tactics.begin.bind(e))
+				elif f.campaign_active():
+					f.set_campaign_order({}, Callable())
 				f.target = tb.f if tb else null
 				if e.get("training", "fights") != "fights":
 					f.target = null   # a beast told not to fight stands its ground
@@ -1819,6 +2059,10 @@ func _physics_process(dt: float) -> void:
 		if inp.get("faceAt") is Vector3:
 			var fd: Vector3 = inp.faceAt - f.torso.global_position
 			f.yaw = atan2(fd.x, fd.z)
+		if evolution and e.kind in ["local", "remote"] and (absf(float(inp.get("mx", 0.0))) + absf(float(inp.get("mz", 0.0))) > 0.05 or not Fighter.orders_quiet(inp)):
+			_evo_skill_participation(e)
+		if f.evo_skills != null and tick % 3 == 0:
+			_evo_skill_nearby(f, inp)
 		if e.kind == "beast":
 			f.control(dt)   # (a beast's control stays on the main thread: _threadable is the men's)
 		else:
@@ -2439,6 +2683,19 @@ func _world_of(e: Dictionary) -> Dictionary:
 			allies.append(o.f)
 	return {"loose": combat.loose_weapons, "allies": allies, "obstacles": _map_obs, "map": _map_id, "hazards": hazards}
 
+const ENEMY_TACTICS = preload("res://scripts/units/enemy_tactics.gd")
+const RoleCostume := preload("res://scripts/fighter/role_costume.gd")
+var enemy_tactics: ENEMY_TACTICS
+
+func _tactical_world(e: Dictionary, coordinated := true, adjusts_injury := true) -> Dictionary:
+	var world := _world_of(e).duplicate()
+	world.tactics = enemy_tactics
+	world.entity = e
+	world.order = enemy_tactics.order_for(e)
+	world.coordinated = coordinated
+	world.adjusts_injury = adjusts_injury
+	return world
+
 ## Something burning or eating into one of his parts (fire, acid): Fire.tick has work there.
 static func _any_spots(f) -> bool:
 	for p in f.parts:
@@ -2665,11 +2922,38 @@ func _guest_round_replay(data: Dictionary) -> void:
 		await killcam.play(func(): pass)
 	killcam.reset()
 
+## The host already saved the bout. Keep the guest's result before any replay or next run.
+func guest_evo_result(data: Dictionary) -> void:
+	if role != "guest" or mode != "campaign" or not evolution or result_id.is_empty() or data.get("id") != result_id or over or not _guest_result.is_empty():
+		return
+	if data.get("failed") == true:
+		over = true
+		finished.emit({"_save_failed": true})
+		return
+	_guest_result = {"won": data.get("won") == true, "stage": stage, "bout": evolution_bout, "pay": clampi(int(Net.num(data.get("pay"))), 0, 999999),
+		"fell": data.get("fell") == true, "story": StoryLesson.clean(data.get("story"))}
+	if data.get("gear") is Dictionary:
+		_guest_result["guest_gear"] = data.gear
+	if data.get("skills") is Dictionary:
+		_guest_result["skills"] = data.skills
+	var restore = data.get("restore")
+	if restore is Array and restore.size() == 3:
+		_guest_result["checkpoint_restore"] = restore.map(func(value): return int(Net.num(value)))
+	campaign_decided.emit(_guest_result)
+	if _guest_result.get("_save_failed", false):
+		over = true
+		finished.emit(_guest_result)
+
 ## The end of the fight on a guest: his own kill cam's best kill, then the result.
 func guest_end(data: Dictionary) -> void:
 	if over:
 		return
+	var settled := evolution and mode == "campaign"
+	if settled and (data.get("result_id") != result_id or _guest_result.is_empty()):
+		return
 	over = true
+	if presentation:
+		presentation.finish(bool(data.get("won", false)))
 	if Sfx.music and not headless:
 		Sfx.music.set_state("victory" if bool(data.get("won", false)) else "defeat")
 	banner.emit(str(data.get("text", "")), str(data.get("sub", "")))
@@ -2685,9 +2969,12 @@ func guest_end(data: Dictionary) -> void:
 		if show:
 			await killcam.play(func(): pass)
 	# (Dead on the sand as the bout ended: carried off it, if the party won.)
-	var gr := {"won": bool(data.get("won", false)), "stage": stage, "pay": int(data.get("pay", 0)), "fell": me != null and is_instance_valid(me.f) and not me.f.alive}
+	var gr := _guest_result if settled else {"won": bool(data.get("won", false)), "stage": stage, "pay": int(data.get("pay", 0)), "fell": me != null and is_instance_valid(me.f) and not me.f.alive}
 	if data.get("report") is Dictionary:
 		gr["report"] = BoutReport.clean(data.report)   # (the host's report of the bout: made safe)
+	if story_lesson and not settled:
+		gr["bout"] = evolution_bout
+		gr["story"] = StoryLesson.clean(data.story.get(str(Net.my_id()))) if data.get("story") is Dictionary else {}
 	finished.emit(gr)
 
 ## The host's messages that name a fighter by his id (kept for one not built yet: guest_spawn).
@@ -2712,6 +2999,11 @@ func guest_message(type: String, data) -> void:
 					var bits := prt.break_bone_out(at, clampf(float(data.get("r", 0.0)), 0.0, 0.5))
 					if not bits.is_empty():
 						Chunk.spawn(prt, bits, Vector3.DOWN)
+		"wave_flag":
+			if evolution and not headless and data is Array and data.size() == 2:
+				var at := Vector3(Net.num(data[0]), 0.0, Net.num(data[1]))
+				if at.is_finite() and at.length() <= 50.0:
+					Pace.wave_flag(arena, at)
 		"yard_next":
 			if yard and data is Dictionary:
 				# (Three fights at most, six short lines each: set_boards cuts what is longer.)
@@ -2720,12 +3012,16 @@ func guest_message(type: String, data) -> void:
 				else:
 					yard.set_next(str(data.get("t", "")))
 				yard.gate_info = YardPlay.clean_gate(data.get("g"))
+				var upcoming := int(Net.num(data.g.get("upcoming", 0))) if data.get("g") is Dictionary else 0
+				yard.boss_preview = upcoming if party_rules and upcoming >= 1 and upcoming <= Ladder.BOUTS.size() and GateChoice.boss_bout(upcoming) else 0
 		"teams":
 			if yard:
 				yard.take_teams(data)
 		"fstat":
 			if data is String:
 				fstat = data.left(120)
+				if evolution and is_instance_valid(pace.marker):
+					pace.marker.visible = fstat.begins_with("◆") or fstat.begins_with("◇") or fstat.begins_with("✓")
 		"board":
 			# The scoreboard of a fight on a clock (the host's word, made safe: at most eight rows of a name and four small numbers).
 			if data is Array:
@@ -2962,6 +3258,9 @@ func guest_message(type: String, data) -> void:
 			if data is Dictionary and data.get("p") is Array and (data.p as Array).size() == 3:
 				var fp := Vector3(data.p[0], data.p[1], data.p[2])
 				match str(data.get("k")):
+					"entry", "entry_end", "danger", "rescue":
+						if presentation:
+							presentation.receive(data, fp)
 					"boss_warn":
 						sfx("boss_warn", fp)
 					"boss_impact":
@@ -3064,7 +3363,7 @@ func _roster_of(team, beast: bool) -> Array:
 		tab[team] = got
 	return got
 
-func nearest_enemy(e: Dictionary, blind := false):
+func nearest_enemy(e: Dictionary, blind := false, tactics: ENEMY_TACTICS = null, occupied := {}):
 	var best = null
 	var bd := INF
 	var p: Vector3 = e.f.torso.global_position
@@ -3095,6 +3394,8 @@ func nearest_enemy(e: Dictionary, blind := false):
 		cands = st.only
 	elif st != null:
 		return st
+	if tactics != null:
+		return tactics.target_for(e, cands) if occupied.is_empty() and tactics.order_for(e).has("target") else tactics.pick_target(e, cands, occupied)
 	for o in cands:
 		# (A statue is a target that does not fight: a living man within six metres more is looked to first. Nothing else left, it is smashed.)
 		var d := p.distance_to(o.f.torso.global_position) + (6.0 if o.f.petrified else 0.0)
@@ -3106,6 +3407,8 @@ func nearest_enemy(e: Dictionary, blind := false):
 ## What the match's leaving the world does: the time scale and the sun's gravity put back, a replay's pause let go (left in the middle of a replay, which pauses the game and lets go only at
 ## its end, the game would be frozen behind the menu).
 func _leave_world() -> void:
+	if is_instance_valid(presentation):
+		presentation.finish(false)
 	Engine.time_scale = 1.0
 	if hold:
 		hold = false   # (left before the game began: the world is woken and drawn again, the veil goes with the match)
@@ -3175,9 +3478,15 @@ func let_go() -> void:
 
 func sfx(kind: String, at: Vector3, gain := 1.0) -> void:
 	if Sfx and not headless:
-		Sfx.play(kind, at, gain)
+		if evo_feature("audio") and kind in ["step_wood", "step_fur"] and Sfx.campaign_clip(kind) != null:
+			Sfx.foley(kind, at, gain)
+		else:
+			Sfx.play("thud" if kind in ["step_wood", "step_fur"] else kind, at, gain)
 
 func _boss_warning(f: Fighter) -> void:
+	if presentation and evo_feature("audio"):
+		presentation.warning(f)
+		return
 	var at := f.torso.global_position
 	sfx("boss_warn", at)
 	_send_fx("boss_warn", at, 0, true)
@@ -3186,6 +3495,8 @@ func _boss_phase_fx(f: Fighter) -> void:
 	if headless or not f.alive:
 		return
 	var furious := f.boss_phase == 3
+	if presentation and evo_feature("audio"):
+		Sfx.priority(0.88)
 	sfx("boss_fury", f.torso.global_position, 1.0 if furious else 0.75)
 	# Highlight the actual injury. Never cut geometry, open another bleed,
 	# or paint a healthy limb just because the boss crossed a threshold.
@@ -3476,7 +3787,7 @@ func lodge_fx(what: String, at: Vector3, dir: Vector3) -> void:
 ## What a blow sounds like, as [kind, gain] pairs: steel skidding off a plate, the flat of a blade
 ## slapping flesh, a clean cut biting in, a stab, a knock; bone giving way under it and a plate
 ## ringing on top.
-const HIT_SOUNDS := ["scrape", "flat", "chop", "slash", "stab", "thud", "crunch", "clang"]
+const HIT_SOUNDS := ["step_wood", "step_fur", "scrape", "flat", "chop", "slash", "stab", "thud", "crunch", "clang"]
 static func hit_sounds(h: Dictionary) -> Array:
 	if h.get("blast", false):
 		return []
@@ -3650,9 +3961,39 @@ func _check_round(dt: float) -> void:
 	var alive_h := humans().filter(func(x): return not x.f.is_beaten() and x.f.dying <= 0.0 and not _unfit(x, dt))
 	_lift_tick(dt)
 	var alive_e := enemies().filter(func(x): return _boss_fights_on(x) or (not x.get("beaten", false) and not x.f.is_beaten() and not _unfit(x, dt) and not yielded_out(x)))
-	if role != "guest" and not late_wave.is_empty() and (time >= late_at or (alive_e.is_empty() and coming == 0)):   # (not while the first wave is still being brought in)
-		_spawn_late()
-		return
+	if evolution and pace.ring and pace.elapsed < Pace.WINDOW:
+		if not pace.court_fault and (not hazard_specs.is_empty() or (not headless and not is_instance_valid(pace.marker))):
+			pace.court_fault = true
+			push_warning("Centre unavailable after confirmation, preserving bonus on victory")
+		pace.advance(dt, alive_h.any(pace.in_ring))
+	if role != "guest" and not late_wave.is_empty() and (not evolution or not alive_h.is_empty()):
+		var cleared := alive_e.is_empty() and coming == 0
+		var due := time >= late_at or cleared
+		if evo_feature("waves"):
+			var hurt := false
+			if pace.pattern == "reactive" and not pace.alerted:
+				# Staged spawns are still inbound, not defeated. A dropped foe or a
+				# functional loss can trigger this even if others are still standing.
+				hurt = alive_e.size() + coming < stage_info.rounds[0].size() or alive_e.any(func(e): return e.f.vitality() <= 0.65)
+			var was_alerted := pace.alerted
+			due = pace.due(time, cleared, hurt)
+			late_at = pace.deadline
+			if pace.alerted and not was_alerted:
+				var at: Vector3 = late_specs[0].pos if not late_specs.is_empty() else Vector3(-Arena.RADIUS, 0, 0)
+				sfx("horn", at + Vector3.UP * 2.0, 0.45)
+				if not headless:
+					Pace.wave_flag(arena, at)
+				if role == "host":
+					Net.send_all("wave_flag", [at.x, at.z])
+				var warning := Loc.t("Reinforcements at the gate")
+				feed.emit(warning)
+				if role == "host":
+					Net.send_all("feed", warning)
+		if due and (not evo_feature("waves") or coming == 0):
+			_spawn_late()
+			return
+		if cleared:
+			return   # The warning interval and queued entries cannot count as a win.
 	# Once the round is called (every foe dead or out of it), a foe it counted beaten stays
 	# beaten: he does not get up and fight on after its kill cam. (Before that, a man who comes
 	# round gets up and fights again.)
@@ -3664,6 +4005,10 @@ func _check_round(dt: float) -> void:
 		if x.f.alive and not x.get("taped", false) and not alive_h.has(x) and not alive_e.has(x) and (x.team == ENEMY_TEAM or humans().has(x)):
 			x.taped = true
 			_tape_kill(x.f, "out")
+	if story_practice:
+		if alive_h.is_empty() or (alive_e.is_empty() and coming == 0):
+			_end(not alive_h.is_empty(), "Practice over", "No rewards or lasting injuries")
+		return
 	if mode == "training":
 		for e in enemies():
 			# (One who has given himself up is done with, as one who fell: the next man comes in, and he is led off the sand when that one is on his way.)
@@ -3728,9 +4073,13 @@ func _check_round(dt: float) -> void:
 			# and wears the laurel through the next bout (PartyGlory).
 			favourite_now = PartyGlory.favourite(party_favour()) if coop else ""
 			var fav := PartyGlory.bonus(base) if favourite_now != "" else 0
-			var pay := base + round_pay + crowd + fav
+			var extra := pace.bonus(base)
+			var pay := base + round_pay + crowd + fav + extra
 			bout_purse = {"each": pay, "base": base, "rounds": round_pay, "crowd": crowd, "fav": fav, "favourite": favourite_now}
 			var purse := ("%d denarii to each of you" if players_count > 1 else "%d denarii") % pay
+			if extra > 0:
+				bout_purse.ring = extra
+				purse += " · %s +%d" % [Loc.t("Hold the centre"), extra]
 			if crowd > 0:
 				purse += Loc.t(", %d of them the crowd's") % crowd
 			if fav > 0:
@@ -3837,6 +4186,8 @@ func _credit_kill(victim, attacker, weapon = null) -> void:
 	if victim == null or attacker == null or victim == attacker or not is_instance_valid(victim) or not is_instance_valid(attacker) or kill_credited.has(victim):
 		return
 	kill_credited[victim] = true
+	if attacker is Fighter and attacker.evo_skills != null and not over and attacker.team != victim.team:
+		attacker.evo_skills.defeat(attacker, victim)
 	if modes != null:
 		modes.on_kill(victim, attacker)
 	kills[attacker.display_name] = int(kills.get(attacker.display_name, 0)) + 1
@@ -3903,8 +4254,15 @@ func _lift_tick(dt: float) -> void:
 		e.lift_t = float(e.get("lift_t", 0.0)) + dt
 		if float(e.lift_t) >= Fighter.LIFT_T:
 			e.lift_t = 0.0
+			var urgent: bool = who.f.dying > 0.0 and who.f.dying < 2.0
 			who.f.lift()
+			if urgent and who.f.dying <= 0.0:
+				spectacle.clutch(who.f)
 			_tally(f, "lifts")
+			if story_lesson:
+				var rescuer = entity_of(f)
+				if rescuer:
+					rescuer.story_lifts = int(rescuer.get("story_lifts", 0)) + 1
 			feed.emit(Loc.t("%s lifts %s") % [f.display_name, who.f.display_name])
 
 ## The nearest friend at death's door within reach of `e`, if any.
@@ -4104,8 +4462,12 @@ func set_series(v) -> void:
 ## The line under the arena's name on the HUD: the fight's own state, and where the match of several rounds stands.
 ## (A guest has no Modes of his own: he reads the line the host gives, `fstat`.)
 func fight_status() -> String:
-	if role == "guest" and fstat != "":
+	if role == "guest" and (evolution or fstat != ""):
 		return fstat
+	if evolution:
+		var message := pace.caption()
+		var load := load_note()
+		return " · ".join([message, load].filter(func(v): return v != ""))
 	var s := modes.status() if modes else Modes.title_of(mode)
 	var note := load_note()
 	if note != "":
@@ -4176,7 +4538,7 @@ func _send_board() -> void:
 		Net.send_all("board", rows)
 
 func _send_fstat() -> void:
-	if role != "host" or modes == null or mode == "yard":
+	if role != "host" or (modes == null and not evolution) or mode == "yard":
 		return
 	var s := fight_status()
 	if s != _fstat_sent:
@@ -4188,16 +4550,33 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 		return   # (the fight behind the menus never ends: the fallen are replaced one at a time)
 	over = true
 	_settle_beaten(won)
+	if presentation:
+		presentation.finish(won)
+		if won:
+			for e in humans():
+				if is_instance_valid(e.f) and e.f.alive and e.f.vitality() < 0.1:
+					spectacle.clutch(e.f)
 	if Sfx.music and not headless and not attract:
 		Sfx.music.set_state("victory" if won else "defeat")
 		music_hot = false
 	_banner(text, sub)
 	var wear := my_wear()
 	var result := {"won": won, "stage": stage, "bout": int(stage_info.get("bout", stage)), "coop": coop, "pay": pay, "checkpoint": stage_info.get("checkpoint"), "wear": wear, "kills": kills.duplicate(), "boss": stage_info.get("boss", false)}
+	var saved_bout := evolution and mode == "campaign"
+	var guest_gear := {}
 	if (coop or mode == "campaign") and role != "guest":
 		result["party"] = party_tallies()
 	if mode == "campaign" and role != "guest":
 		result["report"] = _bout_report(won)
+		if story_lesson:
+			result["story"] = story_lesson.verdict(self, me) if me else {}
+			result["story_guests"] = {}
+			for human in humans():
+				if human.kind == "remote":
+					result.story_guests[str(human.peer)] = story_lesson.verdict(self, human)
+			if won:
+				result["candidate"] = CampaignStory.candidate(enemies(), stage)
+				result["rematch"] = enemies().any(func(e): return e.spec.get("rival", false))
 	if coop and role != "guest":
 		result["favourite"] = favourite_now if won else ""
 	if modes and modes.last_winner != null and is_instance_valid(modes.last_winner):
@@ -4221,14 +4600,33 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 		if role == "host":
 			for e in humans():
 				if e.kind == "remote":
-					Net.send_to(int(e.peer), "body", bodies.get(e.id, Body.empty()))
-					# His armour as the bout left it: the plates off it stay off until he mends it.
-					Net.send_to(int(e.peer), "armor_wear", wear_of(e).get("armor", {}))
+					var body_now := bodies.get(e.id, Body.empty()) as Dictionary
+					var parts_wear := wear_of(e)
+					var armor := parts_wear.get("armor", {}) as Dictionary
+					if saved_bout:
+						parts_wear.erase("armor")
+						guest_gear[int(e.peer)] = {"body": body_now, "armor": armor, "weapons": parts_wear, "kit": Net.sanitize_kit(e.get("inventory", {})), "fell": fell(e)}
+					else:
+						Net.send_to(int(e.peer), "body", body_now)
+						Net.send_to(int(e.peer), "armor_wear", armor)
 	if me and is_instance_valid(me.f) and me.f.alive:
 		mission_event("survive")
 		if won and me.f.blood > 66.0:
 			mission_event("clean")
 	result["missions"] = mcount.duplicate()
+	if saved_bout and role != "guest":
+		campaign_decided.emit(result)
+		if result.get("_save_failed", false):
+			if role == "host":
+				Net.send_all("evo_result", {"id": result_id, "failed": true})
+			finished.emit(result)
+			return
+		if role == "host":
+			for peer in guest_gear:
+				if Net.peers.has(peer):
+					var gear: Dictionary = guest_gear[peer]
+					Net.send_to(peer, "evo_result", {"id": result_id, "won": won, "pay": pay, "gear": gear, "fell": gear.fell,
+						"story": result.get("story_guests", {}).get(str(peer)), "restore": result.get("checkpoint_restore", []), "skills": result.get("skills_guests", {}).get(peer)})
 	if mode == "campaign" and role != "guest" and not won:
 		lost.emit(result)
 	if mode == "circus":
@@ -4248,14 +4646,21 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 	if role == "host":
 		# Online one kill is shown, the fight's best of all, on every screen: the host names it.
 		var msg := {"won": won, "text": text, "sub": sub, "pay": pay}
+		if saved_bout:
+			msg["result_id"] = result_id
 		if result.has("report"):
 			msg["report"] = result.report
+		if result.has("story_guests"):
+			msg["story"] = result.story_guests
 		if killcam:
 			var ve = _entity_of(killcam.best.get("victim")) if show else null
 			msg["kc_v"] = ve.id if ve != null else -1
 		Net.send_all("end", msg)
 	if show:
 		await killcam.play(func(): pass)
+	if role == "host" and result.has("next_run"):
+		Net.send_all("new_run", {"run": result.next_run})
+		Net.send_all("scroll", {"s": result.get("closed_scroll", {}), "why": "lost"})
 	finished.emit(result)
 
 # ---------- Events ----------
@@ -4375,8 +4780,19 @@ func _sand_strikes() -> void:
 			fx.burst("dust", at, int(2.0 + hard * 0.6), away, 0.5 + hard / 20.0, SAND_PUFF)
 
 func _on_hit(h: Dictionary) -> void:
+	if story_lesson and role != "guest" and h.get("res") is Dictionary and float(h.res.get("dmg", 0.0)) > 0.0:
+		story_lesson.record(self, h.get("char"), h.get("attacker"), h.get("part"), "hit")
 	var source = h.get("attacker")
 	var victim = h.get("char")
+	if (evolution or not evo_skill_loadouts.is_empty()) and role != "guest" and source is Fighter and is_instance_valid(source) and victim is Fighter and is_instance_valid(victim) and source.team != victim.team and float(h.get("J", 0.0)) >= 2.0:
+		var by = _entity_of(source)
+		var on = _entity_of(victim)
+		if by != null:
+			_evo_skill_participation(by)
+		if on != null:
+			_evo_skill_participation(on)
+		if source.evo_skills != null and h.get("evo_direct", false) and h.get("res") is Dictionary and not h.res.get("blocked", false):
+			source.evo_skills.direct_hit(source, victim, Engine.get_physics_frames())
 	if source is Fighter and is_instance_valid(source) and source.boss_phase > 0 and victim is Fighter and is_instance_valid(victim) and victim.team != source.team:
 		source.boss_contact += 1
 		var impulse := float(h.get("J", 0.0))
@@ -4431,6 +4847,13 @@ func _on_hit(h: Dictionary) -> void:
 	# Blood where it struck (a party of colours under Confetti Blood), and on the sand below.
 	var jn: float = h.get("J", 0.0)
 	var snd := hit_sounds(h)
+	# Keep existing metal clashes and fracture cues. Replace the body of
+	# a blunt impact in place so it still occupies just one sound slot.
+	if evo_feature("audio") and not snd.is_empty() and snd[0][0] == "thud":
+		if h.res.get("armor_mat", "") == "wood" or h.get("mat", "") == "wood":
+			snd[0][0] = "step_wood"
+		elif victim is Beast and victim.kin in ["lion", "tiger", "wolf", "bear", "boar", "cerberus", "hyena", "manticore"] and not h.res.get("hide", false):
+			snd[0][0] = "step_fur"
 	if h.get("p") is Vector3:
 		var dir: Vector3 = h.get("dir", Vector3.UP) if h.get("dir") is Vector3 else Vector3.UP
 		var art: bool = h.res.get("artery", false)
@@ -4514,7 +4937,7 @@ func _on_hit(h: Dictionary) -> void:
 ## loop (faster, the horn on top) takes over the fight's.
 var music_hot := false
 func _music_tick() -> void:
-	if Sfx.music == null or headless or attract or over or mode == "yard" or mode == "training":
+	if evo_feature("audio") or Sfx.music == null or headless or attract or over or mode == "yard" or mode == "training":
 		return
 	var foes := enemies().filter(func(e): return e.f.alive and not e.get("harmless", false))
 	var hot := false
@@ -4829,6 +5252,8 @@ static func _part_word(part: VoxelPart) -> String:
 	return "flesh"
 
 func _on_death(f: Fighter, cause: String) -> void:
+	if story_lesson and role != "guest":
+		story_lesson.record(self, f, null, null, cause)
 	if f.boss_phase > 0:
 		f.boss_step(0.0, false)
 	if role != "guest":
@@ -4849,7 +5274,7 @@ func _on_death(f: Fighter, cause: String) -> void:
 		var lw = last_hit_of.get(f, {}).get("weapon")
 		if lw != null and is_instance_valid(lw) and lw.holder == null:
 			mission_event("throwKill")
-		if not headless and not attract:
+		if not headless and not attract and not story_practice:
 			Achievements.unlock("first_blood")
 			if f.kind == "beast":
 				Achievements.unlock("beast_slayer")
@@ -4981,6 +5406,9 @@ func release_stone_of(src: int) -> void:
 ## Stone began on a part, or a group of a man is flesh again: the dust and the grating where it is, and (the host) every screen told
 ## how he is now (the groups that are stone on him, each with what turned it).
 func _on_stoned(f: Fighter, part: VoxelPart, on: bool) -> void:
+	if story_lesson and role != "guest" and on and is_instance_valid(part):
+		var source = entity_by_id(part.stone_src)
+		story_lesson.record(self, f, source.f if source else null, part, "gaze")
 	var e = entity_of(f)
 	if e == null or not is_instance_valid(part):
 		return
@@ -5566,11 +5994,12 @@ func breath_at(b: Beast, kind_: String, dir: Vector3, rng_: float, secs: float) 
 		return
 	var fire := kind_ != "venom"
 	var life := 0.55
+	var shown := _lair_breath_clearance(b.mouth_point(), dir, rng_)
 	var pm: ParticleProcessMaterial = Fx._process_mat("blastfire" if fire else "acid").duplicate()
 	pm.direction = dir
 	pm.spread = 9.0
-	pm.initial_velocity_min = rng_ / life * 0.75
-	pm.initial_velocity_max = rng_ / life * 1.05
+	pm.initial_velocity_min = shown / life * 0.75
+	pm.initial_velocity_max = shown / life * 1.05
 	pm.gravity = Vector3(0, 2.0 if fire else -6.0, 0)
 	pm.damping_min = 0.0
 	pm.damping_max = rng_ * 0.4
@@ -5605,6 +6034,13 @@ func breath_at(b: Beast, kind_: String, dir: Vector3, rng_: float, secs: float) 
 		fx.add_child(light)
 	breaths.append({"b": b, "ps": ps, "pm": pm, "light": light, "dir": dir, "dir0": dir, "t": secs, "range": rng_, "fire": fire})
 
+func _lair_breath_clearance(mouth: Vector3, dir: Vector3, distance: float) -> float:
+	if _map_id != "dragon_lair":
+		return distance
+	var ray := PhysicsRayQueryParameters3D.create(mouth, mouth + dir * distance, VoxelPart.LAYER_WORLD)
+	var hit := dss(self).intersect_ray(ray)
+	return distance if hit.is_empty() else maxf(0.1, mouth.distance_to(hit.position) - 0.35)
+
 func _update_breaths(dt: float) -> void:
 	for br in breaths.duplicate():
 		br.t -= dt
@@ -5624,11 +6060,16 @@ func _update_breaths(dt: float) -> void:
 			# The flames leave the way the mouth points now; those already out fly on.
 			br.dir = b.mouth_dir()
 			br.pm.direction = br.dir
+			var shown: float = br.range
+			if _map_id == "dragon_lair":
+				shown = _lair_breath_clearance(mouth, br.dir, br.range)
+				br.pm.initial_velocity_min = shown / br.ps.lifetime * 0.75
+				br.pm.initial_velocity_max = shown / br.ps.lifetime * 1.05
 			if br.light:
-				br.light.global_position = mouth + br.dir * br.range * 0.4
+				br.light.global_position = mouth + br.dir * shown * 0.4
 				br.light.light_energy = 4.0 + randf() * 4.0
 			if br.fire and randf() < 0.3:
-				fx.burst("smoke", mouth + br.dir * br.range * randf_range(0.4, 1.0), 2, Vector3.UP)
+				fx.burst("smoke", mouth + br.dir * shown * randf_range(0.4, 1.0), 2, Vector3.UP)
 			continue
 		br.ps.emitting = false
 		if br.light:
@@ -5804,6 +6245,11 @@ func snapshot(all := true, who := 0) -> Array:
 			# whether he is in the air.
 			var tv: Vector3 = f.torso.linear_velocity
 			row.append(PackedFloat32Array([float(e.get("in_seq", -1)), float(e.get("in_ticks", 0)), snappedf(tv.x, 0.01), snappedf(tv.z, 0.01), snappedf(f.yaw, 0.001), snappedf(f.walk_pace(), 0.01), 1.0 if f.in_air() else 0.0]))
+		var costume := int(f.get_meta("role_costume", 0))
+		if costume != 0:
+			if row.size() == 5:
+				row.append(null)
+			row.append(costume)
 		out.append(row)
 	return out
 
@@ -6047,6 +6493,7 @@ func apply_snapshot(s: Array) -> void:
 				_boss_phase_fx(e.f)
 		if row.size() > 5 and row[5] is PackedFloat32Array and is_same(e, me) and a is PackedByteArray:
 			_reconcile_own(e.f, a, row[5])
+		RoleCostume.set_markers(e.f, int(row[6]) if row.size() > 6 and row[6] is int else 0)
 		if row.size() > 4:
 			for bw in row[4]:
 				var bwp = e.f.weapons.get(bw[0]) if bw is Array and bw.size() >= 3 else null
@@ -6081,6 +6528,9 @@ func _guest_build(spec: Dictionary) -> void:
 		var e = spawn_fighter(spec)
 		if spec.kind == "remote" and int(spec.get("peer", -1)) == Net.my_id():
 			me = e
+			if story_lesson:
+				var ranks := preload("res://scripts/game/evolution_skills.gd").equipped(Save.get_value("evo_skills"), Save.evolution_run(true))
+				story_lesson.remember(me.spec, Net.my_kit, ranks)
 
 func _guest_build_queue() -> void:
 	_guest_building = true

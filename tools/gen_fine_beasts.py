@@ -743,6 +743,9 @@ def main(out_dir, only):
     for name, e in json.load(open("data/beasts_myth.json")).items():
         if "parts" in e:
             beasts[name] = e
+        elif name == "nemean" and "nemean" in only:
+            # This sculpt is an optional drawing of the lion's existing physical template.
+            beasts[name] = beasts[e["as"]]
     os.makedirs(out_dir, exist_ok=True)
     remade = {o.split(":")[0] for o in only if o.endswith(":remake")}   # (`hydra:remake`: the look put aside, BS.REMAKES, made as the species' own)
     only = [o.split(":")[0] for o in only]

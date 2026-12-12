@@ -2551,8 +2551,12 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	w.set_meta("hold_t", 0.0)
 	if draw <= 0.2:
 		return
-	w.set_meta("nock", 0.8)
+	var tactical: bool = "ai" not in m.evo_off and m.enemy_tactics != null and m.enemy_tactics.eligible(e) and e.kind == "bot" and e.bot.p.get("bow", false)
+	var tactical_target: Fighter = inp.get("tactical_bow") if tactical else null
 	var from: Vector3 = w.global_transform * w.center_of_mass + Vector3(0, 0.15, 0)
+	if tactical and (not inp.get("tactical_bow_release", false) or not m.enemy_tactics.arrow_lane(e, tactical_target, from)):
+		return
+	w.set_meta("nock", 0.8)
 	var vel: Vector3
 	var look = inp.get("look")
 	var player: bool = e.kind == "local" or e.kind == "remote"
@@ -2582,7 +2586,7 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 		vel = dir.normalized() * speed
 		from += dir * 0.5
 	else:
-		var tgt = m.nearest_enemy(e)
+		var tgt = {"f": tactical_target} if tactical else m.nearest_enemy(e)
 		var speed := (ARROW_SPEED.x + ARROW_SPEED.y * draw) * pull * float(bow.speed_k)
 		var aim: Vector3 = bot_aim(e, tgt.f, from, speed, _bow_wobble(c, draw, hold_t, float(bow.steady))) if tgt else from + Vector3(sin(c.yaw) * 8.0, 0.5, cos(c.yaw) * 8.0)
 		var dd := aim - from

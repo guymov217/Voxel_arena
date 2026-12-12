@@ -742,6 +742,8 @@ func shove(e: Dictionary) -> bool:
 	var t: Fighter = best.f
 	if e == m.me and t.team != c.team and m.has_method("mission_event"):
 		m.mission_event("shove")
+	if m.enemy_tactics != null and "ai" not in m.evo_off and e.kind in ["local", "remote"] and t.team != c.team:
+		m.enemy_tactics.record_shove(c)
 	var dir: Vector3 = t.torso.global_position - c.torso.global_position
 	dir.y = 0.0
 	dir = dir.normalized()
@@ -935,7 +937,16 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 			var took = null
 			var gh = inp.get("grabHands")
 			# A weapon of his stuck fast in a body: G lets go of it (it stays in him).
-			if c.lodged_side() != "" and c.let_go_lodged():
+			if inp.has("tactical_pickup"):
+				var hand: String = inp.get("tactical_hand", "")
+				if hand in ["R", "L"] and c.hand_works(hand):
+					if c.reaching(hand) != null:
+						took = c.reaching(hand)
+					else:
+						var weapon = c.takeable([inp.tactical_pickup], hand)
+						if weapon != null and c.reach_for(hand, weapon):
+							took = weapon
+			elif c.lodged_side() != "" and c.let_go_lodged():
 				took = true
 			elif tear_out(c):
 				took = true
@@ -950,9 +961,9 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 				if took == null and gh != "both":
 					took = c.grab_nearest(m.combat.loose_weapons, gh)
 			# (The word and the sound come when the hand has it: Match._on_took_up.)
-			if took == null:
+			if took == null and not inp.has("tactical_pickup"):
 				took = grab_limb(e)
-			if took == null and gh == null:
+			if took == null and gh == null and not inp.has("tactical_pickup"):
 				took = grab_go(e, inp)
 		# A throw is a movement, not a teleport: the arm (already drawn back while F was held, or
 		# drawn back now for a bot) whips forward and the thing leaves the hand partway through.

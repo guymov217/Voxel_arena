@@ -726,6 +726,9 @@ func _clang(g: Dictionary, out: Array) -> void:
 	clang.emit({"p": g.p, "J": g.J, "metal": ha + hb, "v": (_vel_at(a, g.p) - _vel_at(b, g.p)).length(), "key": _clash_key(a, b, ba, bb, g.p, g.J), "pair": "%d:%d" % [mini(ida, idb), maxi(ida, idb)]})
 	if not _cooldown("clang:%d" % a.get_instance_id(), g.J, 0.12):
 		return
+	if g.J > 2.0:
+		_evo_shield_contact(a, b)
+		_evo_shield_contact(b, a)
 	for pair in [[a, ba, ha, hb], [b, bb, hb, ha]]:
 		var w: Weapon = pair[0]
 		if pair[1].is_empty() or (w.is_hazard and w.on_struck.is_valid()):   # (a trap whose picture is a model takes no chip)
@@ -736,6 +739,16 @@ func _clang(g: Dictionary, out: Array) -> void:
 		var k := w.knock(idx, Weapon.chip_score(g.J * chip_mult, pair[2], pair[3]))
 		if not k.is_empty():
 			out.append({"kind": "chip", "weapon": w, "indices": k.indices, "voxels": k.voxels, "p": g.p, "broke": k.broke})
+
+func _evo_shield_contact(shield: Weapon, weapon: Weapon) -> void:
+	var owner_ = shield.holder
+	if not shield.is_shield or weapon.is_shield or not is_instance_valid(owner_) or not (owner_ is Fighter) or (owner_.evo_skills == null and not owner_.story_block_active):
+		return
+	var foe = weapon.holder if is_instance_valid(weapon.holder) else weapon.thrower
+	var side := "R" if owner_.weapons.R == shield else "L"
+	owner_.story_block(foe)
+	if owner_.evo_skills != null:
+		owner_.evo_skills.block(owner_, side, foe)
 
 ## The speed of a point driven home (m/s, along its blade) that puts all of a thrust behind it.
 const THRUST_FULL_V := 3.0
@@ -1109,7 +1122,11 @@ func _blow(g: Dictionary) -> Dictionary:
 	if is_weapon and typ == "point" and thrust_k > 0.3 and dealt != null and time - float(dealt[0]) < 0.32:
 		prior = float(dealt[1])
 	var by_giant: bool = vic_char.giant_hit_from(attacker)
-	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "punch": punch, "speed": speed, "hand": hand_v, "by_giant": by_giant})
+	var direct_melee: bool = not thrown and not bite and ((is_weapon and is_instance_valid(att.holder) and not att.is_shield) or (punch and jabbing) or kick)
+	var pressure := 0.0
+	if direct_melee and is_instance_valid(attacker) and attacker.evo_skills != null and attacker.team != vic_char.team:
+		pressure = attacker.evo_skills.pressure_bonus(attacker)
+	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "punch": punch, "speed": speed, "hand": hand_v, "by_giant": by_giant, "evo_pressure": pressure, "evo_source": attacker})
 	if is_weapon and typ == "point" and thrust_k > 0.3:
 		cool[dealt_key] = [float(dealt[0]) if prior > 0.0 else time, prior + float(res.get("dmg", 0.0))]
 	# Skidding off a plate: the blade goes on along it, not into it (its push into the plate
@@ -1221,7 +1238,7 @@ func _blow(g: Dictionary) -> Dictionary:
 		var k: Dictionary = att.knock(idx, Weapon.chip_score(J * maxf(0.25, brittle) * chip_mult, mat_h, vh))
 		if not k.is_empty():
 			chip = {"indices": k.indices, "voxels": k.voxels, "broke": k.broke}
-	return {"kind": "hit", "att_part": att if not is_weapon else null, "p": p, "dir": dir, "J": J, "hand": hand_v, "type": typ, "mat": g.mat, "punch": punch, "kick": kick, "push": kpush, "bite": bite and not tusk, "weapon": att if is_weapon else null, "char": vic_char, "part": vic, "attacker": attacker, "res": res, "killed": was_alive and not vic_char.alive, "chip": chip, "thrown": thrown}
+	return {"kind": "hit", "att_part": att if not is_weapon else null, "p": p, "dir": dir, "J": J, "hand": hand_v, "type": typ, "mat": g.mat, "punch": punch, "kick": kick, "push": kpush, "bite": bite and not tusk, "weapon": att if is_weapon else null, "char": vic_char, "part": vic, "attacker": attacker, "res": res, "killed": was_alive and not vic_char.alive, "chip": chip, "thrown": thrown, "evo_direct": direct_melee and prior <= 0.0}
 
 ## How likely a held weapon's blow is to stay in the wound: a weapon heavy at the head (an axe,
 ## a trident: the weight out at the blade drives it in and wedges it), or a long heavy blade

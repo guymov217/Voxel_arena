@@ -199,6 +199,22 @@ var react_part := ""
 var react_dir := 1.0           # which way the flinch sways
 var limp_ph := 0.0             # the step a lame leg falters on
 
+var tactical_side := "R"
+var tactical_weak := {"R": false, "L": false, "legR": false, "legL": false, "body": false}
+var tactical_clock := {"R": 0.0, "L": 0.0, "legR": 0.0, "legL": 0.0, "body": 0.0}
+var tactical_warning := false
+var tactical_mark = null
+var tactical_target := 0
+var tactical_heal: Fighter
+var tactical_heal_t := 0.0
+var tactical_hurt := 0
+var tactical_heal_hurt := 0
+var tactical_lanes_t := 0.0
+var tactical_lane_goal = null
+var tactical_roared := false
+var tactical_roar_t := 0.0
+var tactical_fury_t := 0.0
+
 var came_armed := true   # whether he came into the fight with a weapon in a hand (set as his wits are made): only such a man takes up a loose thing of the arena's when he is empty-handed
 func _init(fighter: Fighter, difficulty := 0.5, personality := "standard", seed_ := 0) -> void:
 	c = fighter
@@ -215,6 +231,8 @@ func _init(fighter: Fighter, difficulty := 0.5, personality := "standard", seed_
 ## up or jerks back from it. Seldom (a cooldown, and a chance that grows with the damage), short,
 ## and never so long that he stops fighting: the weapon hand keeps its own business throughout.
 func _on_hit(_f: Fighter, info: Dictionary) -> void:
+	if not info.get("blocked", false) and float(info.get("dmg", 0.0)) > 0.0:
+		tactical_hurt += 1
 	if react_cd > 0.0 or not c.alive or info.get("blocked", false) or c.state != "stand":
 		return
 	var dmg: float = float(info.get("dmg", 0.0))
@@ -598,6 +616,27 @@ func wariness() -> float:
 	return w * (WARY_BOSS if c.boss or c.S >= 1.5 else 1.0)
 
 func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
+	if not world.has("tactics"):
+		return _fight_inputs(dt0, target, world)
+	if world.get("adjusts_injury", true):
+		_tactical_injury(dt0)
+	tactical_fury_t = maxf(0.0, tactical_fury_t - dt0)
+	var inp := _fight_inputs(dt0, target, world)
+	if world.get("coordinated", true) and p.get("bow", false):
+		inp.tactical_bow = target
+	if c.state == "stand" and c.can_stand() and tactical_leg_hurt():
+		inp.sprint = false
+	if target != null and state != "attack" and recover_t <= 0.0 and dodge_t <= 0.0 and react_t <= 0.0 and c.state == "stand" \
+			and not inp.has("faceAt") and not inp.get("power", false) and not inp.get("kick", false) and not inp.get("shove", false) \
+			and not inp.get("jabR", false) and not inp.get("jabL", false):
+		var side := _tactical_guard_side()
+		if side != 0.0:
+			var from := c.torso.global_position
+			var toward: Vector3 = target.torso.global_position - from
+			inp.faceAt = from + toward.rotated(Vector3.UP, side * deg_to_rad(20.0))
+	return inp
+
+func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 	# (A wound slows a man's thinking through wariness, below, not his whole clock: scaling dt by
 	# the wound slowed his very blows, and left a hurt giant swinging in slow motion.)
 	var dt := dt0
@@ -610,6 +649,9 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	if not c.alive:
 		return inp
 	var boss := c.boss_phase > 0
+	var tactical := world.has("tactics")
+	var coordinated: bool = tactical and world.get("coordinated", true)
+	var adjusts_injury: bool = tactical and world.get("adjusts_injury", true)
 	if boss:
 		# A staggered or distracted boss must wind up again on resuming.
 		if target == null or c.swarmed > 0.0 or c.bee_timer > 0.0 or c.state == "rising" or c.boss_open_t > 0.0:
@@ -643,7 +685,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# of his blood who kept on swinging waited twice as long for his desperate blow.)
 	desperate_t -= dt
 	# Medicus: walk to the most hurt ally and patch him up.
-	if p.get("support", false):
+	if p.get("support", false) and coordinated:
+		if _tactical_medic(dt, world, inp):
+			return inp
+	elif p.get("support", false):
 		var hurt = null
 		for a in world.get("allies", []):
 			if a != c and a.alive and a.blood < 80.0 and (hurt == null or a.blood < hurt.blood):
@@ -658,7 +703,11 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 				ability_t = rng.randf_range(p.cooldown[0], p.cooldown[1])
 			return inp
 	if target == null:
+		if tactical and state == "attack" and key == 0:
+			_tactical_cancel()
 		return inp
+	if tactical and state == "attack" and key == 0 and tactical_target != target.get_instance_id():
+		_tactical_cancel()
 	# His blade stuck in a man: he hauls on it, stepping back with the arm drawn in (the man comes
 	# with it until it tears out), and lets go of it if it will not come.
 	gave_up_t = maxf(0.0, gave_up_t - dt)
@@ -683,12 +732,14 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		_react(dt0, inp)
 		return inp
 	lodged_t = 0.0
+	if tactical and _tactical_pause(dt, target, world, inp):
+		return inp
 	var special = _wrestle(dt, target, world, inp)
 	if special != null:
 		return special
 	if state != "attack":
 		desperate = false
-		if att_side == "L":
+		if att_side != (tactical_side if tactical else "R"):
 			_swap_hands()   # (out of a left-hand blow by whatever way: the right leads again)
 	strafe_t -= dt
 	if strafe_t <= 0.0:
@@ -706,7 +757,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		if stub:
 			gave_up = stub
 			gave_up_t = 999.0
-	var w: Weapon = c.weapons.R
+	var w: Weapon = _tactical_weapon(tactical_side) if adjusts_injury else c.weapons.R
 	if boss_draw > 0.0 and not w:
 		state = "guard"
 		boss_draw = 0.0
@@ -779,7 +830,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			ideal = down_reach
 			swing_reach = down_reach + 0.4
 	var keep_away = p.get("keepAway")
-	if keep_away != null and p.get("bow", false) and w != null and str(w.design.get("shoots", "")) == "arrow" and not c.bow_hands_ok():
+	if keep_away != null and p.get("bow", false) and ((tactical and w == null) or (w != null and str(w.design.get("shoots", "")) == "arrow" and not c.bow_hands_ok())):
 		keep_away = null   # (an archer who can no longer draw his bow, an arm broken or gone, comes in and fights: Fighter.bow_hands_ok)
 	var cornered: bool = keep_away != null and dist < 1.6
 	if keep_away != null and not cornered:
@@ -818,6 +869,8 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			recover_t -= dt
 			inp.mz = -0.6
 			inp.mx = strafe * 0.8
+		if tactical_fury_t > 0.0 and not foe_down and dist > ideal:
+			inp.mz = maxf(0.85, float(inp.mz))
 		# A long haft is fought at its point: a man come in past it is backed away from, briskly
 		# (a spear lost every bout to a short sword, fighting at the sword's length: duel.gd).
 		# (Not a giant over a small man: where he stands is his blow's own length, `ideal` above.
@@ -842,7 +895,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		# (Down for good he turns on the sand with his head to the man: Fighter._lie_to_face.)
 		inp.lieFace = c.fights_down()
 	# Ranged tricks: a rock, a net, a pot of Greek fire.
-	if p.has("ability") and p.ability != "heal" and ability_t <= 0.0 and c.state == "stand":
+	if p.has("ability") and p.ability != "heal" and ability_t <= 0.0 and c.state == "stand" and (not tactical or c.hand_works("R")):
 		var rg: Array = p.get("range", [2.5, 9.0])
 		if dist > rg[0] and dist < rg[1]:
 			inp.ability = {"type": p.ability, "target": target}
@@ -891,10 +944,10 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# in its way, meets it with his own blade or steps out of its reach; a poor one sees it late
 	# and seldom does anything about it. A master breaks off his own stroke to do it.
 	var see_t := see_time(skill, c.ringing())
-	var shield_w = c.weapons.L if c.weapons.L and c.weapons.L.is_shield else null
+	var shield_w = c.weapons.L if c.weapons.L and c.weapons.L.is_shield and (not tactical or c.hand_works("L")) else null
 	if incoming > 0.0 and not threat_met and threat_t >= see_t and not rage and c.state == "stand" and dodge_cool <= 0.0 and (state != "attack" or (skill > 0.75 and key == 0 and not boss)):
 		threat_met = true
-		if rng.randf() < dodge_chance(skill, c.wound(), c.ringing()) + float(p.get("dodge", 0.0)):
+		if rng.randf() < (dodge_chance(skill, c.wound(), c.ringing()) + float(p.get("dodge", 0.0))) * (0.55 if tactical_fury_t > 0.0 else 1.0):
 			dodge_t = 0.45
 			dodge_cool = 0.5
 			if shield_w:
@@ -909,6 +962,8 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			if state == "attack":
 				state = "guard"   # (his own blow given up for it)
 				attack = []
+				tactical_warning = false
+				tactical_mark = null
 	if dodge_t > 0.0:
 		if dodge == "side":
 			inp.mx = strafe
@@ -935,10 +990,14 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			inp.thrust = 0.3
 			inp.power = true
 			think = 0.0
+			if tactical and att_side == "L":
+				_dual_hands(inp, gy, dt)
 			return inp
 	if keep_away != null and not cornered:
 		# An archer draws while he circles and looses once the bow is full.
-		if p.get("bow", false) and w and str(w.design.get("shoots", "")) == "arrow" and c.state == "stand" and dist < 12.0:
+		if coordinated and p.get("bow", false) and Fighter.is_bow(w) and c.state == "stand" and dist < 12.0:
+			_tactical_archer(dt, target, world, inp, w)
+		elif p.get("bow", false) and w and str(w.design.get("shoots", "")) == "arrow" and c.state == "stand" and dist < 12.0:
 			draw_t += dt
 			if draw_t > 0.0:
 				inp.power = true
@@ -979,7 +1038,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			gx = mk.x + 0.06 * sin(weave)
 			gyy = mk.y + 0.05 * sin(weave * 1.31 + 1.0)
 		_lerp_hand(gx, gyy, dt * (2.0 + diff * 4.0))
-		think -= dt * (5.0 if rage else 1.0 - 0.5 * wary)
+		think -= dt * (5.0 if rage else (1.0 - 0.5 * wary) * (1.4 if tactical_fury_t > 0.0 else 1.0))
 		if think > 0.0 and diff > 0.45 and ready:
 			var open: bool = float(target.get("stagger")) > 0.25 or target.state != "stand" or foe_fast < 0.35 or float(target.get("stamina")) < 15.0
 			if open and rng.randf() < dt * (diff - 0.3) * 14.0:
@@ -1001,7 +1060,15 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		# his long haft's point, he stood over a man on the sand ten seconds without a blow.)
 		if style == "spear" and dist < reach * 0.7 and not rage and not desperate and not big:
 			ready = false
-		if ready and think <= 0.0:
+		if tactical and not c.hand_works(tactical_side):
+			ready = false
+		if tactical and world.order.get("shaken", false) and not desperate and incoming > 0.0:
+			ready = false
+		if coordinated and world.order.get("goal") is Vector3 and world.order.get("role") in ["assassin", "duelist"] \
+				and incoming <= 0.0 and dist > S and (not adjusts_injury or (c.ringing() < 0.2 and not tactical_leg_hurt())) \
+				and not _tactical_ambush(world, target) and world.tactics.flat(me - (world.order.goal as Vector3)).length_squared() > 0.36:
+			ready = false
+		if ready and think <= 0.0 and _tactical_begin(world, target):
 			air_t = rng.randf_range(1.5, 3.0)
 			if big:
 				attack = _giant_pick()
@@ -1010,7 +1077,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 				giant_kind = ""
 				var thrusts: bool = float((STYLES.get(style, STYLES.sword).attacks as Dictionary).get("thrust", 0.0)) > 0.0
 				attack = _stab_for(ATTACKS.thrust if thrusts and dist > reach and rng.randf() < 0.5 else _pick_styled())
-				feint_to = _pick(p.attacks) if diff > 0.6 and rng.randf() < (diff - 0.6) * 0.4 else []
+				feint_to = _pick(p.attacks) if diff > 0.6 and (not adjusts_injury or c.ringing() < 0.2) and rng.randf() < (diff - 0.6) * 0.4 else []
 				# Two blades: the blow comes from either hand, the left nearly as often as the
 				# right (its stab is the stroke itself: the point is not laid as the right's is).
 				if dual() and rng.randf() < 0.45:
@@ -1019,6 +1086,13 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			key = 0
 			key_t = 0.0
 			state = "attack"
+			if tactical:
+				tactical_warning = _tactical_ambush(world, target)
+				tactical_mark = null
+				tactical_target = target.get_instance_id()
+				if tactical_warning:
+					world.tactics.arena.say(c, "grunt", 0.75, "windup")
+					feint_to = []
 			if boss:
 				boss_chain = 0
 				feint_to = []
@@ -1101,12 +1175,18 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 				th = -0.45
 		if boss_draw > 0.0 and key > 0 and not rage:
 			inp.faceAt = boss_mark
+		if tactical_warning and key == 0:
+			duration = 0.55
+		if tactical_mark is Vector3 and key > 0:
+			inp.faceAt = tactical_mark
 		key_t += dt / duration
 		var kk := minf(1.0, key_t)
 		_lerp_hand(x, y, kk * kk)
 		inp.thrust = th * kk
 		inp.power = p.get("power", false) or key == attack.size() - 1 or rage or desperate
 		if boss_draw > 0.0 and key == 0:
+			inp.power = false
+		if tactical_warning and key == 0:
 			inp.power = false
 		if lunge and c.state == "stand" and dist > reach * (1.05 if style == "spear" else SWEET_STOP):
 			inp.mz = 1.0
@@ -1132,6 +1212,8 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			# stabs stopped half drawn, the point never reaching the man (duel.gd).
 			settle = maxf(settle, 0.5 + (Fighter.THRUST_DRAW + Fighter.THRUST_DRIVE + 0.1) / maxf(0.05, dur * windup * 1.15))
 		if key_t >= settle:
+			if tactical and key == 0:
+				tactical_mark = tp
 			if boss_draw > 0.0 and key == 0:
 				boss_mark = tp
 				boss_contacts = c.boss_contact
@@ -1161,17 +1243,24 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 					# Two blades string their blows together, hand after hand, more than one does.
 					var flurry: bool = dual() and not desperate and c.stamina > 30.0 and rng.randf() < (0.25 + 0.4 * diff) * (1.0 - wary)
 					chain = flurry or (rage and c.stamina > maxf(15.0, reserve + 8.0) and rng.randf() < 0.85) or (diff > 0.5 and not desperate and rng.randf() < ((diff - 0.4) * 0.7 + float(p.get("combo", 0.0))) * (1.0 - wary) and c.stamina > 50.0)
+					if chain and tactical:
+						chain = not tactical_warning and _tactical_begin(world, target)
+						if chain:
+							tactical_target = target.get_instance_id()
 					if chain:
 						attack = _giant_pick() if big else _stab_for(_pick_styled())
 				if chain:
 					key = 0
 					feint_to = []
+					tactical_mark = null
 					if dual():
 						_swap_hands()   # the next blow from the other hand
 						if att_side == "L":
 							stab_at = ""
 				else:
 					state = "guard"
+					tactical_mark = null
+					tactical_warning = false
 					lunge = false
 					desperate = false
 					# (A man with a weapon strikes again sooner; a giant keeps his pace.)
@@ -1204,7 +1293,8 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			and rng.randf() < dt * GIANT_CLOSE_KICK_RATE * (0.6 + 0.6 * diff):
 		inp.kick = true
 	# A throwing weapon in hand and the man in range: let it fly.
-	if w and w.design.get("throwable", false) and dist > 2.8 and dist < 8.0 and c.state == "stand" and rng.randf() < dt * 0.5:
+	if w and w.design.get("throwable", false) and dist > 2.8 and dist < 8.0 and c.state == "stand" \
+			and (not coordinated or state != "attack") and (not adjusts_injury or tactical_side == "R") and rng.randf() < dt * 0.5:
 		inp.throw = true
 		inp.throwPower = 0.85
 	# A giant's bare fist goes down at the man's face (`jabAt`), and he stoops to bring it there:
@@ -1217,9 +1307,9 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		jab_cd -= dt
 		if jab_cd <= 0.0:
 			var side := ""
-			if not c.weapons.R:
+			if not c.weapons.R and (not tactical or c.hand_works("R")):
 				side = "R"
-			elif not c.weapons.L and not c.two_handed:
+			elif not c.weapons.L and not c.two_handed and (not tactical or c.hand_works("L")):
 				side = "L"
 			if side != "":
 				inp["jab" + side] = true
@@ -1253,7 +1343,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 		if dist < 1.4 * S and not c.weapons.L and not c.two_handed and rng.randf() < dt * 2.0:
 			inp.jabL = true
 	inp.main = hand.duplicate()
-	if dual():
+	if dual() or (tactical and att_side == "L"):
 		_dual_hands(inp, gy, dt)
 	if colossal and not rage:
 		_colossus(dt, target, tp, dist, inp)
@@ -1262,8 +1352,298 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	for sd in ["R", "L"]:
 		if not c.hand_works(sd):
 			inp.erase("jab" + sd)
+	if tactical:
+		if not c.hand_works("R") and not c.hand_works("L"):
+			inp.erase("shove")
+		if coordinated:
+			_tactical_short_move(world, target, inp)
+		_tactical_position(world, target, inp, incoming)
 	_round_the_cover(inp, world, me, tp, dist, reach)
 	return inp
+
+func committed_attack() -> bool:
+	return state == "attack" or grab_reach > 0.0 or c.throw_anim != null
+
+func tactical_leg_hurt() -> bool:
+	return tactical_weak.legR or tactical_weak.legL
+
+func _tactical_injury(dt: float) -> void:
+	for side in ["R", "L"]:
+		_tactical_sample(side, c.arm_func(side), not c.hand_works(side), dt)
+		var mobility := c.leg_func(side)
+		_tactical_sample("leg" + side, mobility, mobility <= 0.0 or c.leg_broken(side), dt)
+	_tactical_sample("body", c.torso.function(), c.torso.severed, dt)
+	if state == "attack" and key == 0 and (not c.hand_works(att_side) \
+			or (is_instance_valid(style_w) and c.weapons[att_side] != style_w and not dual())):
+		_tactical_cancel()
+	if state == "attack":
+		return
+	if c.state == "stand" and c.weapons.L != null and c.weapons.L.is_stub() and not c.fixed_hand.L:
+		c.release("L")
+	tactical_side = "R"
+	var right := _tactical_weapon("R")
+	var left := _tactical_weapon("L")
+	if c.hand_works("L") and (not c.hand_works("R") or (left != null and (right == null or (tactical_weak.R and not tactical_weak.L)))):
+		tactical_side = "L"
+	if tactical_side != att_side:
+		_swap_hands()
+
+func _tactical_sample(part: String, ability: float, unusable: bool, dt: float) -> void:
+	if unusable:
+		tactical_weak[part] = true
+		tactical_clock[part] = 0.0
+		return
+	var hurt: bool = tactical_weak[part]
+	var crossing := ability > 0.60 if hurt else ability < 0.45
+	if crossing:
+		tactical_clock[part] += dt
+		if float(tactical_clock[part]) >= (0.5 if hurt else 0.25):
+			tactical_weak[part] = not hurt
+			tactical_clock[part] = 0.0
+	else:
+		tactical_clock[part] = 0.0
+
+func _tactical_weapon(side: String) -> Weapon:
+	var w: Weapon = c.weapons[side]
+	if w == null or w.is_shield or w.is_stub() or not c.hand_works(side):
+		return null
+	if (c.two_handed or Fighter.is_bow(w)) and not c.bow_hands_ok():
+		return null
+	return w
+
+func _tactical_guard_side() -> float:
+	var right: bool = tactical_weak.R or tactical_weak.legR
+	var left: bool = tactical_weak.L or tactical_weak.legL
+	if right and not left and c.hand_works("L"):
+		return 1.0
+	if left and not right and c.hand_works("R"):
+		return -1.0
+	if tactical_weak.body:
+		return 1.0 if c.hand_works("L") else (-1.0 if c.hand_works("R") else 0.0)
+	return 0.0
+
+func _tactical_begin(world: Dictionary, target: Node3D) -> bool:
+	return not world.has("tactics") or not world.get("coordinated", true) or world.tactics.begin(world.entity, target)
+
+func _tactical_cancel() -> void:
+	state = "guard"
+	attack = []
+	feint_to = []
+	tactical_warning = false
+	tactical_mark = null
+	think = maxf(think, 0.2)
+
+func _tactical_pause(dt: float, target: Node3D, world: Dictionary, inp: Dictionary) -> bool:
+	if state == "attack" or c.state != "stand" or c.holding != null or recover_t > 0.0 or grab_reach > 0.0:
+		return false
+	var order: Dictionary = world.order
+	var foe: Vector3 = target.torso.global_position
+	if world.get("coordinated", true) and p.get("sprint", false) and p.get("think", 1.0) == 0.15 and not tactical_roared and c.vitality() < 0.5:
+		tactical_roared = true
+		tactical_roar_t = 0.6
+		world.tactics.arena.say(c, "scream", 1.0, "rampage")
+	if tactical_roar_t > 0.0:
+		tactical_roar_t -= dt
+		inp.main = {"x": 0.92, "y": 1.0}
+		inp.off = {"x": -0.92, "y": 1.0}
+		inp.faceAt = foe
+		if tactical_roar_t <= 0.0:
+			tactical_fury_t = 5.0
+		return true
+	if order.get("retreat") is Vector3:
+		_tactical_move(world, inp, order.retreat, foe, 0.8)
+		_tactical_show_guard(inp)
+		return true
+	var shield: Weapon = c.weapons[tactical_side]
+	if world.get("adjusts_injury", true) and shield != null and shield.is_shield and c.hand_works(tactical_side) and not c.hand_works("L" if tactical_side == "R" else "R"):
+		var pos := c.torso.global_position
+		var gap := pos.distance_squared_to(foe)
+		if gap < 1.25 and c.kick_timer <= 0.0 and not tactical_leg_hurt() and _tactical_begin(world, target):
+			inp.kick = true
+		else:
+			var safety = null
+			var closest := 16.0
+			for ally in world.get("allies", []):
+				if not is_instance_valid(ally) or ally == c or not ally.alive or ally.petrified or ally.state != "stand":
+					continue
+				var dist: float = pos.distance_squared_to(ally.torso.global_position)
+				if dist < closest:
+					safety = ally.torso.global_position
+					closest = dist
+			if safety is Vector3:
+				_tactical_move(world, inp, safety, foe, 0.55)
+			elif gap < 4.0:
+				inp.mz = -0.4
+		_tactical_show_guard(inp)
+		return true
+	return false
+
+func _tactical_position(world: Dictionary, target: Node3D, inp: Dictionary, incoming: float) -> void:
+	if state == "attack" or c.state != "stand" or recover_t > 0.0 or dodge_t > 0.0 or react_t > 0.0 or incoming > 0.0:
+		return
+	if inp.get("kick", false) or inp.get("shove", false) or inp.get("jabR", false) or inp.get("jabL", false):
+		return
+	var foe: Vector3 = target.torso.global_position
+	var order: Dictionary = world.order
+	if order.get("goal") is Vector3 and (not tactical_leg_hurt() or order.role == "screen"):
+		_tactical_move(world, inp, order.goal, foe, 0.75)
+	elif world.get("coordinated", true) and not world.tactics.can_begin(world.entity, target) and not tactical_leg_hurt():
+		inp.mx = strafe * 0.65
+		inp.mz = minf(0.25, float(inp.mz))
+	elif tactical_leg_hurt():
+		inp.mx = 0.0
+		inp.mz = clampf(float(inp.mz), -0.45, 0.65)
+	if order.get("shaken", false):
+		inp.mz = minf(float(inp.mz), 0.45)
+		_tactical_show_guard(inp)
+	if not world.get("adjusts_injury", true) or c.ringing() < 0.2:
+		match order.get("adapt", ""):
+			"shove":
+				if c.torso.global_position.distance_squared_to(foe) < 3.5:
+					inp.mz = -0.6
+				_tactical_show_guard(inp)
+			"rush":
+				inp.mz = minf(0.0, float(inp.mz))
+				_tactical_show_guard(inp)
+			"flank":
+				var v: Vector3 = target.torso.linear_velocity
+				var side := Vector3(cos(c.yaw), 0.0, -sin(c.yaw))
+				inp.mx = clampf(v.dot(side) * 0.35, -0.7, 0.7)
+				inp.faceAt = foe
+
+func _tactical_move(world: Dictionary, inp: Dictionary, goal: Vector3, focus: Vector3, speed: float) -> bool:
+	var from := c.torso.global_position
+	var step = world.tactics.route(from, goal)
+	inp.mx = 0.0
+	inp.mz = 0.0
+	inp.sprint = false
+	inp.faceAt = focus
+	if not step is Vector3:
+		return false
+	var toward := Vector3(step.x - from.x, 0.0, step.z - from.z)
+	if toward.length_squared() < 0.16:
+		return false
+	var forward := Vector3(focus.x - from.x, 0.0, focus.z - from.z).normalized()
+	if forward.length_squared() < 0.1:
+		forward = Vector3(sin(c.yaw), 0.0, cos(c.yaw))
+	var dir := toward.normalized() * speed
+	inp.mx = dir.dot(Vector3(forward.z, 0.0, -forward.x))
+	inp.mz = dir.dot(forward)
+	return true
+
+func _tactical_show_guard(inp: Dictionary) -> void:
+	if c.hand_works("R"):
+		inp.main = {"x": 0.2, "y": 0.7}
+	if c.hand_works("L"):
+		inp.off = {"x": -0.3, "y": 0.7}
+
+func _tactical_short_move(world: Dictionary, target: Node3D, inp: Dictionary) -> void:
+	if state == "attack" or (inp.get("shove", false) and c.shove_cool > world.tactics.now) \
+			or (inp.get("kick", false) and (c.kick_timer > 0.0 or not c.can_stand())):
+		inp.erase("shove")
+		inp.erase("kick")
+	if inp.get("kick", false) or inp.get("shove", false) or inp.get("jabR", false) or inp.get("jabL", false):
+		if _tactical_begin(world, target):
+			if inp.get("shove", false):
+				inp.erase("kick")
+				inp.erase("jabR")
+				inp.erase("jabL")
+			elif inp.get("kick", false):
+				inp.erase("jabR")
+				inp.erase("jabL")
+		else:
+			inp.erase("shove")
+			inp.erase("kick")
+			inp.erase("jabR")
+			inp.erase("jabL")
+
+func _tactical_ambush(world: Dictionary, target: Node3D) -> bool:
+	if world.order.get("role") != "assassin" or (world.get("adjusts_injury", true) and (tactical_leg_hurt() or c.ringing() >= 0.2)):
+		return false
+	var buddy = world.order.get("buddy")
+	if not is_instance_valid(buddy) or not buddy.alive or buddy.state != "stand":
+		return false
+	var at: Vector3 = target.torso.global_position
+	var own: Vector3 = c.torso.global_position - at
+	var ally: Vector3 = buddy.torso.global_position - at
+	return Vector2(own.x, own.z).normalized().dot(Vector2(ally.x, ally.z).normalized()) < 0.72
+
+func medic_hp_ready(patient: Fighter) -> bool:
+	return patient.alive and not patient.petrified and patient.blood < 80.0
+
+func medic_available() -> bool:
+	return (ability_t <= 0.0 or is_instance_valid(tactical_heal)) and (c.hand_works("R") or c.hand_works("L"))
+
+func _tactical_medic(dt: float, world: Dictionary, inp: Dictionary) -> bool:
+	if state == "attack" or c.holding != null:
+		return false
+	var patient: Fighter = world.order.get("patient")
+	var ready: bool = is_instance_valid(patient) and medic_hp_ready(patient) and (c.hand_works("R") or c.hand_works("L"))
+	var pos := c.torso.global_position
+	if is_instance_valid(tactical_heal) and (not ready or patient != tactical_heal or tactical_heal_hurt != tactical_hurt \
+			or not world.tactics.visible(pos, tactical_heal.torso.global_position) or c.state != "stand" \
+			or Vector2(pos.x - tactical_heal.torso.global_position.x, pos.z - tactical_heal.torso.global_position.z).length() >= 1.4):
+		tactical_heal = null
+		tactical_heal_t = 0.0
+		ability_t = maxf(ability_t, 2.0)
+		return false
+	if not ready or c.state != "stand":
+		return false
+	var dest := patient.torso.global_position
+	var gap := Vector2(pos.x - dest.x, pos.z - dest.z).length()
+	if gap >= 1.4:
+		return _tactical_move(world, inp, dest, dest, 0.9)
+	if ability_t > 0.0:
+		return false
+	if tactical_heal == null:
+		tactical_heal = patient
+		tactical_heal_hurt = tactical_hurt
+		tactical_heal_t = 1.0
+		world.tactics.arena.say(c, "grunt", 0.65, "heal")
+	inp.faceAt = dest
+	inp.crouch = true
+	var bandage := {"x": 0.1, "y": -0.5}
+	if c.hand_works("L"):
+		inp.off = bandage
+	else:
+		inp.main = bandage
+	tactical_heal_t -= dt
+	if tactical_heal_t <= 0.00001:
+		inp.ability = {"type": "heal", "target": patient}
+		ability_t = rng.randf_range(p.cooldown[0], p.cooldown[1])
+		tactical_heal = null
+	return true
+
+func _tactical_archer(dt: float, target: Node3D, world: Dictionary, inp: Dictionary, w: Weapon) -> void:
+	var from := w.global_position + Vector3.UP * 0.15
+	var tp: Vector3 = target.torso.global_position
+	if not world.tactics.arrow_lane(world.entity, target, from):
+		tactical_lanes_t += dt
+		draw_t = minf(draw_t, 0.0)
+		if tactical_lanes_t >= 0.6:
+			var goal = tactical_lane_goal
+			if goal == null or c.torso.global_position.distance_squared_to(goal) < 0.3:
+				goal = world.tactics.arrow_position(world.entity, target)
+				tactical_lane_goal = goal
+			if goal is Vector3:
+				if _tactical_move(world, inp, goal, tp, 0.75):
+					return
+				tactical_lane_goal = null
+		inp.mx = 0.0
+		inp.mz = minf(0.0, float(inp.mz))
+		_tactical_show_guard(inp)
+		return
+	tactical_lanes_t = 0.0
+	tactical_lane_goal = null
+	draw_t += dt
+	if draw_t > 0.0:
+		inp.power = true
+		inp.faceAt = tp
+		_lerp_hand(0.05, 0.55, dt * 8.0)
+	if draw_t > 1.1 + (1.0 - diff) * 0.7:
+		inp.tactical_bow_release = true
+		inp.power = false
+		draw_t = -rng.randf_range(0.9, 2.2) * (1.3 - diff * 0.5)
 
 ## A map's cover between him and the man he goes at (ArenaMap.way): he goes round it, looking where he goes, and at the man again when the way is clear.
 func _round_the_cover(inp: Dictionary, world: Dictionary, me: Vector3, tp: Vector3, dist: float, reach: float) -> void:
@@ -1451,8 +1831,16 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 	var tp: Vector3 = target.torso.global_position
 	var dist := Vector2(tp.x - me.x, tp.z - me.z).length()
 	# Empty-handed with a weapon lying nearer than the enemy: go and pick it up.
-	if not c.weapons.R and c.holding == null and c.state == "stand" and c.kind != "beast" and c.hand_works("R") and not bool(c.mods.get("colossus", false)):   # (a hand that works: a broken arm hanging, he went and reached for a weapon with it)
-		var hand_p := c.hand_world("R")
+	var tactical := world.has("tactics")
+	var adjusts_injury: bool = tactical and world.get("adjusts_injury", true)
+	var arm := tactical_side if adjusts_injury else "R"
+	if adjusts_injury and state != "attack" and p.get("bow", false) and not c.bow_hands_ok():
+		for side in ["R", "L"]:
+			if Fighter.is_bow(c.weapons[side]) and not c.fixed_hand[side]:
+				c.release(side)
+	if not c.weapons[arm] and c.holding == null and c.state == "stand" and c.kind != "beast" and c.hand_works(arm) and not bool(c.mods.get("colossus", false)) \
+			and (not tactical or (state != "attack" and not c.two_handed)):
+		var hand_p := c.hand_world(arm)
 		var best = null
 		var bd := minf(8.0, dist + 1.0)
 		for w in world.get("loose", []):
@@ -1460,6 +1848,8 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 				continue
 			# (A loose thing of the arena's, an amphora, a stool, MapProps: for one who has lost the weapon he came with, not for one sent in to fight with his fists.)
 			if not came_armed and w.design.get("prop") != null:
+				continue
+			if adjusts_injury and Fighter.is_bow(w) and (not p.get("bow", false) or not c.bow_hands_ok()):
 				continue
 			# (To its grip, where the hand has to close: measured to the weapon's middle, a giant
 			# stood over a broken hammer with its grip two metres off and went on standing there.)
@@ -1472,9 +1862,12 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 			inp.faceAt = best.grip_world()
 			inp.mz = 1.0 if bd > 0.35 else 0.0
 			inp.crouch = bd < 1.5
-			inp.main = {"x": 0.0, "y": -1.0}
-			inp.thrust = 0.8
+			inp["main" if arm == "R" else "off"] = {"x": 0.0, "y": -1.0}
+			inp["thrust" if arm == "R" else "offThrust"] = 0.8
 			inp.grab = bd < 1.0
+			if adjusts_injury:
+				inp.tactical_pickup = best
+				inp.tactical_hand = arm
 			return inp
 	grab_cool = maxf(0.0, grab_cool - dt)
 	if boss_draw > 0.0:
@@ -1524,7 +1917,9 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 			return inp
 		if c.shove_t > 0.0:
 			return inp
-	if S >= 1.8 and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down or in_close) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (GRAB_CLOSE_RATE if in_close else (0.3 if bool(c.mods.get("colossus", false)) else 0.12)))):
+	var free_arm: bool = tactical and ((not c.weapons.R and c.hand_works("R")) or (not c.weapons.L and c.hand_works("L") and not c.two_handed))
+	if S >= 1.8 and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down or in_close) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (GRAB_CLOSE_RATE if in_close else (0.3 if bool(c.mods.get("colossus", false)) else 0.12)))) \
+			and (not tactical or (free_arm and state != "attack" and _tactical_begin(world, target))):
 		grab_cool = 4.0
 		grab_reach = GRAB_REACH * (GRAB_DOWN_REACH if foe_down else 1.0)
 		hold_t = 0.0
@@ -1539,6 +1934,8 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 	# while the empty one, hanging at his side, closed on the man from a stride off, user).
 	if grab_reach > 0.0 and c.holding == null and c.state == "stand":
 		var gs := "R" if not c.weapons.R else ("L" if not c.weapons.L else "")
+		if tactical:
+			gs = "R" if not c.weapons.R and c.hand_works("R") else ("L" if not c.weapons.L and c.hand_works("L") and not c.two_handed else "")
 		if gs == "":
 			grab_reach = 0.0
 			return null

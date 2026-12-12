@@ -9967,5 +9967,456 @@
 ],
 "Barbs that hold in the flesh: the wound bleeds hard.": [
 "data/shop.json#desc"
+],
+" · Hold the centre +%d": [
+"scripts/ui/report_screen.gd:79"
+],
+" · phase %d": [
+"scripts/game/story_lesson.gd:94"
+],
+" · solo practice of group bout": [
+"scripts/ui/menu.gd:1225"
+],
+"%d pending. You can return to the coach when you are ready.": [
+"scripts/ui/evolution_coach.gd:72"
+],
+"%s has left the yard. Your paths never crossed again.": [
+"scripts/game/campaign_story.gd:100"
+],
+"%s is in the physician’s care. Watch the gate from bout %d to %d.": [
+"scripts/game/campaign_story.gd:116"
+],
+"%s took the rematch. The score is settled.": [
+"scripts/game/campaign_story.gd:97"
+],
+"%s turned you to stone%s. Step out of the line of sight as the gaze builds.": [
+"scripts/game/story_lesson.gd:97"
+],
+"%s yielded. Invite a rematch at the trophy wall before your next fight.": [
+"scripts/game/campaign_story.gd:115"
+],
+"%s · rank %s": [
+"scripts/ui/evolution_coach.gd:64"
+],
+"A cosmetic finish for this boss and campaign lap.": [
+"scripts/ui/evolution_coach.gd:81"
+],
+"A head injury ended your fight. Cover your head during the wind-up.": [
+"scripts/game/story_lesson.gd:101"
+],
+"A heart wound ended your fight. Protect your chest on the approach.": [
+"scripts/game/story_lesson.gd:103"
+],
+"A marked circle warns of falling rock. Hot ground briefly slows anyone who crosses it.": [
+"scripts/game/evolution_arenas.gd:48"
+],
+"A personal best of %d blocks in one fight!": [
+"scripts/game/campaign_story.gd:172"
+],
+"A trophy for defeating %s stands in the yard.": [
+"scripts/game/campaign_story.gd:160"
+],
+"After a second without sprinting or an active enemy within 4 m, recover %d%% more stamina.": [
+"scripts/game/evolution_skills.gd:13"
+],
+"Age of Giants": [
+"scripts/game/campaign_pace.gd:6"
+],
+"An active shield block against an enemy returns %d stamina. Once per 5 seconds.": [
+"scripts/game/evolution_skills.gd:9"
+],
+"Approach": [
+"scripts/game/evolution_skills.gd:19"
+],
+"Ask the party": [
+"scripts/ui/gate_screen.gd:499"
+],
+"Back in stance": [
+"scripts/game/evolution_skills.gd:20"
+],
+"Balance %d · Basic care %d · Repairs %d · Estimated balance %d": [
+"scripts/ui/menu.gd:5630"
+],
+"Bite": [
+"scripts/ui/campaign_cues.gd:38"
+],
+"Boss reward · %s": [
+"scripts/ui/evolution_coach.gd:71"
+],
+"Boss trophies · %d / 16": [
+"scripts/ui/story_wall.gd:100"
+],
+"Bronze trophy finish": [
+"scripts/game/evolution_skills.gd:22"
+],
+"Charge": [
+"scripts/ui/campaign_cues.gd:35"
+],
+"Choose": [
+"scripts/ui/evolution_coach.gd:85"
+],
+"Combat skills": [
+"scripts/ui/menu.gd:3045",
+"scripts/ui/evolution_coach.gd:9"
+],
+"Could not save. Check your storage and try again.": [
+"scripts/ui/menu.gd:5217",
+"scripts/ui/menu.gd:6044"
+],
+"Cover": [
+"scripts/game/evolution_skills.gd:10"
+],
+"Danger captions": [
+"scripts/ui/menu.gd:4057"
+],
+"Directional warnings": [
+"scripts/ui/menu.gd:4058"
+],
+"Dive": [
+"scripts/ui/campaign_cues.gd:40"
+],
+"Duelist": [
+"scripts/game/evolution_skills.gd:6"
+],
+"E · trophies, nickname and rematch invitations": [
+"scripts/game/yard.gd:7"
+],
+"Enhanced creature details": [
+"scripts/ui/menu.gd:3981"
+],
+"Equip": [
+"scripts/ui/evolution_coach.gd:111"
+],
+"Equipped skills · %d/%d": [
+"scripts/ui/evolution_coach.gd:89"
+],
+"Evolution": [
+"scripts/ui/lobby_screen.gd:454"
+],
+"Evolution · chapters, coordinated enemies and boss rewards": [
+"scripts/ui/menu.gd:6005"
+],
+"Favor a skill family in future rewards. Equipment and training remain available.": [
+"scripts/ui/evolution_coach.gd:38"
+],
+"Ferns": [
+"scripts/game/evolution_arenas.gd:251"
+],
+"Fight as usual": [
+"scripts/ui/menu.gd:1001"
+],
+"Games of Death": [
+"scripts/game/campaign_pace.gd:6"
+],
+"Gaze": [
+"scripts/ui/campaign_cues.gd:39"
+],
+"Going into the next fight without an invitation means parting ways.": [
+"scripts/ui/story_wall.gd:82"
+],
+"Gold trophy finish": [
+"scripts/game/evolution_skills.gd:22"
+],
+"Guardian": [
+"scripts/game/evolution_skills.gd:6"
+],
+"Heavy stance": [
+"scripts/game/evolution_skills.gd:11"
+],
+"Hide nickname": [
+"scripts/ui/story_wall.gd:94"
+],
+"Hold the centre": [
+"scripts/ui/menu.gd:999",
+"scripts/game/campaign_pace.gd:93",
+"scripts/game/match.gd:4017"
+],
+"Hold the ring for 12 of the first 20 seconds and win for +15% base pay.\\nLeave whenever you like. Everyone must opt in within 10 seconds.": [
+"scripts/ui/menu.gd:1000"
+],
+"Hunter": [
+"scripts/game/campaign_story.gd:124"
+],
+"If you hit a boss during its opening, recover %d stamina when it closes. Once per 8 seconds.": [
+"scripts/game/evolution_skills.gd:20"
+],
+"Invite a rematch": [
+"scripts/ui/story_wall.gd:86"
+],
+"Keep the current skills equipped": [
+"scripts/ui/evolution_coach.gd:51"
+],
+"Last defeat · bout %d": [
+"scripts/ui/menu.gd:1223"
+],
+"Last recorded hit · %s": [
+"scripts/game/story_lesson.gd:113"
+],
+"Last recorded hit · %s · %s%s": [
+"scripts/game/story_lesson.gd:109"
+],
+"Last recorded hit · %s%s": [
+"scripts/game/story_lesson.gd:111"
+],
+"Light step": [
+"scripts/game/evolution_skills.gd:12"
+],
+"Momentum": [
+"scripts/game/evolution_skills.gd:16"
+],
+"Monster hunter": [
+"scripts/game/evolution_skills.gd:6"
+],
+"No preference": [
+"scripts/ui/evolution_coach.gd:47"
+],
+"No rewards or lasting injuries": [
+"scripts/game/match.gd:551",
+"scripts/game/match.gd:3945"
+],
+"Optional · Hold the centre for 12 of the first 20 seconds. Win for +15% base pay.": [
+"scripts/ui/gate_screen.gd:326"
+],
+"Original rules": [
+"scripts/ui/menu.gd:6006",
+"scripts/ui/lobby_screen.gd:455"
+],
+"Part ways": [
+"scripts/ui/story_wall.gd:86"
+],
+"Personally defeating an active enemy gives %d%% more stamina recovery for 4 seconds. Once per 10 seconds.": [
+"scripts/game/evolution_skills.gd:16"
+],
+"Practice": [
+"scripts/game/match.gd:551"
+],
+"Practice over": [
+"scripts/game/match.gd:3945"
+],
+"Practise from the start": [
+"scripts/ui/menu.gd:1221"
+],
+"Practise gaze": [
+"scripts/ui/menu.gd:1221"
+],
+"Practise phase %d": [
+"scripts/ui/menu.gd:1228"
+],
+"Practise solo from Training after leaving the party.": [
+"scripts/ui/menu.gd:1216"
+],
+"Precision": [
+"scripts/game/evolution_skills.gd:14"
+],
+"Pressure": [
+"scripts/game/evolution_skills.gd:17"
+],
+"Read the signs": [
+"scripts/game/evolution_skills.gd:18"
+],
+"Recover %d%% more stamina near an ally below half vitality. In solo play, when you are below half.": [
+"scripts/game/evolution_skills.gd:10"
+],
+"Reduce flashes": [
+"scripts/ui/menu.gd:4059"
+],
+"Reinforcements arrive in sequence": [
+"scripts/game/campaign_pace.gd:37"
+],
+"Reinforcements at the gate": [
+"scripts/game/campaign_pace.gd:95",
+"scripts/game/match.gd:3923"
+],
+"Rematch · %s": [
+"scripts/ui/gate_screen.gd:466"
+],
+"Replace %s": [
+"scripts/ui/evolution_coach.gd:53"
+],
+"Rescuer": [
+"scripts/game/campaign_story.gd:120"
+],
+"Resolve": [
+"scripts/game/evolution_skills.gd:15"
+],
+"Return to the yard": [
+"scripts/ui/evolution_coach.gd:25"
+],
+"Rules stay with this campaign. Centre challenges are optional.": [
+"scripts/ui/menu.gd:6009"
+],
+"Same opponent, same prize. Choose your ground.": [
+"scripts/ui/gate_screen.gd:328"
+],
+"School of Gladiators": [
+"scripts/game/campaign_pace.gd:5"
+],
+"Selected: %s": [
+"scripts/ui/evolution_coach.gd:44"
+],
+"Shallow water slows ground movement. The two dry causeways stay firm underfoot.": [
+"scripts/game/evolution_arenas.gd:38"
+],
+"Shield breath": [
+"scripts/game/evolution_skills.gd:9"
+],
+"Show nickname": [
+"scripts/ui/story_wall.gd:94"
+],
+"Silver trophy finish": [
+"scripts/game/evolution_skills.gd:22"
+],
+"Slots unlock at your first, second, and fourth boss wins.": [
+"scripts/ui/evolution_coach.gd:91"
+],
+"Space / A": [
+"scripts/ui/campaign_cues.gd:65"
+],
+"Spacing": [
+"scripts/game/evolution_skills.gd:13"
+],
+"Specialization": [
+"scripts/ui/evolution_coach.gd:37"
+],
+"Sprinting forward at an angle with at least as much sideways input costs %d%% less sprint stamina.": [
+"scripts/game/evolution_skills.gd:12"
+],
+"Sprinting toward a visible beast or boss from over 5 m costs %d%% less sprint stamina.": [
+"scripts/game/evolution_skills.gd:19"
+],
+"Survivor": [
+"scripts/game/campaign_story.gd:125"
+],
+"Take %d%% less stagger after standing still for a second with a working shield.": [
+"scripts/game/evolution_skills.gd:11"
+],
+"The Beast Hunt": [
+"scripts/game/campaign_pace.gd:5"
+],
+"The Dragon's Lair": [
+"scripts/game/evolution_arenas.gd:58"
+],
+"The Frozen Lake": [
+"scripts/game/evolution_arenas.gd:53"
+],
+"The Gods' Curse": [
+"scripts/game/campaign_pace.gd:6"
+],
+"The Iron Legion": [
+"scripts/game/campaign_pace.gd:5"
+],
+"The Lava Cave": [
+"scripts/game/evolution_arenas.gd:48"
+],
+"The Marsh": [
+"scripts/game/evolution_arenas.gd:38"
+],
+"The Road to Freedom": [
+"scripts/game/campaign_pace.gd:6"
+],
+"The Shattered Temple": [
+"scripts/game/evolution_arenas.gd:43"
+],
+"The arena or foe has changed. Use regular training.": [
+"scripts/ui/menu.gd:1219"
+],
+"The central stone is open for landing. Take shelter behind the flank rocks when the dragon draws breath.": [
+"scripts/game/evolution_arenas.gd:58"
+],
+"The first time you fall below 40%% vitality in a bout, recover %d stamina.": [
+"scripts/game/evolution_skills.gd:15"
+],
+"The physician can tend your wounds.": [
+"scripts/game/campaign_story.gd:166"
+],
+"The trophy wall": [
+"scripts/ui/menu.gd:6080",
+"scripts/ui/story_wall.gd:78",
+"scripts/game/yard.gd:7"
+],
+"Three marked columns can fall. Two stone arches stay standing. Leave the marked fall path.": [
+"scripts/game/evolution_arenas.gd:43"
+],
+"Trophy finish": [
+"scripts/ui/evolution_coach.gd:80"
+],
+"Trophy finishes: %d": [
+"scripts/ui/evolution_coach.gd:93"
+],
+"Trunks block sight. A marked tree creaks before it falls. Keep clear of its marked path.": [
+"scripts/game/evolution_arenas.gd:33"
+],
+"Try for the bonus": [
+"scripts/ui/menu.gd:1002",
+"scripts/ui/gate_screen.gd:499"
+],
+"Twilight Forest": [
+"scripts/game/evolution_arenas.gd:33"
+],
+"Two separate direct hits on the same enemy within 3 seconds return %d stamina. Once per 7 seconds.": [
+"scripts/game/evolution_skills.gd:14"
+],
+"Two strips of smooth ice weaken braking. Cracks form a rough patch you can use for grip.": [
+"scripts/game/evolution_arenas.gd:53"
+],
+"Unequip": [
+"scripts/ui/evolution_coach.gd:111"
+],
+"VIII": [
+"scripts/game/campaign_pace.gd:28"
+],
+"Vent": [
+"scripts/game/evolution_arenas.gd:295"
+],
+"Waiting for the party": [
+"scripts/ui/menu.gd:1005"
+],
+"Wall of the arena": [
+"scripts/game/campaign_story.gd:122"
+],
+"When a boss warns of an attack, highlight a visible weak point for %.1f seconds at most.": [
+"scripts/game/evolution_skills.gd:18"
+],
+"While standing below 35%% vitality, deal %d%% more direct melee damage before impact limits.": [
+"scripts/game/evolution_skills.gd:17"
+],
+"Wounded foes call for help": [
+"scripts/game/campaign_pace.gd:35"
+],
+"You bled out after the last blow. Make space to stop the bleeding.": [
+"scripts/game/story_lesson.gd:99"
+],
+"You ran out of blood. Watch for open wounds.": [
+"scripts/game/story_lesson.gd:99"
+],
+"Your statue shattered. Break the line of sight before the gaze takes hold.": [
+"scripts/game/story_lesson.gd:105"
+],
+"Try the yard lesson": [
+"scripts/ui/evolution_coach.gd:11"
+],
+"Yard lesson": [
+"scripts/ui/evolution_yard_lesson.gd:31"
+],
+"Read the wind-up": [
+"scripts/ui/evolution_yard_lesson.gd:7"
+],
+"A raised weapon warns you. Move before the swing starts.": [
+"scripts/ui/evolution_yard_lesson.gd:7"
+],
+"Use cover": [
+"scripts/ui/evolution_yard_lesson.gd:8"
+],
+"Put solid cover between you and the danger.": [
+"scripts/ui/evolution_yard_lesson.gd:8"
+],
+"Read the injury": [
+"scripts/ui/evolution_yard_lesson.gd:9"
+],
+"A hurt leg shortens the step. A hurt arm weakens the swing.": [
+"scripts/ui/evolution_yard_lesson.gd:9"
+],
+"Skip lesson": [
+"scripts/ui/evolution_yard_lesson.gd:43"
 ]
 }

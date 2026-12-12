@@ -87,8 +87,30 @@ const PITCH := 3.0       # m: a length of the precinct's wall
 const WALL_IN := 0.7     # m: how far the wall's model stands out from its inner face
 const GATE_HALF := 2.1   # m: half the width of a ludus gate
 
+const Evolution := preload("res://scripts/game/evolution_arenas.gd")
+const EvolutionTerrain := preload("res://scripts/game/evolution_terrain.gd")
+const EVOLUTION_MAPS := Evolution.IDS
+
 static func has(id) -> bool:
-	return MAPS.has(String(id))
+	return MAPS.has(String(id)) or is_evolution(String(id))
+
+static func is_evolution(id: String) -> bool:
+	return Evolution.MAPS.has(id)
+
+## Gate previews name a compatible court before a player votes. The lair is a dedicated dragon fight.
+static func evolution_compatible(id: String, foe_ids: Array, lap := 1) -> bool:
+	if id == "dragon_lair":
+		return foe_ids.size() == 1 and String(foe_ids[0]) == "dragon" and lap <= 5
+	if not is_evolution(id):
+		return true
+	for foe in foe_ids:
+		if String(foe) in ["dragon", "hydra"]:
+			return false
+		if lap > 2 and String(foe) in ["cyclops", "giant", "minotaur", "titan", "talos", "elephant", "mammoth", "cerberus", "griffin", "phoenix"]:
+			return false
+		if id in ["twilight_forest", "ruined_temple"] and String(foe) in ["elephant", "mammoth", "griffin", "phoenix"]:
+			return false
+	return true
 
 ## What the arenas are called in a list and what the colosseum's round says of itself (the maps' own are in MAPS).
 const COLOSSEUM := "colosseum"
@@ -102,7 +124,7 @@ static func choices() -> Array:
 ## A choice read back from a save or a start, made safe: one of `choices()`, else the colosseum.
 static func clean_choice(v) -> String:
 	var s := String(v) if v is String or v is StringName else COLOSSEUM
-	return s if MAPS.has(s) else COLOSSEUM
+	return s if has(s) else COLOSSEUM
 
 static func name_of(id) -> String:
 	return String(info(id).get("name", COLOSSEUM_NAME))
@@ -120,7 +142,8 @@ static func sky_of(id, otherwise := "noon") -> String:
 	return String(info(id).get("sky", otherwise))
 
 static func info(id) -> Dictionary:
-	return MAPS.get(String(id), {})
+	var key := String(id)
+	return MAPS[key] if MAPS.has(key) else Evolution.info(key)
 
 # ---------------------------------------------------------------------------------------------------------
 # Where the fighters come in (the owner: "the enemies and the players are to come in at places that make sense on the map", "places for up to eight real players and bots, for the multiplayer and
@@ -282,6 +305,9 @@ static func dress(arena: Arena, id: String, visuals := true) -> void:
 			_temple(arena, holder, obs, visuals)
 		"hippodrome":
 			_hippodrome(arena, holder, obs, visuals)
+		_:
+			Evolution.build(holder, obs, id, visuals)
+			arena.set_meta("evolution_terrain", EvolutionTerrain.new(id, holder, visuals))
 	arena.set_meta("obstacles", obs)
 	# The props that can be broken, numbered in the order the map made them (the same on every machine that builds the map: what the host tells of one, a guest does to his).
 	var props := []
@@ -934,7 +960,12 @@ static func _backdrop_circus(arena: Arena, holder: Node3D, half: Vector2) -> voi
 # brazier's fire is set alight at the foot.
 
 static func tick(m, dt: float) -> void:
-	if m.role == "guest" or m.arena == null or not m.arena.has_meta("map"):
+	if m.arena == null or not m.arena.has_meta("map"):
+		return
+	if m.arena.has_meta("evolution_terrain"):
+		m.arena.get_meta("evolution_terrain").advance(m, dt)
+		return
+	if m.role == "guest":
 		return
 	var id := String(m.arena.get_meta("map"))
 	var mods := mods_of(id)
@@ -1002,7 +1033,7 @@ static var _grids := {}    # map id -> {blocked: PackedByteArray, w, h}
 static var _fields := {}   # map id -> {cell: {t: when, d: PackedInt32Array}}
 
 static func _grid_of(id: String, obs: Array) -> Dictionary:
-	if _grids.has(id) and int(_grids[id].n) == obs.size():
+	if _grids.has(id) and int(_grids[id].n) == obs.size() and is_same(_grids[id].source, obs):
 		return _grids[id]
 	var half := half_of(id)
 	var w := int(ceil(2.0 * half.x / CELL)) + 1
@@ -1019,7 +1050,7 @@ static func _grid_of(id: String, obs: Array) -> Dictionary:
 						shut = true
 						break
 			blocked[j * w + i] = 1 if shut else 0
-	var g := {"blocked": blocked, "w": w, "h": h, "n": obs.size()}
+	var g := {"blocked": blocked, "w": w, "h": h, "n": obs.size(), "source": obs}
 	_grids[id] = g
 	_fields[id] = {}
 	return g

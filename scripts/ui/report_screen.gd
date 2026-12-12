@@ -53,6 +53,10 @@ func _build() -> void:
 	var purse: Dictionary = report.get("purse", {}) if report.get("purse") is Dictionary else {}
 	if rows.is_empty():
 		return
+	for message in report.get("story_lines", []):
+		var label := UIStyle.label(message, 16, UIStyle.GOLD_LIGHT)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.add_child(label)
 	var line := UIStyle.label(Loc.t("Bout time %s") % BoutReport.clock(float(report.get("secs", 0.0))), 15, UIStyle.MUTED)
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(line)
@@ -71,6 +75,8 @@ func _purse_text(purse: Dictionary, men: int) -> String:
 	var s := (Loc.t("%d denarii to each of you") if men > 1 else Loc.t("%d denarii")) % int(purse.get("each", 0))
 	if int(purse.get("crowd", 0)) > 0:
 		s += Loc.t(", %d of them the crowd's") % int(purse.crowd)
+	if int(purse.get("ring", 0)) > 0:
+		s += Loc.t(" · Hold the centre +%d") % int(purse.ring)
 	if int(purse.get("fav", 0)) > 0 and String(purse.get("favourite", "")) != "":
 		s += Loc.t(", %d for its favourite, %s") % [int(purse.fav), String(purse.favourite)]
 	return s

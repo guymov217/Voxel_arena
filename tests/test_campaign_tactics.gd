@@ -1,0 +1,204 @@
+extends Node
+
+const Tactics = preload("res://scripts/units/enemy_tactics.gd")
+var t
+
+func _room() -> Match:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none", "respawn": false}, "headless": true,
+		"decrees": [], "hazards": [], "seed": 51})
+	m.set_physics_process(false)
+	m.enemy_tactics = Tactics.new(m)
+	m.me.f.teleport(Vector3(0, 0.1, 0))
+	return m
+
+func _unit(m: Match, key: String, at: Vector3) -> Dictionary:
+	var spec := m.enemy_spec({"e": key}, 0, 1)
+	spec.tactical_kind = key
+	spec.pos = at
+	spec.yaw = PI
+	return m.spawn_fighter(spec)
+
+func test_start_intervals_and_down_target_keep_a_single_front() -> void:
+	var m := _room()
+	var first := _unit(m, "hoplite", Vector3(0.0, 0.1, 2.1))
+	var later := _unit(m, "recruit", Vector3(1.2, 0.1, 2.0))
+	var a := m.enemy_tactics
+	a.tick(1.0, 16, m.entities)
+	t.check(a.begin(first, m.me.f), "first attack consumes the early window")
+	a.tick(1.79, 16, m.entities)
+	t.check(not a.begin(later, m.me.f), "second attack still waits at 0.79 seconds")
+	a.tick(1.80, 16, m.entities)
+	t.check(a.begin(later, m.me.f), "second attack can start at 0.80 seconds")
+	a.tick(2.25, 17, m.entities)
+	t.check(a.begin(first, m.me.f), "veteran group can alternate at 0.45 seconds")
+	m.me.f.net_timer = 1.0
+	a.tick(2.70, 17, m.entities)
+	t.check(not a.begin(later, m.me.f), "secondary attacker does not start on the trapped player")
+	t.check(a.begin(first, m.me.f), "nearest front attacker keeps the existing attack path")
+	t.check(not Tactics.eligible(m.me), "a player entity never joins the squad")
+	m.queue_free()
+
+func test_medic_claim_is_unique_and_damage_restarts_preparation() -> void:
+	var m := _room()
+	var patient := _unit(m, "champion", Vector3(0.0, 0.1, 3.0))
+	patient.f.blood = 56.0
+	var one := _unit(m, "medicus", Vector3(0.0, 0.1, 4.0))
+	var two := _unit(m, "medicus", Vector3(1.0, 0.1, 3.0))
+	one.bot.ability_t = 0.0
+	two.bot.ability_t = 0.0
+	var a := m.enemy_tactics
+	a.tick(1.0, 29, m.entities)
+	t.eq(a.order_for(one).get("patient"), patient.f, "first doctor has the patient")
+	t.check(not a.order_for(two).has("patient"), "one doctor at a time")
+	var world := m._tactical_world(one)
+	var in_progress: Dictionary = one.bot.update(0.45, m.me.f, world)
+	t.check(in_progress.get("crouch", false) and not in_progress.has("ability"), "visible preparation before the heal")
+	one.bot._on_hit(one.f, {"dmg": 7.0})
+	var cancelled: Dictionary = one.bot.update(0.6, m.me.f, world)
+	t.check(not cancelled.has("ability") and one.bot.ability_t >= 2.0, "real damage interrupts treatment")
+	one.bot.react = ""
+	var completed_at := -1
+	for frame in 380:
+		var completed: Dictionary = one.bot.update(1.0 / 120.0, m.me.f, world)
+		if completed.has("ability") and completed.ability.type == "heal":
+			completed_at = frame
+			break
+	t.check(completed_at >= 350, "two-second cooldown and fresh preparation precede the existing heal")
+	m.queue_free()
+
+func test_archer_checks_friendly_lane_and_picks_side_location() -> void:
+	var m := _room()
+	var archer := _unit(m, "sagittarius", Vector3(0.0, 0.1, 8.0))
+	var helper := _unit(m, "hoplite", Vector3(0.0, 0.1, 4.0))
+	var a := m.enemy_tactics
+	a.tick(1.0, 37, m.entities)
+	var from: Vector3 = archer.f.torso.global_position + Vector3.UP * 0.2
+	t.check(not a.arrow_lane(archer, m.me.f, from), "a live ally blocks the line")
+	t.check(a.arrow_position(archer, m.me.f) is Vector3, "a legal side angle is available")
+	var arrow: Weapon = archer.f.weapons.R
+	var shot_from: Vector3 = arrow.global_transform * arrow.center_of_mass + Vector3.UP * 0.15
+	helper.f.teleport(shot_from.lerp(m.me.f.torso.global_position, 0.5) - Vector3.UP * 0.3)
+	arrow.set_meta("draw", 0.9)
+	m.throwables._draw_bow(archer, arrow, {"tactical_bow": m.me.f, "tactical_bow_release": true}, 1.0 / 120.0)
+	t.eq(float(arrow.get_meta("nock", 0.0)), 0.0, "at actual release the ally cancels the arrow")
+	helper.f.teleport(Vector3(4.0, 0.1, 4.0))
+	arrow.set_meta("draw", 0.9)
+	m.throwables._draw_bow(archer, arrow, {"tactical_bow": m.me.f, "tactical_bow_release": true}, 1.0 / 120.0)
+	t.check(float(arrow.get_meta("nock", 0.0)) > 0.5, "clear lane allows the normal release")
+	m.queue_free()
+
+func test_unusable_right_arm_uses_left_blade_and_injury_hysteresis() -> void:
+	var m := _room()
+	var e := _unit(m, "dimachaerus", Vector3(0.0, 0.1, 1.35))
+	var b: Bot = e.bot
+	t.check(e.f.weapons.L != null, "a fighter begins with a left-hand blade")
+	e.f.arm.R.fore.missing = true
+	b._tactical_injury(1.0 / 120.0)
+	t.eq(b.tactical_side, "L", "a missing hand immediately yields to the healthy hand")
+	t.eq(b._tactical_weapon("R"), null, "the damaged side never supplies a weapon")
+	b._tactical_sample("legR", 0.44, false, 0.20)
+	t.check(not b.tactical_leg_hurt(), "a brief continuous dip has no tactical effect")
+	b._tactical_sample("legR", 0.44, false, 0.05)
+	t.check(b.tactical_leg_hurt(), "a sustained 0.44 function changes role")
+	b._tactical_sample("legR", 0.55, false, 0.8)
+	t.check(b.tactical_leg_hurt(), "the middle band retains the prior state")
+	b._tactical_sample("legR", 0.63, false, 0.5)
+	t.check(not b.tactical_leg_hurt(), "recovery requires sustained function above 0.60")
+	m.queue_free()
+
+func test_witnessed_losses_lower_morale_without_forcing_surrender() -> void:
+	var m := _room()
+	var coward := _unit(m, "coward", Vector3(0.0, 0.1, 2.0))
+	var first := _unit(m, "recruit", Vector3(0.0, 0.1, 3.0))
+	var captain := _unit(m, "praetorian", Vector3(1.2, 0.1, 3.0))
+	var a := m.enemy_tactics
+	a.tick(1.0, 10, m.entities)
+	t.eq(a.morale[coward.id].value, 45.0, "coward begins with lower courage")
+	first.f.alive = false
+	a.tick(1.2, 10, m.entities)
+	t.check(a.order_for(coward).get("shaken", false), "a nearby witnessed loss causes caution")
+	captain.f.alive = false
+	a.tick(1.4, 10, m.entities)
+	t.check(a.order_for(coward).get("retreat") is Vector3, "a second witnessed loss causes a bounded retreat")
+	t.check(not coward.get("yielded", false), "fear does not drive the surrender mechanism")
+	a.tick(3.9, 10, m.entities)
+	t.check(not a.order_for(coward).has("retreat"), "retreat ends after two seconds")
+	m.queue_free()
+
+func test_shields_form_a_screen_and_one_eligible_duelist_flanks() -> void:
+	var m := _room()
+	var archer := _unit(m, "sagittarius", Vector3(0.0, 0.1, 5.0))
+	var primary := _unit(m, "hoplite", Vector3(0.3, 0.1, 3.1))
+	var second := _unit(m, "shieldbearer", Vector3(1.5, 0.1, 3.1))
+	var duelist := _unit(m, "dimachaerus", Vector3(2.5, 0.1, 2.6))
+	var a := m.enemy_tactics
+	m.me.f.yaw = 0.0
+	a.tick(1.0, 37, m.entities)
+	t.eq(a.order_for(primary).get("screen_id"), archer.id, "front shield screens the vulnerable archer")
+	t.eq(a.order_for(second).get("role"), "shield_flank", "supporting shield keeps a different line")
+	t.eq(a.order_for(duelist).get("role"), "assassin", "one eligible duelist gets the flank order")
+	t.check(a.order_for(duelist).get("goal") is Vector3, "the flanker has a route while the opponent faces the front")
+	primary.f.alive = false
+	second.f.alive = false
+	a.tick(1.3, 37, m.entities)
+	t.eq(a.order_for(duelist).get("role"), "", "without a close fighter the duelist returns to normal")
+	m.queue_free()
+
+func test_dependent_boss_strike_cancels_only_its_own_warning() -> void:
+	var m := _room()
+	var hydra: Beast = m.spawn_beast(m.enemy_spec({"beast": "hydra", "boss": true}, 0, 1)).f
+	hydra.campaign_injury = true
+	hydra.boss_phase = 2
+	var lead: VoxelPart = hydra.heads[0]
+	hydra._strike(lead, 0.5, 1.0)
+	hydra._boss_following_head(lead, hydra.torso.global_position)
+	var follower = hydra.heads.filter(func(h): return h != lead and hydra.wind.has(h))[0]
+	follower.hanging = true
+	hydra._tick_strikes(0.01)
+	t.check(not hydra.wind.has(follower) and hydra.boss_warn_t > 0.0, "a failed follower cannot cancel the still-valid leader's warning")
+	lead.hanging = true
+	hydra._tick_strikes(0.01)
+	t.check(hydra.boss_warn_t == 0.0 and not hydra.wind.has(lead), "a failed leading head cancels its own attack and warning")
+	m.queue_free()
+
+func test_campaign_autopilot_pilot() -> void:
+	for evolution in [false, true]:
+		var m := Match.new()
+		m.stage_in = false
+		add_child(m)
+		m.setup({"mode": "campaign", "evolution": evolution, "stage": 37, "bout": 37, "headless": true,
+			"autopilot": true, "autopilot_diff": 0.95, "seed": 71, "decrees": [], "hazards": [],
+			"loadout": {"main": "gladius", "off": "roundShield", "armor": ["helmet", "lorica", "manica", "greaves"]}})
+		var snapshots := {}
+		var repeated := 0
+		var last_at := -100.0
+		var starts := 0
+		var low_gap := INF
+		var player = m.me.f
+		for frame in range(2400):
+			await get_tree().physics_frame
+			if m.enemy_tactics != null:
+				var a := m.enemy_tactics
+				var stat: Dictionary = a.starts.get(player.get_instance_id(), {})
+				if not stat.is_empty() and float(stat.at) > last_at:
+					low_gap = minf(low_gap, float(stat.at) - last_at)
+					last_at = stat.at
+					starts += 1
+				for o in a.orders.values():
+					if o.role != "":
+						snapshots[o.role] = int(snapshots.get(o.role, 0)) + 1
+			repeated = maxi(repeated, m.entities.size() - 1)
+			if m.over:
+				break
+		print("campaign pilot stage 37 seed 71 evolution=%s time=%.2f blood=%.1f alive=%s max_foes=%d starts=%d min_gap=%.3f roles=%s" \
+			% [evolution, m.time, player.blood, player.alive, repeated, starts, low_gap, snapshots])
+		t.check(m.time > 1.0 and repeated >= 2, "the campaign simulation took place")
+		if evolution:
+			t.check(starts > 0 and low_gap >= 0.4499, "physical campaign agents use the late-round start interval")
+			t.check(not Tactics.eligible(m.me), "the autopilot player remains out of tactical control")
+		else:
+			t.eq(m.enemy_tactics, null, "classic campaign does not activate tactical AI")
+		m.queue_free()
+		await get_tree().process_frame

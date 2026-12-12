@@ -1,4 +1,5 @@
 class_name MonsterLook
+const ModelArt := preload("res://scripts/fighter/model_art.gd")
 ## The giants of myth, not big men: the Cyclops (and Polyphemus) with the one eye in the middle
 ## of the brow, the Minotaur's bull head, the troll's tusks, ears and great nose, the Titan's
 ## bronze skin, crown and burning eyes. Only how they look: cosmetic pieces on the head (cells
@@ -85,6 +86,7 @@ static func paint_face(f, look: String) -> void:
 ## voxels (x0, x1, y0, y1, z0, z1; the back of the ankle: the part's z = 0 is its back), and how it is painted.
 const PLUG_BOX := [2, 5, 0, 2, 0, 2]
 const PLUG_COLOR := Color(0.98, 0.82, 0.2)
+const PLUG_REFINED := Color("ffe3a3")
 
 ## The indices of the nail's voxels still in the part (none once it is out).
 static func plug_cells(part: VoxelPart) -> Array:
@@ -107,20 +109,25 @@ static func paint_body(f, look: String, built := false) -> void:
 	if shin == null:
 		return
 	var orig: Dictionary = shin.get_meta("plug_orig", {})
+	var cast: Dictionary = shin.get_meta("plug_cast", {})
+	var art := ModelArt.enabled()
 	var changed := []
+	var coats := {}
 	for i in shin.fx.size():
-		if shin.alive[i] != 0 and shin.fz[i] == 0 and shin.fx[i] >= 3 and shin.fx[i] <= 4 and shin.fy[i] <= 10:
-			if not orig.has(i):
-				orig[i] = shin.colors[i]
-			shin.colors[i] = PLUG_COLOR.darkened(0.25)
-			changed.append(i)
+		if shin.alive[i] != 0 and shin.fz[i] == 0 and shin.fx[i] >= 3 and shin.fx[i] <= 4 and shin.fy[i] <= (7 if art else 10):
+			coats[i] = Color("a77549").lerp(Color("ce9f57"), 1.0 - float(shin.fy[i]) / 7.0) if art else PLUG_COLOR.darkened(0.25)
 	for i in plug_cells(shin):
+		coats[i] = PLUG_REFINED if art else PLUG_COLOR
+	for i in coats:
+		if cast.has(i) and shin.colors[i] != cast[i]:
+			continue  # a later mark on the nail stays
 		if not orig.has(i):
 			orig[i] = shin.colors[i]
-		shin.colors[i] = PLUG_COLOR
-		if not changed.has(i):
-			changed.append(i)
+		shin.colors[i] = coats[i]
+		cast[i] = coats[i]
+		changed.append(i)
 	shin.set_meta("plug_orig", orig)
+	shin.set_meta("plug_cast", cast)
 	if not changed.is_empty():
 		shin.refresh_colors(changed)
 
@@ -132,7 +139,13 @@ static func unpaint_body(f, look: String) -> void:
 	if shin == null or not shin.has_meta("plug_orig"):
 		return
 	var orig: Dictionary = shin.get_meta("plug_orig")
+	var cast: Dictionary = shin.get_meta("plug_cast", {})
+	var changed := []
 	for i in orig:
-		if int(i) < shin.colors.size():
+		if int(i) < shin.colors.size() and shin.colors[int(i)] == cast.get(i):
 			shin.colors[int(i)] = orig[i]
+			changed.append(i)
 	shin.remove_meta("plug_orig")
+	shin.remove_meta("plug_cast")
+	if not changed.is_empty():
+		shin.refresh_colors(changed)

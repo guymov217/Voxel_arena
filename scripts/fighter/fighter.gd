@@ -386,6 +386,19 @@ var grabbed_by: Node = null
 var pinned_arm := ""
 var thrown_t := 0.0
 var player := false              # a man's own fighter, his or a guest's (not a bot's)
+const EvolutionSkillRuntime = preload("res://scripts/game/evolution_skill_runtime.gd")
+var evo_skills: EvolutionSkillRuntime
+var story_blocks := 0
+var story_block_time := -1.0
+var story_block_active := false
+
+func story_block(attacker) -> void:
+	if story_block_active and is_instance_valid(attacker) and attacker.alive and attacker.team != team and time - story_block_time >= 0.25:
+		story_blocks += 1
+		story_block_time = time
+
+func configure_evolution_skills(ranks: Dictionary) -> void:
+	evo_skills = EvolutionSkillRuntime.new(ranks, vitality()) if not ranks.is_empty() else null
 var sturdy_arms := false         # a player's arm cracks before it breaks (Match sets it, not at Extreme): see ARM_CRACK_GRACE
 var struck_frame := -10          # the physics frame a foe's weapon last pressed on him (VoxelPart)
 var beast_frame := -10           # the physics frame a beast's body last struck him, not holding him (VoxelPart)
@@ -449,6 +462,8 @@ var stance_h := 0.0     # the hip height the planted leg gives (world y of the t
 var lowered := -1.0     # a big man's hips let down to a stoop (and up out of it) at a pace the legs can hold, -1 when not stooping: see control
 var hop_phase := 0.0   # on one leg he hops: 0..1 through each hop
 var on_ground := true  # this step: the trunk held up by the legs over the sand (not in the air)
+var map_ground_speed := 1.0
+var map_ground_brake := 1.0
 var cut_force := 99.0   # how hard the blow being dealt with cut (J x hardness x sharpness)
 var _cut_left := 1.0   # how much of the limb is left across the blade's cut being dealt with (apply_hit, break_loose)
 var throwing := {"R": false, "L": false}   # that arm winding up or letting go a throw
@@ -659,6 +674,11 @@ func walk_pace() -> float:
 		if has_meta(m) and is_instance_valid(get_meta(m)):
 			return 0.0
 	return pace_now * (PUSH_STILL if _push_planted() else 1.0)   # (standing to a push kick he is held to a quarter of his walk, and the guest's model of him with it)
+
+## Ice weakens only the part of the ground impulse that opposes current motion.
+static func map_braking(change: Vector2, travel: Vector2, factor: float) -> Vector2:
+	var forward := travel.normalized()
+	return change - forward * minf(0.0, change.dot(forward)) * (1.0 - factor)
 
 ## Off the sand for long enough to be in a jump or a fall, not a stride's flight: nothing steers him there.
 func in_air() -> bool:
@@ -5041,8 +5061,12 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	if move_local.length_squared() > 1.0:
 		move_local = move_local.normalized()
 	var sprint: bool = inp.get("sprint", false) and stamina > 5.0 and move_local.z > 0.3
+	if evo_skills != null:
+		evo_skills.advance(self, dt, inp, sprint and grounded and standing, Vector2(lv.x, lv.z).length())
 	var load_pace := 1.0 - clampf((load_kg() - 6.0) / 100.0, 0.0, 0.3)   # (Armory.burden's pace, by its own line: the call made a dictionary of pace and breath for the one)
 	var speed := (3.8 if sprint else 2.1) * (1.0 - 0.55 * minf(1.0, daze_t / 0.3)) * (1.0 - CONC_SLOW * ringing_now) * (1.0 + LUNGE_BOOST * lunge_burst) * sqrt(S) * float(mods.speed) * load_pace * (0.3 if one_leg else 0.4 + 0.6 * leg_avg) * blood_f * heavy * (1.0 - crouch * 0.45) / (1.0 + carrying * 0.9 + 0.05 * stuck_load) * (slow_factor if slow_timer > 0.0 else 1.0) * (0.25 if net_timer > 0.0 else 1.0)
+	if grounded and standing and not rising:
+		speed *= map_ground_speed
 	pace_now = speed / (3.8 if sprint else 2.1)
 	var dir_f = (1.0 + 0.35 * move_local.z if move_local.z < 0.0 else 1.0) * (1.0 - 0.15 * abs(move_local.x))
 	var move_world = yaw_q * move_local * speed * dir_f
@@ -5120,10 +5144,16 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		var accel := (2.5 + 18.5 * minf(1, planted)) * stand_f * float(mods.accel) * (0.55 + 0.45 * heavy)
 		if one_leg:
 			accel *= (0.2 + 2.2 * hop_k) if hop_phase > 0.0 else 1.0
-		var ix := Vector2(move_world.x - lv.x, move_world.z - lv.z).limit_length(6.0) * accel * total_mass * dt
+		var change := Vector2(move_world.x - lv.x, move_world.z - lv.z).limit_length(6.0)
+		if map_ground_brake < 1.0 and not rising:
+			change = map_braking(change, Vector2(lv.x, lv.z), map_ground_brake)
+		var ix := change * accel * total_mass * dt
 		torso.apply_central_impulse(Vector3(ix.x, 0, ix.y))
 		if sprint:
-			stamina_use += 10.0 * dt
+			var discount := 0.0
+			if evo_skills != null:
+				discount = evo_skills.sprint_discount(float(inp.get("mx", 0.0)), float(inp.get("mz", 0.0)), t_pos, (yaw_q * move_local).normalized())
+			stamina_use += 10.0 * dt * (1.0 - discount)
 		if inp.get("jump", false) and stamina > breath_cost(15.0):
 			# (A man's jump: at 5 it went up a metre and more and hung there; at 3.8 it barely left the
 			# sand, user.)
@@ -5488,6 +5518,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	var regen := 7.0 if stamina_use > 0.02 * dt * 60.0 else (22.0 if still else 12.0)
 	# A chest cut open or stove in: he gets his breath back slowly.
 	regen *= (0.35 + 0.65 * torso.function()) * float(mods.get("wind", 1.0))   # (wind: the trainer's)
+	if evo_skills != null:
+		regen *= 1.0 + evo_skills.recovery_bonus(time)
 	# Torn lungs draw breath slower and fill no further than they still can.
 	var lungs_now := lungs()   # (once for the breath that comes back and for the most there can be: breath_cap's own line)
 	var reserve := breath_reserve()
@@ -10265,6 +10297,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		var hand_v := float(hit.get("hand", 99.0))
 		if hand_v < 90.0:
 			effort = clampf(hand_v / EFFORT_FULL, EFFORT_MIN, 1.0)
+	dmg *= 1.0 + float(hit.get("evo_pressure", 0.0))
 	if part == torso or part == head:
 		# (A thrust driven home goes past the cap a blow keeps to: it is the deep wound that kills.)
 		# (Armour counts against a heavy blow too: a blow past the cap is capped lower for it,
@@ -10286,6 +10319,8 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		stagger = keep_stagger
 		concussion = keep_conc
 		dmg = 0.0
+	elif evo_skills != null and stagger > keep_stagger:
+		stagger = keep_stagger + (stagger - keep_stagger) * evo_skills.brace_factor()
 	# (What the same lunge has already done to this part is not done twice: Combat "prior".)
 	if not detached and float(hit.get("prior", 0.0)) > 0.0:
 		dmg = maxf(0.0, dmg - float(hit.prior))
@@ -10520,7 +10555,13 @@ func _shield_takes(hit: Dictionary) -> bool:
 			var k: Dictionary = sh.knock(best, Weapon.chip_score(J * mult, own_h, float(hit.get("hardness", 0.5))))
 			if not k.is_empty() and Combat.current:
 				Combat.current.chip.emit({"kind": "chip", "weapon": sh, "indices": k.indices, "voxels": k.voxels, "p": p, "broke": k.broke})
-		stagger = minf(1.0, stagger + J / float(mods.get("footing", 1.0)) * 0.004)
+		var brace := evo_skills.brace_factor() if evo_skills != null else 1.0
+		stagger = minf(1.0, stagger + J / float(mods.get("footing", 1.0)) * 0.004 * brace)
+		if J > 2.0:
+			var source = hit.get("evo_source")
+			story_block(source)
+			if evo_skills != null:
+				evo_skills.block(self, side, source)
 		if Combat.current:
 			Combat.current.clang.emit({"p": p, "J": J, "metal": 1.0, "v": float(hit.get("speed", INF)), "key": ClashSound.for_block(String(sh.vox[best][3]) if best >= 0 else "", String(hit.get("type", "blunt")), float(hit.get("mass", 0.0)), float(hit.get("hardness", 0.5)))})
 		return true

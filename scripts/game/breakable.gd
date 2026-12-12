@@ -84,6 +84,11 @@ var _ep_frame := -99
 var _ep_peak := 0.0
 var _last_sound := -9.0          # (the clock's seconds: a sound is thinned out by it, and nothing else is)
 var _pieces_of: Node = null      # where the pieces are put (the map's holder)
+var map_fall: Callable
+var diagnostic_fixed := false
+var _map_revision := 0
+var _map_phase := 0              # 0 standing, 1 warned fall, 2 removed
+var _map_sections := 0
 
 ## `shape` (at `shape_at`, in the prop's frame) is what a man runs into; `foot` is its entry in `obs` (removed when the prop is as good as gone).
 static func make(holder: Node3D, model_: String, kind_: String, at: Vector3, yaw: float, shape: Shape3D, shape_at: Vector3, obs_: Array, foot_: Dictionary, visuals: bool, hp_mul := 1.0) -> Breakable:
@@ -181,8 +186,10 @@ func _flush_note() -> void:
 
 ## A blow of `J` (N s) at the point `at` (world), going the way of `dir`. True when it did anything.
 func struck(at: Vector3, J: float, dir: Vector3) -> bool:
-	if broken or J < J_MIN:
+	if diagnostic_fixed or broken or J < J_MIN:
 		return false
+	if has_meta("map_sectional"):
+		return _map_struck(at, J, dir)
 	hp -= J * J * DAMAGE_K    # (what a blow does goes up with its square, as its energy does: a heavy hammer breaks what a sword only chips)
 	_hits += 1
 	hit.emit(self, at, J, dir)
@@ -191,6 +198,64 @@ func struck(at: Vector3, J: float, dir: Vector3) -> bool:
 		return true
 	_show_blow(at, J, dir)
 	return true
+
+func _map_struck(at: Vector3, J: float, dir: Vector3) -> bool:
+	if _map_phase != 0 or not is_finite(J):
+		return false
+	hp = maxf(0.0, hp - J * J * DAMAGE_K)
+	_map_revision += 1
+	if hp <= 0.0:
+		_map_phase = 1 if map_fall.is_valid() and map_fall.call(self, dir) else 2
+		if _map_phase == 2:
+			away()
+	elif not has_meta("map_fall"):
+		_map_sections = 2 if hp < hp_max * 0.34 else (1 if hp < hp_max * 0.67 else 0)
+		_map_look()
+	if not quiet:
+		_dust(at, dir, J, 0.5)
+		_sound(at, "crack" if kind == "wood" else "scrape", clampf(J / 55.0, 0.26, 0.65))
+	hit.emit(self, at, J, dir)
+	return true
+
+func finish_map_fall() -> void:
+	if _map_phase != 1 or broken:
+		return
+	_map_revision += 1
+	_map_phase = 2
+	var at := global_position
+	away()
+	hit.emit(self, at, 0.0, Vector3.ZERO)
+
+func map_state() -> Array:
+	return [pid, _map_revision, snappedf(hp, 0.01), _map_phase, _map_sections]
+
+func apply_map_state(row: Array) -> void:
+	if not has_meta("map_sectional") or broken or row.size() != 5 or row[0] != pid:
+		return
+	if not row[1] is int or row[1] <= _map_revision or not (row[2] is float or row[2] is int) or not is_finite(float(row[2])):
+		return
+	if not row[3] is int or row[3] not in [0, 1, 2] or not row[4] is int or row[4] not in [0, 1, 2]:
+		return
+	_map_revision = row[1]
+	hp = clampf(float(row[2]), 0.0, hp_max)
+	_map_phase = row[3]
+	_map_sections = row[4]
+	if _map_phase == 2:
+		away()
+	else:
+		_map_look()
+
+func _map_look() -> void:
+	if not has_meta("map_rock") or not is_instance_valid(whole_shape):
+		return
+	var size: Vector3 = get_meta("map_size")
+	var height: float = size.y * [1.0, 0.72, 0.46][_map_sections]
+	var sh := whole_shape.shape as BoxShape3D
+	sh.set_deferred("size", Vector3(size.x, height, size.z))
+	whole_shape.set_deferred("position", Vector3(0, height * 0.5, 0))
+	if is_instance_valid(visual):
+		visual.get_node("RockCap").visible = _map_sections == 0
+		visual.get_node("RockMiddle").visible = _map_sections <= 1
 
 ## A guest's: the blow the host says it took (Match, "mapb"). It is drawn and heard as the host's was, and the prop goes when the host says it went (`gone`), never by a count of the
 ## guest's own (a blow that did not reach him would leave his prop standing where the host's is rubble, or the other way about).

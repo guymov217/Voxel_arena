@@ -4,6 +4,12 @@ extends Control
 ## options, and the pause screen. Starts and ends matches, and routes network messages to them.
 
 var match_: Match = null
+const EvolutionSkillSession = preload("res://scripts/game/evolution_skill_session.gd")
+const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
+const EvolutionCoach = preload("res://scripts/ui/evolution_coach.gd")
+const EvolutionYardLesson = preload("res://scripts/ui/evolution_yard_lesson.gd")
+var evo_skill_session := EvolutionSkillSession.new(self)
+var evo_yard_lesson: EvolutionYardLesson
 var hud: Hud = null
 var screen := "main"
 var panel: PanelContainer
@@ -11,6 +17,10 @@ var world_root: Node3D
 var pause_layer: CanvasLayer
 var last_result := {}
 var report_info := {}      # the bout's report on the screen (BoutReport, ReportScreen): {"report": the report, "title": its heading}
+const CampaignStory = preload("res://scripts/game/campaign_story.gd")
+const StoryLesson = preload("res://scripts/game/story_lesson.gd")
+const StoryWall = preload("res://scripts/ui/story_wall.gd")
+var practice_return := ""
 var report_wait := false   # (the finished bout is held on its report until he goes on)
 var report_t0 := 0
 const REPORT_MAX_MS := 180000   # (a report left unread this long goes on by itself)
@@ -84,8 +94,7 @@ func _ready() -> void:
 	Armory.register(Save.get_value("armor_designs", {}))   # the pieces designed at the bench
 	_net_loadout()
 	Achievements.sync.call_deferred()
-	if Sfx.music:
-		Sfx.music.volume = float(Save.get_value("settings", {}).get("music", 0.5))
+	Sfx.configure(Save.get_value("settings", {}))
 	_cmdline_room.call_deferred()
 	world_root = Node3D.new()
 	get_parent().add_child.call_deferred(world_root)
@@ -174,7 +183,9 @@ func _ready() -> void:
 				_coop_note_friends()   # (a friend who comes into the campaign's yard is one of the group it is)
 		if screen == "ff_setup":
 			show_screen(screen))   # (the waiting room follows the room by itself)
+	Net.connected.connect(evo_skill_session.reconnect)
 	Net.peer_left.connect(func(id):
+		evo_skill_session.disconnected(id)
 		if match_ and match_.role == "host":
 			match_.drop_peer(int(id))
 		if screen == "ff_setup":
@@ -438,9 +449,10 @@ func set_kit(k: Dictionary) -> void:
 		match_.me.inventory = clean.duplicate()
 
 ## The stalls of the yard: with the keys in use they open on something to press.
-const STALL_SCREENS := ["market", "yard", "physician", "trainer", "circus_market"]
+const STALL_SCREENS := ["market", "yard", "physician", "trainer", "circus_market", "evo_skills"]
 
 func show_screen(s: String, msg := "") -> void:
+	_stop_evo_lesson()
 	if Save.boxed and not Net.active():
 		_box_off()   # (out of the friends' room by any way: the campaign's own gladiator again)
 	var was := screen
@@ -461,7 +473,7 @@ func show_screen(s: String, msg := "") -> void:
 	if Sfx.music and match_ == null:
 		Sfx.music.set_state("yard" if ["yard", "market", "circus_market"].has(s) else "menu")
 	var v := _clear()
-	if in_yard() or s == "yard":
+	if (in_yard() or s == "yard") and s != "evo_lesson":
 		# The one way out of a stall; the smith seen from anywhere else leads into the yard.
 		var way_out := StationKit.button(Loc.t({"market": "◀  Leave the market  (Esc)", "yard": "◀  Leave the smith  (Esc)", "physician": "◀  Leave the physician  (Esc)", "missions": "◀  Leave the board  (Esc)", "gate": "◀  Leave the gate  (Esc)", "fights": "◀  Back to the yard  (Esc)", "fight_setup": "◀  Back to the yard  (Esc)", "endless": "◀  Back to the yard  (Esc)", "room": "◀  Back to the yard  (Esc)"}.get(s, "◀  Leave the stall  (Esc)")), _close_overlay if in_yard() else func(): enter_yard(), true)
 		way_out.set_meta("leave", true)
@@ -494,6 +506,10 @@ func show_screen(s: String, msg := "") -> void:
 		"market": _market(v)
 		"physician": _physician(v)
 		"trainer": _trainer(v)
+		"evo_skills": EvolutionCoach.build(self, v)
+		"evo_lesson":
+			evo_yard_lesson = EvolutionYardLesson.new(match_, _close_overlay)
+			v.add_child(evo_yard_lesson)
 		"fights": _fights(v)
 		"fight_setup": _fight_setup(v)
 		"mp": _mp(v)
@@ -506,6 +522,7 @@ func show_screen(s: String, msg := "") -> void:
 		"controls": _controls(v)
 		"gate": _gate(v)
 		"missions": _missions(v)
+		"trophies": StoryWall.show_wall(self, v)
 		"circus_market": _circus_market(v)
 		"demo_end": _demo_end(v)
 		"campaign_end": _campaign_end(v)
@@ -656,6 +673,7 @@ func enter_yard(banner_text := "") -> void:
 	# here), for the physician to see to, and his weapons with the chips the fight took out of
 	# them, for the smith to mend (user: the weapons' damage did not come back with him).
 	start({"mode": "yard", "loadout_override": {"main": lo.main if lo.main else "", "off": lo.off if lo.off else ""}, "worn": lo.worn, "decrees": [], "hazards": [], "body": body()})   # (what he has: no shield he does not own)
+	evo_skill_session.maybe_show.call_deferred()
 	match_.station.connect(_open_station)
 	if Sfx.music:
 		Sfx.music.set_state("yard")
@@ -693,11 +711,13 @@ func _open_station(id: String) -> void:
 		"smith": show_screen("yard")
 		"market": show_screen("market")
 		"board": show_screen("missions")
+		"trophies": show_screen("trophies")
 		"physician": show_screen("physician")
 		"trainer": show_screen("trainer")
 		"gate": show_screen("fights" if arena_room else "gate")
 
 func _close_overlay() -> void:
+	_stop_evo_lesson()
 	visible = false
 	over_match = false
 	if match_:
@@ -784,14 +804,14 @@ func _coop_run_id() -> int:
 ## A new run of the party's campaign (the old one lost with no checkpoint to go back to, or begun again), the host's doing: a new
 ## number, and every player's gladiator begun anew as a new campaign begins him (the stick, the beginner's purse, a whole body, no
 ## armour): the host's now, each guest's on the host's word. The same group of friends: the slot is theirs still.
-func _coop_new_run() -> void:
+func _coop_new_run(announce := true) -> void:
 	var old := Net.coop_run
 	var run := randi_range(1, 2147483000)
 	Save.coop_restart(run)
 	_coop_on(run, START_COINS)
 	if old > 0 and old != run:
 		Save.coop_forget(old)
-	if Net.active() and Net.is_host():
+	if announce and Net.active() and Net.is_host():
 		Net.send_all("new_run", {"run": run})
 
 ## The names of the friends in the room (the host not among them): who the party's campaign of this room is played with.
@@ -901,8 +921,9 @@ func _gate_open() -> void:
 		hud.visible = false
 	gate_screen = GateScreen.open(self, offers, st, match_.humans().size() if coop else 1, o)
 	gate_screen.chosen.connect(func(i: int):
+		var try_ring := gate_screen.ring_requested and i == 0
 		_gate_shut()
-		_through_gate(i))
+		_through_gate(i, try_ring))
 	gate_screen.closed.connect(func():
 		_gate_shut()
 		_close_overlay())
@@ -937,7 +958,7 @@ func _gate_shut() -> void:
 
 ## Through the gate to a fight on offer by it: alone, board `board`'s (0: the gate's own); the
 ## host leads the party to the one most of them stand by (his own board counting, -1: none).
-func _through_gate(board: int) -> void:
+func _through_gate(board: int, try_ring := false) -> void:
 	var coop := Net.active()
 	var st := int(Save.get_value("coop_stage" if coop else "stage", 1))
 	if Edition.demo_over(st):
@@ -948,14 +969,73 @@ func _through_gate(board: int) -> void:
 		return
 	if coop:
 		var co := _party_pick(board)
-		start(_on_card({"mode": "coop", "role": "host", "bout": int(co.bout), "crowd": String(co.kind) == "crowd"}, co))
+		var fight := _on_card({"mode": "coop", "role": "host", "bout": int(co.bout), "crowd": String(co.kind) == "crowd"}, co)
+		if try_ring and co.get("ring_offer", false):
+			_request_ring(fight)
+		else:
+			start(fight)
 		return
 	var offers := GateChoice.now(false)
 	var o: Dictionary = offers[clampi(board, 0, offers.size() - 1)]
-	start(_on_card({"mode": "campaign", "stage": st, "bout": int(o.bout), "crowd": String(o.kind) == "crowd"}, o))
+	start(_on_card({"mode": "campaign", "stage": st, "bout": int(o.bout), "crowd": String(o.kind) == "crowd", "ring": try_ring and o.get("ring_offer", false)}, o))
+
+const CentreVote := preload("res://scripts/game/centre_vote.gd")
+var ring_vote: CentreVote
+var ring_dialog: ConfirmationDialog
+
+func _request_ring(fight: Dictionary) -> void:
+	if ring_vote != null or not Net.is_host() or not in_yard():
+		return
+	ring_vote = CentreVote.new()
+	ring_vote.begin(int(Time.get_ticks_usec() % 2147483646) + 1, Net.peers.keys(), Time.get_ticks_msec(), fight)
+	Net.send_all("centre_offer", ring_vote.ticket)
+	_centre_dialog(ring_vote.ticket, true)
+
+func _centre_dialog(ticket: int, hosting: bool) -> void:
+	if is_instance_valid(ring_dialog) or not in_yard():
+		return
+	var d := ConfirmationDialog.new()
+	ring_dialog = d
+	add_child(d)
+	d.title = Loc.t("Hold the centre")
+	d.dialog_text = Loc.t("Hold the ring for 12 of the first 20 seconds and win for +15% base pay.\nLeave whenever you like. Everyone must opt in within 10 seconds.")
+	d.cancel_button_text = Loc.t("Fight as usual")
+	d.ok_button_text = Loc.t("Try for the bonus")
+	d.get_ok_button().visible = not hosting
+	if hosting:
+		d.dialog_text += "\n" + Loc.t("Waiting for the party")
+		d.canceled.connect(func():
+			if ring_vote:
+				ring_vote.expires = 0)
+	else:
+		d.confirmed.connect(func(): Net.send_host("centre_reply", {"ticket": ticket, "accept": true}))
+		d.canceled.connect(func(): Net.send_host("centre_reply", {"ticket": ticket, "accept": false}))
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	d.popup_centered()
+	d.get_cancel_button().grab_focus()
+
+func _centre_poll() -> void:
+	if ring_vote == null:
+		return
+	if not Net.is_host() or not in_yard():
+		_centre_reset()
+		return
+	var decision := ring_vote.result(Time.get_ticks_msec(), Net.peers.keys())
+	if decision != 0:
+		var opts := ring_vote.opts
+		opts.ring = decision > 0
+		_centre_reset()
+		start(opts)
+
+func _centre_reset() -> void:
+	ring_vote = null
+	if is_instance_valid(ring_dialog):
+		ring_dialog.queue_free()
+	ring_dialog = null
 
 ## A gate card's fight on the map the card names (GateChoice.offers, `arena`), if it names one.
 static func _on_card(opts: Dictionary, card: Dictionary) -> Dictionary:
+	opts.bout = int(card.bout)
 	if card.has("arena"):
 		opts.arena = ArenaMap.clean_choice(card.arena)
 	return opts
@@ -1058,7 +1138,7 @@ func _settle_missions(r: Dictionary, mode: String) -> String:
 	var text := Loc.t("+%d reputation") % gain
 	if not done.is_empty():
 		text += Loc.t(" · missions done: %s (+%d denarii)") % [", ".join(done.map(func(id): return Loc.t(String(Yard.MISSIONS[id].text)))), int(pay.coins)]
-	if after.index > before.index:
+	if after.index > before.index and not r.has("story"):
 		text += Loc.t(" · NEW RANK: %s!") % Loc.t(String(after.name))
 	return text
 
@@ -1128,6 +1208,49 @@ func _tutorial() -> void:
 	# (A kit of its own: the pot it hands over for the kit's step, and none of the campaign's.)
 	start({"mode": "training", "tutorial": true, "training": {"enemy": "none", "respawn": false}, "inventory_override": {}})
 
+func _practice_controls(row: HBoxContainer, immediate: bool) -> void:
+	if "story" in EvolutionDebug.solo("local", Save.coop(), Net.active()):
+		return
+	var lesson := StoryLesson.latest()
+	if lesson.is_empty():
+		return
+	if Net.active():
+		if immediate:
+			row.add_child(UIStyle.label("Practise solo from Training after leaving the party.", 15, UIStyle.MUTED))
+		return
+	if not StoryLesson.valid(lesson):
+		row.add_child(UIStyle.label("The arena or foe has changed. Use regular training.", 15, UIStyle.MUTED))
+		return
+	var title := Loc.t("Practise gaze" if lesson.gaze else "Practise from the start")
+	if not immediate:
+		title = Loc.t("Last defeat · bout %d") % int(lesson.stage)
+	if lesson.party:
+		title += Loc.t(" · solo practice of group bout")
+	row.add_child(UIStyle.button(title, _start_practice.bind(false, immediate)))
+	if int(lesson.phase) > 1:
+		row.add_child(UIStyle.button(Loc.t("Practise phase %d") % int(lesson.phase), _start_practice.bind(true, immediate)))
+
+func _start_practice(at_phase: bool, immediate: bool) -> void:
+	if "story" in EvolutionDebug.solo("local", Save.coop(), Net.active()):
+		return
+	var opts := StoryLesson.options(StoryLesson.latest(), at_phase)
+	if opts.is_empty():
+		return
+	report_wait = false
+	practice_return = ("scroll" if scroll_due else "yard") if immediate else "training"
+	start(opts)
+
+func _leave_practice() -> void:
+	_end_match()
+	if practice_return == "yard":
+		enter_yard(String(last_result.get("text", "")))
+	elif practice_return == "scroll":
+		scroll_due = false
+		show_screen("scroll")
+	else:
+		show_screen("training")
+	practice_return = ""
+
 func _training(v: VBoxContainer) -> void:
 	# The saved choices once; after that the screen is redrawn from what is being picked (each
 	# redraw read the save back over it, and a + or − in the bag came to nothing).
@@ -1139,6 +1262,7 @@ func _training(v: VBoxContainer) -> void:
 	var tt := UIStyle.title("Training", 34)
 	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(tt)
+	_practice_controls(head, false)
 	head.add_child(UIStyle.button("Tutorial", _tutorial))
 	v.add_child(head)
 	# Two columns: who you face and what you carry on the left, the bag on the right.
@@ -2895,7 +3019,33 @@ func set_training_stats(st: Dictionary) -> void:
 
 ## The trainer's yard: six abilities, a session of each for denarii, no further than the bout
 ## allows. Alone and in a party alike (each man trains his own body from the party's purse).
+func _evo_skill_awards(r: Dictionary, was: Match) -> void:
+	if was.evo_feature("skills"):
+		evo_skill_session.awards(r, was)
+
+func _open_evo_coach() -> void:
+	if not in_yard() or not evo_skill_session.active():
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if match_.input:
+		match_.input.enabled = false
+	show_screen("evo_skills")
+
+func _can_evo_lesson() -> bool:
+	return in_yard() and evo_skill_session.active() and _market_at() == Vector2i(1, 1)
+
+func _start_evo_lesson() -> void:
+	if visible and screen == "evo_skills" and _can_evo_lesson():
+		show_screen("evo_lesson")
+
+func _stop_evo_lesson() -> void:
+	if is_instance_valid(evo_yard_lesson):
+		evo_yard_lesson.stop()
+		evo_yard_lesson = null
+
 func _trainer(v: VBoxContainer) -> void:
+	if evo_skill_session.active() and in_yard():
+		v.add_child(UIStyle.button("Combat skills", _open_evo_coach, true))
 	TrainerScreen.build(self, v)
 
 ## Between rounds: a player who lost a limb or an eye is taken to the physician (an overlay on
@@ -3831,6 +3981,9 @@ func _options_graphics(v: VBoxContainer, st: Dictionary) -> void:
 		_set_opt("physique", "strong" if i == 1 else "human")
 		Physique.restyle_all(get_tree().root))
 	_opt_row(v, "Characters", gl, "Detailed: gladiators, giants and beasts in voxels half the size, with muscles, hands and feet; wounds open on skin, fat, flesh and bone. Classic: the blocks as they were. Only the look: every blow lands the same.")
+	v.add_child(_check(Loc.t("Enhanced creature details"), bool(st.get("campaignModelArt", true)), func(on):
+		_set_opt("campaignModelArt", on)
+		Physique.restyle_all(get_tree().root)))
 	var vao := _check("Voxel shading: corners and creases between blocks in soft shadow", bool(st.get("voxelAO", true)), func(on):
 		_set_opt("voxelAO", on)
 		apply_picture(Save.get_value("settings", {})))
@@ -3901,6 +4054,12 @@ func _options_sound(v: VBoxContainer, st: Dictionary) -> void:
 		_set_opt("music", x)
 		if Sfx.music:
 			Sfx.music.set_volume(x)))
+	v.add_child(_check(Loc.t("Mute"), bool(st.get("muted", false)), func(on):
+		_set_opt("muted", on)
+		Sfx.configure(Save.get_value("settings", {}))))
+	v.add_child(_check(Loc.t("Danger captions"), bool(st.get("danger_captions", true)), func(on): _set_opt("danger_captions", on)))
+	v.add_child(_check(Loc.t("Directional warnings"), bool(st.get("direction_cues", true)), func(on): _set_opt("direction_cues", on)))
+	v.add_child(_check(Loc.t("Reduce flashes"), bool(st.get("reduced_flashes", false)), func(on): _set_opt("reduced_flashes", on)))
 
 const DISPLAY_MODES := [["fullscreen", "Full screen"], ["exclusive", "Full screen (exclusive)"], ["maximized", "Window, maximized"], ["windowed", "Window"]]
 const AA_MODES := [["off", "Off"], ["fxaa", "FXAA (soft)"], ["smaa", "SMAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"], ["msaa8", "MSAA 8x"]]
@@ -4075,6 +4234,14 @@ func start(opts: Dictionary) -> void:
 		opts.stage = int(Save.get_value("coop_stage", 1))
 	# A bout of the campaign is the fight chosen at the gate (GateChoice), else the gate's own (on a
 	# boss's day the boss the run drew).
+	if opts.get("mode") in ["campaign", "yard"]:
+		var party: bool = bool(opts.get("coop", false)) or (opts.mode == "yard" and Save.coop())
+		opts.evolution = not Save.arena() and Save.evolution_active(party)
+		opts.rev = Save.evolution_revision(party)
+		if opts.evolution and opts.mode == "campaign":
+			opts.lap = int(Save.get_value("coop_lap" if party else "lap", 1))
+			if not opts.has("bout"):
+				_on_card(opts, GateChoice.at(int(opts.get("stage", 1)), party)[0])
 	if opts.get("mode") == "campaign" and not opts.has("bout"):
 		opts.bout = int(GateChoice.at(int(opts.get("stage", 1)), bool(opts.get("coop", false)))[0].bout)
 	# Four at most in the co-op campaign: with more in the room it does not begin (its buttons are
@@ -4146,6 +4313,12 @@ func start(opts: Dictionary) -> void:
 		# guests are told to keep themselves as they go in).
 		checkpoint_bout = CampaignRun.walks_in(int(opts.get("stage", 1)), bool(opts.get("coop", false)))
 		CampaignRun.walk_in(int(opts.get("stage", 1)), bool(opts.get("coop", false)))
+		if opts.evolution:
+			var party := bool(opts.get("coop", false))
+			var key := "coop_attempt" if party else "attempt"
+			var serial := int(Save.get_value(key, 0)) + 1
+			Save.set_value(key, serial)
+			opts.result_id = "%d/%d/%d/%d/%d/%d" % [Save.evolution_run(party), opts.lap, int(opts.get("stage", 1)), opts.bout, opts.rev, serial]
 	else:
 		opts.loadout = opts.get("loadout_override", {"main": "gladius", "off": "roundShield"})
 		if arena_gear:
@@ -4203,7 +4376,7 @@ func start(opts: Dictionary) -> void:
 			peers.append(spec)
 		opts.peers = peers
 		hold_told = Match.start_hold_expected(opts)   # (a start in a room with a screen waits for everyone to be built: the guests are told, and wait for the host's "go")
-		Net.send_all("start", {"mode": opts.mode, "stage": opts.get("stage", 1), "coop": opts.get("coop", false), "rounds": int(opts.get("rounds", 0)), "series": opts.get("series", {}), "decrees": opts.get("decrees", []), "hazards": opts.get("hazards", []), "circus": {"day": opts.get("circus", {}).get("day", 0), "bout_index": opts.get("circus", {}).get("bout_index", 0)}, "fight_s": float(opts.get("fight_s", 0.0)), "sky": String(opts.get("sky", "noon")), "arena": ArenaMap.clean_choice(opts.get("arena", ArenaMap.COLOSSEUM)), "keep": checkpoint_bout, "run": int(Save.get_value("run_seed", 0)), "hold": hold_told, "tr": opts.get("tr", {}), "trd": bool(opts.get("tr_draw", false)), "pr": opts.get("pair") is Array and not (opts.pair as Array).is_empty()})
+		Net.send_all("start", {"mode": opts.mode, "evolution": opts.get("evolution", false), "rev": opts.get("rev", 0), "ring": opts.get("ring", false), "bout": opts.get("bout", 1), "lap": opts.get("lap", 1), "result_id": opts.get("result_id", ""), "stage": opts.get("stage", 1), "coop": opts.get("coop", false), "rounds": int(opts.get("rounds", 0)), "series": opts.get("series", {}), "decrees": opts.get("decrees", []), "hazards": opts.get("hazards", []), "circus": {"day": opts.get("circus", {}).get("day", 0), "bout_index": opts.get("circus", {}).get("bout_index", 0)}, "fight_s": float(opts.get("fight_s", 0.0)), "sky": String(opts.get("sky", "noon")), "arena": ArenaMap.clean_choice(opts.get("arena", ArenaMap.COLOSSEUM)), "keep": checkpoint_bout, "run": int(Save.get_value("run_seed", 0)), "hold": hold_told, "tr": opts.get("tr", {}), "trd": bool(opts.get("tr_draw", false)), "pr": opts.get("pair") is Array and not (opts.pair as Array).is_empty()})
 		if Net.room_kind == Net.KIND_ARENA:
 			Net.set_lobby_info(Loc.t("Arena") + (" · " + Modes.title_of(String(opts.mode)) if opts.mode != "yard" else ""))
 		else:
@@ -4212,12 +4385,19 @@ func start(opts: Dictionary) -> void:
 	# next bout (PartyGlory; the host's save).
 	if opts.get("role", "local") == "host" and (opts.mode == "yard" or bool(opts.get("coop", false))):
 		opts.crowned = String(Save.get_value("coop_favourite", ""))
+	if opts.get("story_practice") == true:
+		# Restore the isolated entry copy after ordinary Training supplied its defaults.
+		opts = last_start.duplicate(true)
+	evo_skill_session.prepare(opts)
 	match_ = Match.new()
 	world_root.add_child(match_)
 	match_.setup(opts)
 	_apply_input_settings()
 	match_.finished.connect(_on_finished)
-	match_.lost.connect(_campaign_lost)
+	if opts.mode == "campaign" and opts.get("evolution") == true:
+		match_.campaign_decided.connect(_settle_evolution)
+	else:
+		match_.lost.connect(_campaign_lost)
 	if match_.modes and match_.modes.endless:
 		match_.modes.endless.offered.connect(_endless_offer)
 		match_.modes.endless.picked_all.connect(_endless_done)
@@ -4242,6 +4422,8 @@ func start(opts: Dictionary) -> void:
 ## The music a bout calls for: a boss's, a beast hunt's, or a fight's; on a map with a tune of its own, the map's for the last two (ArenaMap.mood_of).
 static func fight_mood(m: Match) -> String:
 	var foes := m.enemies()
+	if m.evolution and m.arena != null and m.arena.theme in ["hippodrome", "temple"]:
+		return m.arena.theme
 	if foes.any(func(e): return e.get("boss", false)):
 		return "boss"
 	var theme := String(m.arena.theme) if m.arena != null else ""
@@ -4518,6 +4700,8 @@ func _apply_input_settings() -> void:
 		match_.input.invert_y = bool(st.get("invertY", false))
 
 func _end_match() -> void:
+	_stop_evo_lesson()
+	_centre_reset()
 	_gate_shut()
 	_backdrop_off()
 	if endless_layer:
@@ -4546,8 +4730,8 @@ const CARRIED_OFF := "You were carried off the sand: the physician will see to y
 ## of his run `run`): his own put back as he walked into the checkpoint's bout
 ## (CampaignRun.keep_own), the bout he lost and all it did to him gone, and the host told
 ## (Net.push_me). Nothing kept there (he came after it): he stays as he is.
-func _guest_fell_back(at: int, run: int) -> void:
-	if not CampaignRun.fall_back_own(at, run):
+func _guest_fell_back(at: int, run: int, lap := 0) -> void:
+	if not CampaignRun.fall_back_own(at, run, lap):
 		return
 	fell_back = clampi(at, 1, 999)
 	Net.my_body = body()
@@ -4556,17 +4740,24 @@ func _guest_fell_back(at: int, run: int) -> void:
 
 func _campaign_lost(r: Dictionary) -> void:
 	# Legionary: back to the last checkpoint as he left it; Ironman (or none yet): it is over.
-	var back := CampaignRun.fall_back(bool(r.get("coop", false)))
+	var party := bool(r.get("coop", false))
+	var evolved := Save.evolution_active(party)
+	var back := CampaignRun.fall_back(party)
 	fell_back = back
 	if back > 0:
 		Net.my_body = body()   # (the checkpoint's, put back in the save: what a room is told)
 		_net_loadout()
-		if Net.active() and Net.is_host() and not r.get("told", false):
+		if evolved:
+			r["checkpoint_restore"] = [back, int(Save.get_value("run_seed", 0)), int(Save.get_value("coop_lap", 1))]
+		elif Net.active() and Net.is_host() and not r.get("told", false):
 			# The party goes back with me: each guest puts himself back as he walked into the
 			# checkpoint's bout (called again as the result is read: told once).
 			r["told"] = true
 			Net.send_all("fell_back", {"stage": back, "run": int(Save.get_value("run_seed", 0))})
 		return
+	if evolved:
+		Save.new_rules(true, party)
+		Save.set_value("coop_checkpoint_save" if party else "checkpoint_save", {})
 	var sk := "coop_stage" if r.get("coop", false) else "stage"
 	var ck := "coop_checkpoint" if r.get("coop", false) else "checkpoint"
 	Save.set_value(sk, 1)
@@ -4580,7 +4771,9 @@ func _campaign_lost(r: Dictionary) -> void:
 		# guest's on the host's word; called again as the result is read: done once).
 		if not r.get("renewed", false):
 			r["renewed"] = true
-			_coop_new_run()
+			_coop_new_run(not evolved)
+			if evolved:
+				r["next_run"] = Net.coop_run
 		return
 	Save.set_value("coins", START_COINS)
 	set_body(Body.empty())
@@ -4876,44 +5069,76 @@ func _tourney_over() -> void:
 	else:
 		show_screen("fights")
 
-func _on_finished(r: Dictionary) -> void:
+func _settle_evolution(r: Dictionary) -> void:
 	var was := match_
-	# Five seconds on the banner over the arena, to take in how the bout ended (Space or Enter
-	# goes on sooner, but not in the first moment, nor a mouse button still held from the fight).
-	# A round of a match of several rounds: a shorter look, then the match's score (_series_after).
-	var in_series: bool = was != null and (not was.series.is_empty() or was.mode == "tourney" or was.paired_bout)
-	var began := Time.get_ticks_msec()
-	var wait_until := began + (series_look_ms if in_series else 5000)
-	while Time.get_ticks_msec() < wait_until and match_ == was:
-		await get_tree().process_frame
-		if Time.get_ticks_msec() > began + 1500 and (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)):
-			break
-	if match_ != was:
-		return   # restarted (R) in the meantime
-	if in_series and await _series_after(r, was):
+	if was == null or was.mode != "campaign" or was.story_practice or not was.evolution or was.result_saved or r.has("_settled"):
 		return
-	if match_ != was:
+	var guest := was.role == "guest"
+	var key := "evo_guest_result_id" if guest else ("coop_result_id" if was.coop else "result_id")
+	if was.result_id != "" and Save.get_value(key, "") == was.result_id:
+		was.result_saved = true
+		r["_settled"] = ""
 		return
-	var mode := match_.mode if match_ else "campaign"
-	# The bout's report over the arena it was fought in (BoutReport, ReportScreen): read until he goes on. (Not by a bot, a headless window, a test.)
-	if mode == "campaign" and r.get("report") is Dictionary and not (r.report.get("rows", []) as Array).is_empty() and not was.headless and not cmd_bot and DisplayServer.get_name() != "headless":
-		await _report_wait(r, was)
-		if match_ != was:
-			return
-	var to_lesson: bool = match_ != null and match_.tut != null and match_.tut.finished
-	if to_lesson:
-		Save.set_value("tutorial_done", true)
-	var mission_text := _settle_missions(r, match_.mode if match_ else "")
-	if mode == "circus" and match_ and match_.role != "guest":
-		var inv: Dictionary = match_.me.get("inventory", {}) if match_.me else {}
-		_end_match()
-		_circus_finished(r, inv)
+	was.result_saved = true
+	var old_run := Net.coop_run
+	var old_fell_back := fell_back
+	var previous_result := last_result
+	var old_scroll := [scroll_due, scroll_shown, scroll_why, run_shown]
+	Save.begin_result()
+	Save.set_value(key, was.result_id)
+	if not guest and r.won:
+		Save.set_value("coop_last_map" if was.coop else "last_map", was._map_id)
+	if guest:
+		evo_skill_session.accept_result(r.get("skills"))
+		var restore: Array = r.get("checkpoint_restore", [])
+		if restore.size() == 3:
+			_guest_fell_back(int(restore[0]), int(restore[1]), int(restore[2]))
+		if fell_back <= 0:
+			var gear: Dictionary = r.get("guest_gear", {})
+			if gear.get("kit") is Dictionary:
+				set_kit(gear.kit)
+			if gear.get("body") is Dictionary:
+				set_body(gear.body)
+			if gear.get("armor") is Dictionary:
+				set_armor_wear(Armory.add_wear(armor_wear(), gear.armor, worn_armor()))
+	var rep_before := int(Save.get_value("rep", 0))
+	r["_settled"] = _settle_missions(r, "campaign")
+	r["story_rep"] = int(Save.get_value("rep", 0)) - rep_before
+	_apply_inventory_and_progress(r, was, "campaign")
+	if not r.won and was.story_lesson:
+		was.story_lesson.save_loss(was, r.get("story", {}))
+	if not Save.commit_result():
+		Net.coop_run = old_run
+		Net.my_body = body()
+		Net.my_kit = kit()
+		_net_loadout()
+		fell_back = old_fell_back
+		last_result = previous_result
+		scroll_due = old_scroll[0]
+		scroll_shown = old_scroll[1]
+		scroll_why = old_scroll[2]
+		run_shown = old_scroll[3]
+		r["_save_failed"] = true
 		return
+	for achievement in r.get("achievements", []):
+		Achievements.unlock(achievement)
+	if not guest and r.won:
+		r["skills_guests"] = evo_skill_session.committed()
+
+static func _result_achievement(r: Dictionary, evolved: bool, key: String) -> void:
+	if evolved:
+		if not r.has("achievements"):
+			r["achievements"] = []
+		r.achievements.append(key)
+	else:
+		Achievements.unlock(key)
+
+func _apply_inventory_and_progress(r: Dictionary, was: Match, mode: String) -> void:
 	# (A kit lent for the bout, training's bag or the tutorial's pot, is not the one kept.)
 	if match_ and match_.me and match_.role != "guest" and mode != "circus" and not last_start.has("inventory_override"):
 		set_kit(match_.me.get("inventory", kit()))
 		# Each guest's bag as the bout left it (what he threw is spent, as the host's is): the host's word, kept in his own save.
-		if match_.role == "host":
+		if match_.role == "host" and not (mode == "campaign" and was.evolution):
 			for e in match_.entities:
 				if e.kind == "remote" and Net.peers.has(int(e.peer)):
 					var left := Net.sanitize_kit(e.get("inventory", {}))
@@ -4926,12 +5151,15 @@ func _on_finished(r: Dictionary) -> void:
 			last_result = {"text": Loc.t("You fell. Back to the last checkpoint: bout %d, as you left it.") % fell_back}
 		else:
 			# A guest's own sword takes its knocks too, as the host's does (his body and his armour's plates come as the host's word).
-			set_arms(Arms.add_wear(arms(), match_.my_wear()))
+			var guest_wear = r.get("guest_gear", {}).get("weapons")
+			set_arms(Arms.add_wear(arms(), guest_wear if guest_wear is Dictionary else match_.my_wear()))
 			# A hand lost in the bout: the weapon into the hand he has left, or up on the smith's rack (as the host's).
 			var fitted_g := Arms.fit_hands(arms(), body())
 			if not (fitted_g.moved as Array).is_empty():
 				set_arms(fitted_g.arms)
 			if r.get("won", false):
+				if was.evo_feature("story"):
+					CampaignStory.settle(r, was.lap, true, false)
 				# The bout's pay is every player's own, as it is the host's.
 				add_coins(int(r.get("pay", 0)))
 				last_result = {"text": Loc.t("Stage %d cleared: %d denarii.") % [int(r.get("stage", 0)), int(r.get("pay", 0))]}
@@ -4964,6 +5192,10 @@ func _on_finished(r: Dictionary) -> void:
 			Save.set_value("run_scroll", RunScroll.add_bout(_run_scroll(), mine, bool(r.won)))
 		if r.won:
 			add_coins(int(r.pay))
+			if was.evolution:
+				_evo_skill_awards(r, was)
+			if was.evo_feature("story"):
+				CampaignStory.settle(r, was.lap, was.coop, true)
 			GateChoice.mark_won(int(r.get("bout", r.stage)), bool(r.get("coop", false)))
 			if r.get("checkpoint") != null:
 				Save.set_value(ck, int(r.checkpoint))
@@ -4971,11 +5203,11 @@ func _on_finished(r: Dictionary) -> void:
 			if r.get("checkpoint") != null:
 				CampaignRun.keep(bool(r.get("coop", false)))
 			if r.get("boss", false):
-				Achievements.unlock("boss")
+				_result_achievement(r, was.evolution, "boss")
 			if int(r.stage) >= 8:
-				Achievements.unlock("eight_bouts")
+				_result_achievement(r, was.evolution, "eight_bouts")
 			if int(r.stage) >= 32:
-				Achievements.unlock("halfway")
+				_result_achievement(r, was.evolution, "halfway")
 			last_result = {"text": Loc.t("Stage %d cleared: %d denarii.") % [r.stage, r.pay]}
 			if r.get("fell", false):
 				last_result.text += " " + Loc.t(CARRIED_OFF)
@@ -4994,47 +5226,25 @@ func _on_finished(r: Dictionary) -> void:
 				if not party:
 					Save.set_value("hall", Circus.hall_add(Save.get_value("hall", []), Save.get_value("name", "Gladiator"),
 						{"day": 7, "won": true, "kills": kills, "bouts_won": int(r.stage), "campaign": true}, ""))
-				Achievements.unlock("rudis")
-				if CampaignRun.won(bool(r.get("coop", false))):
+				_result_achievement(r, was.evolution, "rudis")
+				if CampaignRun.won(bool(r.get("coop", false)), not was.evolution):
 					Save.set_value("unbroken_news", true)
+				if was.evolution and CampaignRun.mode(bool(r.get("coop", false))) == "ironman":
+					_result_achievement(r, true, "unbroken")
 				if int(Save.get_value(lk, 1)) >= 2:
-					Achievements.unlock("rudis_again")
+					_result_achievement(r, was.evolution, "rudis_again")
 				Save.set_value(lk, int(Save.get_value(lk, 1)) + 1)
 				Save.set_value(sk, 1)
 				Save.set_value(ck, 1)
 				GateChoice.clear(bool(r.get("coop", false)))   # (every bout to win again)
 				CampaignRun.keep(bool(r.get("coop", false)))   # (the next time round starts as he is now)
-				if party:
-					# A party: the Emperor has one rudis for it (PartyGlory), the scroll unrolled.
-					_end_match()
-					_rudis_open(kills, int(r.stage))
-					return
-				if Net.active():
-					Net.send_all("campaign_end", {})
-				rudis_end = {}
-				if not bool(r.get("coop", false)):
-					run_shown = _run_scroll()   # (his run's scroll, read out under the rudis)
-					Save.set_value("run_scroll", {})
-					# The scene in the arena first (EndingScene: the Emperor rises, the rudis in his
-					# hand), then the rudis screen.
-					if match_ and is_instance_valid(match_) and not match_.headless and not Net.active():
-						var scene := EndingScene.play(match_, hud)
-						await scene.done
-				_end_match()
-				show_screen("campaign_end")
-				return
-			if Edition.demo_over(int(r.stage) + 1):
-				# The demo's last boss down: what the full game holds, for the whole party.
-				if Net.active():
-					Net.send_all("demo_end", {})
-				_end_match()
-				show_screen("demo_end")
-				return
 		else:
 			_campaign_lost(r)
 			last_result = {"text": (Loc.t("You fell. Back to the last checkpoint: bout %d, as you left it.") % fell_back) if fell_back > 0 else "You fell. The campaign is over; a new one begins at bout 1."}
 			if r.get("coop", false) and fell_back <= 0 and Net.active():
-				_scroll_open("lost")   # (the run is over: its scroll unrolled for the party)
+				_scroll_open("lost", not was.evolution)
+				if was.evolution:
+					r["closed_scroll"] = scroll_shown
 			elif not r.get("coop", false) and fell_back <= 0:
 				# Alone, the run is over: his scroll unrolled, a new one begun.
 				run_shown = _run_scroll()
@@ -5043,6 +5253,89 @@ func _on_finished(r: Dictionary) -> void:
 				scroll_due = true
 		if r.won and not (fitted.moved as Array).is_empty():
 			last_result = {"text": (String(last_result.get("text", "")) + " " + ". ".join(fitted.moved) + ".").strip_edges()}
+
+func _on_finished(r: Dictionary) -> void:
+	var was := match_
+	if was and was.story_practice:
+		await get_tree().create_timer(1.5).timeout
+		if match_ == was:
+			_leave_practice()
+		return
+	if was and was.evolution:
+		if was.has_meta("showing_result"):
+			return
+		was.set_meta("showing_result", true)
+	if was and was.evolution and not r.has("_settled") and not r.has("_save_failed"):
+		_settle_evolution(r)
+	if r.get("_save_failed", false):
+		_end_match()
+		show_screen("room" if Net.active() else "main", Loc.t("Could not save. Check your storage and try again."))
+		return
+	# Five seconds on the banner over the arena, to take in how the bout ended (Space or Enter
+	# goes on sooner, but not in the first moment, nor a mouse button still held from the fight).
+	# A round of a match of several rounds: a shorter look, then the match's score (_series_after).
+	var in_series: bool = was != null and (not was.series.is_empty() or was.mode == "tourney" or was.paired_bout)
+	var began := Time.get_ticks_msec()
+	var wait_until := began + (series_look_ms if in_series else 5000)
+	while Time.get_ticks_msec() < wait_until and match_ == was:
+		await get_tree().process_frame
+		if Time.get_ticks_msec() > began + 1500 and (Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_ENTER)):
+			break
+	if match_ != was:
+		return   # restarted (R) in the meantime
+	if in_series and await _series_after(r, was):
+		return
+	if match_ != was:
+		return
+	var mode := match_.mode if match_ else "campaign"
+	# The bout's report over the arena it was fought in (BoutReport, ReportScreen): read until he goes on. (Not by a bot, a headless window, a test.)
+	if mode == "campaign" and r.get("report") is Dictionary and not (r.report.get("rows", []) as Array).is_empty() and not was.headless and not cmd_bot and DisplayServer.get_name() != "headless":
+		await _report_wait(r, was)
+		if match_ != was:
+			return
+	var to_lesson: bool = match_ != null and match_.tut != null and match_.tut.finished
+	if to_lesson:
+		Save.set_value("tutorial_done", true)
+	var mission_text := String(r._settled) if r.has("_settled") else _settle_missions(r, match_.mode if match_ else "")
+	if r.has("story_rep"):
+		mission_text = String(r.get("yard_line", ""))
+	if mode == "circus" and match_ and match_.role != "guest":
+		var inv: Dictionary = match_.me.get("inventory", {}) if match_.me else {}
+		_end_match()
+		_circus_finished(r, inv)
+		return
+	if not r.has("_settled"):
+		_apply_inventory_and_progress(r, was, mode)
+	if mode == "campaign" and was.role != "guest" and r.get("won", false):
+		if int(r.stage) >= Data.campaign.get("stages", []).size():
+			var kills := int(r.get("kills", {}).size()) if r.get("kills") is Dictionary else 0
+			var party: bool = bool(r.get("coop", false)) and Net.active()
+			if party:
+				# A party: the Emperor has one rudis for it (PartyGlory), the scroll unrolled.
+				_end_match()
+				_rudis_open(kills, int(r.stage))
+				return
+			if Net.active():
+				Net.send_all("campaign_end", {})
+			rudis_end = {}
+			if not bool(r.get("coop", false)):
+				run_shown = _run_scroll()   # (his run's scroll, read out under the rudis)
+				Save.set_value("run_scroll", {})
+				# The scene in the arena first (EndingScene: the Emperor rises, the rudis in his
+				# hand), then the rudis screen.
+				if match_ and is_instance_valid(match_) and not match_.headless and not Net.active():
+					var scene := EndingScene.play(match_, hud)
+					await scene.done
+			_end_match()
+			show_screen("campaign_end")
+			return
+		if Edition.demo_over(int(r.stage) + 1):
+			# The demo's last boss down: what the full game holds, for the whole party.
+			if Net.active():
+				Net.send_all("demo_end", {})
+			_end_match()
+			show_screen("demo_end")
+			return
 	_end_match()
 	if to_lesson:
 		# The tutorial is done: on to the forge, to learn it there (its own lesson).
@@ -5073,7 +5366,13 @@ static func _clean_fight_s(v) -> float:
 	return 0.0
 
 func _on_net(type: String, data, _from: int) -> void:
+	if type == EvolutionSkillSession.MESSAGE:
+		evo_skill_session.receive(data, _from)
+		return
 	match type:
+		"entry_skip":
+			if Net.is_host() and match_ and match_.presentation and data is Dictionary:
+				match_.presentation.vote(_from, int(Net.num(data.get("id"), -1.0)))
 		"start":
 			if not Net.is_host():
 				if not ff.is_empty():
@@ -5087,12 +5386,19 @@ func _on_net(type: String, data, _from: int) -> void:
 				if data.mode == "campaign" and int(data.stage) <= 1:
 					set_body(Body.empty())
 				fell_back = 0
+				var start_lap := clampi(int(Net.num(data.get("lap"), 1.0)), 1, 2147483647)
+				var evolved: bool = data.get("evolution") == true
 				if data.mode == "campaign" and data.get("keep") == true:
 					# Into the checkpoint's bout (the host's word): what a fall brings me back to.
-					CampaignRun.keep_own(int(Net.num(data.get("stage"))), int(Net.num(data.get("run"))))
+					CampaignRun.keep_own(int(Net.num(data.get("stage"))), int(Net.num(data.get("run"))), start_lap if evolved else 0)
 				series_note = {}
-				match_.setup({"mode": data.mode, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": ArenaMap.sky_of(ArenaMap.clean_choice(data.get("arena")), Arena.clean_sky(data.get("sky"))), "arena": ArenaMap.clean_choice(data.get("arena")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
+				if Save.coop():
+					Save.accept_host_rules(data.get("evolution") == true, Save.box_run, int(Net.num(data.get("rev"))))
+				var local_skills := evo_skill_session.equipped_for_guest() if data.mode == "campaign" else {}
+				match_.setup({"mode": data.mode, "evo_skill_loadouts": {1: local_skills}, "evolution": evolved, "bout": int(Net.num(data.get("bout", data.stage))), "lap": start_lap, "result_id": str(data.get("result_id", "")).left(96), "ring": data.get("ring") == true, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": ArenaMap.sky_of(ArenaMap.clean_choice(data.get("arena")), Arena.clean_sky(data.get("sky"))), "arena": ArenaMap.clean_choice(data.get("arena")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
 				_apply_input_settings()
+				if evolved and data.mode == "campaign":
+					match_.campaign_decided.connect(_settle_evolution)
 				match_.finished.connect(_on_finished)
 				match_.lost.connect(_campaign_lost)
 				if data.mode == "yard":
@@ -5107,6 +5413,8 @@ func _on_net(type: String, data, _from: int) -> void:
 					world_root.add_child(StartVeil.new(match_))   # (until the host says go: Match.hold)
 				visible = false
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				if data.mode == "yard":
+					evo_skill_session.maybe_show.call_deferred()
 		"spawn":
 			if match_:
 				match_.guest_spawn(data)
@@ -5171,6 +5479,12 @@ func _on_net(type: String, data, _from: int) -> void:
 			# A guest's R in the yard: up again by the gate, at most every ten seconds (Match.respawn_peer).
 			if match_ and Net.is_host() and in_yard():
 				match_.respawn_peer(_from)
+		"centre_offer":
+			if not Net.is_host() and Save.coop() and Save.evolution_active(true) and data is int and data > 0:
+				_centre_dialog(data, false)
+		"centre_reply":
+			if Net.is_host() and ring_vote and Net.peers.has(_from):
+				ring_vote.reply(_from, data)
 		"gate_pick":
 			# A guest's pick of the gate's fights (a card's number, anything else none).
 			if match_ and Net.is_host() and match_.yard:
@@ -5203,7 +5517,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				if data.get("tr") is Dictionary and match_.mode == "tourney":
 					match_.set_bracket(data.tr, Series.human_key(Net.my_id()), clampf(Net.num(data.get("big")), 0.0, 20.0))   # (the tree after the bout, shown large while the banner stands)
 				match_.banner.emit(str(data.get("t", "")).left(60), str(data.get("sub", "")).left(140))
-		"isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go", "mapb", "mapb_all":
+		"isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "wave_flag", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go", "mapb", "mapb_all":
 			if match_:
 				match_.guest_message(type, data)
 		"music":
@@ -5261,8 +5575,11 @@ func _on_net(type: String, data, _from: int) -> void:
 			if Net.is_host() and data is String:
 				rudis_take(_from, String(data))
 		"end":
-			if match_:
+			if not Net.is_host() and match_ and data is Dictionary:
 				match_.guest_end(data)
+		"evo_result":
+			if not Net.is_host() and match_ and data is Dictionary:
+				match_.guest_evo_result(data)
 
 ## At a stall of the yard (a menu open over it: the shop, the smith, the physician, the trainer, the gate; not the pause menu's
 ## screens) a man cannot be hurt. The host's man is marked at once; a guest says so to the host when it changes and every
@@ -5272,6 +5589,8 @@ var _stall_beat := 0.0
 var _respawn_at := 0.0   # a guest's own count of the time until R can bring him up again (the host keeps the true one)
 
 func _process(dt: float) -> void:
+	_centre_poll()
+	evo_skill_session.pulse()
 	var on := match_ != null and is_instance_valid(match_) and match_.mode == "yard" and visible and not over_match
 	if on and not Net.is_host() and Net.active():
 		_stall_beat -= dt
@@ -5353,6 +5672,26 @@ func _report_wait(r: Dictionary, was: Match) -> void:
 	if bool(r.get("won", false)):
 		title = Loc.t("Bout %d won" if duel else "Stage %d cleared") % int(r.get("stage", 1))
 	report_info = {"report": r.report, "title": title, "stage": int(r.get("stage", 1)), "fb_id": int(Time.get_unix_time_from_system())}
+	if was.evo_feature("story"):
+		var rep := int(Save.get_value("rep", 0))
+		var lines := []
+		if not r.won:
+			var note := StoryLesson.advice(r.get("story", {}))
+			if not note.is_empty():
+				lines.append(note)
+			report_info.practice = was.result_saved
+		var rank := Loc.t(String(Yard.rank_of(rep).name))
+		var personal := CampaignStory.personal()
+		if personal.has("nickname") and not personal.get("hidden", false):
+			rank += " · " + Loc.t(String(personal.nickname))
+		lines.append(rank + " · " + String(r.get("_settled", Loc.t("+%d reputation") % int(r.get("story_rep", 0)))))
+		var at := int(Save.get_value("coop_stage" if was.coop else "stage", 1))
+		if was.role == "guest":
+			at = int(r.stage) % Ladder.BOUTS.size() + 1 if r.won else maxi(1, fell_back)
+		var c := CampaignStory.costs(coins(), at, body(), arms(), armor_wear(), worn_armor())
+		lines.append(Loc.t("Balance %d · Basic care %d · Repairs %d · Estimated balance %d") % [c.balance, c.treat, c.repair, c.left])
+		report_info.report = r.report.duplicate(true)
+		report_info.report["story_lines"] = lines
 	report_wait = true
 	report_t0 = Time.get_ticks_msec()
 	if hud:
@@ -5379,7 +5718,14 @@ func _report(v: VBoxContainer) -> void:
 		report_wait = false, true)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	go.custom_minimum_size = Vector2(260, 0)
-	v.add_child(go)
+	if report_info.get("practice", false):
+		var actions := HBoxContainer.new()
+		actions.alignment = BoxContainer.ALIGNMENT_CENTER
+		_practice_controls(actions, true)
+		actions.add_child(go)
+		v.add_child(actions)
+	else:
+		v.add_child(go)
 
 ## "How was this bout?": three buttons, the picked one kept in the save (BoutFeedback), so that the campaign's difficulty can be set by what players say. The answer may be changed until he goes on.
 func _verdict_row(rep: Dictionary) -> Control:
@@ -5458,12 +5804,12 @@ static func _party_scroll() -> Dictionary:
 
 ## The run is over: its scroll unrolled for the party (the host's, told to the guests), and a new
 ## one begun.
-func _scroll_open(why: String) -> void:
+func _scroll_open(why: String, announce := true) -> void:
 	scroll_shown = _party_scroll()
 	scroll_why = why
 	Save.set_value("coop_scroll", {})
 	Save.set_value("coop_favourite", "")
-	if Net.active() and Net.is_host():
+	if announce and Net.active() and Net.is_host():
 		Net.send_all("scroll", {"s": scroll_shown, "why": why})
 	scroll_due = true
 
@@ -5698,7 +6044,6 @@ func restart_campaign() -> void:
 	Save.set_value("stage", 1)
 	Save.set_value("checkpoint", 1)
 	Save.set_value("lap", 1)
-	Save.set_value("coop_lap", 1)
 	set_body(Body.empty())
 	set_arms(Arms.empty())
 	set_kit({})
@@ -5717,6 +6062,14 @@ func _campaign_mode(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 14)
 	v.add_child(UIStyle.label("A NEW CAMPAIGN" + (" · CO-OP" if coop else ""), 13, UIStyle.BRONZE))
 	v.add_child(UIStyle.title("How will you die?", 36))
+	var rules := OptionButton.new()
+	rules.name = "CampaignRules"
+	rules.add_item(Loc.t("Evolution · chapters, coordinated enemies and boss rewards"))
+	rules.add_item(Loc.t("Original rules"))
+	rules.custom_minimum_size.y = 44
+	v.add_child(rules)
+	var note := UIStyle.label(Loc.t("Rules stay with this campaign. Centre challenges are optional."), 15, UIStyle.MUTED)
+	v.add_child(note)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	v.add_child(row)
@@ -5746,7 +6099,12 @@ func _campaign_mode(v: VBoxContainer) -> void:
 			rw.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			col.add_child(rw)
 		col.add_child(UIStyle.button("Begin as a legionary" if m == "legionary" else "Begin as an ironman", func():
+			Save.begin_result()
+			Save.new_rules(rules.selected == 0, coop)
 			CampaignRun.begin(m, coop)
+			if not Save.commit_result():
+				note.text = Loc.t("Could not save. Check your storage and try again.")
+				return
 			enter_yard(Loc.t("A new campaign begins · %s") % Loc.t(String(md.name))), m == "legionary"))
 
 func _toggle_pause() -> void:
@@ -5780,6 +6138,10 @@ func _toggle_pause() -> void:
 		v.add_child(UIStyle.button("Back to the forge", func():
 			_toggle_pause()
 			back_to_forge(), true))
+	if in_yard() and match_.party_rules:
+		v.add_child(UIStyle.button("The trophy wall", func():
+			_toggle_pause()
+			_open_station("trophies")))
 	if match_ and (match_.mode == "campaign" or match_.mode == "yard") and (not Net.active() or Net.is_host()) and not Save.arena():
 		# Twice, to be sure: the whole campaign over from bout 1, whole of body, bare of arms.
 		var rb := UIStyle.button("Restart the campaign", func(): pass)
@@ -5816,6 +6178,9 @@ func _toggle_pause() -> void:
 			get_tree().paused = false
 			if forge_trying != null:
 				back_to_forge()
+				return
+			if match_ and match_.story_practice:
+				_leave_practice()
 				return
 			# Out of training, back to its own screen (to change the foe or the kit and go again).
 			var to_training: bool = match_ != null and match_.mode == "training" and match_.tut == null

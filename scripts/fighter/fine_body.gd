@@ -13,6 +13,7 @@ extends RefCounted
 ## voxel's own flesh, organ or bone. A bone broken through bends the skin with the limb.
 
 const FineSmooth := preload("res://scripts/fighter/fine_smooth.gd")
+const ModelArt := preload("res://scripts/fighter/model_art.gd")
 const FILE := "res://data/fine_body.json"
 const CELL := 9   # a cell's numbers: ix, iy, iz (from the grid's corner), its voxel's x, y, z, shade, ao, paint
 ## A sculpted beast's fine voxel (tools/gen_fine_beasts.py) carries its own colour and kind in its
@@ -95,7 +96,23 @@ static func part_data(bn: String, part: String) -> Dictionary:
 const BEAST_DIR := "res://data/fine_beasts/"
 static var _beasts := {}
 static func beast_data(species: String, part: String) -> Dictionary:
-	species = String(Data.beasts.get(species, {}).get("as", species))   # (a kind that wears another's body is drawn of its art)
+	return _beast_sculpt(String(Data.beasts.get(species, {}).get("as", species)), part)
+
+## Physical fitting and organ placement continue to call beast_data. Appearance variants
+## have separate cache keys and use the physical sculpt's original wound-depth map.
+static func _beast_drawing(species: String, part: String, art: bool) -> Dictionary:
+	var physical := beast_data(species, part)
+	if not art or species != "nemean" or physical.is_empty():
+		return physical
+	var variant := _beast_sculpt(species, part)
+	if variant.is_empty():
+		return physical
+	var drawing := variant.duplicate()
+	drawing.sub = physical.sub
+	drawing["art_variant"] = true
+	return drawing
+
+static func _beast_sculpt(species: String, part: String) -> Dictionary:
 	var key := "beast:" + species + "|" + part
 	if _parsed.has(key):
 		return _parsed[key]
@@ -138,8 +155,10 @@ static func _beast_tint(bn: String) -> Color:
 ## A beast drawn in the new look (`on`), or as its own voxels again.
 ## `staged`: a part a frame (Beast.build_beast, a beast brought in while a fight goes on).
 static func dress_beast(b, on := true, staged := false) -> void:
+	var art := ModelArt.enabled()
 	for p in b.parts:
 		if on:
+			ModelArt.classic(p, String(b.species), false, true)
 			if staged:
 				await build(b, p, "beast:" + String(b.species), true, true)
 				if not await Physique._frame(b):
@@ -148,6 +167,7 @@ static func dress_beast(b, on := true, staged := false) -> void:
 				build(b, p, "beast:" + String(b.species))
 		else:
 			clear(p)
+			ModelArt.classic(p, String(b.species), art, true)
 
 ## How much smaller than the game's head the build's fine head is drawn.
 static func head_scale(bn: String) -> float:
@@ -214,10 +234,16 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	if not on or p.missing or p.prosthetic != "" or String(p.part_name) == "head":
 		return
 	var beast := bn.begins_with("beast:")
-	var d := beast_data(bn.substr(6), String(p.part_name)) if beast else part_data(bn, String(p.part_name))
+	var part := String(p.part_name)
+	var art := ModelArt.enabled()
+	var species := bn.substr(6) if beast else Physique.giant_of(f)
+	var d := _beast_drawing(species, part, art) if beast else part_data(bn, part)
 	if d.is_empty():
 		return
 	var g := p.grid
+	var unpainted := d
+	if art:
+		d = ModelArt.detail(d, species, part, g, beast, bn)
 	var sub: PackedInt32Array = d.sub
 	if sub.size() != g.x * g.y * g.z:
 		return
@@ -225,7 +251,10 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	# (A man's skin smooth, FineSmooth: a layout of its own; a giant's as a man's.)
 	# (And a beast's, which comes with its sculpt: _beast_smooth.)
 	var man := BUILDS.has(bn) or GIANTS.has(bn) or (beast and d.has("sw") and (d.sw as PackedByteArray).size() == (d.cells as PackedInt32Array).size() / CELL * 2)
-	var L := _layout(p, d, bn + "|" + String(p.part_name) + "|" + str(snappedf(vox, 0.00001)) + ("|smooth" if man and FineSmooth.live() else "") + ("|geo" if man and FineSmooth.skinned() else ""), beast)
+	var layout_key := bn + "|" + part + "|" + str(snappedf(vox, 0.00001)) + ("|smooth" if man and FineSmooth.live() else "") + ("|geo" if man and FineSmooth.skinned() else "")
+	if d.has("art_variant") or not is_same(d, unpainted):
+		layout_key += "|art:" + species
+	var L := _layout(p, d, layout_key, beast)
 	var cells: PackedInt32Array = d.cells
 	var fsz: float = L.fsz
 	var n: int = L.n
@@ -257,7 +286,7 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 					return
 	# (A kind that wears another's body in colours of its own, the Nemean Lion's gold and the Phoenix's flame, data/beasts_myth.json "tint": the sculpt's painted cells
 	# carry the art's colours, and a tint laid only on the voxels under them showed on none of it; so it is laid over what is drawn, all of him but his eyes and his mouth.)
-	var tint := _beast_tint(bn) if beast else Color.WHITE
+	var tint := _beast_tint(bn) if beast and not d.has("art_variant") else Color.WHITE
 	var tinted := tint != Color.WHITE
 	if tinted:
 		for s in n:

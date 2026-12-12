@@ -1,5 +1,5 @@
 extends Node
-## Two-process network test on a MAP, host side (`-- --probe net_map_host`, NET_MAP=temple|hippodrome): the host names the arena in the start, plays a party bout on it with the
+## Two-process network test on a map, host side (`-- --probe net_map_host`, NET_MAP=temple|hippodrome|ruined_temple): the host names the arena in the start, plays a party bout on it with the
 ## arena's loose things lying about, breaks one prop outright and chips another; tests/net_map_guest.gd must then see the same arena, the same loose things, the same prop gone and
 ## the other one hurt, and a place of the map's under his own feet.
 
@@ -51,6 +51,9 @@ func _ready() -> void:
 			props.append(String(w.design.get("name", "")))
 	props.sort()
 	var all := ArenaMap.breakables_of(m.arena)
+	var evolution_map := ArenaMap.is_evolution(map)
+	if evolution_map:
+		m.time = maxf(m.time, 5.1)
 	print("HOST map ", m._map_id, " breakables ", all.size(), " loose things ", props.size(), " ", props)
 	# One prop struck till it goes, one chipped: the guests are told each blow (Match._on_prop_hit).
 	var gone_pid := -1
@@ -66,7 +69,7 @@ func _ready() -> void:
 			break
 	var b1 := ArenaMap.breakable(m.arena, gone_pid)
 	var tries := 0
-	while b1 != null and not b1.broken and tries < 80:
+	while is_instance_valid(b1) and not b1.broken and tries < 240:
 		b1.struck(b1.global_position + Vector3(0, 0.8, 0), 260.0, Vector3(1, 0.2, 0))
 		await get_tree().physics_frame
 		tries += 1
@@ -74,11 +77,11 @@ func _ready() -> void:
 	var hp_before := b2.hp if b2 else 0.0
 	if b2:
 		b2.struck(b2.global_position + Vector3(0, 0.8, 0), 40.0, Vector3(0, 0.2, 1))
-	print("HOST prop ", gone_pid, " broke after ", tries, " blows: ", b1.broken if b1 else "?", "; prop ", hurt_pid, " hp ", snappedf(hp_before, 0.1), " -> ", snappedf(b2.hp if b2 else -1.0, 0.1), "; gone ", m.props_gone)
+	print("HOST prop ", gone_pid, " removed after ", tries, " steps: ", m.props_gone.has(gone_pid), "; prop ", hurt_pid, " hp ", snappedf(hp_before, 0.1), " -> ", snappedf(b2.hp if b2 else -1.0, 0.1), "; gone ", m.props_gone)
 	for i in 120 * 2:
 		await get_tree().physics_frame
 	Net.send_all("bye", {"map": map, "breakables": all.size(), "props": props, "gone": m.props_gone.duplicate(), "hurt": hurt_pid})
 	await get_tree().create_timer(0.5).timeout
-	var ok: bool = m._map_id == map and all.size() >= 10 and props.size() >= 5 and m.props_gone.has(gone_pid) and near_slot >= 2 and b2 != null and b2.hp < hp_before
+	var ok: bool = m._map_id == map and all.size() >= (3 if evolution_map else 10) and props.size() >= (4 if evolution_map else 5) and m.props_gone.has(gone_pid) and near_slot >= 2 and b2 != null and b2.hp < hp_before
 	print("HOST ", "ok" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)

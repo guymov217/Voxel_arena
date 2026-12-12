@@ -6,7 +6,13 @@ extends Node
 ## (a sidechained compressor) and for the big moments (duck()).
 
 const RATE := 22050
-var volume := 0.8
+const Score := preload("res://scripts/game/campaign_score.gd")
+var warning_time := 0.0
+var muted := false
+var volume := 0.8:
+	set(v):
+		volume = clampf(v, 0.0, 1.0)
+		_apply_mute()
 var backdrop_mul := 1.0   # 0 while the menu shows the attract fight: the fight behind the menus is silent
 var _cache := {}
 var _players: Array = []
@@ -85,6 +91,63 @@ func _fill_bank() -> void:
 		if _bank_stop:
 			return
 		_clash_takes(key)
+	for key in Score.bank():
+		if _bank_stop:
+			return
+		var rendered := Score.render(key)
+		_cache_lock.lock()
+		_cache["camp_" + key] = rendered
+		_cache_lock.unlock()
+
+func campaign_clip(key: String) -> AudioStream:
+	_cache_lock.lock()
+	var clip = _cache.get("camp_" + key)
+	_cache_lock.unlock()
+	return clip
+
+func configure(settings: Dictionary) -> void:
+	muted = bool(settings.get("muted", false))
+	volume = float(settings.get("volume", 0.8))
+	if music:
+		music.set_volume(float(settings.get("music", 0.5)))
+
+func _apply_mute() -> void:
+	for bus in ["SFX", "Crowd"]:
+		var idx := AudioServer.get_bus_index(bus)
+		if idx >= 0:
+			AudioServer.set_bus_mute(idx, muted or volume <= 0.0)
+	if music:
+		music.set_muted(muted)
+
+func priority(seconds: float) -> void:
+	warning_time = clampf(seconds, 0.0, 1.2)
+	for bus in ["Music", "Crowd"]:
+		var idx := AudioServer.get_bus_index(bus)
+		if idx >= 0:
+			AudioServer.set_bus_volume_db(idx, -5.0 if warning_time > 0.0 else 0.0)
+
+func foley(key: String, at: Vector3, gain: float, pitch := 1.0, warning := false) -> void:
+	if muted or volume * backdrop_mul <= 0.0 or _players.is_empty():
+		return
+	var clip := campaign_clip(key)
+	if clip == null:
+		if warning:
+			play("boss_warn", at)
+		return
+	var player: AudioStreamPlayer3D
+	if warning:
+		player = _boss_players["boss_warn"]
+	else:
+		for p in _players:
+			if not p.playing:
+				player = p
+				break
+	if player:
+		player.global_position = at
+		player.stream = clip
+		player.volume_linear = gain * volume * backdrop_mul
+		player.pitch_scale = pitch
+		player.play()
 
 ## Every rendered voice there is a file of ("<key>_<take>.ogg" in VOICE_DIR; in an exported game
 ## the files are listed by what they were imported to).
@@ -144,6 +207,10 @@ func _buses() -> void:
 	AudioServer.add_bus_effect(0, lim)
 
 func _process(dt: float) -> void:
+	if warning_time > 0.0:
+		warning_time -= dt
+		if warning_time <= 0.0:
+			priority(0.0)
 	if _ambience == null:
 		return
 	_duck = maxf(0.0, _duck - dt)
