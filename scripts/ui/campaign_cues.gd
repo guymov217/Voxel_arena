@@ -1,6 +1,8 @@
 extends Control
-## Captions use the same replicated warning that fills the boss gauge.
-## Direction cues sit at the edge only while the attacker is out of view.
+## One warning at a time, from the replicated boss gauge or marked terrain.
+## Direction cues sit at the edge only while the threat is out of view.
+const Terrain := preload("res://scripts/game/evolution_terrain.gd")
+const NOTICE_MARGIN := 4.0
 const GOLD := Color(0.98, 0.85, 0.58)
 const AMBER := Color(1.0, 0.68, 0.32)
 const INK := Color(0.08, 0.046, 0.033, 0.9)
@@ -11,6 +13,8 @@ var show_intro := false
 var phase_actor
 var phase_time := 0.0
 var phase_seen := {}
+var terrain_caption := ""
+var terrain_direction := Vector2.ZERO
 const PHASE_HOLD := 1.35
 
 func _init(match_, font: Font) -> void:
@@ -19,6 +23,8 @@ func _init(match_, font: Font) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _process(dt: float) -> void:
+	terrain_caption = ""
+	terrain_direction = Vector2.ZERO
 	if not is_instance_valid(m) or not is_instance_valid(m.presentation):
 		visible = false
 		return
@@ -41,9 +47,51 @@ func _process(dt: float) -> void:
 			if f.boss_warn_t > 0.0 and f.boss_warn_len > 0.0:
 				if current == null or f.boss_warn_t < current.boss_warn_t:
 					current = f
-	visible = show_intro or phase_time > 0.0 or is_instance_valid(current)
+		if current == null and phase_time <= 0.0:
+			_terrain_warning()
+	visible = show_intro or phase_time > 0.0 or is_instance_valid(current) or terrain_caption != "" or terrain_direction != Vector2.ZERO
 	if visible:
 		queue_redraw()
+
+func _terrain_warning() -> void:
+	var area: Terrain = m._evolution_terrain
+	if area == null or area.left <= 0.0 or area.event.get("phase") != "warn":
+		return
+	if not m.evolution or m.mode != "campaign" or not m.presentation.visuals_on or m.hold or m.coming > 0 or m.me == null:
+		return
+	if get_tree().paused or (is_instance_valid(m.killcam) and m.killcam.playing) or (not m.headless and not get_window().has_focus()):
+		return
+	var f: Fighter = m.me.f
+	if not is_instance_valid(f) or not is_instance_valid(f.torso) or Terrain._court_protected(f):
+		return
+	var event := area.event
+	var fall: bool = event.kind == "fall" and area.map_id in ["twilight_forest", "ruined_temple"]
+	if not fall and not (event.kind == "lava" and area.map_id == "lava_cave"):
+		return   # Cracking ice just improves grip.
+	var at: Vector2 = event.at
+	var end: Vector2 = event.to if fall else at
+	var radius := clampf(float(event.width), 0.4, 1.3) if fall else Terrain.VENT_RADIUS
+	var here := Vector2(f.torso.global_position.x, f.torso.global_position.z)
+	var near := Geometry2D.get_closest_point_to_segment(here, at, end) if fall else at
+	if near.distance_squared_to(here) > (radius + NOTICE_MARGIN) ** 2:
+		return
+	var st: Dictionary = Save.get_value("settings", {})
+	if st.get("danger_captions", true):
+		if fall:
+			var material := Loc.t("Wood") if area.map_id == "twilight_forest" else Loc.t("Stone")
+			terrain_caption = Loc.t("Crush") + " · " + material
+		else:
+			terrain_caption = Loc.t("Vent")
+	if st.get("direction_cues", true) and is_instance_valid(m.cam):
+		# A path can cross the screen with both ends outside it. Only point
+		# away when the entire marked strip or ring clears a frustum plane.
+		var start := Vector3(at.x, 0.08, at.y)
+		var finish := Vector3(end.x, 0.08, end.y)
+		for plane: Plane in m.cam.get_frustum():
+			var extent := radius * Vector2(plane.normal.x, plane.normal.z).length()
+			if minf(plane.distance_to(start), plane.distance_to(finish)) > extent:
+				terrain_direction = _direction(m.cam.to_local(Vector3(near.x, 0.08, near.y)))
+				break
 
 static func caption(kind: String) -> String:
 	match kind:
@@ -84,6 +132,10 @@ func _draw() -> void:
 	if phase_time > 0.0 and is_instance_valid(phase_actor):
 		_phase_banner()
 	if not is_instance_valid(current):
+		if terrain_caption != "":
+			_panel(terrain_caption, size.y * 0.72, AMBER, 20)
+		if terrain_direction != Vector2.ZERO:
+			_arrow(terrain_direction)
 		return
 	var st: Dictionary = Save.get_value("settings", {})
 	if st.get("danger_captions", true):
@@ -94,8 +146,13 @@ func _draw() -> void:
 	var a: Vector3 = m.cam.to_local(p)
 	if a.z < 0.0 and get_viewport().get_visible_rect().has_point(m.cam.unproject_position(p)):
 		return
+	_arrow(_direction(a))
+
+static func _direction(a: Vector3) -> Vector2:
 	var aim := Vector2(a.x, -a.y if a.z <= 0.0 else a.z)
-	aim = aim.normalized() if aim.length_squared() > 0.0001 else Vector2.DOWN
+	return aim.normalized() if aim.length_squared() > 0.0001 else Vector2.DOWN
+
+func _arrow(aim: Vector2) -> void:
 	var inset := size * 0.5 - Vector2(46, 96)
 	var center := size * 0.5 + aim * minf(inset.x / maxf(absf(aim.x), 0.001), inset.y / maxf(absf(aim.y), 0.001))
 	var edge := aim.orthogonal() * 11.0
