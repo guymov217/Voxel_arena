@@ -33,6 +33,11 @@ func test_vent_fx_follow_the_packet_clock_and_clear_on_cancellation() -> void:
 		packet.seq += 1
 		terrain.apply_packet(guest, packet, false)
 		t.eq(burst.position, Vector3(p.x, 0, p.y), "warning is at the correct vent")
+		var world := pool.global_transform * pool.multimesh.get_instance_transform(0)
+		var size: Vector2 = pool.multimesh.mesh.size
+		for axis in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+			var rim: Vector3 = world * (axis * Vector3(size.x, 0.0, size.y) * 0.5)
+			t.check(is_equal_approx(Vector2(rim.x, rim.z).distance_to(p), Geometry.VENT_RADIUS), "world-space warning matches the hazard")
 		t.check(rock.is_visible_in_tree() and rock.position.y < 9.0, "late warning already in flight")
 		t.eq(terrain.surface(p), Vector2.ONE, "the warning is safe")
 		var in_flight := rock.transform

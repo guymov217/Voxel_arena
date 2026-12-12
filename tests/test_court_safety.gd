@@ -79,7 +79,7 @@ func test_lava_rim_outside_and_late_entry_are_distinct() -> void:
 	_place(rim, VENT + Vector2.RIGHT * Geometry.VENT_RADIUS)
 	_place(late, VENT)
 	_warn(m)
-	_place(late, VENT + Vector2.RIGHT * (Geometry.VENT_RADIUS + 0.01))
+	_place(late, VENT + Vector2.RIGHT * (Geometry.VENT_RADIUS + 0.65))
 	_land(m)
 	_close(rim.blood, 96.0, "rim hit removes 4 blood")
 	t.eq(rim.state, "stand", "the rim does not knock a fighter down")

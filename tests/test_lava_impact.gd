@@ -90,7 +90,7 @@ func test_heat_warning_and_protected_fighters_never_trigger_a_second_rock() -> v
 	m.time = 12.0
 	m._evolution_terrain.advance(m, 0.0)
 	t.eq(Body.snapshot(f).holes, {}, "warning has no contact")
-	_place(f, Vector3.RIGHT * (Geometry.VENT_RADIUS + 0.02))
+	_place(f, Vector3.RIGHT * (Geometry.VENT_RADIUS + 0.65))
 	m.time = 14.0
 	m._evolution_terrain.advance(m, 2.0)
 	t.eq(Body.snapshot(f).holes, {}, "escaping beyond the rim avoids all voxels")
@@ -193,3 +193,114 @@ func test_replayed_contact_is_idempotent_and_skips_restored_cells() -> void:
 		f.parts[old.part].restore_voxels(old.idx)
 		var updated := Impact.replay(f, host.me.id)
 		t.check(updated.all(func(msg): return msg.part != old.part), "no stale patch after regrowth")
+
+func test_warning_edge_matches_the_whole_ground_burst() -> void:
+	# Translating the same radius around an off-centre vent rounds world
+	# coordinates in opposite directions on different sides of the decal.
+	for extra in [0.0, 0.01]:
+		for angle in [0, 30, 45, 60, 90, 135, 180, 225, 270, 315]:
+			var m := _arena()
+			var f: Fighter = m.me.f
+			var dir := Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(float(angle)))
+			_place(f, dir * (Geometry.VENT_RADIUS + extra))
+			var at := Vector2(f.torso.global_position.x, f.torso.global_position.z)
+			_land(m)
+			var removed := 0
+			for p: VoxelPart in f.parts:
+				removed += p.dead_voxels().size()
+			var loss := 100.0 - f.blood
+			if extra == 0.0:
+				t.check(is_equal_approx(loss, 4.0), "full rim damage at %d degrees" % angle)
+				t.check(removed >= 10, "the shock leaves a visible mark at %d degrees" % angle)
+			else:
+				t.check(loss > 0.0 and loss < 4.0, "partial contact at %d degrees" % angle)
+				t.check(removed > 0, "grazing the rim chips the touching limb")
+			t.eq(m._evolution_terrain.surface(at) != Vector2.ONE, extra == 0.0, "hot ground ends at the same rim")
+			for i in 2:
+				await get_tree().physics_frame
+			var outward := f.torso.linear_velocity.dot(dir)
+			t.check(outward > 2.0 and outward < 3.0, "the edge pushes out at %d degrees" % angle)
+			t.eq(f.state, "stand", "the outer blast never forces a knockdown")
+			m.queue_free()
+			await get_tree().process_frame
+
+func test_edge_shock_moves_a_standing_player() -> void:
+	var m := _arena()
+	var f: Fighter = m.me.f
+	m.time = 12.0
+	_place(f, Vector3.RIGHT * (Geometry.VENT_RADIUS - 0.05))
+	m._evolution_terrain.advance(m, 0.0)
+	m._evolution_terrain.left = 0.5
+	m.time = 13.5
+	m.set_physics_process(true)
+	var hit := -1
+	var x0 := 0.0
+	var blood := 0.0
+	for step in 120:
+		await get_tree().physics_frame
+		if hit < 0 and f.blood < 100.0:
+			hit = step
+			x0 = f.torso.global_position.x
+			blood = f.blood
+		if hit >= 0 and step - hit == 30:
+			var dx := f.torso.global_position.x - x0
+			t.check(dx > 0.12 and dx < 0.65, "standing shock displacement after 250 ms is %.3f m" % dx)
+			t.eq(f.state, "stand", "can remain on feet")
+			t.eq(f.map_ground_brake, 1.0, "normal footing is restored promptly")
+			t.eq(f.blood, blood, "no second charge on the way out")
+			return
+	t.check(false, "player at the edge was never hit")
+
+# Solve the +X translation at which the last visible leg cell touches
+# the ring. Test just inside and outside that contact, not the torso pivot.
+func _touching_x(f: Fighter) -> float:
+	var last := 0.0
+	for side in ["shinL", "shinR", "thighL", "thighR"]:
+		var p: VoxelPart = f.by_name[side]
+		var r := Geometry.VENT_RADIUS + 0.5 * p.vf * p.part_scale
+		var cells := p.local_positions()
+		for i in cells.size():
+			var world := p.to_global(cells[i])
+			if world.y > Impact.LavaFX.IMPACT.y + Impact.ROCK_RADIUS or not p.alive[i] or p.veiled(i) or not p.drawn_at(cells[i]):
+				continue
+			var offset := world - f.torso.global_position
+			last = maxf(last, sqrt(r * r - offset.z * offset.z) - offset.x)
+	return last
+
+func test_one_centimetre_either_side_of_the_last_attached_cell() -> void:
+	for margin in [-0.01, 0.01]:
+		var m := _arena()
+		var f: Fighter = m.me.f
+		_place(f, Vector3.ZERO)
+		var at: float = _touching_x(f) + margin
+		t.check(at > Geometry.VENT_RADIUS, "the body centre is already out")
+		_place(f, Vector3.RIGHT * at)
+		_land(m)
+		for i in 2:
+			await get_tree().physics_frame
+		if margin < 0.0:
+			t.check(f.blood < 100.0 and f.blood > 99.0, "a sliver of exposed skin receives only a glancing hit")
+			t.check(f.torso.linear_velocity.x > 0.0 and not Body.snapshot(f).holes.is_empty(), "grazing hit still has feedback")
+		else:
+			t.eq(f.blood, 100.0, "a full escape is safe")
+			t.eq(Body.snapshot(f).holes, {}, "no scorch past the last cell")
+			t.check(absf(f.torso.linear_velocity.x) < 0.01, "no blast after escape")
+		m.queue_free()
+		await get_tree().process_frame
+
+func test_disconnected_parts_and_held_items_never_extend_the_footprint() -> void:
+	var m := _arena()
+	var f: Fighter = m.me.f
+	_place(f, Vector3.RIGHT * (Geometry.VENT_RADIUS + 0.65))
+	f.equip("R", Data.preset("longsword"))
+	f.weapons.R.global_position = Centre + Impact.LavaFX.IMPACT
+	f.by_name.shinL.global_position = Centre + Impact.LavaFX.IMPACT
+	t.check(not Impact.graze(f, Vent, Geometry.VENT_RADIUS).is_empty(), "a live shin would touch the circle")
+	f.by_name.shinL.severed = true
+	t.check(Impact.graze(f, Vent, Geometry.VENT_RADIUS).is_empty(), "a lost shin or held weapon cannot count as a foot")
+	f.by_name.shinL.severed = false
+	f.by_name.thighL.severed = true
+	t.check(Impact.graze(f, Vent, Geometry.VENT_RADIUS).is_empty(), "a shin attached to a severed thigh is not connected")
+	_land(m)
+	t.eq(f.blood, 100.0, "no transmitted hit to its former owner")
+	t.eq(Body.snapshot(f).holes, {}, "no scorching")

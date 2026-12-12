@@ -8,6 +8,8 @@ const LavaImpact := preload("res://scripts/game/lava_impact.gd")
 const FALL_TIME := 0.48
 const ICE_RADIUS := 1.32
 const VENT_RADIUS := Geometry.VENT_RADIUS
+const LAVA_SECONDS := LavaImpact.LavaFX.PHASE_SECONDS
+const LAVA_SLIDE := 0.15
 const LAVA_START := 12.0
 const LAVA_PERIOD := 16.0
 const SAFE_RADIUS := 4.0
@@ -42,6 +44,7 @@ var _forest_crouches := {}
 var _court_losses := {}
 var _court_revision := 0
 var _court_resolved := {}
+var _lava_sliding := {}
 
 func _init(id: String, parent: Node3D, draw: bool) -> void:
 	map_id = id
@@ -52,6 +55,10 @@ func _init(id: String, parent: Node3D, draw: bool) -> void:
 			_surface_fx = holder.get_node_or_null("LavaFX")
 		elif id == "marsh":
 			_surface_fx = holder.get_node_or_null("MarshFX")
+
+# World-space coordinates can round to either side of the same rim.
+static func _in_vent(dist_sq: float) -> bool:
+	return dist_sq <= VENT_RADIUS * VENT_RADIUS or is_equal_approx(dist_sq, VENT_RADIUS * VENT_RADIUS)
 
 func surface(p: Vector2) -> Vector2:
 	if map_id == "marsh":
@@ -65,7 +72,7 @@ func surface(p: Vector2) -> Vector2:
 					return Vector2.ONE
 				return Vector2(1.0, Geometry.ICE_BRAKE)
 	elif map_id == "lava_cave" and event.get("kind") == "lava" and event.get("phase") == "active" and left > 0.0:
-		if p.distance_squared_to(event.at) <= VENT_RADIUS * VENT_RADIUS:
+		if _in_vent(p.distance_squared_to(event.at)):
 			return Vector2(Geometry.MARSH_SLOW, 1.0)
 	return Vector2.ONE
 
@@ -76,6 +83,10 @@ func update_actor(f) -> void:
 	var factors := surface(Vector2(p.x, p.z))
 	f.map_ground_speed = factors.x
 	f.map_ground_brake = factors.y
+	# Keep the standing controller from cancelling the shock in a single
+	# stride. Steering is unaffected and cooling ground alone never slides.
+	if left > LAVA_SECONDS - LAVA_SLIDE and _lava_sliding.has(f.get_instance_id()):
+		f.map_ground_brake = 0.1
 
 func advance(m, dt: float) -> void:
 	left = maxf(0.0, left - dt)
@@ -104,7 +115,7 @@ func advance(m, dt: float) -> void:
 		var p: Vector2 = Geometry.LAVA_VENTS[_vent % Geometry.LAVA_VENTS.size()]
 		_vent += 1
 		if _may_warn(m) and _safe_point(m, p):
-			_set_event(m, {"kind": "lava", "phase": "warn", "at": p}, 2.0)
+			_set_event(m, {"kind": "lava", "phase": "warn", "at": p}, LAVA_SECONDS)
 	elif map_id == "frozen_lake" and rough.size() < Geometry.ICE_STRIPS.size() and m.tick % 4 == 0 and _may_warn(m):
 		for e in m.entities:
 			var f = e.f
@@ -211,6 +222,7 @@ func _forest_warnings(m) -> void:
 func _set_event(m, next: Dictionary, duration: float) -> void:
 	if event.get("phase") != "warn" or next.get("phase") != "active":
 		_court_resolved.clear()
+		_lava_sliding.clear()
 	event = next
 	left = duration
 	serial += 1
@@ -237,8 +249,13 @@ func _apply_court_hazard(m, landing: bool) -> void:
 		if _court_resolved.has(e.id) or not is_instance_valid(f) or not is_instance_valid(f.torso):
 			continue
 		var p := _xz(f.torso.global_position)
-		if lava and p.distance_squared_to(event.at) > VENT_RADIUS * VENT_RADIUS:
-			continue
+		var graze := LavaImpact.NO_GRAZE
+		if lava and not _in_vent(p.distance_squared_to(event.at)):
+			if not landing:
+				continue
+			graze = LavaImpact.graze(f, event.at, VENT_RADIUS)
+			if graze.is_empty():
+				continue
 		if _court_protected(f):
 			_court_resolved[e.id] = true
 			continue
@@ -247,12 +264,15 @@ func _apply_court_hazard(m, landing: bool) -> void:
 		if lava:
 			# One rock per warning. A fighter who arrives later touches just
 			# the cooling ground and cannot trigger another landing.
-			var weight := 1.0 - p.distance_to(event.at) / VENT_RADIUS
+			var weight := maxf(0.0, 1.0 - p.distance_to(event.at) / VENT_RADIUS)
 			var amount := lerpf(LAVA_RIM, LAVA_CENTER, weight) if landing else LAVA_HEAT
+			amount *= float(graze.get("coverage", 1.0))
 			_court_resolved[e.id] = true
 			_body_impact(f, amount, 0.85 if landing and weight >= 0.5 else 0.0, LAVA_BLOOD_SHARE)
 			if landing:
-				LavaImpact.land(f, event.at, weight, visuals)
+				LavaImpact.land(f, event.at, weight, visuals, graze)
+				if f.state == "stand" and not f is Beast and f.S < 1.5:
+					_lava_sliding[f.get_instance_id()] = true
 		elif p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, event.at, event.to)) <= event.width * event.width:
 			_court_resolved[e.id] = true
 			changed = _debit(e, COURT_HIT) or changed
@@ -376,7 +396,7 @@ func _resolve(m) -> void:
 				# Once warned, a nearby fallen actor cannot cancel the rock
 				# over everyone else. Protection is checked per target.
 				if _may_warn(m) and not _near_entry(previous.at):
-					_set_event(m, _active(previous), 2.0)
+					_set_event(m, _active(previous), LAVA_SECONDS)
 					return
 			"ice":
 				if _may_warn(m) and _safe_point(m, previous.at):

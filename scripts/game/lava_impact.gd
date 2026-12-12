@@ -2,12 +2,68 @@ extends RefCounted
 ## The host resolves both contacts in the landing step. Blood and knockdown
 ## belong to the terrain event, never to the individual pieces that break off.
 const LavaFX := preload("res://scripts/game/lava_fx.gd")
+const NO_GRAZE := {}
 const ROCK_RADIUS := 0.49
 const KEEP := 0.55
-const RIM_VELOCITY := Vector2(1.15, 0.35)
+const RIM_VELOCITY := Vector2(2.35, 0.95)
+const MID_VELOCITY := Vector2(3.025, 1.3)
 const CENTRE_VELOCITY := Vector2(4.9, 2.25)
 
-static func land(f: Fighter, vent: Vector2, weight: float, draw: bool) -> void:
+static func _connected(p: VoxelPart, torso: VoxelPart) -> bool:
+	while is_instance_valid(p) and not p.severed and not p.missing and not p.hanging:
+		if p == torso:
+			return true
+		p = p.parent_part
+	return false
+
+# Outside the warning, catch only the portion of a grounded body still
+# inside it. The extra reach comes from the live skin of attached legs,
+# never a fixed margin, equipment, or a detached limb lying on the vent.
+static func graze(f: Fighter, vent: Vector2, radius: float) -> Dictionary:
+	var nearest := radius
+	var part: VoxelPart
+	var face := Vector3.ZERO
+	for p: VoxelPart in f.parts:
+		if not is_instance_valid(p) or p.freeze or p.stone or p.alive_count == 0:
+			continue
+		if not (Fighter._is_leg(p) or p.def.get("leg", false) or (f is Beast and p == f.torso)):
+			continue
+		if not _connected(p, f.torso):
+			continue
+		var xf := p.global_transform
+		var mid := Vector2(xf.origin.x, xf.origin.z)
+		var cell := p.vf * p.part_scale
+		var bound := nearest + cell * 0.5
+		# half_ext is the 95% collision box. Reject distant parts before
+		# visiting any cells, once on landing only.
+		var extent := (xf.basis.x.abs() * p.half_ext.x + xf.basis.y.abs() * p.half_ext.y + xf.basis.z.abs() * p.half_ext.z) / 0.95
+		var gap := ((mid - vent).abs() - Vector2(extent.x, extent.z)).max(Vector2.ZERO)
+		if gap.length_squared() > bound * bound or xf.origin.y - extent.y > LavaFX.IMPACT.y + ROCK_RADIUS:
+			continue
+		var cells := p.local_positions()
+		for i in cells.size():
+			if not p.alive[i]:
+				continue
+			var q := xf * cells[i]
+			if q.y > LavaFX.IMPACT.y + ROCK_RADIUS:
+				continue
+			var d2 := Vector2(q.x, q.z).distance_squared_to(vent)
+			if d2 >= bound * bound or p.veiled(i) or not p.drawn_at(cells[i]):
+				continue
+			bound = sqrt(d2)
+			nearest = bound - cell * 0.5
+			part = p
+			face = cells[i]
+	if part == null:
+		return NO_GRAZE
+	# Only the exposed fraction between the pivot and the nearest skin
+	# contributes, tapering from full rim damage to zero at clearance.
+	var pivot := f.torso.global_position
+	var dist := Vector2(pivot.x, pivot.z).distance_to(vent)
+	var coverage := (radius - nearest) / (maxf(dist, radius) - nearest)
+	return {"rock": null, "blast": part, "face": face, "coverage": coverage}
+
+static func land(f: Fighter, vent: Vector2, weight: float, draw: bool, graze := NO_GRAZE) -> void:
 	var origin := Vector3(vent.x, 0.0, vent.y) + LavaFX.IMPACT
 	var out := f.torso.global_position - origin
 	out.y = 0.0
@@ -15,21 +71,26 @@ static func land(f: Fighter, vent: Vector2, weight: float, draw: bool) -> void:
 		# At the exact centre, follow the horizontal travel of the rock.
 		out = Vector3(-LavaFX.RELEASE.x, 0.0, -LavaFX.RELEASE.z)
 	out = out.normalized()
-	var contacts := _contacts(f, origin)
+	var contacts := _contacts(f, origin) if graze.is_empty() else graze
+	var coverage := float(graze.get("coverage", 1.0))
 	if contacts.rock != null:
 		_chip(f, contacts.rock, contacts.top, Vector3.DOWN, 3.65, draw)
 	# On a large creature both contacts can be on the same trunk.
 	var blast: VoxelPart = contacts.blast
 	if blast != null and (blast != contacts.rock or contacts.face.distance_to(contacts.top) > 7.0 * blast.vf * blast.part_scale):
 		var away := blast.to_global(contacts.face) - origin
-		_chip(f, blast, contacts.face, away.normalized(), 1.7 + 1.45 * weight, draw)
+		var width := maxf(2.4, 1.7 + 1.45 * weight) * lerpf(0.68, 1.0, coverage)
+		_chip(f, blast, contacts.face, away.normalized(), width, draw)
 	# Apply a single shock across the connected body, so it moves together
 	# rather than stretching the torso joint. Larger bodies move less.
-	var push := RIM_VELOCITY.lerp(CENTRE_VELOCITY, weight)
+	var push := RIM_VELOCITY.lerp(MID_VELOCITY, weight * 2.0)
+	if weight >= 0.5:
+		push = MID_VELOCITY.lerp(CENTRE_VELOCITY, weight * 2.0 - 1.0)
+	push *= sqrt(coverage)
 	var velocity := (out * push.x + Vector3.UP * push.y) / maxf(1.0, f.S)
 	f.note_jolt()
 	for p: VoxelPart in f.parts:
-		if is_instance_valid(p) and not p.freeze and not p.severed and not p.missing:
+		if _connected(p, f.torso) and not p.freeze:
 			p.apply_central_impulse(velocity * p.mass)
 
 # Search the nearest parts first. The closest point on each part's box is a
@@ -41,7 +102,7 @@ static func _contacts(f: Fighter, origin: Vector3) -> Dictionary:
 	var nearest := INF
 	var order := []
 	for p: VoxelPart in f.parts:
-		if not is_instance_valid(p) or p.missing or p.severed or p.hanging or p.stone or p.alive_count == 0:
+		if not _connected(p, f.torso) or p.stone or p.alive_count == 0:
 			continue
 		var xf := p.global_transform
 		var extent := xf.basis.x.abs() * p.half_ext.x + xf.basis.y.abs() * p.half_ext.y + xf.basis.z.abs() * p.half_ext.z
