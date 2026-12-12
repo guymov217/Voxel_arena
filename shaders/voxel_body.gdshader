@@ -103,6 +103,7 @@ instance uniform vec4 limb_a0 = vec4(0.0);
 instance uniform vec4 limb_a1 = vec4(0.0);
 instance uniform vec4 limb_b0 = vec4(0.0);
 instance uniform vec4 limb_b1 = vec4(0.0);
+instance uniform vec4 campaign_dust = vec4(0.0);   // world anchor, amount on this fine part
 
 const float ROUGH[14] = float[](0.58, 0.97, 0.72, 0.34, 0.38, 0.8, 0.62, 0.1, 0.92, 0.3, 0.42, 0.22, 0.2, 0.86);
 const float METAL[14] = float[](0.0, 0.0, 0.0, 0.85, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12);
@@ -119,6 +120,7 @@ varying flat float ao_code; // the corner bits (an integer held exactly in a flo
 varying flat float taper_code;
 varying flat float spike_code; // a point's place on a run of points (bits 0..3) and the run's length (4..7)
 varying float inward;           // 1: a face that looks into the body (inner_flesh)
+varying flat float dust_at;
 #ifdef ARMOUR_LIGHT
 // A piece of armour lit by its shape (FineArmor.lit_material: this shader with ARMOUR_LIGHT set).
 // Lit by the way the shape faces, a piece's top (a cuirass over his shoulders, a helmet's crown)
@@ -149,6 +151,13 @@ bool in_limb(vec3 p, vec4 a, vec4 b) {
 
 void vertex() {
 	box_pos = VERTEX;
+	dust_at = 0.0;
+	if (campaign_dust.w > 0.0) {
+		vec3 hw = abs(VERTEX);
+		float voxel = 2.0 * max(hw.x, max(hw.y, hw.z)) * length(MODEL_MATRIX[0].xyz);
+		float contact_dist = length(MODEL_MATRIX[3].xyz - campaign_dust.xyz);
+		dust_at = campaign_dust.w * (1.0 - smoothstep(voxel * 2.3, voxel * 8.5, contact_dist));
+	}
 	float way_code = COLOR.a;
 	vec3 n_face = NORMAL;
 	inward = 0.0;
@@ -478,6 +487,12 @@ void fragment() {
 		c = to_linear(vec3(0.72, 0.08, 0.065)) * (0.85 + 0.3 * seed);
 		k = 9;
 	}
+	float dust = 0.0;
+	if (dust_at > 0.0 && (k == 0 || k == 8 || k == 10) && status.x == 0.0 && status.y == 0.0) {
+		dust = dust_at * (0.23 + 0.16 * seed2);
+		vec3 powder = mix(c * vec3(1.14, 1.04, 0.90), vec3(0.25, 0.17, 0.093), 0.65);
+		c = mix(c, powder, dust);
+	}
 	ALBEDO = c;
 	ROUGHNESS = clamp(ROUGH[k] + 0.08 * (seed - 0.5) - 0.1 * hone, 0.02, 1.0);
 	METALLIC = METAL[k] * (k == 3 ? iron_metal : 1.0);
@@ -516,6 +531,7 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.42, sweat);
 		SPECULAR = mix(SPECULAR, 0.55, sweat);
 	}
+	ROUGHNESS = mix(ROUGHNESS, 0.88, dust);
 	if (status.x < 0.0) {
 		// Wet blood on it (Weapon.bloody: green below nought): glossy while it is fresh.
 		float wet = clamp(-status.x, 0.0, 1.0);

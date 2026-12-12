@@ -19,6 +19,25 @@ static func attempt(id, run: int, revision: int) -> int:
 			return 0
 	return parts[5].to_int()
 
+## Coordinates sent with a report or receipt must agree with the attempt.
+## JSON loads whole numbers as floats, so compare the value before conversion.
+static func coordinates_match(id: String, data: Dictionary, require_fields := true) -> bool:
+	var parts := id.split("/")
+	if parts.size() != 6:
+		return false
+	var keys := ["lap", "stage", "bout"]
+	for i in keys.size():
+		var expected := parts[i + 1].to_int()
+		var upper := 2147483647 if i == 0 else Ladder.BOUTS.size()
+		if expected < 1 or expected > upper or parts[i + 1] != str(expected):
+			return false
+		if not require_fields and not data.has(keys[i]):
+			continue
+		var value = data.get(keys[i])
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) != float(expected):
+			return false
+	return true
+
 static func outbox() -> Array:
 	var records = Save.get_value(OUTBOX, [])
 	return records if records is Array else []

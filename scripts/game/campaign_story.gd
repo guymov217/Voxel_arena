@@ -173,6 +173,75 @@ static func settle(result: Dictionary, lap: int, coop: bool, host: bool) -> void
 	result["yard_line"] = line
 	Save.set_value(PERSONAL, state)
 
+## Guest results may be delivered after a newer bout. Their personal awards
+## are additive, while the visible chapter and nickname follow story order.
+static func settle_guest(result: Dictionary, lap: int) -> void:
+	if not result.get("won", false):
+		return
+	var stage := int(result.stage)
+	var bout := int(result.get("bout", stage))
+	var state := personal()
+	var chapter := (lap - 1) * 8 + (stage - 1) / 8 + 1
+	var victory := "%d/%d" % [lap, stage]
+	var prior := str(state.get("last", "")).split("/")
+	var prior_lap := prior[0].to_int() if prior.size() == 2 else 0
+	var prior_stage := prior[1].to_int() if prior.size() == 2 else 0
+	var active := (prior_lap - 1) * 8 + (prior_stage - 1) / 8 + 1 if prior_lap > 0 and prior_stage > 0 else 0
+	var chapters: Dictionary = state.get("guest_chapters", {})
+	if chapters.is_empty() and active > 0:
+		var saved: Dictionary = state.get("counts", {}).duplicate()
+		saved.seen = 1 << ((prior_stage - 1) % 8)
+		saved.closed = prior_stage % 8 == 0
+		chapters[str(active)] = saved
+		if state.has("nickname"):
+			state.guest_nickname_chapter = active
+	var tally: Dictionary = chapters.get(str(chapter), {"chapter": "%d/%d" % [lap, (stage - 1) / 8]})
+	var bit := 1 << ((stage - 1) % 8)
+	var seen := int(tally.get("seen", 0))
+	if seen & bit:
+		return
+	tally.seen = seen | bit
+	var facts: Dictionary = result.get("story", {})
+	for key in ["lifts", "blocks"]:
+		tally[key] = int(tally.get(key, 0)) + int(facts.get(key, 0))
+	var trophies: Dictionary = state.get("trophies", {})
+	var card := Ladder.bout(bout)
+	if not card.is_empty() and card.foes[0].get("boss", false):
+		var prize: Dictionary = trophies.get(str(bout), {})
+		var credited: Array = prize.get("guest_laps", [])
+		# A legacy count cannot tell which laps were credited. Preserve it and
+		# do not guess at wins at or before its last known lap.
+		var through := int(prize.get("guest_through", prize.get("lap", 0)))
+		if lap > through and not credited.any(func(earned): return int(earned) == lap):
+			credited.append(lap)
+			credited.sort()
+			if credited.size() > 8:
+				through = int(credited.pop_front())
+			trophies[str(bout)] = {"lap": maxi(lap, int(prize.get("lap", 0))), "count": int(prize.get("count", 0)) + 1,
+				"guest_through": through, "guest_laps": credited}
+			if card.foes[0].has("beast"):
+				tally.hunts = int(tally.get("hunts", 0)) + 1
+			result["yard_line"] = Loc.t("A trophy for defeating %s stands in the yard.") % boss_title(bout)
+	tally.closed = tally.get("closed", false) or stage % 8 == 0
+	chapters[str(chapter)] = tally
+	if chapter >= active:
+		state.counts = tally.duplicate()
+		state.counts.erase("seen")
+		state.counts.erase("closed")
+	if lap > prior_lap or (lap == prior_lap and stage > prior_stage):
+		state.last = victory
+	if tally.closed and chapter >= int(state.get("guest_nickname_chapter", 0)):
+		state.nickname = nickname(tally)
+		state.guest_nickname_chapter = chapter
+	var oldest := maxi(chapter, active) - 15
+	for key in chapters.keys():
+		if str(key).to_int() < oldest:
+			chapters.erase(key)
+	state.best = maxi(int(state.get("best", 0)), int(facts.get("blocks", 0)))
+	state.guest_chapters = chapters
+	state.trophies = trophies
+	Save.set_value(PERSONAL, state)
+
 static func costs(balance: int, stage: int, body: Dictionary, arms: Dictionary, wear: Dictionary, worn: Array) -> Dictionary:
 	var b := Body.sanitize(body)
 	var treatment := 0

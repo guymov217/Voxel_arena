@@ -11,6 +11,8 @@ const RADIUS := 3.5
 const WINDOW := 20.0
 const TARGET := 12.0
 const EPS := 0.00001
+const RING_LABEL := "Hold the centre"
+const WAVE_LABEL := "Reinforcements at the gate"
 
 var pattern := ""
 var deadline := 0.0
@@ -34,7 +36,7 @@ static func can_offer(stage: int, offer: Dictionary) -> bool:
 static func wave_hint(bout: int) -> String:
 	if bout in REACTIVE:
 		return Loc.t("Wounded foes call for help")
-	if bout in STAGGERED:
+	if bout in STAGGERED and Ladder.bout(bout).get("late", []).size() > 1:
 		return Loc.t("Reinforcements arrive in sequence")
 	return Loc.t("A second wave")
 
@@ -90,13 +92,24 @@ func bonus(base: int) -> int:
 		return 0
 	return roundi(base * 0.15)
 
-func caption() -> String:
+func caption(for_wire := false) -> String:
 	if ring and elapsed < WINDOW:
 		var tag := "✓" if held + EPS >= TARGET else ("◆" if in_zone else "◇")
-		return "%s %s   %.1f / 12 s   ·   %d s" % [tag, Loc.t("Hold the centre"), floorf(held * 10.0 + EPS) / 10.0, ceili(WINDOW - elapsed)]
+		var label := RING_LABEL if for_wire else Loc.t(RING_LABEL)
+		return "%s %s   %.1f / 12 s   ·   %d s" % [tag, label, floorf(held * 10.0 + EPS) / 10.0, ceili(WINDOW - elapsed)]
 	if alerted:
-		return Loc.t("Reinforcements at the gate")
+		return WAVE_LABEL if for_wire else Loc.t(WAVE_LABEL)
 	return ""
+
+## Keep fstat readable by older guests. Only translate the two known prefixes.
+## The host owns the clock and marker. Other text (including legacy lines) passes through.
+static func guest_caption(line: String) -> String:
+	if line == WAVE_LABEL or line.begins_with(WAVE_LABEL + " · "):
+		return Loc.t(WAVE_LABEL) + line.substr(WAVE_LABEL.length())
+	var tag := line.left(2)
+	if tag in ["◆ ", "◇ ", "✓ "] and line.begins_with(tag + RING_LABEL + "   "):
+		return tag + Loc.t(RING_LABEL) + line.substr(2 + RING_LABEL.length())
+	return line
 
 ## A single non-colliding mesh. Its radius matches the horizontal torso test.
 func draw_ring(arena: Node3D) -> void:

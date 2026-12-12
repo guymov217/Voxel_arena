@@ -39,12 +39,16 @@ var evo_off := PackedStringArray()
 func evo_feature(feature: String) -> bool:
 	return evolution and feature not in evo_off
 const PerformanceShow := preload("res://scripts/game/campaign_performance.gd")
+const CampaignWear := preload("res://scripts/fighter/campaign_wear.gd")
+const CampaignModelArt := preload("res://scripts/fighter/model_art.gd")
+var _wear_drawn := false
 var presentation: PerformanceShow
 var evo_skill_loadouts := {}    # stable equipped ranks, copied when a fight begins
 var evo_skill_roster := {}      # initial peer ids mapped to persistent, non-secret participant ids
 var evo_skill_participated := {} # retained after a fighter disconnects or falls
 var _pending_skill_peers := {}  # original peers whose registration is still in flight
 var _departed_guests := {}
+const ReceiptCoordinates := preload("res://scripts/game/evolution_receipts.gd")
 var evo_skill_run := 0
 var evo_skill_revision := 0
 var evolution_bout := 0
@@ -1329,7 +1333,7 @@ func _send_world_to(id: int, resuming := false) -> void:
 	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "restore": Save.get_value("coop_evo_restore", []), "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": not resuming and mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
 		"arena": ArenaMap.clean_choice(_map_id), "sky": arena.time_of_day})
 	if evolution:
-		Net.send_to(id, "fstat", fight_status().left(120))
+		Net.send_to(id, "fstat", fight_status(true).left(120))
 	for e in entities:
 		if is_instance_valid(e.f):
 			var spawn := _spawn_msg(e)
@@ -1442,8 +1446,11 @@ func drop_peer(id: int) -> void:
 			var player: String = evo_skill_roster.get(id, "")
 			if evolution and role == "host" and not over and evo_skill_participated.has(player):
 				var body_now: Dictionary = e.get("fell_body", Body.merge(e.f.body, Body.snapshot(e.f)).body)
+				var name_: String = e.f.display_name
 				_departed_guests[player] = {"gear": _settlement_gear(e, body_now), "bonus": pace.eligible.has(e.id),
-					"story": story_lesson.verdict(self, e) if story_lesson else {}}
+					"story": story_lesson.verdict(self, e) if story_lesson else {},
+					"report_row": {"name": name_, "alive": e.f.alive, "favour": spectacle.get_favor(e.f),
+						"tally": party_tally.get(name_, {}).duplicate(true)}}
 			feed.emit(Loc.t("%s left") % e.f.display_name)
 			_remove_entity(e)
 			if role == "host":
@@ -3053,8 +3060,12 @@ func guest_evo_result(data: Dictionary) -> void:
 		over = true
 		finished.emit({"_save_failed": true})
 		return
+	if not ReceiptCoordinates.coordinates_match(result_id, data, false):
+		return
 	_guest_result = {"won": data.get("won") == true, "stage": stage, "bout": evolution_bout, "pay": clampi(int(Net.num(data.get("pay"))), 0, 999999),
 		"fell": data.get("fell") == true, "story": StoryLesson.clean(data.get("story"))}
+	if data.get("report") is Dictionary:
+		_guest_result["report"] = BoutReport.receipt(data.report, _guest_result.pay)
 	if data.get("gear") is Dictionary:
 		_guest_result["guest_gear"] = data.gear
 	if data.get("skills") is Dictionary:
@@ -3093,11 +3104,8 @@ func guest_end(data: Dictionary) -> void:
 			await killcam.play(func(): pass)
 	# (Dead on the sand as the bout ended: carried off it, if the party won.)
 	var gr := _guest_result if settled else {"won": bool(data.get("won", false)), "stage": stage, "pay": int(data.get("pay", 0)), "fell": me != null and is_instance_valid(me.f) and not me.f.alive}
-	if data.get("report") is Dictionary:
-		gr["report"] = BoutReport.clean(data.report)   # (the host's report of the bout: made safe)
-		if settled and int(gr.report.purse.each) > int(gr.pay):
-			gr.report.purse.each = int(gr.pay)
-			gr.report.purse.erase("ring")
+	if not gr.has("report") and data.get("report") is Dictionary:
+		gr["report"] = BoutReport.receipt(data.report, gr.pay) if settled else BoutReport.clean(data.report)
 	if story_lesson and not settled:
 		gr["bout"] = evolution_bout
 		gr["story"] = StoryLesson.clean(data.story.get(str(Net.my_id()))) if data.get("story") is Dictionary else {}
@@ -4284,20 +4292,38 @@ func _tally_hit(h: Dictionary) -> void:
 		_tally_max(by, "big", float(h.get("J", 0.0)))
 
 ## The bout's report (BoutReport): every man of the party, what he did, and what the purse was made of.
-func _bout_report(won: bool) -> Dictionary:
+func _bout_report(won: bool, preferred_guest := "") -> Dictionary:
 	var order := []
 	var alive := {}
 	var favour := {}
+	var live_players := {}
+	var tallies := party_tallies()
 	for e in humans():
 		if not is_instance_valid(e.f):
 			continue
+		var player: String = evo_skill_roster.get(int(e.get("peer", -1)), "")
+		if not player.is_empty():
+			live_players[player] = true
 		var n: String = e.f.display_name
 		if order.has(n):
 			continue
 		order.append(n)
 		alive[n] = e.f.alive
 		favour[n] = spectacle.get_favor(e.f)
-	return BoutReport.build(order, party_tallies(), alive, favour, bout_purse, time, won)
+	var departed := _departed_guests.keys()
+	if departed.has(preferred_guest):
+		departed.erase(preferred_guest)
+		departed.push_front(preferred_guest)
+	for player in departed:
+		if order.size() >= BoutReport.MOST:
+			break
+		var row: Dictionary = _departed_guests[player].get("report_row", {})
+		if not live_players.has(player) and not row.is_empty() and not order.has(row.name):
+			order.append(row.name)
+			alive[row.name] = row.alive
+			favour[row.name] = row.favour
+			tallies[row.name] = row.tally
+	return BoutReport.build(order, tallies, alive, favour, bout_purse, time, won)
 
 ## The hardest setting (the trainer's Extreme): the old rules stand there, a player's arm breaks
 ## as any man's does.
@@ -4589,11 +4615,11 @@ func set_series(v) -> void:
 
 ## The line under the arena's name on the HUD: the fight's own state, and where the match of several rounds stands.
 ## (A guest has no Modes of his own: he reads the line the host gives, `fstat`.)
-func fight_status() -> String:
+func fight_status(for_wire := false) -> String:
 	if role == "guest" and (evolution or fstat != ""):
-		return fstat
+		return Pace.guest_caption(fstat).left(120) if evolution else fstat
 	if evolution:
-		var message := pace.caption()
+		var message := pace.caption(for_wire)
 		var load := load_note()
 		return " · ".join([message, load].filter(func(v): return v != ""))
 	var s := modes.status() if modes else Modes.title_of(mode)
@@ -4668,7 +4694,7 @@ func _send_board() -> void:
 func _send_fstat() -> void:
 	if role != "host" or (modes == null and not evolution) or mode == "yard":
 		return
-	var s := fight_status()
+	var s := fight_status(true)
 	if s != _fstat_sent:
 		_fstat_sent = s
 		Net.send_all("fstat", s.left(120))
@@ -4679,10 +4705,13 @@ func _settlement_gear(e: Dictionary, body_now: Dictionary) -> Dictionary:
 	wear.erase("armor")
 	return {"body": body_now, "armor": armor, "weapons": wear, "kit": Net.sanitize_kit(e.get("inventory", {})), "fell": fell(e)}
 
-func _settlement_packet(gear: Dictionary, fact: Dictionary, pay: int, won: bool, bonus: bool) -> Dictionary:
+func _settlement_packet(gear: Dictionary, fact: Dictionary, pay: int, won: bool, bonus: bool, report: Dictionary = {}) -> Dictionary:
 	var ring := int(bout_purse.get("ring", 0)) if pace.ring and not bonus else 0
-	return {"id": result_id, "won": won, "pay": maxi(0, pay - ring), "gear": gear, "fell": gear.fell,
+	var packet := {"id": result_id, "won": won, "pay": maxi(0, pay - ring), "gear": gear, "fell": gear.fell,
 		"story": fact, "stage": stage, "bout": evolution_bout, "lap": lap}
+	if not report.is_empty():
+		packet.report = report
+	return packet
 
 func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> void:
 	if attract:
@@ -4743,7 +4772,7 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 					var body_now := bodies.get(e.id, Body.empty()) as Dictionary
 					if saved_bout:
 						var fact: Dictionary = result.get("story_guests", {}).get(str(e.peer), {})
-						var packet := _settlement_packet(_settlement_gear(e, body_now), fact, pay, won, pace.eligible.has(e.id))
+						var packet := _settlement_packet(_settlement_gear(e, body_now), fact, pay, won, pace.eligible.has(e.id), result.report)
 						guest_packets[int(e.peer)] = packet
 						var player: String = evo_skill_roster.get(int(e.peer), "")
 						if won and not player.is_empty():
@@ -4761,7 +4790,11 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 			for player in _departed_guests:
 				if not earned.has(player):
 					var prior: Dictionary = _departed_guests[player]
-					earned[player] = _settlement_packet(prior.gear, prior.story, pay, true, prior.bonus)
+					var report: Dictionary = result.report
+					var name_: String = prior.get("report_row", {}).get("name", "")
+					if not name_.is_empty() and not report.rows.any(func(row): return row.name == name_):
+						report = _bout_report(true, player)
+					earned[player] = _settlement_packet(prior.gear, prior.story, pay, true, prior.bonus, report)
 			result["earned_guest_receipts"] = earned
 		campaign_decided.emit(result)
 		if result.get("_save_failed", false):
@@ -4809,7 +4842,7 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 		await killcam.play(func(): pass)
 	if role == "host" and result.has("next_run"):
 		Net.send_all("new_run", {"run": result.next_run})
-		Net.send_all("scroll", {"s": result.get("closed_scroll", {}), "why": "lost"})
+		Net.send_all("scroll", {"s": result.get("closed_scroll", {}), "why": "lost", "result_id": result_id})
 	finished.emit(result)
 
 # ---------- Events ----------
@@ -4825,10 +4858,17 @@ func _banner(text: String, sub: String) -> void:
 ## Every frame, drawing only: faces blink and wince, chests breathe (Physique.live); a body slid
 ## or dragged over the sand leaves a furrow behind it.
 func _alive_and_marked(dt: float) -> void:
+	var wear := mode == "campaign" and evo_feature("models") and CampaignModelArt.enabled()
 	for e in entities:
 		var f = e.f
 		if f is Fighter and not (f is Beast) and is_instance_valid(f):
 			Physique.live(f, dt)
+		if (wear or _wear_drawn) and f is Fighter and is_instance_valid(f):
+			if wear:
+				CampaignWear.update(f, dt, _evolution_terrain)
+			else:
+				CampaignWear.clear(f)
+	_wear_drawn = wear
 	_sand_strikes()
 	drag_t -= dt
 	if drag_t > 0.0 or fx == null:

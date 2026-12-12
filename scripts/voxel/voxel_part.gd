@@ -67,7 +67,7 @@ func snap_drawing() -> void:
 ## The drawing follows the body where the physics' interpolation has it this frame (see
 ## _build_mesh): the voxels, the skin and the jaw.
 func _process(_dt: float) -> void:
-	if mmi == null and skin == null:
+	if mmi == null and skin == null and draw_with.is_empty():
 		return
 	# (A part of a man asleep, in the place it was drawn in: Fighter.draw_rest_ready. His trunk is drawn on, for his breath.)
 	if sleeping and fighter != null and fighter.draw_rest_ready and fighter.torso != self:
@@ -101,6 +101,7 @@ var draw_with: Array = []
 ## look), kept in step with its voxels: shown and coloured with the one each lies over. Drawing only.
 var fine := {}
 var draw_scale := Vector3.ONE   # drawn this much fuller or smaller about its middle (a breath: Physique.live)
+var campaign_dust := Vector4.ZERO   # Local contact point and the amount on the fine drawing.
 func _draw_at(t: Transform3D) -> void:
 	t = draw_turn * t
 	t.origin += draw_shift
@@ -126,6 +127,13 @@ func _draw_at(t: Transform3D) -> void:
 	for n in draw_with:
 		if is_instance_valid(n):
 			n.global_transform = t
+	if campaign_dust.w > 0.0:
+		var coat := fine.get("mi") as MultiMeshInstance3D
+		if severed or missing or hp < 99.95:
+			campaign_dust = Vector4.ZERO
+		if is_instance_valid(coat):
+			var at := t * Vector3(campaign_dust.x, campaign_dust.y, campaign_dust.z)
+			coat.set_instance_shader_parameter("campaign_dust", Vector4(at.x, at.y, at.z, campaign_dust.w))
 
 ## Seen through, `a` from 0 (solid) to 1 (gone), with all that is drawn with it (its armour): the
 ## fight camera fades its own fighter's part that stands between it and the blow (CameraRig).

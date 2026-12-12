@@ -6,6 +6,8 @@ extends Node3D
 const TestScene := preload("res://tests/world.gd")
 const BeastActor := preload("res://scripts/beast/beast.gd")
 const Gladiator := preload("res://scripts/fighter/fighter.gd")
+const Pose := preload("res://scripts/game/boss_pose.gd")
+const Smooth := preload("res://scripts/fighter/fine_smooth.gd")
 
 var _cam: Camera3D
 var _world: TestWorld
@@ -37,8 +39,8 @@ func _ready() -> void:
 	var kinds := "lion,nemean,talos" if only.is_empty() else only
 	Physique.forced = "strong" if OS.get_environment("CLASSIC") == "1" else "human"
 	if OS.get_environment("MOTION") == "1":
-		await _motion()
-		get_tree().quit()
+		var complete := await _motion()
+		get_tree().quit(0 if complete else 1)
 		return
 	for kind in kinds.split(","):
 		Save.data.settings["campaignModelArt"] = false
@@ -79,9 +81,12 @@ func _ready() -> void:
 		await get_tree().process_frame
 	get_tree().quit()
 
-func _motion() -> void:
+func _motion() -> bool:
 	Save.data.settings["campaignModelArt"] = true
+	Save.data.settings.quality = "high"
 	var beast: Beast = _actor("nemean")
+	print("MODEL MOTION quality=high physique=", Physique.current(), " native=", Greedy.core() != null,
+		" smooth=", Smooth.skinned(), " fine_torso=", not beast.torso.fine.is_empty())
 	beast.boss = true
 	beast.boss_phase = 1
 	beast.boss_key = "nemean"
@@ -95,30 +100,43 @@ func _motion() -> void:
 	var stride := false
 	var warning := false
 	var strike := false
+	var dt := 1.0 / Engine.physics_ticks_per_second
 	for i in 600:
 		await get_tree().physics_frame
-		beast.control(1.0 / Engine.physics_ticks_per_second)
+		# TestWorld has no Match to advance the warning clock before control.
+		beast.boss_step(dt)
+		beast.control(dt)
 		if not stride and i >= 65:
-			await _motion_snap(beast, "nemean_stride.png")
+			if not await _motion_snap(beast, "nemean_stride.png"):
+				return false
 			stride = true
-		if not warning and (beast.boss_warn_t > 0.0 or not beast.wind.is_empty()):
-			await _motion_snap(beast, "nemean_windup.png")
+		# Sample the middle of the tell and a charge in motion, after release.
+		if not warning and beast.boss_warn_t > 0.0 and beast.boss_warn_t <= beast.boss_warn_len * 0.5:
+			if not await _motion_snap(beast, "nemean_windup.png"):
+				return false
 			warning = true
-		if warning and not strike and beast.boss_warn_t <= 0.0 and (beast.ai.mode == "charge" or not beast.strikes.is_empty()):
-			await _motion_snap(beast, "nemean_attack.png")
+		var charging: bool = beast.ai.mode == "charge" and beast.torso.linear_velocity.length() > 2.0
+		if warning and not strike and beast.boss_warn_t <= 0.0 and (charging or not beast.strikes.is_empty()):
+			if not await _motion_snap(beast, "nemean_attack.png"):
+				return false
 			strike = true
 		if stride and warning and strike:
 			break
 	print("MODEL MOTION stride=", stride, " windup=", warning, " strike=", strike)
+	return stride and warning and strike
 
-func _motion_snap(beast: Beast, file: String) -> void:
+func _motion_snap(beast: Beast, file: String) -> bool:
 	beast.draw_now()
+	if beast.boss_warn_t > 0.0:
+		Pose.signal_pose(beast, 1.0 - beast.boss_warn_t / beast.boss_warn_len, 1.0 / Engine.physics_ticks_per_second)
+	print("MODEL FRAME ", file, " time=", beast.time, " mode=", beast.ai.mode, " warning=", beast.boss_warn_t)
 	var at := beast.torso.global_position.lerp(beast.head.global_position, 0.12)
 	var front := beast.torso.global_basis.z.normalized()
 	var side := beast.torso.global_basis.x.normalized()
 	get_tree().paused = true
-	await _snap(file, at, side + front * 0.45 + Vector3.UP * 0.12, 2.3 * beast.S)
+	var saved := await _snap(file, at, side + front * 0.45 + Vector3.UP * 0.12, 2.3 * beast.S)
 	get_tree().paused = false
+	return saved
 
 func _actor(kind: String):
 	var actor = Gladiator.new() if kind == "talos" else BeastActor.new()
@@ -156,7 +174,7 @@ func _stage() -> void:
 	add_child(_cam)
 	_cam.make_current()
 
-func _snap(file: String, at: Vector3, view: Vector3, size: float) -> void:
+func _snap(file: String, at: Vector3, view: Vector3, size: float) -> bool:
 	_cam.size = size
 	_cam.position = at + view.normalized() * maxf(3.5, size * 2.0)
 	_cam.look_at(at)
@@ -166,3 +184,4 @@ func _snap(file: String, at: Vector3, view: Vector3, size: float) -> void:
 	var result := get_viewport().get_texture().get_image().save_png(_out.path_join(file))
 	print("MODEL SHOT ", file, " ", error_string(result))
 	RenderingServer.render_loop_enabled = false
+	return result == OK

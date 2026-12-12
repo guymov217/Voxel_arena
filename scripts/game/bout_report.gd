@@ -191,6 +191,13 @@ static func clean(v) -> Dictionary:
 	out["won"] = _yes(v.get("won"))
 	return out
 
+static func receipt(v, pay: int) -> Dictionary:
+	var report := clean(v)
+	if int(report.purse.each) > pay:
+		report.purse.each = pay
+		report.purse.erase("ring")
+	return report
+
 ## Seconds as a clock: 2:41.
 static func clock(secs: float) -> String:
 	var s := maxi(0, int(round(secs)))

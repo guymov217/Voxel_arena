@@ -215,8 +215,14 @@ func _ready() -> void:
 			_box_on()
 		else:
 			_coop_on(Net.coop_run)
-		if screen == "room":
-			show_screen("room"))
+		var stale_report: bool = screen == "report" and report_info.get("party") == true and not _party_report_run_matches(report_info)
+		if stale_report:
+			report_wait = false
+			report_info = {}
+		if screen == "room" or stale_report:
+			show_screen("room")
+			# The room message applies its campaign rules after this signal.
+			_refresh_party_report_button.call_deferred())
 	Net.connection_failed.connect(func(r): show_screen("mp", r))
 	Net.reconnect_changed.connect(func():
 		if not Net.reconnecting and screen == "reconnect":
@@ -3762,6 +3768,8 @@ func _on_lobbies(list: Array) -> void:
 ## The room's waiting room (LobbyScreen): who is in it, how friends come in, and what is done next. The host sees it first
 ## after opening a room and opens the gates (the yard) when everyone is here; a guest waits in it until he does. Over a running game
 ## (the pause menu's "The room") it is the room's list, with the host's Remove and everyone's Mute.
+var _party_report_button: Button
+
 func _room(v: VBoxContainer) -> void:
 	v.add_child(LobbyScreen.new({
 		"overlay": over_match,
@@ -3776,6 +3784,9 @@ func _room(v: VBoxContainer) -> void:
 		"slot": _coop_open_slot,
 		"new_slot": _coop_new_slot,
 	}))
+	_party_report_button = UIStyle.button("", _resume_party_report)
+	v.add_child(_party_report_button)
+	_refresh_party_report_button()
 
 ## Out of the room from its screen: over a running game that is the way out of the room, else back to the Multiplayer screen.
 func _lobby_leave() -> void:
@@ -5130,9 +5141,12 @@ func _settle_evolution(r: Dictionary) -> void:
 	_apply_inventory_and_progress(r, was, "campaign")
 	if not r.won and was.story_lesson:
 		was.story_lesson.save_loss(was, r.get("story", {}))
-	if not was.coop and r.get("report") is Dictionary and not r.report.get("rows", []).is_empty():
-		r.saved_report = _report_data(r, was)
-		Save.set_value("evo_unread", r.saved_report)
+	if r.get("report") is Dictionary and not r.report.get("rows", []).is_empty():
+		if was.coop:
+			_remember_party_report(r, was.result_id, was)
+		else:
+			r.saved_report = _report_data(r, was)
+			Save.set_value("evo_unread", r.saved_report)
 	if not Save.commit_result():
 		Net.coop_run = old_run
 		Net.my_body = body()
@@ -5152,20 +5166,23 @@ func _settle_evolution(r: Dictionary) -> void:
 		r["skills_guests"] = evo_skill_session.committed()
 
 func _recover_evo_receipt(packet: Dictionary) -> bool:
-	if packet.get("won") != true:
+	if packet.get("won") != true or not packet.get("id") is String or not EvolutionReceipts.coordinates_match(packet.id, packet):
 		return false
-	var id := str(packet.get("id", ""))
-	var lap := clampi(int(Net.num(packet.get("lap"))), 1, 2147483647)
-	var r := {"won": true, "stage": clampi(int(Net.num(packet.get("stage"))), 1, Ladder.BOUTS.size()),
-		"bout": clampi(int(Net.num(packet.get("bout"))), 1, Ladder.BOUTS.size()), "pay": clampi(int(Net.num(packet.get("pay"))), 0, 999999),
+	var id: String = packet.id
+	var lap := int(packet.lap)
+	var r := {"won": true, "stage": int(packet.stage), "bout": int(packet.bout), "pay": clampi(int(Net.num(packet.get("pay"))), 0, 999999),
 		"fell": packet.get("fell") == true, "guest_gear": packet.get("gear", {}), "story": StoryLesson.clean(packet.get("story"))}
+	if packet.get("report") is Dictionary:
+		r["report"] = BoutReport.receipt(packet.report, r.pay)
 	return _write_evo_guest_receipt(r, id, lap)
 
 func _write_evo_guest_receipt(r: Dictionary, id: String, lap: int, live: Match = null) -> bool:
 	var run := Save.evolution_run(true)
 	var revision := Save.evolution_revision(true)
 	var attempt := EvolutionReceipts.attempt(id, run, revision)
-	if not Save.coop() or not Save.evolution_active(true) or attempt == 0:
+	if not Save.coop() or Save.box_run != run or not Save.evolution_active(true) or attempt == 0:
+		return false
+	if not EvolutionReceipts.coordinates_match(id, {"lap": lap, "stage": r.get("stage"), "bout": r.get("bout")}):
 		return false
 	r["_settled"] = ""
 	if EvolutionReceipts.is_paid(id):
@@ -5179,6 +5196,7 @@ func _write_evo_guest_receipt(r: Dictionary, id: String, lap: int, live: Match =
 	var previous_result := last_result
 	Save.begin_result()
 	EvolutionReceipts.mark(id, attempt, run, revision)
+	var story := live == null or live.evo_feature("story")
 	if apply_gear:
 		evo_skill_session.accept_result(r.get("skills"))
 		var restore: Array = r.get("checkpoint_restore", [])
@@ -5196,12 +5214,18 @@ func _write_evo_guest_receipt(r: Dictionary, id: String, lap: int, live: Match =
 		r["_settled"] = _settle_missions(r, "campaign")
 		r["story_rep"] = int(Save.get_value("rep", 0)) - rep_before
 		var blades = gear.get("weapons")
-		_apply_guest_progress(r, lap, live == null or live.evo_feature("story"), blades if blades is Dictionary else {})
+		_apply_guest_progress(r, blades if blades is Dictionary else {})
 		if live and not r.won and live.story_lesson:
 			live.story_lesson.save_loss(live, r.get("story", {}))
 	elif r.won:
 		add_coins(int(r.pay))
-		Save.set_value("rep", int(Save.get_value("rep", 0)) + Yard.fight_rep(true, 0, false))
+		var gain := Yard.fight_rep(true, 0, false)
+		Save.set_value("rep", int(Save.get_value("rep", 0)) + gain)
+		r["story_rep"] = gain
+		r["_settled"] = Loc.t("+%d reputation") % gain
+	if story:
+		CampaignStory.settle_guest(r, lap)
+	_remember_party_report(r, id, live)
 	if not Save.commit_result():
 		fell_back = old_fell_back
 		last_result = previous_result
@@ -5211,6 +5235,8 @@ func _write_evo_guest_receipt(r: Dictionary, id: String, lap: int, live: Match =
 		return false
 	if live:
 		evo_skill_session.receipt_saved(id)
+	refresh_trophy_wall()
+	_refresh_party_report_button()
 	return true
 
 func _apply_evo_checkpoint(marker: Array) -> void:
@@ -5227,6 +5253,8 @@ func _sync_evo_checkpoint(marker) -> bool:
 	Save.begin_result()
 	_apply_evo_checkpoint(marker.map(func(value): return int(Net.num(value))))
 	if Save.commit_result():
+		refresh_trophy_wall()
+		_refresh_party_report_button()
 		return true
 	fell_back = previous
 	Net.my_body = body()
@@ -5242,7 +5270,7 @@ static func _result_achievement(r: Dictionary, evolved: bool, key: String) -> vo
 	else:
 		Achievements.unlock(key)
 
-func _apply_guest_progress(r: Dictionary, lap: int, story: bool, wear: Dictionary) -> void:
+func _apply_guest_progress(r: Dictionary, wear: Dictionary) -> void:
 	if not r.get("won", false) and fell_back > 0:
 		last_result = {"text": Loc.t("You fell. Back to the last checkpoint: bout %d, as you left it.") % fell_back}
 		return
@@ -5251,8 +5279,6 @@ func _apply_guest_progress(r: Dictionary, lap: int, story: bool, wear: Dictionar
 	if not (fitted.moved as Array).is_empty():
 		set_arms(fitted.arms)
 	if r.get("won", false):
-		if story:
-			CampaignStory.settle(r, lap, true, false)
 		add_coins(int(r.get("pay", 0)))
 		last_result = {"text": Loc.t("Stage %d cleared: %d denarii.") % [int(r.get("stage", 0)), int(r.get("pay", 0))]}
 		if r.get("fell", false):
@@ -5272,7 +5298,7 @@ func _apply_inventory_and_progress(r: Dictionary, was: Match, mode: String) -> v
 					Net.peers[int(e.peer)].kit = left
 					Net.send_to(int(e.peer), "kit", left)
 	if mode == "campaign" and match_ and match_.role == "guest":
-		_apply_guest_progress(r, was.lap, false, match_.my_wear())
+		_apply_guest_progress(r, match_.my_wear())
 	if mode == "campaign" and match_ and match_.role != "guest":
 		var sk := "coop_stage" if r.get("coop", false) else "stage"
 		var ck := "coop_checkpoint" if r.get("coop", false) else "checkpoint"
@@ -5401,6 +5427,12 @@ func _on_finished(r: Dictionary) -> void:
 		await _report_wait(r, was)
 		if match_ != was:
 			return
+	if was != null and was.has_meta("party_defeat_scroll"):
+		scroll_shown = was.get_meta("party_defeat_scroll")
+		scroll_why = "lost"
+		_end_match()
+		show_screen("scroll")
+		return
 	var to_lesson: bool = match_ != null and match_.tut != null and match_.tut.finished
 	if to_lesson:
 		Save.set_value("tutorial_done", true)
@@ -5666,6 +5698,11 @@ func _on_net(type: String, data, _from: int) -> void:
 		"scroll":
 			# The run is over: its scroll, as the host keeps it (made safe: PartyGlory.clean).
 			if not Net.is_host() and data is Dictionary:
+				if match_ != null and match_.role == "guest" and match_.mode == "campaign" and match_.evolution and match_.result_saved \
+					and match_.result_id != "" and data.get("result_id") == match_.result_id and match_._guest_result.get("won") == false \
+					and not match_._guest_result.get("report", {}).get("rows", []).is_empty():
+					match_.set_meta("party_defeat_scroll", PartyGlory.clean(data.get("s")))
+					return
 				scroll_shown = PartyGlory.clean(data.get("s"))
 				scroll_why = "lost"
 				_end_match()
@@ -5782,13 +5819,13 @@ func _unhandled_input(e: InputEvent) -> void:
 # ---------- The bout's report (BoutReport, ReportScreen) ----------
 
 ## The finished bout's report over the arena it was fought in, held until he goes on (its button, Space, Enter), the match is put away (a host who has moved on), or REPORT_MAX_MS are up.
-func _report_data(r: Dictionary, was: Match) -> Dictionary:
-	var duel: bool = bool(was.stage_info.get("duel", false)) if was.stage_info is Dictionary else false
+func _report_data(r: Dictionary, was: Match = null) -> Dictionary:
+	var duel: bool = was != null and was.stage_info is Dictionary and bool(was.stage_info.get("duel", false))
 	var title := Loc.t("You fall")
 	if bool(r.get("won", false)):
 		title = Loc.t("Bout %d won" if duel else "Stage %d cleared") % int(r.get("stage", 1))
 	var info := {"report": r.report, "title": title, "stage": int(r.get("stage", 1)), "fb_id": int(Time.get_unix_time_from_system())}
-	if was.evolution and not was.coop:
+	if was != null and was.evolution and not was.coop:
 		info["run"] = Save.evolution_run()
 		info["after"] = "scroll" if not r.won and scroll_due else "yard"
 		if r.won and int(r.stage) >= Ladder.BOUTS.size():
@@ -5798,27 +5835,100 @@ func _report_data(r: Dictionary, was: Match) -> Dictionary:
 		if info.after == "scroll":
 			info["scroll"] = run_shown.duplicate(true)
 		info["banner"] = String(last_result.get("text", ""))
-	if was.evo_feature("story"):
+	if was == null or was.evo_feature("story"):
 		var rep := int(Save.get_value("rep", 0))
 		var lines := []
 		if not r.won:
 			var note := StoryLesson.advice(r.get("story", {}))
 			if not note.is_empty():
 				lines.append(note)
-			info.practice = was.result_saved
+			info.practice = was != null and was.result_saved
 		var rank := Loc.t(String(Yard.rank_of(rep).name))
 		var personal := CampaignStory.personal()
 		if personal.has("nickname") and not personal.get("hidden", false):
 			rank += " · " + Loc.t(String(personal.nickname))
 		lines.append(rank + " · " + String(r.get("_settled", Loc.t("+%d reputation") % int(r.get("story_rep", 0)))))
-		var at := int(Save.get_value("coop_stage" if was.coop else "stage", 1))
-		if was.role == "guest":
+		var party := Save.coop() if was == null else was.coop
+		var at := int(Save.get_value("coop_stage" if party else "stage", 1))
+		if was == null or was.role == "guest":
 			at = int(r.stage) % Ladder.BOUTS.size() + 1 if r.won else maxi(1, fell_back)
 		var c := CampaignStory.costs(coins(), at, body(), arms(), armor_wear(), worn_armor())
 		lines.append(Loc.t("Balance %d · Basic care %d · Repairs %d · Estimated balance %d") % [c.balance, c.treat, c.repair, c.left])
 		info.report = r.report.duplicate(true)
 		info.report["story_lines"] = lines
 	return info
+
+const PARTY_UNREAD := "evo_party_unread"
+
+func _party_report_run_matches(saved: Dictionary) -> bool:
+	return Save.coop() and int(saved.get("run", 0)) == Save.box_run
+
+func _party_unread() -> Dictionary:
+	var saved = Save.get_value(PARTY_UNREAD)
+	if not saved is Dictionary or not _party_report_run_matches(saved) or not Save.evolution_active(true):
+		return {}
+	if not saved.get("id") is String or saved.id.is_empty() or int(saved.get("run", 0)) != Save.evolution_run(true):
+		return {}
+	return saved
+
+func _refresh_party_report_button() -> void:
+	if screen != "room" or not is_instance_valid(_party_report_button):
+		return
+	var unread := _party_unread()
+	_party_report_button.visible = (match_ == null or in_yard()) and not unread.is_empty()
+	_party_report_button.text = str(unread.get("title", Loc.t("Continue")))
+
+func _remember_party_report(r: Dictionary, id: String, live: Match) -> void:
+	if not Save.coop() or id.is_empty() or not r.get("report") is Dictionary or r.report.get("rows", []).is_empty():
+		return
+	var run := Save.evolution_run(true)
+	# An Ironman or first Legionary defeat can retire the old profile while
+	# settling. Preserve a live view, but never move its report into the next run.
+	if id.get_slice("/", 0) != str(run) or Save.box_run != run:
+		return
+	var revision := Save.evolution_revision(true)
+	var previous := _party_unread()
+	var current_attempt := EvolutionReceipts.attempt(id, run, revision)
+	var previous_attempt := EvolutionReceipts.attempt(previous.get("id"), run, revision)
+	var saved := _report_data(r, live)
+	saved.merge({"party": true, "run": run, "revision": revision, "id": id}, true)
+	r.saved_report = saved
+	if previous.is_empty() or current_attempt >= previous_attempt:
+		Save.set_value(PARTY_UNREAD, saved)
+
+func _read_party_report(saved: Dictionary) -> void:
+	var unread := _party_unread()
+	if not unread.is_empty() and unread.get("id") == saved.get("id") and unread.get("run") == saved.get("run") and unread.get("revision") == saved.get("revision"):
+		Save.erase(PARTY_UNREAD)
+
+func _resume_party_report() -> void:
+	var saved := _party_unread()
+	if saved.is_empty() or not Net.active() or (match_ != null and not in_yard()):
+		return
+	var report := BoutReport.clean(saved.get("report"))
+	if report.rows.is_empty():
+		_read_party_report(saved)
+		return
+	var lines = saved.report.get("story_lines", [])
+	if lines is Array:
+		report.story_lines = lines.slice(0, 3).map(func(line): return str(line).left(320))
+	var was := match_
+	report_info = saved.duplicate(true)
+	report_info.report = report
+	report_info.title = str(saved.get("title", "")).left(128)
+	report_wait = true
+	report_t0 = Time.get_ticks_msec()
+	show_screen("report")
+	while report_wait and screen == "report" and match_ == was and _party_report_run_matches(saved) and Time.get_ticks_msec() - report_t0 < REPORT_MAX_MS:
+		await get_tree().process_frame
+	if report_info.get("id") != saved.id or report_info.get("run") != saved.run:
+		return
+	report_wait = false
+	report_info = {}
+	if screen == "report" and visible and match_ == was and Net.active():
+		if _party_report_run_matches(saved):
+			_read_party_report(saved)
+		show_screen("room")
 
 ## A solo interruption never repeats settlement or depends on having the old world.
 func _resume_campaign_report() -> void:
@@ -5885,7 +5995,10 @@ func _report_wait(r: Dictionary, was: Match) -> void:
 	report_wait = false
 	report_info = {}
 	if r.has("saved_report") and match_ == was:
-		Save.erase("evo_unread")
+		if r.saved_report.get("party", false):
+			_read_party_report(r.saved_report)
+		else:
+			Save.erase("evo_unread")
 
 func _report(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 12)

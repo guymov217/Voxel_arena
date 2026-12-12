@@ -59,6 +59,77 @@ func test_warning_gives_time_and_never_delays_a_clear() -> void:
 	p.begin(49, 0.0)
 	t.check(not p.due(8.9, false, false) and p.due(9.0, false, false), "original time")
 
+func test_gate_sequence_label_requires_multiple_arrivals() -> void:
+	var previous := Loc.code()
+	for language in Loc.LANGS:
+		Loc.apply(language[0])
+		for bout in Pace.STAGGERED:
+			var label := "A second wave" if bout in [51, 55, 59] else "Reinforcements arrive in sequence"
+			var offer := {"bout": bout, "evolution": true}
+			var tags := GateScreen.tags_of(offer, [{"spec": {}, "late": true}])
+			t.eq(tags, [Loc.t(label)], "%s gate preview of bout %d" % [language[0], bout])
+	Loc.apply(previous)
+
+func test_guest_localizes_authoritative_centre_clock_and_wave_notice() -> void:
+	var previous := Loc.code()
+	var host := Match.new()
+	var guest := Match.new()
+	host.role = "host"
+	guest.role = "guest"
+	for m in [host, guest]:
+		m.mode = "campaign"
+		m.evolution = true
+	guest.pace.marker = MeshInstance3D.new()
+	guest.add_child(guest.pace.marker)
+	Loc.apply("fr")
+	var overload_was := Net.overload_on
+	Net.overload_on = false  # Keep machine-dependent load notes out of the clock samples.
+	host.pace.ring = true
+	host.pace.advance(3.25, true)
+	var french := host.fight_status()
+	t.check(french.begins_with("◆ " + Loc.t("Hold the centre")), "host keeps the local caption")
+	var timer := host.fight_status(true)
+	host.pace.advance(1.0, false)
+	var outside := host.fight_status(true)
+	host.pace.advance(9.0, true)
+	var complete := host.fight_status(true)
+	host.pace.advance(10.0, false)
+	host.pace.alerted = true
+	var wave := host.fight_status(true)
+	Net.overload_on = overload_was
+	t.eq(guest.fight_status(), "", "no status before the first update")
+	for language in Loc.LANGS:
+		Loc.apply(language[0])
+		guest.guest_message("fstat", timer)
+		t.eq(guest.fight_status(), "◆ %s   3.2 / 12 s   ·   17 s" % Loc.t("Hold the centre"), "host clock in %s" % language[0])
+		guest.guest_message("fstat", wave)
+		t.eq(guest.fight_status(), Loc.t("Reinforcements at the gate"), "incoming wave in %s" % language[0])
+	Loc.apply("ja")
+	guest.guest_message("fstat", timer)
+	t.check(guest.pace.marker.visible and not guest.pace.ring, "only the visual marker follows the wire")
+	guest.guest_message("fstat", outside)
+	t.check(guest.fight_status().begins_with("◇ " + Loc.t("Hold the centre")), "outside the ring")
+	guest.guest_message("fstat", complete)
+	t.check(guest.fight_status().begins_with("✓ " + Loc.t("Hold the centre")), "completed ring")
+	guest.guest_message("fstat", wave)
+	t.check(not guest.pace.marker.visible, "the wave replaces a finished ring")
+	guest.guest_message("fstat", wave + " · note")
+	t.eq(guest.fight_status(), Loc.t("Reinforcements at the gate") + " · note", "preserve the host's load note")
+	guest.guest_message("fstat", french)
+	guest.guest_message("fstat", null)
+	guest.guest_message("fstat", {"version": 99})
+	t.eq(guest.fight_status(), french, "legacy host caption survives invalid packets")
+	guest.guest_message("fstat", timer + "x".repeat(500))
+	t.check(guest.fstat.length() == 120 and guest.fight_status().length() <= 120, "bounded on receipt and display")
+	guest.guest_message("fstat", "")
+	t.check(guest.fight_status() == "" and not guest.pace.marker.visible, "an empty update clears the caption and marker")
+	guest.evolution = false
+	guest.guest_message("fstat", wave)
+	t.eq(guest.fight_status(), wave, "other modes retain their original status format")
+	Loc.apply(previous)
+	guest.free()
+	host.free()
+
 func test_bonus_is_optional_proportional_capped_and_separate_from_victory() -> void:
 	var p := Pace.new()
 	t.eq(p.bonus(400), 0, "off by default")
