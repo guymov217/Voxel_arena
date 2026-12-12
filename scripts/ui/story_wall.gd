@@ -9,7 +9,9 @@ const FINISH_TONES := {
 	"gold": [Color("ffe68a"), Color("d9a048")],
 }
 const ORIGINAL_TONES := [Color("ffcd70"), Color("d68635")]
-const GLYPHS := [
+
+# Voxel layouts for the physical trophy shelf in the yard.
+const SHELF_SHAPES := [
 	["01110", "10001", "10101", "10001", "01110"], # eye
 	["10101", "11111", "11111", "01110", "01010"], # lion
 	["10001", "10001", "10101", "11111", "00100"], # tusks
@@ -63,14 +65,14 @@ static func build(parent: Node, position: Vector3, trophies: Dictionary, finishe
 		_block(cubes, Vector3(x, 1.1, 0.07), Vector3(0.12, 2.2, 0.23), bronze)
 	for y in [0.42, 1.15, 1.88, 2.10]:
 		_block(cubes, Vector3(0, y, 0.08), Vector3(4.36, 0.055, 0.18), bronze)
-	for i in GLYPHS.size():
+	for i in SHELF_SHAPES.size():
 		var slot := Vector3((i % 8 - 3.5) * 0.52, 1.28 - (i / 8) * 0.73, 0.15)
 		var count := int(trophies.get(str((i + 1) * 4), {}).get("count", 0))
 		var tones: Array = FINISH_TONES.get(finishes.get((i + 1) * 4, ""), ORIGINAL_TONES)
 		_block(cubes, slot, Vector3(0.44, 0.12, 0.17), bronze if count > 0 else Color("654838"))
 		for y in 5:
 			for x in 5:
-				if GLYPHS[i][y][x] != "1":
+				if SHELF_SHAPES[i][y][x] != "1":
 					continue
 				var at := slot + Vector3((x - 2) * 0.07, 0.46 - y * 0.07, 0.0 if count else -0.07)
 				_block(cubes, at, Vector3(0.07, 0.07, 0.10 if count else 0.012), tones[0 if x + y < 5 else 1] if count else Color("261713"))
@@ -97,26 +99,6 @@ static func build(parent: Node, position: Vector3, trophies: Dictionary, finishe
 	display.multimesh = mesh
 	root.add_child(display)
 	return root
-
-## The emblem on the shelf, repeated on the matching row.
-class Emblem extends Control:
-	var index: int
-	var earned: bool
-	var tones: Array
-
-	func _init(slot: int, won: bool, finish: String) -> void:
-		index = slot
-		earned = won
-		tones = FINISH_TONES.get(finish, [UIStyle.GOLD_LIGHT, UIStyle.GOLD])
-		custom_minimum_size = Vector2(20, 20)
-		size_flags_vertical = SIZE_SHRINK_CENTER
-		mouse_filter = MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		for y in 5:
-			for x in 5:
-				if GLYPHS[index][y][x] == "1":
-					draw_rect(Rect2(x * 4, y * 4, 4, 4), tones[0 if x + y < 5 else 1] if earned else UIStyle.BRONZE_DARK)
 
 ## Keep the stall exit outside the scrolling area. The menu centres its panel
 ## at minimum size, so size the viewport to the actual rows up to the space left.
@@ -182,6 +164,8 @@ static func _trophy(i: int, wins: int, finish: String) -> Control:
 	tile.name = "Trophy%d" % (i + 1)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var border := tile.get_theme_stylebox("panel") as StyleBoxFlat
+	border.content_margin_left = 13
+	border.content_margin_right = 12
 	border.border_width_left = 4 if earned else 1
 	if earned:
 		border.border_color = FINISH_TONES.get(finish, ORIGINAL_TONES)[1]
@@ -189,24 +173,22 @@ static func _trophy(i: int, wins: int, finish: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	tile.add_child(row)
-	row.add_child(Emblem.new(i, earned, finish))
 	if earned and Skills.FINISHES.has(finish):
 		tile.tooltip_text = Loc.t(Skills.FINISHES[finish])
 	var boss := UIStyle.label(Story.boss_title((i + 1) * 4), 17, UIStyle.TEXT if earned else UIStyle.MUTED)
 	boss.name = "Boss"
+	if earned:
+		boss.add_theme_font_override("font", UIStyle.body("bold"))
+		boss.add_theme_color_override("font_color", FINISH_TONES.get(finish, [UIStyle.GOLD_LIGHT])[0])
 	boss.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	boss.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(boss)
 	if earned:
-		var count := UIStyle.label("×%d" % wins, 15, UIStyle.GOLD_LIGHT)
+		var count := UIStyle.label("×%d" % wins, 18, UIStyle.GOLD_LIGHT)
 		count.name = "Wins"
 		count.autowrap_mode = TextServer.AUTOWRAP_OFF
 		count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var badge := StationKit.plate(UIStyle.BRONZE_DARK, 0, 0, 4, Color("432e18"))
-		badge.content_margin_left = 7
-		badge.content_margin_right = 7
-		count.add_theme_stylebox_override("normal", badge)
 		row.add_child(count)
 	return tile
 
@@ -216,16 +198,26 @@ static func show_wall(menu, v: VBoxContainer) -> void:
 	var card := Story.rival(coop) if not Net.active() or Net.is_host() else {}
 	var wall := WallScroll.new()
 	var body := wall.body
-	Page.heading(body, Loc.t("The trophy wall"), "trophy", 30)
-	body.add_child(HSeparator.new())
+	var header := HBoxContainer.new()
+	v.add_child(header)
+	var wall_title := StationKit.heading(Loc.t("The trophy wall"), 32)
+	wall_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wall_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(wall_title)
+	for control in v.get_children():
+		if control is Button and control.has_meta("leave"):
+			control.reparent(header, false)
+			StationKit.shrink(control, 17, 12, 7)
+			break
+	v.add_child(HSeparator.new())
 	if not card.is_empty():
 		var invitation := StationKit.card(UIStyle.BRONZE_DARK, 1, 12, 4, Color("291f1644"))
 		invitation.name = "RivalInvitation"
 		var content := VBoxContainer.new()
 		invitation.add_child(content)
 		body.add_child(invitation)
-		var message := Page.heading(content, Story.line_for(card), "hero", 17)
-		var caption := message.get_child(-1) as Label
+		var caption := UIStyle.label(Story.line_for(card), 18, UIStyle.GOLD_LIGHT)
+		content.add_child(caption)
 		caption.add_theme_font_override("font", UIStyle.body("medium"))
 		caption.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		if not card.get("invited", false):
@@ -234,7 +226,6 @@ static func show_wall(menu, v: VBoxContainer) -> void:
 				var decision := _button("Invite a rematch" if accept else "Part ways", func():
 					Story.decide(coop, accept)
 					menu.show_screen("trophies"), accept)
-				decision.icon = UIStyle.glyph("redo" if accept else "exit", 19)
 				wall.actions.add_child(decision)
 	wall.actions.visible = wall.actions.get_child_count() > 0
 	body.add_child(wall.actions)
@@ -253,18 +244,17 @@ static func show_wall(menu, v: VBoxContainer) -> void:
 		Save.set_value(Story.PERSONAL, updated)
 		menu.refresh_trophy_wall()
 		menu.show_screen("trophies"))
-	toggle.icon = UIStyle.glyph("eye", 19)
 	wall.profile.add_child(toggle)
 	var trophies: Dictionary = state.get("trophies", {})
 	var finishes := personal_finishes()
 	var completed := 0
-	for i in GLYPHS.size():
+	for i in SHELF_SHAPES.size():
 		if int(trophies.get(str((i + 1) * 4), {}).get("count", 0)) > 0:
 			completed += 1
-	Page.heading(body, Loc.t("Boss trophies · %d / 16") % completed, "laurel", 19)
-	Page.progress(body, completed, GLYPHS.size())
+	body.add_child(StationKit.heading(Loc.t("Boss trophies · %d / 16") % completed, 20))
+	Page.progress(body, completed, SHELF_SHAPES.size())
 	body.add_child(wall.grid)
-	for i in 16:
+	for i in SHELF_SHAPES.size():
 		var bout := (i + 1) * 4
 		var wins := int(trophies.get(str(bout), {}).get("count", 0))
 		wall.grid.add_child(_trophy(i, wins, finishes.get(bout, "")))

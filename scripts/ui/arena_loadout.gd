@@ -36,7 +36,7 @@ static func _hand(m, left: Control, k: Dictionary, main: bool) -> void:
 		k[key] = keys[i]
 		m._endless_keep()
 		Page.show_hand(slot.stage, m._endless_arm(side), key))
-	var forge := Page.link("Forge main hand" if main else "Forge off hand", func(): m._endless_forge(side), "forge")
+	var forge := Page.link("Forge main hand" if main else "Forge off hand", func(): m._endless_forge(side))
 	forge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	forge.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	controls.add_child(forge)
@@ -44,7 +44,7 @@ static func _hand(m, left: Control, k: Dictionary, main: bool) -> void:
 static func build(m, v: VBoxContainer) -> void:
 	var k: Dictionary = m._endless_kit()
 	var own: bool = m.kit_for == "endless"
-	var head := ArenaPage.header(m, v, "The endless arena" if own else "Your gear", m.kit_for)
+	var head := ArenaPage.header(m, v, "The endless arena" if own else "Your gear")
 	if own:
 		var rec: Dictionary = Save.get_value("endless", {})
 		var best := int(rec.get("best", 0))
@@ -55,7 +55,7 @@ static func build(m, v: VBoxContainer) -> void:
 		if String(today.get("day", "")) == Time.get_date_string_from_system(true) and int(today.get("best", 0)) > 0:
 			lines.append(Loc.t("Today's challenge: wave %d") % int(today.best))
 		if not lines.is_empty():
-			var records := UIStyle.label("   ·   ".join(lines), 19, UIStyle.GOLD)
+			var records := UIStyle.label("\n".join(lines), 19, UIStyle.GOLD)
 			records.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			records.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			records.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -63,7 +63,7 @@ static func build(m, v: VBoxContainer) -> void:
 		if Net.active():
 			v.add_child(UIStyle.label("Friends fight beside you with this kit." if not Net.peers.is_empty() else "Friends who come in later join the next run.", 18))
 		else:
-			v.add_child(UIStyle.label(Loc.t("A boss every fifth wave") + "  ·  " + Loc.t("Choose a reward between waves."), 19, UIStyle.MUTED))
+			v.add_child(UIStyle.label(Loc.t("A boss every fifth wave") + "    " + Loc.t("Choose a reward between waves."), 19, UIStyle.MUTED))
 	else:
 		v.add_child(UIStyle.label("Your choices carry over to future solo Arena fights.", 18, UIStyle.MUTED))
 	var cols := ArenaPage.split(v)
@@ -86,7 +86,7 @@ static func build(m, v: VBoxContainer) -> void:
 	elif worn.size() > 1:
 		armour_text = Loc.t("Armour: %d pieces · %.1f kg") % [worn.size(), kg]
 	plate.add_child(UIStyle.label(armour_text, 19))
-	var armour := Page.link("Pick your armour", func(): m.show_screen("endless_armour"), "shield")
+	var armour := Page.link("Pick your armour", func(): m.show_screen("endless_armour"))
 	armour.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	plate.add_child(armour)
 	if own:
@@ -119,19 +119,21 @@ static func build(m, v: VBoxContainer) -> void:
 		for button: Button in tile.find_children("*", "Button", true, false):
 			StationKit.shrink(button, 18, 5, 4)
 	if own:
-		ArenaPage.footer(v, UIStyle.button("Into the arena", m._start_endless, true), Page.link("Back", func(): m.show_screen(m.endless_back)))
+		ArenaPage.footer(v, UIStyle.button("Into the arena", m._start_endless, true), Page.back(func(): m.show_screen(m.endless_back)))
 	else:
-		ArenaPage.footer(v, UIStyle.button("Done", func(): m.show_screen(m.endless_back), true))
+		var done := UIStyle.button("Done", func(): m.show_screen(m.endless_back), true)
+		done.name = "PageBack"
+		ArenaPage.footer(v, done)
 
 static func reward(row: HBoxContainer, rw: Dictionary, i: int, take: Callable) -> void:
 	var b := UIStyle.button("", take)
 	b.set_meta("key", "reward:%d" % i)
 	b.custom_minimum_size = Vector2(248, 206)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.accessibility_name = "%d  ·  %s" % [i + 1, Loc.t(String(rw.title))]
+	b.accessibility_name = "%d   %s" % [i + 1, Loc.t(String(rw.title))]
 	b.accessibility_description = Loc.t(String(rw.text))
-	b.add_theme_stylebox_override("normal", StationKit.plate(ArenaPage.EDGE, 1, 0, 5, ArenaPage.WASH))
-	b.add_theme_stylebox_override("hover", StationKit.plate(UIStyle.GOLD, 2, 0, 5, Color("493422")))
+	b.add_theme_stylebox_override("normal", ArenaPage._card_style(false))
+	b.add_theme_stylebox_override("hover", ArenaPage._card_style(true))
 	var key := InputEventKey.new()
 	key.physical_keycode = [KEY_1, KEY_2, KEY_3][mini(i, 2)]
 	b.shortcut = Shortcut.new()
@@ -146,9 +148,13 @@ static func reward(row: HBoxContainer, rw: Dictionary, i: int, take: Callable) -
 	col.add_theme_constant_override("separation", 10)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(col)
-	var kind: String = {"bind": "heart", "mend": "forge", "blade": "gladius", "armour": "shield"}.get(rw.get("id", ""), "bag")
-	col.add_child(ArenaPage.picture(UIStyle.glyph(kind, 48)))
-	ArenaPage._center(col, StationKit.heading(b.accessibility_name, 20))
+	var shortcut := StationKit.heading(str(i + 1), 30)
+	shortcut.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
+	ArenaPage._center(col, shortcut)
+	var line := HSeparator.new()
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(line)
+	ArenaPage._center(col, StationKit.heading(Loc.t(String(rw.title)), 20))
 	ArenaPage._center(col, UIStyle.label(b.accessibility_description, 18))
 	col.minimum_size_changed.connect(func():
 		b.custom_minimum_size.y = maxf(206.0, col.get_combined_minimum_size().y + 32.0))
@@ -158,11 +164,10 @@ static func _time(key: String, n: int) -> String:
 	return (Loc.t("%d min") % n) if n > 0 else Loc.t("No armour" if key == "armour" else "To the death")
 
 static func forge_setup(m, v: VBoxContainer) -> void:
-	ArenaPage.header(m, v, "Forge and Fight", "forgefight")
+	ArenaPage.header(m, v, "Forge and Fight")
 	var cols := ArenaPage._columns(v)
 	var summary := ArenaPage.section(cols[1])
-	summary.add_child(ArenaPage.picture(ArenaPage.Art.seal("forgefight", 82)))
-	ArenaPage._center(summary, StationKit.heading(m._forge_fight_line(), 23))
+	summary.add_child(StationKit.heading(m._forge_fight_line(), 28))
 	summary.add_child(HSeparator.new())
 	if not Armory.plate_bench_open:
 		m.ff_times["armour"] = 0
@@ -198,14 +203,14 @@ static func forge_setup(m, v: VBoxContainer) -> void:
 		v.add_child(UIStyle.label("Wait for at least one friend in the room: it is a fight between players.", 18, Color("ffa58f")))
 	var go := UIStyle.button("To the forges!", func(): m._ff_begin(m.ff_times.duplicate(), true), true)
 	go.disabled = m.row_note_needed()
-	ArenaPage.footer(v, go, Page.link("Back", func(): m.show_screen("fights")))
+	ArenaPage.footer(v, go, Page.back(func(): m.show_screen("fights")))
 
 static func forge_contest(m, v: VBoxContainer) -> void:
 	var ff: Dictionary = m.ff
-	ArenaPage.header(m, v, "Forge and Fight", "forgefight")
+	ArenaPage.header(m, v, "Forge and Fight")
 	if ff.is_empty():
 		v.add_child(UIStyle.label("Forge and Fight is over.", 20))
-		v.add_child(Page.link("Back", func(): m.show_screen("main")))
+		v.add_child(Page.back(func(): m.show_screen("main")))
 		return
 	var body := Page.scroll(v, "ContestLoadout")
 	match String(ff.phase):
@@ -241,7 +246,6 @@ static func forge_contest(m, v: VBoxContainer) -> void:
 			for id in worn:
 				var row := HBoxContainer.new()
 				ArenaPage.section(body, 10).add_child(row)
-				row.add_child(ArenaPage.picture(UIStyle.glyph("shield", 28)))
 				var nm := UIStyle.label(Loc.t("%s · %.1f kg") % [Loc.t(String(Data.armor[id].get("name", id))), Armory.kg(id)], 20)
 				nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

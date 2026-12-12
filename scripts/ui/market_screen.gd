@@ -1,9 +1,8 @@
 class_name MarketScreen
 extends VBoxContainer
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
-## The six categories share one live, draggable 3D view. Product rows only
-## use the cached thumbnails. Quantity changes update the quote in place
+## The six categories share one live, draggable 3D view. Product rows show
+## availability and price. Quantity changes update the quote in place
 ## without replacing the model, the camera angle or the list position.
 
 var menu: Control
@@ -60,7 +59,7 @@ func setup(leave: Button) -> void:
 	sel = menu.market_sel
 	if sel == "" or not Market.wares(tab).has(sel) or not table.has(sel):
 		sel = _first_of(tab)
-	purse = StationKit.shop_head(self, menu, "The market", "coin", leave, compact)
+	purse = StationKit.shop_head(self, menu, "The market", leave, compact)
 	pills_host = VBoxContainer.new()
 	add_child(pills_host)
 	_pills()
@@ -85,15 +84,18 @@ func setup(leave: Button) -> void:
 	grid_host.add_child(shelf)
 	shelf_rows = VBoxContainer.new()
 	shelf_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shelf_rows.add_theme_constant_override("separation", 4 if compact else 7)
+	shelf_rows.add_theme_constant_override("separation", 4 if compact else 6)
 	shelf.add_child(shelf_rows)
+	var rule := ColorRect.new()
+	rule.color = UIStyle.BRONZE_DARK
+	rule.custom_minimum_size.y = 1.0
+	left.add_child(rule)
 	bag_host = VBoxContainer.new()
 	left.add_child(bag_host)
 	road_host = VBoxContainer.new()
 	road_host.hide()
 	left.add_child(road_host)
 	road_button = UIStyle.quiet(StationKit.button("The trader's road · a new ware after every boss", _toggle_road))
-	road_button.icon = Art.icon("road", 21)
 	road_button.add_theme_font_override("font", UIStyle.body("medium"))
 	StationKit.shrink(road_button, 15 if compact else 18, 6, 3)
 	road_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -186,8 +188,13 @@ func _tile(id: String, fresh: bool) -> Control:
 	var after := _after(id)
 	var on := id == sel
 	var border := UIStyle.GOLD if on else Color(UIStyle.BRONZE_DARK, 0.44)
-	var t := StationKit.card(border, 1, 6 if compact else 11, 3, Color("46321dd6") if on else Color("1b161287"))
-	(t.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left = 4 if on else 1
+	var t := StationKit.card(border, 0, 8 if compact else 13, 0, Color("46321db3") if on else Color.TRANSPARENT)
+	var line := t.get_theme_stylebox("panel") as StyleBoxFlat
+	line.border_width_left = 3 if on else 0
+	line.border_width_bottom = 1
+	line.content_margin_top = 8
+	line.content_margin_bottom = 8
+	t.custom_minimum_size.y = 44 if compact else 68
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	t.tooltip_text = Loc.t(String(it.name)) + "\n" + (StationKit.carry_line(carry) if after <= 0 else Loc.t("After the boss of bout %d") % after)
@@ -195,14 +202,6 @@ func _tile(id: String, fresh: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8 if compact else 18)
 	t.add_child(row)
-	var tex := TextureRect.new()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.custom_minimum_size = Vector2.ONE * (39 if compact else 61)
-	if after > 0:
-		tex.modulate = Color(0.56, 0.51, 0.45, 0.8)
-	row.add_child(tex)
-	tex.tree_entered.connect(func(): Thumbs.item(tex, id), CONNECT_ONE_SHOT)
 	var copy := VBoxContainer.new()
 	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -217,7 +216,6 @@ func _tile(id: String, fresh: bool) -> Control:
 		blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		copy.add_child(blurb)
 	if after > 0:
-		row.add_child(Art.picture("lock", 16 if compact else 21))
 		var lock := UIStyle.label(Loc.t("after bout %d") % after, 15 if compact else 19, UIStyle.MUTED)
 		lock.autowrap_mode = TextServer.AUTOWRAP_OFF
 		row.add_child(lock)
@@ -227,11 +225,10 @@ func _tile(id: String, fresh: bool) -> Control:
 		var badge := UIStyle.label("%d/%d" % [carry.have, carry.max], 15 if compact else 18, StationKit.BAD if carry.why != "" else UIStyle.MUTED)
 		badge.autowrap_mode = TextServer.AUTOWRAP_OFF
 		row.add_child(badge)
-		row.add_child(StationKit.Coin.new(16 if compact else 20))
 		var cost := _cost(id)
-		var price := UIStyle.label(str(cost), 18 if compact else 24, UIStyle.GOLD if cost <= menu.coins() else StationKit.BAD)
+		var price := UIStyle.label(Loc.t("%d denarii") % cost, 16 if compact else 20, UIStyle.GOLD if cost <= menu.coins() else StationKit.BAD)
 		price.autowrap_mode = TextServer.AUTOWRAP_OFF
-		price.custom_minimum_size.x = 45 if compact else 66
+		price.custom_minimum_size.x = 80 if compact else 122
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(price)
 	for n: Control in t.find_children("*", "Control", true, false):
@@ -287,7 +284,6 @@ func _detail() -> void:
 	if after > 0:
 		var later := StationKit.button(Loc.t("After the boss of bout %d") % after, func(): pass)
 		later.disabled = true
-		later.icon = Art.icon("lock", 17 if compact else 22)
 		later.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		StationKit.shrink(later, 14 if compact else 17)
 		col.add_child(later)
@@ -303,7 +299,6 @@ func _detail() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
-	row.add_child(Art.picture("bag", 17 if compact else 22))
 	var cl := UIStyle.label(StationKit.carry_line(carry), 15 if compact else 19, StationKit.BAD if carry.why != "" else UIStyle.TEXT)
 	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -313,8 +308,6 @@ func _detail() -> void:
 	var caption := Loc.t("Buy · %d denarii") % total if most > 0 else StationKit.carry_short(carry)
 	buy_btn = StationKit.button(caption, _buy, can_pay and most > 0)
 	buy_btn.set_meta("key", "buy")
-	buy_btn.icon = Art.icon("bag" if most <= 0 else ("cart" if can_pay else "lock"), 20 if compact else 25)
-	buy_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# The receipt lives alongside the item description. It scrolls with the
 	# text on small displays, but the final charge always stays in the footer.
 	if qty > 1:
@@ -393,26 +386,18 @@ func _buy() -> void:
 	_bag()
 	if why != "":
 		StationKit.warn(menu, purse, why)
-	var tex: Texture2D = Thumbs.cache.get("item:" + id)
-	await get_tree().process_frame
-	if not is_inside_tree() or not is_instance_valid(bag_host):
-		return
-	var bar: Array = bag_host.get_child(0).get_meta("order", []) if bag_host.get_child_count() > 0 else []
-	var slots: Array = bag_host.get_child(0).get_meta("slots", []) if bag_host.get_child_count() > 0 else []
+	var strip := bag_host.get_child(0)
+	var bar: Array = strip.get_meta("order")
+	var slots: Array = strip.get_meta("slots")
 	var k := bar.find(id)
 	if k >= 0 and k < slots.size():
-		var slot: Control = slots[k]
-		# (The slot by a weak reference: a second purchase draws the bag anew while the first flies to
-		# it; the freed slot caught in the callback stopped the game in the debugger, the owner's #139.)
-		var sref := weakref(slot)
-		StationKit.fly(menu, tex, from, slot.get_global_rect(), func(): StationKit.pulse(sref.get_ref()))
+		StationKit.pulse(slots[k])
 
 # ---------- The trader's road ----------
 
 func _toggle_road() -> void:
 	road_host.visible = not road_host.visible
 	bag_host.visible = not road_host.visible
-	road_button.icon = Art.icon("bag" if road_host.visible else "road", 21)
 	road_button.text = "Your bag" if road_host.visible else "The trader's road · a new ware after every boss"
 	if road_host.visible:
 		_road()
@@ -426,8 +411,8 @@ func _road() -> void:
 	card.add_child(col)
 	var road: Array = Market.road(open)
 	var head := HBoxContainer.new()
-	head.add_child(StationKit.kicker("The trader's road · a new ware after every boss", UIStyle.BRONZE, 12, true))
-	var brought := UIStyle.label(Loc.t("%d of %d brought") % [open, road.size()], 12, UIStyle.MUTED)
+	head.add_child(StationKit.kicker("The trader's road · a new ware after every boss", UIStyle.GOLD, 14 if compact else 17, true))
+	var brought := UIStyle.label(Loc.t("%d of %d brought") % [open, road.size()], 14 if compact else 17, UIStyle.MUTED)
 	brought.autowrap_mode = TextServer.AUTOWRAP_OFF
 	head.add_child(brought)
 	col.add_child(head)
@@ -436,7 +421,7 @@ func _road() -> void:
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = px + 18.0 + 10.0
+	scroll.custom_minimum_size.y = px + 34.0
 	col.add_child(scroll)
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 6)
@@ -452,7 +437,7 @@ func _road() -> void:
 		if bool(r.next):
 			nxt = Loc.t("Next: %s after the boss of bout %d.") % [Loc.t(String(table.get(r.id, {}).get("name", r.id))), int(r.bout)]
 	if nxt != "" and not compact:
-		col.add_child(UIStyle.label(nxt, 12, UIStyle.BRONZE))
+		col.add_child(UIStyle.label(nxt, 17, UIStyle.TEXT))
 	if next_tile != null:
 		_show_in(scroll, next_tile)
 
@@ -467,17 +452,22 @@ func _road_tile(r: Dictionary, px: float) -> Control:
 	var brought := bool(r.brought)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
-	var slot := StationKit.card(UIStyle.GOLD if bool(r.next) else (UIStyle.BRONZE_DARK if brought else Color(UIStyle.BRONZE_DARK, 0.45)), 2 if bool(r.next) else 1, 2, 5, Color(0.09, 0.07, 0.05, 0.95) if brought else Color(0.04, 0.03, 0.025, 0.85))
-	slot.custom_minimum_size = Vector2(px, px)
-	slot.tooltip_text = Loc.t(String(table.get(id, {}).get("name", id))) + ("" if brought else " · " + Loc.t("after bout %d") % int(r.bout))
-	var tex := TextureRect.new()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.modulate = Color.WHITE if brought else Color(0.3, 0.26, 0.23, 0.95)
-	slot.add_child(tex)
-	tex.tree_entered.connect(func(): Thumbs.item(tex, id), CONNECT_ONE_SHOT)
+	var title := Loc.t(String(table.get(id, {}).get("name", id)))
+	var active := bool(r.next)
+	var slot := StationKit.card(UIStyle.GOLD if active else UIStyle.BRONZE_DARK, 0, 5, 0, Color("33261190") if active else Color.TRANSPARENT)
+	(slot.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 2 if active else 1
+	slot.custom_minimum_size = Vector2(px * 4, px)
+	slot.tooltip_text = title + ("" if brought else " · " + Loc.t("after bout %d") % int(r.bout))
+	slot.accessibility_name = slot.tooltip_text
+	var nm := UIStyle.label(title, 15 if compact else 18, UIStyle.GOLD_LIGHT if active else (UIStyle.TEXT if brought else UIStyle.MUTED))
+	nm.mouse_filter = MOUSE_FILTER_IGNORE
+	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+	nm.clip_text = true
+	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	slot.add_child(nm)
 	box.add_child(slot)
-	var n := UIStyle.label(str(int(r.bout)), 12, UIStyle.GOLD if bool(r.next) else UIStyle.MUTED)
+	var n := UIStyle.label(Loc.t("Bout %d") % int(r.bout), 14 if compact else 17, UIStyle.GOLD if active else UIStyle.MUTED)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
 	box.add_child(n)
@@ -488,9 +478,6 @@ func _road_tile(r: Dictionary, px: float) -> Control:
 func _bag() -> void:
 	_empty(bag_host)
 	var strip := StationKit.bag_strip(kit, 35 if compact else 49)
-	var hint := strip.get_child(-1) as Label
-	strip.tooltip_text = hint.text
-	hint.visible = false
 	bag_host.add_child(strip)
 
 func _empty(c: Node) -> void:

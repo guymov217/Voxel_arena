@@ -10,7 +10,7 @@ extends RefCounted
 ## the text in that order) and, for a page to read, `read`.
 const STEPS := [
 	{"id": "base", "title": "Quick start", "text": "The quickest way to a weapon: pick a base on the left."},
-	{"id": "twist", "title": "Twists", "text": "Add a twist card (up to two). Its arrows tell what it does to speed, damage and reach: ▲ more, ▼ less."},
+	{"id": "twist", "title": "Twists", "text": "Preview up to two changes at once."},
 	{"id": "byhand", "title": "Shape by hand", "text": "Now open 2 · Shape by hand: there you make it block by block."},
 	{"id": "turn", "title": "Turn it round", "text": "Hold the middle button (or Alt and the left button) and drag: the view turns round the weapon. With Shift held, it slides."},
 	{"id": "zoom", "title": "Closer", "text": "Roll the wheel: the view draws in toward the mouse, or back out. F shows the whole weapon again."},
@@ -50,6 +50,10 @@ static func text_of(st: Dictionary) -> String:
 	for k in st.get("keys", []):
 		args.append(Tutorial.key_label(String(k)))
 	var tx := Loc.t(String(st.text))
+	if st.get("id") == "twist":
+		tx = Loc.t("Choose twists") + "   ·   " + tx
+	elif st.get("id") == "bars":
+		tx = tx.replace("▲", "+").replace("▼", "−")
 	# Keep the full translated sentence, but use the current tab caption.
 	if st.get("id") == "byhand":
 		tx = tx.replace(Loc.t("2 · Shape by hand"), Loc.t("Shape by hand"))

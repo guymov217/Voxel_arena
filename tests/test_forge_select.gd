@@ -396,7 +396,7 @@ func test_the_pick_is_shown_with_the_tool_and_the_buttons_follow_it() -> void:
 	await get_tree().process_frame
 	t.eq(f.sel_mi.multimesh.instance_count, 6, "a tint on each picked block")
 	t.check(f.sel_mi.visible, "shown while the tool is in hand")
-	t.check(_find_button(f.tool_bar, "Turn ▾") != null and _moves(f).size() == 6, "a pick brings the buttons to work on it (the six arrows, the lists)")
+	t.check(_find_button(f.tool_bar, "Turn ▾") != null and _moves(f).size() == 6, "a pick brings the buttons to work on it (the six moves, the lists)")
 	f.tool = "build"
 	await get_tree().process_frame
 	t.check(not f.sel_mi.visible, "and it is not shown when another tool is in hand")
@@ -444,7 +444,7 @@ func test_the_arrow_keys_nudge_the_pick_while_the_mouse_is_over_the_anvil() -> v
 	t.eq(f.undo_stack.size(), n0, "Ctrl and Up, or a held key's echo, move nothing")
 	f.queue_free()
 
-## The pad's six arrows (drawn on their buttons, which have no words).
+## The pad's six axes and directions.
 func _moves(f) -> Array:
 	return f.tool_bar.find_children("*", "Button", true, false).filter(func(b): return b.has_meta("move"))
 

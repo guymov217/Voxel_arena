@@ -162,7 +162,7 @@ func _draw() -> void:
 		draw_string(_heading, tl.p, _fit(_heading, String(tl.text).to_upper(), fs - 1, COL_W[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, UIStyle.GOLD)
 	for b in d.boxes:
 		var rect: Rect2 = b.rect
-		draw_rect(rect, Color("49341e") if b.open else BOX)
+		draw_rect(rect, Color("54241b") if b.open else BOX)
 		var center := rect.get_center()
 		draw_line(Vector2(rect.position.x + 4, center.y), Vector2(rect.end.x - 4, center.y), Color(PLATE_EDGE, 0.44))
 		var edge := GOLD if b.open else (Color(PLATE_EDGE, 0.7) if b.done else PLATE_EDGE)
@@ -175,20 +175,20 @@ func _draw() -> void:
 			var col := _name_color(n)
 			var x := rect.position.x + pad
 			var y := base - fs * 0.33
-			if n.state == "mine":
-				var reach := fs * 0.28
-				draw_colored_polygon(PackedVector2Array([Vector2(x, y - reach), Vector2(x + reach * 1.6, y), Vector2(x, y + reach)]), MINE)
-				x += reach * 2.7
+			var top := rect.position.y + PAD[i] * 0.25 + float(k) * LINE[i]
 			if n.won:
-				var stamp := UIStyle.glyph("check", fs)
-				draw_texture(stamp, Vector2(x, y - fs * 0.5))
-				x += fs + 3
-			var shown := _fit(f, text, fs, rect.end.x - x - pad)
-			draw_string(f, Vector2(x, base), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+				draw_rect(Rect2(rect.position.x + 2, top, rect.size.x - 4, LINE[i]), Color(GOLD, 0.16))
+			if n.state == "mine":
+				draw_rect(Rect2(rect.position.x + 2, top, 3, LINE[i]), MINE)
+				x += 3
+			var face := UIStyle.body("bold") if n.won else f
+			var shown := _fit(face, text, fs, rect.end.x - x - pad)
+			draw_string(face, Vector2(x, base), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 			if n.state == "out":
-				var w := f.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				var w := face.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 				draw_line(Vector2(x, y), Vector2(x + w, y), Color(DIM, 0.9), 1.0)
 	if String(d.champion) != "":
-		draw_texture(UIStyle.glyph("trophy", fs + 2), Vector2(0, size_.y - fs - 4))
-		var champ := _fit(f, String(d.champion), fs + 1, size_.x - fs - 8)
-		draw_string(f, Vector2(fs + 8, size_.y - 4.0), champ, HORIZONTAL_ALIGNMENT_LEFT, -1, fs + 1, GOLD_PALE)
+		var champion := Loc.t("%s is the champion!") % String(d.champion)
+		var face := UIStyle.body("bold")
+		var champ := _fit(face, champion, fs + 1, size_.x)
+		draw_string(face, Vector2(0, size_.y - 4.0), champ, HORIZONTAL_ALIGNMENT_CENTER, size_.x, fs + 1, GOLD_PALE)

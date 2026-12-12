@@ -31,6 +31,8 @@ var man: Fighter = null             # the player's gladiator round the bench (_b
 var man_on := ""                    # the part he was stood for
 var ghost: MeshInstance3D
 var orbit := Vector2(0.5, 0.25)
+var _front_tag: Label3D
+var _back_tag: Label3D
 var dist := 1.4
 var focus := Vector3.ZERO           # what the camera looks at: between the part and the man's middle
 var dragging := false
@@ -226,12 +228,14 @@ func _build_ui() -> void:
 				cells[Vector3i(c[0], c[1], c[2])] = paint
 		_rebuild()))
 	var mx := CheckBox.new()
-	mx.text = "Mirror ⟷"
+	mx.text = Loc.t("Mirror") + "  X"
+	mx.tooltip_text = "Left and right"
 	mx.button_pressed = mirror
 	mx.toggled.connect(func(x): mirror = x)
 	tools.add_child(mx)
 	var mz := CheckBox.new()
-	mz.text = "Mirror ⇅"
+	mz.text = Loc.t("Mirror") + "  Z"
+	mz.tooltip_text = "Front and back"
 	mz.button_pressed = mirror_z
 	mz.toggled.connect(func(x): mirror_z = x)
 	tools.add_child(mz)
@@ -269,13 +273,19 @@ func _build_ui() -> void:
 		pb.add_theme_stylebox_override("hover", sb)
 		pb.pressed.connect(func(): pick.call(colour))
 		pots.add_child(pb)
-	tools.add_child(pots)
-	tools.add_child(UIStyle.button("◀ Turn", func(): turn_left -= TURN))
-	tools.add_child(UIStyle.button("Turn ▶", func(): turn_left += TURN))
+	# Keep the palette on its own line. Nesting a wrapping palette inside
+	# the tool row stretched every button to the height of all its swatches.
+	view.add_child(pots)
+	tools.add_child(UIStyle.button(Loc.t("Turn") + "   −", func(): turn_left -= TURN))
+	tools.add_child(UIStyle.button(Loc.t("Turn") + "   +", func(): turn_left += TURN))
+	for button in tools.get_children():
+		button.add_theme_font_override("font", UIStyle.body("medium"))
+		button.add_theme_font_size_override("font_size", 18)
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
 	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	svc.custom_minimum_size = Vector2(420, 360)
+	svc.custom_minimum_size = Vector2(380, 240)
 	svc.gui_input.connect(_on_input)
 	svc.mouse_exited.connect(func(): view_mouse = Vector2(-1, -1))
 	view.add_child(svc)
@@ -319,15 +329,26 @@ func _build_ui() -> void:
 	cam = Camera3D.new()
 	cam.fov = 38.0
 	vp.add_child(cam)
-	# Far enough back to see the whole man, the part nearer the middle of the shot.
-	focus = _part_origin("torso", Armory.REGIONS[region].parts[0]) * 0.55
-	dist = 3.6
+	# Centre the full figure from head to feet when switching parts.
+	focus = _part_origin("torso", Armory.REGIONS[region].parts[0])
+	focus.y -= CELL * 4.5
+	dist = 3.9
 	view.add_child(UIStyle.label("Left click: a plate on (in the paint picked; on a plate, it paints it) · right click: off · middle drag or Turn: round him · Shift + middle drag: slide · wheel: nearer · plates may stand out from the body, up and wide (each one weighs)", 12, UIStyle.MUTED))
 	# The stuff, the name, and what it comes to.
+	# Region, materials and prices may wrap in translation. Leave both
+	# actions reachable without scrolling the controls or the model.
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = 350
+	h.add_child(column)
+	var options := ScrollContainer.new()
+	options.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	options.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	options.follow_focus = true
+	column.add_child(options)
 	var side := VBoxContainer.new()
-	side.custom_minimum_size = Vector2(340, 0)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side.add_theme_constant_override("separation", 8)
-	h.add_child(side)
+	options.add_child(side)
 	side.add_child(UIStyle.title("Armourer's bench", 28))
 	side.add_child(UIStyle.label(Loc.t("WHERE") + (Loc.t("  (both sides alike)") if Armory.REGIONS[region].parts.size() > 1 else ""), 13, UIStyle.BRONZE))
 	var regs := HFlowContainer.new()
@@ -363,17 +384,20 @@ func _build_ui() -> void:
 	info = VBoxContainer.new()
 	info.add_theme_constant_override("separation", 6)
 	side.add_child(info)
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	side.add_child(sp)
 	var row := HBoxContainer.new()
+	row.name = "BenchActions"
 	row.add_theme_constant_override("separation", 8)
 	row.add_child(UIStyle.button("Leave the bench", func(): done.call(null)))
 	row.add_child(UIStyle.button("Forge and wear" if purse >= 0 else "Keep it", func():
 		if cells.is_empty():
 			return
 		done.call(design_now()), true))
-	side.add_child(row)
+	for action in row.get_children():
+		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action.add_theme_font_override("font", UIStyle.body("medium"))
+		action.add_theme_font_size_override("font_size", 18)
+	column.add_child(row)
 
 func _update_info() -> void:
 	if info == null:
@@ -415,13 +439,17 @@ func _rebuild() -> void:
 	var mid := (Vector3(dims) - Vector3.ONE) * 0.5
 	for side in [[1.0, "FRONT", UIStyle.GOLD], [-1.0, "BACK", UIStyle.MUTED]]:
 		var tag := Label3D.new()
+		if side[0] > 0.0:
+			_front_tag = tag
+		else:
+			_back_tag = tag
 		tag.text = side[1]
 		tag.modulate = side[2]
 		tag.outline_size = 10
 		tag.font_size = 48
 		tag.pixel_size = CELL * 0.012
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.no_depth_test = true
+		tag.no_depth_test = false
 		# (before and behind the man's chest, whichever part is on the bench)
 		var td: Array = Armory._dims("torso")
 		tag.position = _part_origin("torso", names[0]) + Vector3(0, CELL * 2.0, float(side[0]) * (float(td[2]) * 0.5 + Armory.DESIGN_OUT + 2.0) * CELL)
@@ -672,6 +700,12 @@ func _place_camera() -> void:
 		return
 	cam.position = focus + Vector3(cos(orbit.y) * sin(orbit.x), sin(orbit.y), cos(orbit.y) * cos(orbit.x)) * dist
 	cam.look_at(focus)
+	# No floating rear caption through the shoulder. Edge-on, the gold
+	# seam still indicates the front without two overlapping captions.
+	if is_instance_valid(_front_tag) and is_instance_valid(_back_tag):
+		var facing := cos(orbit.x) * cos(orbit.y)
+		_front_tag.visible = facing > 0.1
+		_back_tag.visible = facing < -0.1
 
 ## What the mouse points at: the cell hit (a plate or the part) and the one on its face.
 func _aim(at: Vector2) -> Dictionary:

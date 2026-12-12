@@ -4,17 +4,8 @@ extends RefCounted
 
 const Page := preload("res://scripts/ui/menu_page.gd")
 
-static func mark(kind: String, px: int) -> TextureRect:
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph(kind, px)
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return icon
-
-static func action(text: String, kind: String, cb: Callable, primary: bool, compact: bool) -> Button:
+static func action(text: String, cb: Callable, primary: bool, compact: bool) -> Button:
 	var b := StationKit.button(text, cb, primary)
-	b.icon = UIStyle.glyph(kind, 18 if compact else 22)
 	b.add_theme_constant_override("h_separation", 9)
 	b.add_theme_font_override("font", UIStyle.body("bold"))
 	StationKit.shrink(b, 16 if compact else 20, 10 if compact else 15, 7 if compact else 10)
@@ -22,8 +13,7 @@ static func action(text: String, kind: String, cb: Callable, primary: bool, comp
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return b
 
-static func field(e: LineEdit, kind: String, compact: bool) -> LineEdit:
-	e.right_icon = UIStyle.glyph(kind, 17 if compact else 21)
+static func field(e: LineEdit, compact: bool) -> LineEdit:
 	e.custom_minimum_size = Vector2(100, 38) if compact else Vector2(160, 48)
 	e.accessibility_name = e.placeholder_text
 	e.add_theme_font_size_override("font_size", 17 if compact else 20)
@@ -74,7 +64,6 @@ static func kind_card(menu, k: String) -> Button:
 	pad.add_child(stack)
 	var top := HBoxContainer.new()
 	stack.add_child(top)
-	top.add_child(mark("arena" if arena else "shield", 23 if compact else 34))
 	top.add_child(StationKit.spacer())
 	var capacity := UIStyle.label(Loc.t("%d at most") % (Net.MAX_PLAYERS if arena else Net.CAMPAIGN_PLAYERS), 16 if compact else 18)
 	capacity.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -90,9 +79,13 @@ static func kind_card(menu, k: String) -> Button:
 	var title := StationKit.heading(b.accessibility_name, 21 if compact else 27)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(title)
-	var check := mark("check", 24)
-	line.add_child(check)
-	check.visible = selected
+	var picked := UIStyle.label("Selected", 15 if compact else 18, UIStyle.GOLD_LIGHT)
+	picked.autowrap_mode = TextServer.AUTOWRAP_OFF
+	picked.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	picked.add_theme_stylebox_override("normal", StationKit.plate(Color.TRANSPARENT, 0, 5, 2, Color("32190eef")))
+	top.add_child(picked)
+	top.move_child(picked, 0)
+	picked.visible = selected
 	var summary := UIStyle.label("Fights · teams · endless · money is no object" if arena else "Co-op · bout after bout", 16 if compact else 19, Color("e6d8c3"))
 	summary.custom_minimum_size.y = 39 if compact else 46
 	stack.add_child(summary)
@@ -101,7 +94,7 @@ static func kind_card(menu, k: String) -> Button:
 	pad.minimum_size_changed.connect(fit)
 	fit.call()
 	b.toggled.connect(func(on):
-		check.visible = on
+		picked.visible = on
 		art.modulate.a = 1.0 if on else 0.68)
 	b.pressed.connect(func():
 		b.button_pressed = true
@@ -117,10 +110,9 @@ static func fill(menu, v: VBoxContainer) -> void:
 	var width := minf(1490, canvas.x - inset)
 	menu.panel.custom_minimum_size = Vector2(width, minf(850, canvas.y - 82))
 	v.add_theme_constant_override("separation", 8 if compact else 18)
-	var head := Page.heading(v, "Multiplayer", "people", 30 if compact else 46)
-	head.add_child(mark("steam" if steam else "network", 21 if compact else 25))
+	var head := Page.heading(v, "Multiplayer", 30 if compact else 46)
 	head.add_child(StationKit.kicker("Steam" if steam else "Host by address", UIStyle.GOLD, 15 if compact else 19))
-	head.add_child(Page.link("Back", func(): menu.show_screen("main")))
+	head.add_child(Page.back(func(): menu.show_screen("main")))
 	v.add_child(HSeparator.new())
 	var body := Page.scroll(v, "MpScroll")
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -137,8 +129,8 @@ static func fill(menu, v: VBoxContainer) -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_theme_constant_override("separation", 9 if compact else 14)
 		columns.add_child(col)
-	Page.heading(host, "OPEN A ROOM", "host", 21 if compact else 27)
-	Page.heading(join, "JOIN A ROOM", "door", 21 if compact else 27)
+	Page.heading(host, "OPEN A ROOM", 21 if compact else 27)
+	Page.heading(join, "JOIN A ROOM", 21 if compact else 27)
 	var kinds := HBoxContainer.new()
 	kinds.add_theme_constant_override("separation", 12)
 	host.add_child(kinds)
@@ -149,16 +141,16 @@ static func fill(menu, v: VBoxContainer) -> void:
 		kinds.add_child(b)
 		if b.button_pressed and StationKit.keys_on:
 			b.grab_focus.call_deferred()
-	menu.room_pw_edit = field(menu._line_edit("RoomPassword", Loc.t("Room password (optional)"), menu.room_pw, func(t): menu.room_pw = t), "lock", compact)
+	menu.room_pw_edit = field(menu._line_edit("RoomPassword", Loc.t("Room password (optional)"), menu.room_pw, func(t): menu.room_pw = t), compact)
 	menu.room_pw_edit.secret = true
 	if steam:
-		host.add_child(field(menu._line_edit("RoomName", Loc.t("Room name (optional)"), menu.room_title, func(t): menu.room_title = t), "people", compact))
+		host.add_child(field(menu._line_edit("RoomName", Loc.t("Room name (optional)"), menu.room_title, func(t): menu.room_title = t), compact))
 	host.add_child(menu.room_pw_edit)
 	if steam:
 		menu._flow(host, [
-			action("Public room", "globe", func(): menu._host_room(func(): Net.host_steam(true, menu.room_pw, false, menu.room_title)), true, compact),
-			action("Friends only", "people", func(): menu._host_room(func(): Net.host_steam(false, menu.room_pw, false, menu.room_title)), false, compact),
-			action("Invite only", "invite", func(): menu._host_room(func(): Net.host_steam(false, menu.room_pw, true, menu.room_title)), false, compact)])
+			action("Public room", func(): menu._host_room(func(): Net.host_steam(true, menu.room_pw, false, menu.room_title)), true, compact),
+			action("Friends only", func(): menu._host_room(func(): Net.host_steam(false, menu.room_pw, false, menu.room_title)), false, compact),
+			action("Invite only", func(): menu._host_room(func(): Net.host_steam(false, menu.room_pw, true, menu.room_title)), false, compact)])
 		var why := UIStyle.label("Public: everyone who plays this version finds the room in the list. Friends only: your Steam friends can join it. Invite only: only those you invite.", 16 if compact else 18, UIStyle.MUTED)
 		why.name = "RoomVisibilityNote"
 		host.add_child(why)
@@ -168,13 +160,13 @@ static func fill(menu, v: VBoxContainer) -> void:
 		var note := UIStyle.label("Public rooms are listed through Steam. Without it, give your friends the address (Host by address).", 16 if compact else 19, UIStyle.MUTED)
 		note.name = "NoPublicRoomsNote"
 		join.add_child(note)
-	var direct := action("Host by address", "server", func():
+	var direct := action("Host by address", func():
 		menu._host_room(func():
 			var err := Net.host_enet(Net.PORT, menu.room_pw)
 			if err != OK:
 				menu.show_screen("mp", Loc.t("Could not open port %d") % Net.PORT)), not steam, compact)
 	host.add_child(direct)
-	menu.join_pw_edit = field(menu._line_edit("JoinPassword", Loc.t("Password of the room, if it has one"), menu.join_pw, func(t): menu.join_pw = t), "lock", compact)
+	menu.join_pw_edit = field(menu._line_edit("JoinPassword", Loc.t("Password of the room, if it has one"), menu.join_pw, func(t): menu.join_pw = t), compact)
 	menu.join_pw_edit.secret = true
 	join.add_child(menu.join_pw_edit)
 	var addr := LineEdit.new()
@@ -182,17 +174,17 @@ static func fill(menu, v: VBoxContainer) -> void:
 	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	addr.placeholder_text = Loc.t("Room number" if steam else "Host address")
 	addr.text_submitted.connect(func(_t): menu._join_typed(addr.text))
-	join.add_child(field(addr, "link", compact))
+	join.add_child(field(addr, compact))
 	var how := UIStyle.label("The room number is shown at the top of the host's room. Type it here, and the password above if the room has one." if steam else "Type the address the host's room shows.", 16 if compact else 19, UIStyle.MUTED)
 	how.name = "JoinHow"
 	if split and not steam:
 		how.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	join.add_child(how)
-	join.add_child(action("Join", "door", func(): menu._join_typed(addr.text), not steam, compact))
+	join.add_child(action("Join", func(): menu._join_typed(addr.text), not steam, compact))
 	if steam:
 		join.add_child(HSeparator.new())
-		var browser := Page.heading(join, "PUBLIC ROOMS", "globe", 18 if compact else 21)
-		browser.add_child(action("Refresh rooms", "refresh", Net.list_steam_lobbies, false, compact))
+		var browser := Page.heading(join, "PUBLIC ROOMS", 18 if compact else 21)
+		browser.add_child(action("Refresh rooms", Net.list_steam_lobbies, false, compact))
 		join.add_child(menu._lobby_filters())
 		var sc := ScrollContainer.new()
 		sc.name = "RoomListScroll"
@@ -212,17 +204,14 @@ static func fill(menu, v: VBoxContainer) -> void:
 		hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		quick.add_child(hint)
-		quick.add_child(action("Quick play", "play", menu._quick_play, true, compact))
+		quick.add_child(action("Quick play", menu._quick_play, true, compact))
 		var tw: Tween = menu.room_list.create_tween().set_loops()
 		tw.tween_interval(menu.ROOMS_REFRESH_S)
 		tw.tween_callback(Net.list_steam_lobbies)
 		Net.list_steam_lobbies()
 
 static func reconnect(v: VBoxContainer, format_time: Callable) -> void:
-	var icon := mark("reconnect", 64)
-	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(icon)
-	var title := UIStyle.title("Connection lost", 34)
+	var title := StationKit.heading("Connection lost", 34)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
 	var clock := StationKit.heading("", 51)
@@ -243,7 +232,7 @@ static func reconnect(v: VBoxContainer, format_time: Callable) -> void:
 	var tw := info.create_tween().set_loops()
 	tw.tween_interval(0.5)
 	tw.tween_callback(upd)
-	var b := action("Leave the room", "exit", Net.cancel_reconnect, false, false)
+	var b := action("Leave the room", Net.cancel_reconnect, false, false)
 	b.name = "ReconnectCancel"
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(b)

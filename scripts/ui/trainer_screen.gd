@@ -1,9 +1,6 @@
 class_name TrainerScreen
 extends VBoxContainer
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
-const EMBLEM := {"vis":"weight", "ictus":"blow", "spiritus":"wind", "corium":"durable",
-	"sanguis":"drop", "firmitas":"footing", "virtus":"trophy"}
 ## Select a session, compare its effect with the current training and confirm
 ## the price once. Training owns all session rules, limits and prices.
 
@@ -178,7 +175,7 @@ func setup(leave: Button) -> void:
 	selected = line.get("ability", "vis")
 	if selected == "virtus" and Training.cap("virtus", stage_n) == 0:
 		selected = "vis"
-	purse = StationKit.shop_head(self, menu, "The trainer", "training", leave, compact)
+	purse = StationKit.shop_head(self, menu, "The trainer", leave, compact)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 18 if compact else 42)
 	add_child(body)
@@ -269,12 +266,7 @@ func _draw_page() -> void:
 	var preview := _scroll()
 	preview.add_theme_constant_override("separation", 6 if compact else 12)
 	radar = null
-	if permanent:
-		var medal := TextureRect.new()
-		medal.texture = UIStyle.glyph("trophy", 80 if compact else 142)
-		medal.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		preview.add_child(medal)
-	else:
+	if not permanent:
 		radar = Radar.new()
 		radar.compact = compact
 		radar.custom_minimum_size.y = 138 if compact else 228
@@ -362,11 +354,7 @@ func _row(parent: Control, id: String) -> void:
 	row.offset_right = -gap
 	row.add_theme_constant_override("separation", gap)
 	btn.add_child(row)
-	if inner.x >= 875:
-		var emblem := Art.picture(EMBLEM[id], 21 if compact else 28)
-		emblem.size_flags_vertical = SIZE_SHRINK_CENTER
-		row.add_child(emblem)
-	var name_l := _cell(row, title, inner.x * 0.113, 17 if compact else 24, UIStyle.TEXT)
+	var name_l := _cell(row, title, inner.x * 0.139, 17 if compact else 24, UIStyle.TEXT)
 	name_l.add_theme_font_override("font", UIStyle.serif(1))
 	if inner.x >= 800:
 		_cell(row, ability.name, 65 if compact else 90, 15 if compact else 20, Color("d8c9b3"))
@@ -435,8 +423,6 @@ func _select(id: String) -> void:
 	_clear(foot)
 	cta = StationKit.button(caption, _buy.bind(id), true)
 	cta.set_meta("key", "train:" + id)
-	cta.icon = Art.icon(EMBLEM[id] if available else ("trophy" if lv >= int(skill.max) else "lock"), 19 if compact else 24)
-	cta.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	cta.disabled = not available
 	cta.accessibility_description = effect.text + " " + projected.text + " · " + description.text
 	StationKit.shop_footer(foot, coins, cost if lv < cap else 0, cta, compact)

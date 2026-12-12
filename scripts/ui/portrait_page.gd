@@ -22,14 +22,13 @@ func build(menu) -> void:
 	menu.panel.custom_minimum_size = Vector2(clampf(view.x * 0.466, 490, 780), view.y - 80)
 	size_flags_vertical = SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 9 if compact else 16)
-	var title := Page.heading(self, "Your gladiator", "hero", 27 if compact else 40)
-	var dice := Page.link("Random", _random, "dice")
+	var title := Page.heading(self, "Your gladiator", 27 if compact else 40)
+	var dice := Page.link("Random", _random)
 	StationKit.shrink(dice, 16 if compact else 20)
 	title.add_child(dice)
 	var who := HBoxContainer.new()
 	who.add_theme_constant_override("separation", 12)
 	add_child(who)
-	who.add_child(_mark("name"))
 	var label := UIStyle.label("Name", 18, UIStyle.GOLD)
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -55,7 +54,7 @@ func build(menu) -> void:
 		var g: Array = GROUPS[i]
 		var tab := UIStyle.button(g[0], _show_group.bind(i))
 		tab.name = "Look_" + g[1]
-		Page.mark_tab(tab, false, g[1])
+		Page.mark_tab(tab, false)
 		StationKit.shrink(tab, 16 if compact else 20, 7, 7)
 		tab.size_flags_horizontal = SIZE_EXPAND_FILL
 		tab.clip_text = true
@@ -73,7 +72,7 @@ func build(menu) -> void:
 	row.add_theme_constant_override("separation", 9)
 	add_child(row)
 	for side in [-1, 1]:
-		var turn := Page.link("◀  Turn" if side < 0 else "Turn  ▶", host._turn_hero.bind(side * PI / 4.0), "")
+		var turn := Page.link("◀  Turn" if side < 0 else "Turn  ▶", host._turn_hero.bind(side * PI / 4.0))
 		StationKit.shrink(turn, 15 if compact else 18, 3, 5)
 		turn.tooltip_text = Loc.t("or drag him round")
 		row.add_child(turn)
@@ -89,13 +88,6 @@ func build(menu) -> void:
 	row.add_child(done)
 	_show_group(host.portrait_group)
 
-func _mark(key: String) -> TextureRect:
-	var art := TextureRect.new()
-	art.texture = UIStyle.glyph(key, 21 if compact else 26)
-	art.size_flags_vertical = SIZE_SHRINK_CENTER
-	art.mouse_filter = MOUSE_FILTER_IGNORE
-	return art
-
 func _choice(col: VBoxContainer, key: String) -> void:
 	var card := StationKit.card(Color("#74502f"), 1, 9 if compact else 14, 3, Color("#1c1511d8"))
 	col.add_child(card)
@@ -106,8 +98,6 @@ func _choice(col: VBoxContainer, key: String) -> void:
 	row.add_theme_constant_override("separation", 12)
 	stack.add_child(row)
 	var colors := key == "skin" or key == "cloth"
-	var mark: String = {"skin":"palette", "cloth":"cape", "eyes":"eye"}.get(key, key)
-	row.add_child(_mark(mark))
 	var title := Loc.t("Loincloth and cape" if key == "cloth" else String(host.SLOT_NAMES.get(key, "Skin")))
 	var text := UIStyle.label(title, 17 if compact else 21, UIStyle.TEXT)
 	text.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -125,7 +115,7 @@ func _choice(col: VBoxContainer, key: String) -> void:
 		var nm := Loc.t(first) if id == "" else Loc.t(String(Physique.FACES.get(id, Data.armor.get(id, {}).get("name", id))))
 		if host.look_locked(id):
 			var lock: Array = host.LOOK_LOCKS[id]
-			ob.add_icon_item(UIStyle.glyph("lock", 17), Loc.t(String(lock[0])) % nm)
+			ob.add_item(Loc.t(String(lock[0])) % nm)
 			ob.set_item_disabled(ob.item_count - 1, true)
 			ob.set_item_tooltip(ob.item_count - 1, Loc.t(lock[1]))
 		else:

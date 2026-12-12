@@ -149,12 +149,30 @@ func test_rewards_and_duel_decision_use_real_controls() -> void:
 	hud.free()
 	bout.free()
 
-func test_mode_icons_are_unique_and_cached() -> void:
-	var art := preload("res://scripts/ui/arena_emblems.gd")
-	var paths := {}
+func test_mode_names_and_live_rules_need_no_decorative_icons() -> void:
+	var forced = Edition.forced
+	Edition.forced = false
+	var m := _menu()
+	m.show_screen("fights")
+	await _steps()
+	var names := {}
+	var preview: Label = m.panel.find_child("ArenaSummary", true, false)
 	for group in Menu.FIGHT_GROUPS:
+		_find(m, "group:" + group[0]).pressed.emit()
 		for k in group[1]:
-			var icon := art.seal(k, 56)
-			t.check(icon != null and icon.get_width() == 56 and icon == art.seal(k, 56), "cached badge for " + k)
-			t.check(art.ART.has(k) and not paths.has(art.ART[k]), "unique symbol for " + k)
-			paths[art.ART[k]] = k
+			if k == "forgefight":
+				continue
+			var button := _find(m, "mode:" + k)
+			t.check(button.is_visible_in_tree() and button.icon == null, "visible type-led choice for " + k)
+			t.check(not names.has(button.accessibility_name), "unique name for " + k)
+			names[button.accessibility_name] = true
+			t.check(button.find_children("*", "TextureRect", true, false).is_empty(), "no badge for " + k)
+			button.focus_entered.emit()
+			var opts := m._fight_opts_of(k)
+			if k == "endless":
+				t.eq(preview.text, Loc.t("A boss every fifth wave"), "wave rule")
+			else:
+				var key := "time" if int(opts.get("time", 0)) > 0 else "rounds"
+				t.eq(preview.text, FightOpts.label(k, key, opts[key]), "focus reads the saved rule for " + k)
+	Edition.forced = forced
+	m.get_parent().queue_free()

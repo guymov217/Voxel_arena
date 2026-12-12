@@ -3,11 +3,10 @@ extends RefCounted
 ## summary is built from the same options that Begin will use.
 
 const Page := preload("res://scripts/ui/menu_page.gd")
-const Art := preload("res://scripts/ui/arena_emblems.gd")
-const EDGE := Color("745937")
-const WASH := Color("201a14ce")
+const EDGE := Color("705537")
+const WASH := Color("1d1711c9")
 
-static func header(m, v: VBoxContainer, title: String, k: String) -> HBoxContainer:
+static func header(m, v: VBoxContainer, title: String) -> HBoxContainer:
 	var vp: Vector2 = m.get_viewport_rect().size
 	var inset := 26 if vp.x < 1220 else 62
 	m.menu_side.add_theme_constant_override("margin_left", inset)
@@ -16,24 +15,18 @@ static func header(m, v: VBoxContainer, title: String, k: String) -> HBoxContain
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 15)
 	v.add_child(bar)
-	var px := 32 if vp.y < 710 else 40
-	bar.add_child(picture(Art.seal(k, px + 8)))
+	var px := 34 if vp.y < 710 else 46
 	var label := StationKit.heading(title, px)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	bar.add_child(label)
 	return bar
 
-static func picture(icon: Texture2D) -> TextureRect:
-	var rect := TextureRect.new()
-	rect.texture = icon
-	rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return rect
-
 static func section(parent: Control, pad := 18) -> VBoxContainer:
-	var box := StationKit.card(EDGE, 1, pad, 5, WASH)
+	var plate := StationKit.plate(EDGE, 0, pad, 1, WASH)
+	plate.border_width_top = 1
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", plate)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(box)
 	var body := VBoxContainer.new()
@@ -69,11 +62,11 @@ static func _objective(k: String, mine: Dictionary) -> String:
 		"ffa", "teams":
 			if int(mine.get("time", 0)) > 0:
 				return Loc.t("Most kills wins.") + "  " + Loc.t("Respawn after %d s.") % int(Modes.RESPAWN_S)
-			return Loc.t("Last team standing" if k == "teams" else "Last one standing") + ("  ·  " + Loc.t("Return next round.") if int(mine.get("rounds", 1)) > 1 else "")
+			return Loc.t("Last team standing" if k == "teams" else "Last one standing") + ("\n" + Loc.t("Return next round.") if int(mine.get("rounds", 1)) > 1 else "")
 		"bo3":
 			var custom = Save.get_value("settings", {}).get("bindings")
 			var code := String(custom.get("throw", "KeyF")) if custom is Dictionary else "KeyF"
-			return "Y   ·   " + Loc.t("Yield") + "       " + PlayerInput.label_of(code) + "   ·   " + Loc.t("Fight on")
+			return "[Y]  " + Loc.t("Yield") + "       [" + PlayerInput.label_of(code) + "]  " + Loc.t("Fight on")
 		"king": return Loc.t("Win in a row. Lose once and your reign ends.")
 		"tourney": return Loc.t("Win each pairing to reach the final.")
 		"hunt": return Loc.t("Clear the waves or survive as long as you can.")
@@ -93,33 +86,44 @@ static func _center(parent: Control, label: Label) -> Label:
 	parent.add_child(label)
 	return label
 
-static func _focus(parent: Control, px: int) -> Array:
-	var col := section(parent, 20)
+static func _focus(parent: Control) -> Dictionary:
+	var col := section(parent, 25)
 	col.add_theme_constant_override("separation", 16)
-	var icon := picture(null)
-	col.add_child(icon)
-	var title := _center(col, StationKit.heading("", px))
+	var title := UIStyle.label("", 22, UIStyle.MUTED)
+	title.add_theme_font_override("font", UIStyle.body("medium"))
+	col.add_child(title)
+	var summary := StationKit.heading("", 35)
+	summary.name = "ArenaSummary"
+	col.add_child(summary)
 	col.add_child(HSeparator.new())
-	var mark := _center(col, UIStyle.label("", 25, UIStyle.GOLD_LIGHT))
-	mark.add_theme_font_override("font", UIStyle.body("bold"))
-	var desc := _center(col, UIStyle.label("", 20, UIStyle.TEXT))
-	return [icon, title, mark, desc]
+	var description := UIStyle.label("", 21)
+	col.add_child(description)
+	return {"title": title, "summary": summary, "description": description}
+
+## The active rule and colour track the card whose rules are in the preview.
+static func _card_style(active: bool) -> StyleBoxFlat:
+	var plate := StationKit.plate(UIStyle.GOLD if active else EDGE, 0, 0, 1, Color("54221bce") if active else WASH)
+	plate.border_width_left = 4 if active else 0
+	plate.border_width_bottom = 1
+	return plate
 
 static func modes(m, v: VBoxContainer) -> void:
-	var head := header(m, v, "The Arena", "")
+	var head := header(m, v, "The Arena")
 	var room := Net.active()
 	if not m.in_yard():
 		if room and Net.is_host():
-			head.add_child(Page.link("Back to the yard, all of you", func(): m.enter_yard()))
+			head.add_child(Page.back(func(): m.enter_yard(), "Back to the yard, all of you"))
 		else:
-			head.add_child(Page.link("Back", func(): m.show_screen("main")))
+			head.add_child(Page.back(func(): m.show_screen("main")))
 	var tabs := HFlowContainer.new()
 	tabs.add_theme_constant_override("h_separation", 12)
 	v.add_child(tabs)
 	var cols := _columns(v)
 	var cards: VBoxContainer = cols[0]
 	cards.get_parent().name = "ArenaModes"
-	var focus := _focus(cols[1], 26)
+	var focus := _focus(cols[1])
+	var active := _card_style(true)
+	var idle := _card_style(false)
 	var groups := []
 	var group_buttons := ButtonGroup.new()
 	var first := ""
@@ -128,13 +132,16 @@ static func modes(m, v: VBoxContainer) -> void:
 		if keys.is_empty():
 			continue
 		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 14)
+		stack.add_theme_constant_override("separation", 8)
 		cards.add_child(stack)
 		var preview := func(k: String):
-			focus[0].texture = Art.seal(k, 98)
-			focus[1].text = Loc.t(Modes.TITLES[k]).trim_suffix("!")
-			focus[2].text = _summary(k, m._fight_opts_of(k))
-			focus[3].text = _objective(k, m._fight_opts_of(k))
+			var options: Dictionary = m._fight_opts_of(k)
+			focus.title.text = Loc.t(Modes.TITLES[k]).trim_suffix("!")
+			focus.summary.text = _summary(k, options)
+			focus.description.text = _objective(k, options)
+			for item in stack.get_children():
+				var current: bool = item.get_meta("key") == "mode:" + k
+				item.add_theme_stylebox_override("normal", active if current else idle)
 		for k in keys:
 			var card: Button = m._fight_card(k)
 			card.focus_entered.connect(preview.bind(k))
@@ -173,26 +180,22 @@ static func card(m, k: String) -> Button:
 	b.accessibility_name = Loc.t(Modes.TITLES[k])
 	b.tooltip_text = _blurb(m, k)
 	b.custom_minimum_size = Vector2(262, 104)
-	b.add_theme_stylebox_override("normal", StationKit.plate(EDGE, 1, 0, 5, WASH))
-	b.add_theme_stylebox_override("hover", StationKit.plate(UIStyle.GOLD, 2, 0, 5, Color("473320")))
-	var row := HBoxContainer.new()
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 22
-	row.offset_right = -20
-	row.add_theme_constant_override("separation", 19)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	row.add_child(picture(Art.seal(k, 56)))
+	b.add_theme_stylebox_override("normal", _card_style(false))
+	b.add_theme_stylebox_override("hover", _card_style(true))
 	var text := VBoxContainer.new()
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	text.offset_left = 24
+	text.offset_right = -20
+	text.add_theme_constant_override("separation", 5)
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(text)
-	text.add_child(StationKit.heading(b.accessibility_name.trim_suffix("!"), 23))
-	text.add_child(UIStyle.label(_blurb(m, k), 19, UIStyle.MUTED))
-	row.add_child(picture(UIStyle.glyph("chev", 21)))
-	row.minimum_size_changed.connect(func():
-		b.custom_minimum_size.y = maxf(104.0, row.get_combined_minimum_size().y + 20.0))
+	b.add_child(text)
+	var title := StationKit.heading(b.accessibility_name.trim_suffix("!"), 25)
+	title.add_theme_color_override("font_color", UIStyle.TEXT)
+	text.add_child(title)
+	text.add_child(UIStyle.label(b.tooltip_text, 19, UIStyle.MUTED))
+	text.minimum_size_changed.connect(func():
+		b.custom_minimum_size.y = maxf(104.0, text.get_combined_minimum_size().y + 20.0))
 	return b
 
 static func _option(m, rules: Control, k: String, mine: Dictionary, key: String) -> void:
@@ -215,7 +218,7 @@ static func _option(m, rules: Control, k: String, mine: Dictionary, key: String)
 		var arrow := UIStyle.button("◀" if d < 0 else "▶", step.bind(d))
 		arrow.tooltip_text = Loc.t("Fewer" if d < 0 else "More")
 		arrow.set_meta("key", "%s:%d" % [key, d])
-		arrow.accessibility_name = arrow.tooltip_text + " · " + name.text
+		arrow.accessibility_name = arrow.tooltip_text + " " + name.text
 		var symbols := SystemFont.new()
 		symbols.font_names = PackedStringArray(["DejaVu Sans", "Segoe UI Symbol", "Apple Symbols"])
 		arrow.add_theme_font_override("font", symbols)
@@ -291,8 +294,6 @@ static func _preview(m, parent: Control, k: String, mine: Dictionary, humans: in
 			sc.add_child(view)
 		else:
 			col.add_child(view)
-	else:
-		col.add_child(picture(Art.seal(k, 92)))
 	if k == "teams" and not Net.active() and humans + bots >= 2:
 		var n := humans + bots
 		var sides := HBoxContainer.new()
@@ -301,19 +302,15 @@ static func _preview(m, parent: Control, k: String, mine: Dictionary, humans: in
 			var team := UIStyle.label("%s   %d" % [Loc.t("Red" if i == 0 else "Blue"), (n + 1 - i) / 2], 23, Color("ff9c84" if i == 0 else "9bc6f5"))
 			team.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_center(sides, team)
-	_center(col, StationKit.heading(_summary(k, mine), 24))
-	if k == "king":
-		var streak := HBoxContainer.new()
-		streak.alignment = BoxContainer.ALIGNMENT_CENTER
-		col.add_child(streak)
-		for i in int(mine.rounds):
-			streak.add_child(picture(Art.seal(k, 25)))
+	var summary := StationKit.heading(_summary(k, mine), 28 if preview else 34)
+	summary.name = "ArenaSummary"
+	col.add_child(summary)
 	col.add_child(HSeparator.new())
-	_center(col, UIStyle.label(_objective(k, mine), 20))
+	col.add_child(UIStyle.label(_objective(k, mine), 21))
 	if k == "hill":
-		_center(col, UIStyle.label(Loc.t("Respawn after %d s.") % int(Modes.RESPAWN_S), 18, UIStyle.GOLD))
+		col.add_child(UIStyle.label(Loc.t("Respawn after %d s.") % int(Modes.RESPAWN_S), 18, UIStyle.GOLD))
 	if k == "teams" and Net.active():
-		_center(col, UIStyle.label("Choose your team", 18, UIStyle.GOLD))
+		col.add_child(UIStyle.label("Choose your team", 18, UIStyle.GOLD))
 
 static func footer(v: VBoxContainer, primary: Button, secondary: Button = null) -> HBoxContainer:
 	v.add_child(HSeparator.new())
@@ -324,14 +321,12 @@ static func footer(v: VBoxContainer, primary: Button, secondary: Button = null) 
 		row.add_child(secondary)
 	row.add_child(StationKit.spacer())
 	primary.custom_minimum_size.x = 236
-	primary.icon = UIStyle.glyph("arrow", 22)
-	primary.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(primary)
 	return row
 
 static func setup(m, v: VBoxContainer) -> void:
 	var k: String = m.fight_pick
-	header(m, v, Loc.t(String(Modes.TITLES.get(k, k))).trim_suffix("!"), k)
+	header(m, v, Loc.t(String(Modes.TITLES.get(k, k))).trim_suffix("!"))
 	var mine: Dictionary = m._fight_opts_of(k)
 	var cols := _columns(v)
 	var rules: VBoxContainer = cols[0]
@@ -343,7 +338,7 @@ static func setup(m, v: VBoxContainer) -> void:
 	else:
 		var count := FightOpts.fighters_text(humans, 0 if k == "king" and humans >= 2 else bots)
 		if k == "teams" and Net.active() and int(mine.bots) == FightOpts.FILL:
-			count = FightOpts.fighters_text(humans, 0) + "  ·  " + Loc.t("Fill the sides")
+			count = FightOpts.fighters_text(humans, 0) + "    " + Loc.t("Fill the sides")
 		rules.add_child(UIStyle.label(count, 21, UIStyle.GOLD))
 	for key in FightOpts.offers(k, mine):
 		_option(m, rules, k, mine, key)
@@ -353,7 +348,7 @@ static func setup(m, v: VBoxContainer) -> void:
 		var change := Page.link("Choose your gear", func():
 			m.kit_for = k
 			m.endless_back = "fight_setup"
-			m.show_screen("endless"), "bag")
+			m.show_screen("endless"))
 		change.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		gear.add_child(change)
 	_preview(m, cols[1], k, mine, humans, bots)
@@ -361,4 +356,4 @@ static func setup(m, v: VBoxContainer) -> void:
 		v.add_child(UIStyle.label("A fight needs at least two: add a bot.", 18, Color("ffa58f")))
 	var go := UIStyle.button("Begin", func(): m._fight_go(k), true)
 	go.disabled = lonely
-	footer(v, go, Page.link("Back", func(): m.show_screen("fights")))
+	footer(v, go, Page.back(func(): m.show_screen("fights")))

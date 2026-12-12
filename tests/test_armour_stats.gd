@@ -1,5 +1,9 @@
 extends Node
+## All item information lives in the labels and 3D fitting, never in a
+## symbol. Check the fighter after a change as well as the transaction.
+const Stats = preload("res://scripts/ui/armour_stats.gd")
 var t
+
 func frames(n := 5) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -28,6 +32,8 @@ func test_compact_fit() -> void:
 				return
 			t.check(area.encloses(page.clear_all.get_global_rect()),"clear visible")
 			t.eq(page.actions.size(), Armory.SHOP.size(), "every item available")
+			_plain_controls(page)
+			_fitted(page.man_stage, menu.training.armor)
 			for region in ["Head","Body","Arms","Legs"]:
 				page._jump(region)
 				await frames(1)
@@ -37,6 +43,7 @@ func test_compact_fit() -> void:
 			page.actions["leatherCap"].pressed.emit()
 			await frames()
 			t.check(menu.training.armor.has("leatherCap") and not menu.training.armor.has("helmet"), "compatible swap")
+			_fitted(page.man_stage, menu.training.armor)
 			page.clear_all.pressed.emit()
 			await frames(2)
 			t.eq(menu.training.armor, [], "removed")
@@ -44,23 +51,38 @@ func test_compact_fit() -> void:
 	vp.queue_free()
 	await frames(2)
 
-const Stats = preload("res://scripts/ui/armour_stats.gd")
+func _plain_controls(root: Control) -> void:
+	for button: Button in root.find_children("*", "Button", true, false):
+		t.check(button.icon == null, "text action: " + button.text)
+	for image: TextureRect in root.find_children("*", "TextureRect", true, false):
+		# Godot adds two internal scroll indicators per ScrollContainer.
+		# Only check the controls that belong to this menu.
+		if not image.get_parent().get_children().has(image):
+			continue
+		# The stage's soft pool of light sits behind the live fighter.
+		t.check(image.texture is GradientTexture2D, "no inventory thumbnail: " + str(image.name))
+
+func _fitted(stage: ArmourStage, expected: Array, wear: Dictionary = {}) -> void:
+	if not t.check(is_instance_valid(stage.man), "the 3D fighter is ready"):
+		return
+	var fitted := {}
+	for part in stage.man.parts:
+		for item in part.get_meta("armor", []):
+			if Armory.sold(item.id) or Armory.custom(item.id):
+				fitted[item.id] = true
+	t.check(fitted.size() == expected.size() and expected.all(func(id): return fitted.has(id)), "the 3D fighter wears exactly " + str(expected))
+	t.check(is_equal_approx(stage.man.armor_weight(), Stats.armour_kg(expected, wear)), "displayed and worn mass agree")
+	t.eq(stage.man.armor_wear(), Armory.clean_wear(wear, expected), "preview shows actual missing plates")
 
 func test_item_stats_follow_combat_and_wear() -> void:
-	var art := {}
 	for spec in Armory.SHOP:
 		var id: String = spec[0]
 		var h := Armory.protection(id)
 		var actual := (1.0 - Fighter.armour_pass("blunt", h, 0.0, 1)) * 100.0
 		t.check(Stats.protection(id).contains("%.1f" % actual), "single plate, blunt impact: " + id)
-		var icon := Stats.icon(id)
-		t.check(icon.texture != null and icon.texture == Stats.Art.texture(id), "reused item art: " + id)
-		var source: String = Stats.Art.CUTS.get(id, Stats.Art.TRIM.get(id, ""))
-		if id == "manicaL":
-			source = "mirrored " + Stats.Art.CUTS.manica
-		t.check(not source.is_empty() and not art.has(source), "distinct item silhouette: " + id)
-		art[source] = true
-		icon.free()
+		var details := Stats.details(id)
+		t.check(details.contains(Loc.t(String(Data.armor[id].mat).capitalize())), "material: " + id)
+		t.check(details.contains(Loc.t("%.2f kg") % Armory.kg(id)), "mass: " + id)
 	var wear := {"helmet": {"head": range(13)}}
 	var worn := ["helmet", "lorica"]
 	var n := Armory.plates_lost("helmet", wear)
@@ -131,6 +153,7 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 	vp.add_child(match_)
 	menu.match_ = match_
 	Save.set_value("armor_worn", ["helmet", "lorica"])
+	Save.set_value("armor_wear", {"helmet": {"head": [0, 2, 3]}})
 	Save.set_value("coins", 1500)
 	menu.smith_tab = "bench"
 	menu.show_screen("yard")
@@ -140,6 +163,8 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 		if view is ArmourBench:
 			bench = view
 	if t.check(bench != null, "the smith has the armour bench"):
+		_plain_controls(bench)
+		_fitted(bench.stage, bench.stage.ids, bench.wear)
 		var prior := bench.stage.ids.duplicate()
 		t.check(prior.has("helmet") and not prior.has("lorica"), "only the clashing piece leaves the preview")
 		var slider: HSlider = bench.controls.find_children("*", "HSlider", true, false).front()
@@ -149,6 +174,7 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 		t.check(prior != bench.stage.ids, "the new coverage updates the preview")
 		var quote := Armory.buy(bench.worn, Armory.design_id(bench._def()))
 		t.eq(bench.stage.ids, quote.worn, "the fitted set matches the smith's quote")
+		_fitted(bench.stage, quote.worn, bench.wear)
 		var expected := Stats.compare(bench.worn, quote.worn, menu.felt_strength(), bench.wear, bench.hands)
 		var found := false
 		for l: Label in bench.impact.find_children("*", "Label", true, false):
@@ -165,6 +191,7 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 			shop = view
 			break
 	if t.check(shop != null, "the shop has a rack"):
+		_plain_controls(shop)
 		shop._filter("Body")
 		var tile: Control = shop.tiles.steelLorica
 		tile.grab_focus()
@@ -172,8 +199,13 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 		await frames()
 		t.check(tile.has_focus() and shop.tiles.steelLorica == tile, "the focused tile survives comparison")
 		t.eq(shop._preview(), ["helmet", "steelLorica"], "shop and bench both remove clashing pieces")
+		_fitted(shop.stage, shop._preview(), shop.wear)
+		var title: Label = tile.find_child("PieceName", true, false)
+		var price: Label = tile.find_child("PriceOrCondition", true, false)
+		t.check(title.text == Loc.t(Data.armor.steelLorica.name) and title.get_theme_font_size("font_size") > price.get_theme_font_size("font_size"), "the item name leads the card")
 		shop._filter("worn")
 		await frames()
+		_fitted(shop.stage, shop.worn, shop.wear)
 		t.eq(shop.tiles.size(), 2, "the worn tab shows only owned pieces")
 		t.check(shop.tiles.has("helmet") and shop.tiles.has("lorica"), "the preview was not purchased")
 	menu.match_ = null

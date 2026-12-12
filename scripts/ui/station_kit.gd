@@ -2,7 +2,7 @@ class_name StationKit
 extends RefCounted
 ## What the yard's stalls are built from (the trader's table, the smith, the trainer, the
 ## physician): cards and a dark stage to show a thing on, the purse with its coins, a stat bar,
-## the strip of the bag, a ware flying into it, the price that rises from the purse and the short
+## the contents of the bag, the price that rises from the purse and the short
 ## red word when a deed cannot be done. Drawing only: what is bought, mended or taught is Menu's,
 ## as it was.
 
@@ -160,15 +160,11 @@ static func shop_size(panel: Control, vp: Vector2) -> Vector2:
 	panel.custom_minimum_size = Vector2(maxf(640.0, vp.x - 144.0), maxf(420.0, minf(vp.y - 80.0, vp.x * 0.62)))
 	return panel.custom_minimum_size - Vector2(64, 52)
 
-static func shop_head(parent: Control, menu: Control, title: String, mark: String, leave: Button, compact: bool) -> Purse:
+static func shop_head(parent: Control, menu: Control, title: String, leave: Button, compact: bool) -> Purse:
 	var head := HBoxContainer.new()
 	head.name = "ShopHeading"
 	head.add_theme_constant_override("separation", 10 if compact else 20)
 	parent.add_child(head)
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph(mark, 28 if compact else 40)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(icon)
 	var name_ := heading(title, 25 if compact else 41)
 	name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -220,7 +216,6 @@ static func shop_footer(parent: Control, balance: int, cost: int, action: Button
 	row.name = "ShopFooter"
 	row.add_theme_constant_override("separation", 12 if compact else 20)
 	parent.add_child(row)
-	row.add_child(Coin.new(18 if compact else 23))
 	var unlimited := balance >= Save.UNLIMITED
 	var need := cost - balance
 	var text := Loc.t("Balance after · %s denarii") % coin_text(balance if unlimited else -need)
@@ -233,31 +228,14 @@ static func shop_footer(parent: Control, balance: int, cost: int, action: Button
 	row.add_child(note)
 	action.custom_minimum_size = Vector2(200, 38) if compact else Vector2(310, 55)
 	shrink(action, 15 if compact else 20, 12 if compact else 24, 5 if compact else 10)
-	if not action.disabled and action.icon == null:
-		action.icon = UIStyle.glyph("check", 19 if compact else 24)
-		action.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(action)
 	return row
-
-## A coin: a gold disc with a rim, as the small purse sign.
-class Coin extends Control:
-	func _init(px := 20) -> void:
-		custom_minimum_size = Vector2(px, px)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	func _draw() -> void:
-		var c := size * 0.5
-		var r := minf(size.x, size.y) * 0.5 - 1.0
-		draw_circle(c, r, UIStyle.INK)
-		draw_circle(c, r - 1.5, UIStyle.GOLD)
-		draw_arc(c, r - 4.5, 0.0, TAU, 28, Color(0.55, 0.38, 0.1), 1.4)
-		draw_circle(c, r * 0.28, Color(0.55, 0.38, 0.1))
 
 ## A purse as it reads: the number, or an infinity for the friends' (an Arena room's) which has no limit.
 static func coin_text(n: int) -> String:
 	return "∞" if n >= Save.UNLIMITED else str(n)
 
-## The purse: a coin and the denarii he has. A number that changes counts to it, and flashes red
+## The purse shows the available denarii. A number that changes counts to it, and flashes red
 ## (less) or green (more).
 class Purse extends HBoxContainer:
 	var value := 0
@@ -269,9 +247,8 @@ class Purse extends HBoxContainer:
 	func _init(n := 0, px := 22) -> void:
 		add_theme_constant_override("separation", 8)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var c := StationKit.Coin.new(px + 4)
-		add_child(c)
 		num = UIStyle.label(StationKit.coin_text(n), px, UIStyle.GOLD)
+		num.add_theme_font_override("font", UIStyle.body("bold"))
 		num.autowrap_mode = TextServer.AUTOWRAP_OFF
 		add_child(num)
 		unit = UIStyle.label(Loc.t("denarii"), maxi(11, px - 8), UIStyle.MUTED)
@@ -339,26 +316,6 @@ class Bar extends Control:
 		if cap >= 0.0:
 			var x := size.x * clampf(cap, 0.0, 1.0)
 			draw_rect(Rect2(x - 1.0, -2.0, 2.0, h + 4.0), Color(UIStyle.TEXT, 0.85))
-
-## A label pinned to a corner ("tl", "tr", "bl", "br") of a control, at a fixed size so it never
-## depends on the text's own: a count on a picture, a tag.
-static func corner(parent: Control, l: Control, where: String, pad := 3.0, w := 60.0, h := 18.0) -> void:
-	var right := where.ends_with("r")
-	var bottom := where.begins_with("b")
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.anchor_left = 1.0 if right else 0.0
-	l.anchor_right = l.anchor_left
-	l.anchor_top = 1.0 if bottom else 0.0
-	l.anchor_bottom = l.anchor_top
-	l.offset_left = -pad - w if right else pad
-	l.offset_right = -pad if right else pad + w
-	l.offset_top = -pad - h if bottom else pad
-	l.offset_bottom = -pad if bottom else pad + h
-	if l is Label:
-		(l as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
-		(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if right else HORIZONTAL_ALIGNMENT_LEFT
-		(l as Label).vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM if bottom else VERTICAL_ALIGNMENT_TOP
-	parent.add_child(l)
 
 ## A line a ware's price: "30 denarii" in gold, in red when he cannot pay.
 static func price(n: int, can: bool, size := 20) -> Label:
@@ -457,53 +414,18 @@ static func show_note(host: Control, purse: Control, note: Dictionary) -> void:
 	if String(note.get("warn", "")) != "":
 		warn(host, purse, String(note.warn))
 
-## A picture flying from one place on the screen to another and shrinking into it (a ware into
-## the bag): `then` is called when it lands.
-static func fly(host: Control, tex: Texture2D, from: Rect2, to: Rect2, then := Callable()) -> void:
-	if tex == null:
-		if then.is_valid():
-			then.call()
-		return
-	var t := TextureRect.new()
-	t.texture = tex
-	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.top_level = true
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.z_index = 60
-	var sz := minf(64.0, maxf(32.0, minf(from.size.x, from.size.y)))
-	t.size = Vector2(sz, sz)
-	host.add_child(t)
-	t.global_position = from.get_center() - t.size * 0.5
-	var end := to.get_center() - t.size * 0.5
-	var mid := (t.global_position + end) * 0.5 + Vector2(0, -70)
-	var tw := t.create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(t, "global_position", mid, 0.22)
-	tw.tween_property(t, "global_position", end, 0.26)
-	tw.parallel().tween_property(t, "scale", Vector2(0.45, 0.45), 0.26)
-	# (Held by a weak reference: the screen may have been drawn anew while it flew, and a freed node
-	# caught in the callback stopped the owner's game in the debugger, #139.)
-	var tref := weakref(t)
-	tw.tween_callback(func():
-		var tt = tref.get_ref()
-		if tt != null:
-			(tt as Node).queue_free()
-		if then.is_valid():
-			then.call())
-
 ## A soft tick for a thing chosen from a list.
 static func tick() -> void:
 	if Sfx:
 		Sfx.play("tick", Vector3.ZERO, 0.4)
 
-## Lifts a control a moment and settles it (the slot that took a ware).
+## Briefly brighten the changed slot or purchase button.
 static func pulse(c: Control) -> void:
 	if c == null or not is_instance_valid(c) or not c.is_inside_tree():
 		return
-	c.pivot_offset = c.size * 0.5
-	var tw := c.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(c, "scale", Vector2(1.18, 1.18), 0.1)
-	tw.tween_property(c, "scale", Vector2.ONE, 0.18)
+	# Brighten the text in place so adjacent numbers stay legible in a full bag.
+	c.modulate = Color(1.45, 1.35, 1.2)
+	c.create_tween().set_trans(Tween.TRANS_SINE).tween_property(c, "modulate", Color.WHITE, 0.32)
 
 ## What a bag takes of a ware, for the player to read: {have, max (the most of it he can hold),
 ## more (how many more fit now), why}. `why` is "" while some fit, "most" when he already holds the
@@ -536,45 +458,63 @@ static func carry_short(c: Dictionary) -> String:
 			return Loc.t("All %d slots are taken") % Throwables.BAG_KINDS
 	return ""
 
-## The strip of the bag: nine slots in the order the keys take them in a fight, what is in each
-## and how many (Throwables.hotbar_of). `kit` is {id: count}. The slots are in the strip's meta
-## "slots" (by key order), for a ware to fly into.
+## Ordered by the same hotkeys as the HUD. List only occupied slots so empty
+## inventory space never competes with the next decision.
 static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxContainer:
+	var compact := size < 45
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	var head := kicker("Your bag", UIStyle.BRONZE, 12)
-	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.visible = show_labels
-	row.add_child(head)
+	row.name = "BagContents"
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4 if compact else 7)
+	row.add_child(col)
 	var bar := Throwables.hotbar_of(kit)
-	var slots: Array = []
+	var slots := []
 	var table: Dictionary = Data.shop.get("throwables", {})
-	for i in Throwables.BAG_KINDS:
-		var id := String(bar[i]) if i < bar.size() else ""
-		var slot := PanelContainer.new()
-		slot.custom_minimum_size = Vector2(size, size)
-		slot.add_theme_stylebox_override("panel", plate(UIStyle.BRONZE if id != "" else Color(UIStyle.BRONZE_DARK, 0.5), 1, 2, 6, Color(0.09, 0.07, 0.05, 0.95) if id != "" else Color(0.05, 0.04, 0.03, 0.7)))
-		var holder := Control.new()
-		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		slot.add_child(holder)
-		if id != "":
-			var tex := TextureRect.new()
-			tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			holder.add_child(tex)
-			tex.tree_entered.connect(func(): Thumbs.item(tex, id), CONNECT_ONE_SHOT)
-			corner(holder, UIStyle.label("×%d" % int(kit.get(id, 0)), 12, UIStyle.GOLD), "br", 3.0, 36.0, 16.0)
-			slot.tooltip_text = Loc.t(String(table.get(id, {}).get("name", id)))
-		corner(holder, UIStyle.label(str(i + 1), 12, Color(UIStyle.MUTED, 0.9)), "tl", 4.0, 20.0, 16.0)
-		row.add_child(slot)
+	if show_labels:
+		var title := HBoxContainer.new()
+		col.add_child(title)
+		var heading := kicker("Your bag", UIStyle.GOLD, 15 if compact else 19, true)
+		heading.add_theme_font_override("font", UIStyle.body("bold"))
+		title.add_child(heading)
+		var count := UIStyle.label("%d / %d" % [bar.size(), Throwables.BAG_KINDS], 15 if compact else 18, UIStyle.TEXT)
+		count.autowrap_mode = TextServer.AUTOWRAP_OFF
+		title.add_child(count)
+		row.tooltip_text = Loc.t("Keys 1 to 9 take a ware in hand in the fight.")
+		if bar.is_empty():
+			col.add_child(UIStyle.label(row.tooltip_text, 14 if compact else 16, UIStyle.MUTED))
+	var list := GridContainer.new()
+	list.columns = clampi(bar.size(), 1, 3)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("h_separation", 17 if compact else 32)
+	list.add_theme_constant_override("v_separation", 3 if compact else 5)
+	col.add_child(list)
+	for i in bar.size():
+		var id := String(bar[i])
+		var item := Loc.t(String(table[id].name))
+		var quantity := int(kit[id])
+		var slot := HBoxContainer.new()
+		slot.name = "BagSlot%d" % (i + 1)
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.add_theme_constant_override("separation", 5 if compact else 9)
+		slot.tooltip_text = "%d   %s   ×%d" % [i + 1, item, quantity]
+		slot.accessibility_name = slot.tooltip_text
+		list.add_child(slot)
 		slots.append(slot)
-	var note := UIStyle.label("Keys 1 to 9 take a ware in hand in the fight.", 12, UIStyle.MUTED)
-	note.custom_minimum_size.x = 150
-	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	note.visible = show_labels
-	row.add_child(note)
+		for value in [str(i + 1), item, "×%d" % quantity]:
+			var idx := slot.get_child_count()
+			var label := UIStyle.label(value, 15 if compact else 19, [UIStyle.GOLD, UIStyle.TEXT, UIStyle.MUTED][idx])
+			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			label.autowrap_mode = TextServer.AUTOWRAP_OFF
+			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			if idx == 1:
+				label.clip_text = true
+				label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			else:
+				label.add_theme_font_override("font", UIStyle.body("bold"))
+			slot.add_child(label)
 	row.set_meta("slots", slots)
 	row.set_meta("order", bar)
 	return row

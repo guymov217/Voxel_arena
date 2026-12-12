@@ -51,7 +51,12 @@ func test_training_launches_each_arena_and_restores_the_previous_pick() -> void:
 		t.check(photo.texture != null, "%s thumbnail is imported" % id)
 		card.pressed.emit()
 		t.eq(pick.selected, index, "%s synced with the accessible list" % id)
-		t.check(card.button_pressed and card.get_node("Marker").visible, "%s highlighted" % id)
+		var idle := card.get_theme_stylebox("normal") as StyleBoxFlat
+		var chosen := card.get_theme_stylebox("pressed") as StyleBoxFlat
+		t.check(card.button_pressed and is_equal_approx(photo.modulate.a, 1.0), "%s selected at full brightness" % id)
+		t.check(chosen.border_color != idle.border_color and chosen.border_width_top > 0, "%s distinguished by its border" % id)
+		var old := menu.panel.find_child("Arena_" + arenas[previous], true, false) as Button
+		t.check(not old.button_pressed and old.get_node("Thumbnail").modulate.a < 1.0, "previous selection cleared")
 		start.pressed.emit()
 		var m := menu.match_
 		if not t.check(is_instance_valid(m), "%s starts a match" % id):

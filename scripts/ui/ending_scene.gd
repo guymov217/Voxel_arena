@@ -27,7 +27,6 @@ var crowd_t := 0.0
 var mine: Array[RID] = []   # his own bodies: the camera's clearance is judged against the rest
 var turn_a := 0.0         # how far the camera has been turned about him to stand clear of a fallen foe
 var layer: CanvasLayer
-var honour: TextureRect
 var title: Label
 var sub: Label
 var fade: ColorRect
@@ -84,14 +83,14 @@ func _build_layer() -> void:
 	box.offset_bottom = -42.0 if compact else -58.0
 	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	box.alignment = BoxContainer.ALIGNMENT_END
-	box.add_theme_constant_override("separation", 3)
+	box.add_theme_constant_override("separation", 8)
 	overlay.add_child(box)
-	honour = TextureRect.new()
-	honour.name = "Honour"
-	honour.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	honour.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(honour)
-	title = StationKit.heading("", 30 if compact else 46)
+	var rule := ColorRect.new()
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rule.custom_minimum_size = Vector2(125 if compact else 198, 2)
+	rule.color = Color(UIStyle.GOLD, 0.78)
+	box.add_child(rule)
+	title = StationKit.heading("", 32 if compact else 48)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(title)
 	sub = UIStyle.label("", 17 if compact else 22, UIStyle.TEXT)
@@ -154,7 +153,6 @@ func _caption(i: int, a: String, b := "") -> void:
 	if shot == i:
 		return
 	shot = i
-	honour.texture = UIStyle.glyph(["boss", "hero", "gladius", "laurel"][i], 30)
 	sub.visible = not b.is_empty()
 	title.text = Loc.t(a)
 	sub.text = Loc.t(b)

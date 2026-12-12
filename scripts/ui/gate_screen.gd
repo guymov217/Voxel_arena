@@ -47,7 +47,7 @@ var previews := true       # the arena and the foes in the cards' views (the tes
 var lead_block := ""       # the host: why the party cannot be led through now (too many in the room)
 var extras: Array = []     # [[text, Callable]]: where else the gate leads (the host: a mode for the room)
 var refresh: Callable      # called twice a second while open (the host: the party's picks)
-var sheet := VBoxContainer.new()
+var sheet: VBoxContainer
 var cards: Array = []      # a Dictionary a card (see _card)
 var world: SubViewport     # the cards' arena and their foes: a world of its own
 var arena: Arena
@@ -85,18 +85,18 @@ static func open(parent: Node, offers_: Array, stage_: int, players_: int, o := 
 	g._build()
 	return g
 
-## What a card says of its fight: the kind's ribbon, its colour, its line, its word in Latin.
+## What a card says of its fight: the kind's ribbon, its line, its word in Latin.
 static func kind_of(o: Dictionary) -> Dictionary:
 	match String(o.get("kind", "ladder")):
 		"crowd":
-			return {"title": "For the crowd", "latin": "PRO POPVLO", "line": "One more of them, and the crowd pays double for it.", "color": Color(0.6, 0.12, 0.08)}
+			return {"title": "For the crowd", "latin": "PRO POPVLO", "line": "One more of them, and the crowd pays double for it."}
 		"boss":
-			return {"title": "A boss's day", "latin": "", "line": "No choosing today: the boss waits for you.", "color": Color(0.4, 0.18, 0.47)}
+			return {"title": "A boss's day", "latin": "", "line": "No choosing today: the boss waits for you."}
 		"other":
 			if GateChoice.beasts(int(o.get("bout", 1))):
-				return {"title": "A beast hunt", "latin": "VENATIO", "line": "Another bout of this stretch of the ladder, against beasts.", "color": Color(0.22, 0.37, 0.16)}
-			return {"title": "Men with blades", "latin": "MVNVS", "line": "Another bout of this stretch of the ladder, against men.", "color": Color(0.29, 0.34, 0.42)}
-	return {"title": "The ladder's bout", "latin": "", "line": "The fight the ladder has set you.", "color": Color(0.5, 0.36, 0.17)}
+				return {"title": "A beast hunt", "latin": "VENATIO", "line": "Another bout of this stretch of the ladder, against beasts."}
+			return {"title": "Men with blades", "latin": "MVNVS", "line": "Another bout of this stretch of the ladder, against men."}
+	return {"title": "The ladder's bout", "latin": "", "line": "The fight the ladder has set you."}
 
 ## A fight's foes as the gate names them (YardPlay.fight_text's F lines).
 static func foe_lines(text: String) -> Array:
@@ -186,7 +186,10 @@ func _build() -> void:
 		_build_world()
 	# Keep the original portrait render targets. Resize the composed page
 	# as one unit so that a tall roster never displaces the action row.
-	var col := sheet
+	# A standalone gate may only be used to stage portraits. Create the
+	# layout here so every sheet is owned by a gate and freed with it.
+	var col := VBoxContainer.new()
+	sheet = col
 	col.name = "GateSheet"
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 10)
@@ -197,12 +200,11 @@ func _build() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 16)
 	col.add_child(head)
-	head.add_child(_mark("vote" if party else ("boss" if boss_day else "gate"), 34))
 	var title := StationKit.heading(Match.Pace.chapter(stage) if not offers.is_empty() and offers[0].get("evolution") == true else Loc.t("The arena gate"), 35)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(title)
-	var back := UIStyle.quiet(UIStyle.button(Loc.t("◀  Back to the yard  (Esc)"), close))
+	var back := UIStyle.quiet(UIStyle.button(Loc.t("◀  Back to the yard  (Esc)").trim_prefix("◀").strip_edges(), close))
 	back.name = "GateBack"
 	back.focus_mode = Control.FOCUS_NONE
 	back.add_theme_font_override("font", UIStyle.body("medium"))
@@ -273,7 +275,7 @@ func _build() -> void:
 		_fill.call_deferred()
 
 func _fit_sheet() -> void:
-	if not sheet.is_inside_tree():
+	if not is_instance_valid(sheet) or not sheet.is_inside_tree():
 		return
 	var room := size if size.x > 0 and size.y > 0 else get_viewport_rect().size
 	var need := sheet.get_combined_minimum_size().max(Vector2.ONE)
@@ -281,13 +283,6 @@ func _fit_sheet() -> void:
 	sheet.size = need
 	sheet.scale = Vector2.ONE * factor
 	sheet.position = ((room - need * factor) * 0.5).round()
-
-static func _mark(key: String, px: int) -> TextureRect:
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph(key, px)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return icon
 
 static func _gap(h: float) -> Control:
 	var g := Control.new()
@@ -341,7 +336,7 @@ static func _keycap(text: String) -> PanelContainer:
 # ---------- A card ----------
 
 ## A card: {panel, svc, vp, cam, fill, deg, dir, spot, centre, box, dist, near, look, look_to,
-## turn, hover, chips, go, color, offer, specs, foes}.
+## turn, hover, chips, go, offer, specs, foes}.
 func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var k := kind_of(o)
 	if o.get("ring_offer", false):
@@ -380,8 +375,8 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	var rib := PanelContainer.new()
 	rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var rs := StyleBoxFlat.new()
-	rs.bg_color = (k.color as Color).darkened(0.55)
-	rs.border_color = (k.color as Color).lightened(0.32)
+	rs.bg_color = Color("4a2119") if single or crowd else Color("2d2115")
+	rs.border_color = UIStyle.BRONZE_DARK
 	rs.border_width_bottom = 2
 	rs.corner_radius_top_left = 8
 	rs.corner_radius_top_right = 8
@@ -430,7 +425,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	vp.msaa_3d = Viewport.MSAA_4X
 	svc.add_child(vp)
 	var c := {"panel": panel, "svc": svc, "vp": vp, "near": 0.0, "hover": false, "turn": 0.0, "look": Vector2.ZERO, "look_to": Vector2.ZERO,
-		"color": k.color, "offer": o, "specs": specs, "foes": [], "dist": 4.4, "box": AABB(Vector3(-0.5, 0, -0.4), Vector3(1.0, 1.9, 0.8))}
+		"offer": o, "specs": specs, "foes": [], "dist": 4.4, "box": AABB(Vector3(-0.5, 0, -0.4), Vector3(1.0, 1.9, 0.8))}
 	_spot(c, i)
 	if world:
 		var portrait_map := PortraitStage.for_offer(o)
@@ -538,7 +533,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		lat.text = String(k.latin)
 		lat.add_theme_font_override("font", UIStyle.serif(5, 700))
 		lat.add_theme_font_size_override("font_size", 12)
-		lat.add_theme_color_override("font_color", (k.color as Color).lightened(0.55))
+		lat.add_theme_color_override("font_color", UIStyle.BRONZE)
 		info.add_child(lat)
 	var fl := UIStyle.label(" · ".join(foes), 30 if single else 21, UIStyle.TEXT)
 	fl.name = "Opponents"
@@ -556,7 +551,6 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 			var next := HBoxContainer.new()
 			next.name = "NextCheckpoint"
 			next.add_theme_constant_override("separation", 10)
-			next.add_child(_mark("save", 22))
 			var label := UIStyle.label(Loc.t("Next checkpoint · bout %d") % int(checkpoint), 18, UIStyle.GOLD)
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			next.add_child(label)
@@ -579,7 +573,6 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	pl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pay_row.add_child(pl)
-	pay_row.add_child(_mark("coin", 20))
 	var pv := Label.new()
 	pv.text = Loc.t("%d denarii") % Body.bout_pay(stage, crowd)
 	pv.add_theme_font_override("font", UIStyle.serif(2, 700))
@@ -609,7 +602,6 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	info.add_child(chips)
 	var go := UIStyle.button("", func(): _press(i), true)
 	go.name = "GateAction%d" % i
-	go.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	go.focus_mode = Control.FOCUS_NONE
 	go.custom_minimum_size = Vector2(0, 44)
@@ -810,6 +802,8 @@ func _build_world() -> void:
 ## The foes, built a card after another (the one come forward first), a part a frame (staged:
 ## opening the gate is no stop of the game), each set down in his card's place in the arena.
 func _fill() -> void:
+	if done or not is_inside_tree():
+		return
 	var order := range(cards.size())
 	order.erase(at)
 	order.push_front(at)
@@ -1176,11 +1170,11 @@ func _style(j: int, tween := true) -> void:
 	var lit: bool = j == at
 	var b := StyleBoxFlat.new()
 	b.bg_color = Color(0.088, 0.065, 0.047, 0.98) if lit else Color(0.07, 0.052, 0.038, 0.97)
-	b.border_color = UIStyle.GOLD_LIGHT if lit else (c.color as Color)
+	b.border_color = UIStyle.GOLD_LIGHT if lit else (UIStyle.GOLD if mine == j else UIStyle.BRONZE_DARK)
 	b.set_border_width_all(3 if lit else 2)
 	b.set_corner_radius_all(5)
-	b.shadow_color = Color(1.0, 0.76, 0.36, 0.32) if lit else Color(0, 0, 0, 0.55)
-	b.shadow_size = 13 if lit else 6
+	b.shadow_color = Color(0, 0, 0, 0.55)
+	b.shadow_size = 8 if lit else 4
 	var p: PanelContainer = c.panel
 	p.add_theme_stylebox_override("panel", b)
 	p.z_index = 1 if lit else 0
@@ -1190,7 +1184,6 @@ func _style(j: int, tween := true) -> void:
 			go.text = Loc.t("Your pick") if j == mine else Loc.t("Pick this fight")
 		else:
 			go.text = Loc.t("Fight")
-		go.icon = UIStyle.glyph(("check" if j == mine else "vote") if party and not host else "arrow", 20)
 		go.modulate.a = 1.0 if lit or (party and j == mine) else 0.73
 	var s := 1.03 if lit else 0.975
 	var v := 1.0 if lit else 0.78

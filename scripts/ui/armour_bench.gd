@@ -46,13 +46,13 @@ func setup() -> void:
 	add_child(left)
 	stage = Stats.fitting(wear)
 	add_child(stage)
-	stage.frame.size_flags_stretch_ratio = 9.0
+	stage.frame.size_flags_stretch_ratio = 12.0
 	stage.frame.custom_minimum_size.y = 128.0 if compact else 220.0
 	left.add_child(stage.frame)
 	detail_card = StationKit.card(UIStyle.BRONZE_DARK, 1, 12, 8)
 	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_card.size_flags_stretch_ratio = 7.0
-	detail_card.custom_minimum_size.y = 145.0 if compact else 185.0
+	detail_card.size_flags_stretch_ratio = 5.0
+	detail_card.custom_minimum_size.y = 160.0 if compact else 198.0
 	left.add_child(detail_card)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -66,7 +66,7 @@ func setup() -> void:
 	right.add_child(sc)
 	controls = VBoxContainer.new()
 	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	controls.add_theme_constant_override("separation", 10 if compact else 16)
+	controls.add_theme_constant_override("separation", 12 if compact else 19)
 	sc.add_child(controls)
 	impact = VBoxContainer.new()
 	right.add_child(impact)
@@ -104,7 +104,13 @@ func _changed(first := false) -> void:
 func _group(title: String) -> VBoxContainer:
 	var g := VBoxContainer.new()
 	g.add_theme_constant_override("separation", 6 if compact else 10)
-	g.add_child(StationKit.kicker(title, UIStyle.GOLD, 14 if compact else 17))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	head.add_child(StationKit.kicker(title, UIStyle.GOLD, 14 if compact else 17))
+	var rule := HSeparator.new()
+	rule.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(rule)
+	g.add_child(head)
 	controls.add_child(g)
 	return g
 
@@ -114,32 +120,17 @@ func _controls() -> void:
 	var wk: Array = []
 	for k in Armory.REGIONS.keys():
 		wk.append([k, Armory.REGIONS[k].label, ""])
-	var places := StationKit.pills(wk, String(b.region), func(id: String):
+	var places := Stats.choices(wk, String(b.region), func(id: String):
 		b.region = id
 		_redo(), compact)
-	var icons := ["helmet", "steelLorica", "pauldrons", "vambraces", "cuisses", "steelGreaves"]
-	for button: Button in places.get_children():
-		button.icon = Stats.Art.texture(icons[button.get_index()])
-		button.add_theme_constant_override("icon_max_width", 20 if compact else 28)
-		StationKit.shrink(button, 14 if compact else 17, 8, 6)
 	where.add_child(places)
 	var mat := _group("Material")
 	var mk: Array = []
 	for k in Armory.BENCH_MATS:
 		mk.append([k, String(k).capitalize(), ""])
-	var metals := StationKit.pills(mk, String(b.mat), func(id: String):
+	var metals := Stats.choices(mk, String(b.mat), func(id: String):
 		b.mat = id
 		_redo(), compact)
-	for button: Button in metals.get_children():
-		var material: Dictionary = Data.material(Armory.BENCH_MATS[button.get_index()])
-		var tint := Color.hex(int(material.color) << 8 | 0xff)
-		var swatch := GradientTexture2D.new()
-		swatch.width = 16 if compact else 22
-		swatch.height = swatch.width
-		swatch.gradient = Gradient.new()
-		swatch.gradient.colors = PackedColorArray([tint.lightened(0.42), tint, tint.darkened(0.38)])
-		button.icon = swatch
-		StationKit.shrink(button, 14 if compact else 17, 8, 6)
 	mat.add_child(metals)
 	var covers := _group("Covers")
 	for sl_def in [["From", "y0"], ["To", "y1"]]:
@@ -227,19 +218,12 @@ func _detail(def: Dictionary, id: String, quote: Dictionary) -> void:
 	outer.add_child(sc)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 3 if compact else 5)
 	sc.add_child(col)
-	var card := HBoxContainer.new()
-	card.add_theme_constant_override("separation", 12)
-	col.add_child(card)
-	card.add_child(Stats.icon(id, 48 if compact else 72))
-	var facts := VBoxContainer.new()
-	facts.size_flags_horizontal = SIZE_EXPAND_FILL
-	card.add_child(facts)
-	drawing_name = StationKit.heading(String(def.name), 19 if compact else 25)
-	facts.add_child(drawing_name)
-	facts.add_child(UIStyle.label(Stats.details(id, wear), 14 if compact else 17, UIStyle.GOLD))
-	facts.add_child(UIStyle.label(Stats.protection(id), 14 if compact else 17, UIStyle.TEXT))
+	drawing_name = StationKit.heading(String(def.name), 22 if compact else 28)
+	col.add_child(drawing_name)
+	col.add_child(UIStyle.label(Stats.details(id, wear), 14 if compact else 17, UIStyle.GOLD))
+	col.add_child(UIStyle.label(Stats.protection(id), 14 if compact else 17, UIStyle.TEXT))
 	var price := Armory.design_price(def)
 	var after: Array = quote.get("worn", worn)
 	_empty(impact)

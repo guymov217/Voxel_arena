@@ -4,53 +4,12 @@ const Standard := preload("res://scripts/ui/skill_standard.gd")
 const Skills = preload("res://scripts/game/evolution_skills.gd")
 const Runtime = preload("res://scripts/game/evolution_skill_runtime.gd")
 
-# Bronze-bound shield, crossed blades, a double axe and a horned skull.
-# One square per voxel, with a shared ivory edge and bronze fittings.
-const CRESTS := {
-	"guard": ["84bcea",
-		"......g......", "....ggigg....", "..ggiibbigg..", "ggibbbbbbbigg",
-		"gibbbiibbbbdg", "gibbbgibbbbdg", "gibggggggbbdg", "gibbbgibbbbdg",
-		".gibbgibbbdg.", ".gibbgibbbdg.", "..gibgibbdg..", "...gigibdg...",
-		"....giggg....", ".....ggg.....", "......g......"],
-	"duelist": ["7adac8",
-		"i...........i", "ii.........ii", "ibi.......ibi", ".ibi.....ibi.",
-		"..ibi...ibi..", "...ibi.ibi...", "....ibibi....", ".....ibi.....",
-		"...gibibig...", "...gg...gg...", "..bggg.gggb..", ".b...g.g...b.",
-		"gg.........gg", "g...........g", "............."],
-	"berserker": ["ef7756",
-		"......g......", "..i..gig..i..", ".ib...g...bi.", ".ibb..g..bbi.",
-		"ibbbbgggbbbbi", "ibbbbgggbbbbi", "ibbbbgigbbbbi", "ibbbdgigdbbbi",
-		".ibd..g..dbi.", ".id...g...di.", "..d...g...d..", "......d......",
-		"......g......", ".....ggg.....", "......g......"],
-	"hunter": ["b0cc71",
-		"g...........g", "gg.........gg", "ig.........gi", "igg..iii..ggi",
-		".iggiibbbggi.", "..iiibbbbbd..", ".iibbbbbbbbd.", ".ibddbbbddbd.",
-		".ib...b...bd.", "..bd.dbd.db..", "...bbdddbb...", "...ibb.bbd...",
-		"...ib...bd...", "...i.....d...", "............."],
-}
 const FAMILY_HINTS := {
 	"guard": "Blocking and stamina",
 	"duelist": "Footwork and precise hits",
 	"berserker": "Low health and finishing blows",
 	"hunter": "Boss openings and weak points",
 }
-static var _icons := {}
-
-static func _icon(family: String) -> Texture2D:
-	if _icons.has(family):
-		return _icons[family]
-	var pattern: Array = CRESTS[family]
-	var tint := Color(pattern[0])
-	var inks := {"i": Color("fff1ca"), "b": tint, "d": tint.darkened(0.44), "g": UIStyle.GOLD}
-	var image := Image.create(45, 45, false, Image.FORMAT_RGBA8)
-	for y in 15:
-		var line: String = pattern[y + 1]
-		for x in line.length():
-			if inks.has(line[x]):
-				image.fill_rect(Rect2i((x + 1) * 3, y * 3, 3, 3), inks[line[x]])
-	_icons[family] = ImageTexture.create_from_image(image)
-	return _icons[family]
-
 static func _has_shield(menu) -> bool:
 	if not menu.in_yard() or not menu.match_.me or not is_instance_valid(menu.match_.me.f):
 		return false
@@ -81,14 +40,11 @@ static func _center(parent: Control, text: String, px: int, ink := UIStyle.TEXT,
 		label.add_theme_font_override("font", font)
 	return label
 
-static func _link(b: Button, image: String, compact: bool) -> void:
+static func _link(b: Button, compact: bool) -> void:
 	UIStyle.quiet(b)
-	b.icon = UIStyle.glyph(image, 20 if compact else 26)
 	b.add_theme_font_override("font", UIStyle.body("medium"))
 	b.add_theme_font_size_override("font_size", 17 if compact else 22)
-	b.add_theme_constant_override("h_separation", 12)
 	b.add_theme_color_override("font_color", Color("e4d7c2"))
-	b.add_theme_color_override("icon_normal_color", Color.WHITE)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
@@ -124,10 +80,6 @@ static func build(menu, v: VBoxContainer) -> void:
 
 	var header := _row(v, 8)
 	header.custom_minimum_size.y = 0 if compact else 58
-	var mark := TextureRect.new()
-	mark.texture = UIStyle.glyph("shield", 23 if compact else 32)
-	mark.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	header.add_child(mark)
 	var title := _text(header, Loc.t("Combat skills"), 20 if compact else 27, Color("ffecc7"))
 	title.add_theme_font_override("font", UIStyle.serif(2))
 	title.custom_minimum_size.x = minf(width * 0.3, 312)
@@ -140,7 +92,7 @@ static func build(menu, v: VBoxContainer) -> void:
 	header.add_child(nav)
 	if menu._can_evo_lesson():
 		var lesson := StationKit.button(Loc.t("Try the yard lesson"), menu._start_evo_lesson)
-		_link(lesson, "book", compact)
+		_link(lesson, compact)
 		nav.add_child(lesson)
 	var scroll := ScrollContainer.new()
 	scroll.name = "CoachScroll"
@@ -168,7 +120,7 @@ static func build(menu, v: VBoxContainer) -> void:
 	var actions := _row(foot, 12)
 	leave.reparent(actions)
 	leave.text = Loc.t("Choose later" if pending else "Return to the yard")
-	_link(leave, "exit", compact)
+	_link(leave, compact)
 	actions.add_child(StationKit.spacer())
 	var confirm := HBoxContainer.new()
 	confirm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -176,7 +128,9 @@ static func build(menu, v: VBoxContainer) -> void:
 	var section := {}
 	var tabs := {}
 	if pending:
-		section.Reward = _page(pages, 6 if compact else 10)
+		section.Reward = _page(pages, 10 if compact else 20)
+		section.Reward.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		section.Reward.alignment = BoxContainer.ALIGNMENT_CENTER
 		_offer(section.Reward, personal, session, shield, confirm, compact)
 	var intro := Loc.t("Defeat a boss and choose one reward. Equipped skills trigger automatically in campaign fights.")
 	if library:
@@ -193,10 +147,7 @@ static func build(menu, v: VBoxContainer) -> void:
 	_style_choices(section.Preference, personal, session)
 	# Keep the route visible while reading a reward or inspecting the loadout.
 	# Small screens use the page heading in place of the current tab.
-	var marks := {"Reward":"laurel", "Collection":"book", "Preference":"settings"}
 	var show_page := func(key: String):
-		mark.texture = UIStyle.glyph(marks[key], 23 if compact else 32)
-		mark.name = "CoachRoute"
 		for name in section:
 			section[name].visible = name == key
 			if tabs.has(name):
@@ -220,7 +171,7 @@ static func build(menu, v: VBoxContainer) -> void:
 			tab.name = "Coach" + key
 			tab.set_meta("key", tab.name)
 			tab.toggle_mode = true
-			_link(tab, marks[key], compact)
+			_link(tab, compact)
 			nav.add_child(tab)
 			tabs[key] = tab
 	show_page.call(section.keys()[0])
@@ -253,10 +204,7 @@ static func _summary(v: VBoxContainer, personal: Dictionary, shield: bool, compa
 		elif slots == 0:
 			details.append(Loc.t("Slots unlock at your first, second, and fourth boss wins."))
 	if not details.is_empty():
-		var diamond := _text(line, "◆", 12, UIStyle.GOLD)
-		diamond.autowrap_mode = TextServer.AUTOWRAP_OFF
-		diamond.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		diamond.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.add_child(VSeparator.new())
 		var note := _text(line, "   ·   ".join(details), 16 if compact else 21, Color("d8c9b3"))
 		# Center the pair when it fits. Otherwise let the row allocate the
 		# remaining width, so reflowing translated text never widens the panel.
@@ -289,7 +237,7 @@ static func _style_choices(body: VBoxContainer, personal: Dictionary, session) -
 	for style in Skills.STYLES:
 		var selected: bool = style == personal.style
 		var title := Loc.t(String(Skills.STYLES[style]))
-		var b := Standard.new(style, true)
+		var b := Standard.new(true)
 		b.button_group = group
 		b.button_pressed = selected
 		b.pressed.connect(func(): session.request("style", {"id": style}))
@@ -299,17 +247,8 @@ static func _style_choices(body: VBoxContainer, personal: Dictionary, session) -
 		b.accessibility_description = Loc.t(FAMILY_HINTS[style])
 		b.body.alignment = BoxContainer.ALIGNMENT_CENTER
 		b.body.add_theme_constant_override("separation", 7 if compact else 12)
-		var crest := TextureRect.new()
-		crest.texture = _icon(style)
-		crest.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		crest.custom_minimum_size.y = 60 if compact else 88
-		b.body.add_child(crest)
-		_center(b.body, title, 21 if compact else 25, Color("fff0d6"), UIStyle.serif(0))
-		var rule := Ornament.new("rule", Vector2(122, 12))
-		rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		b.body.add_child(rule)
-		_center(b.body, b.accessibility_description, 17 if compact else 21)
+		_center(b.body, title, 21 if compact else 27, UIStyle.GOLD_LIGHT if selected else UIStyle.TEXT, UIStyle.serif(0))
+		_center(b.body, b.accessibility_description, 17 if compact else 21, UIStyle.MUTED)
 		row.add_child(b)
 	if not personal.style.is_empty():
 		var clear := UIStyle.button("No preference", func(): session.request("style", {"id": ""}))
@@ -325,17 +264,14 @@ static func _replacement(equipped: Array, change: Callable, reward := false) -> 
 	pick.focus_mode = Control.FOCUS_ALL
 	pick.text = Loc.t("Choose" if reward else "Equip") + "…"
 	pick.tooltip_text = Loc.t("Choose a skill to replace")
-	pick.icon = UIStyle.glyph("swap", 18)
-	pick.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var popup := pick.get_popup()
 	if reward:
 		pick.add_theme_stylebox_override("normal", StationKit.plate(UIStyle.GOLD, 2, 12, 8, UIStyle.RED))
-		popup.add_icon_item(UIStyle.glyph("save", 20), Loc.t("Save for later"))
+		popup.add_item(Loc.t("Save for later"))
 		popup.set_item_metadata(0, "")
 	for id in equipped:
 		var caption := Loc.t("Replace %s") % Loc.t(String(Skills.SKILLS[id][1]))
-		popup.add_icon_item(_icon(Skills.SKILLS[id][0]), caption)
-		popup.set_item_icon_max_width(popup.item_count - 1, 24)
+		popup.add_item(caption)
 		popup.set_item_tooltip(popup.item_count - 1, Loc.t("Choose a skill to replace"))
 		popup.set_item_metadata(popup.item_count - 1, id)
 	popup.index_pressed.connect(func(index: int): change.call(String(popup.get_item_metadata(index))))
@@ -359,7 +295,7 @@ static func _cards(parent: Control, count := 3) -> GridContainer:
 static func _card(grid: GridContainer, id: String, level: int, shield: bool, action: Button, status := "") -> void:
 	var skill := Skills.SKILLS.has(id)
 	var family := String(Skills.SKILLS[id][0]) if skill else ""
-	var tint := Color(CRESTS[family][0]) if skill else UIStyle.GOLD
+	var tint := UIStyle.GOLD
 	var card := StationKit.card(tint.darkened(0.36), 1, 17, 5, StationKit.CARD_BG.lerp(tint, 0.055))
 	card.name = "Skill_" + id
 	var active_slot := status == "Equipped"
@@ -375,21 +311,15 @@ static func _card(grid: GridContainer, id: String, level: int, shield: bool, act
 	card.add_child(column)
 	var action_parent: Container = column
 	if skill:
-		var head := _row(column, 10)
-		var crest := TextureRect.new()
-		crest.texture = _icon(family)
-		crest.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		crest.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		head.add_child(crest)
 		var nameplate := VBoxContainer.new()
 		nameplate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nameplate.add_theme_constant_override("separation", 0)
-		head.add_child(nameplate)
+		column.add_child(nameplate)
 		var family_line := _row(nameplate, 8)
 		_text(family_line, Loc.t(Skills.STYLES[family]).to_upper(), 17, tint)
 		if status != "":
 			var active := status == "Equipped" and not _inactive(id, shield)
-			var marker := _text(family_line, Loc.t(status), 18, Color("b6d586") if active else (StationKit.BAD if active_slot else UIStyle.MUTED))
+			var marker := _text(family_line, Loc.t(status), 18, UIStyle.GOLD_LIGHT if active else (StationKit.BAD if active_slot else UIStyle.MUTED))
 			marker.name = "SkillStatus"
 			marker.size_flags_stretch_ratio = 0.7
 			marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -433,7 +363,8 @@ static func _standard(id: String, rank: int, shield: bool, compact: bool) -> But
 	var skill := Skills.SKILLS.has(id)
 	var family := String(Skills.SKILLS[id][0]) if skill else id
 	var level := mini(rank, 2)
-	var card := Standard.new(family, compact)
+	var card := Standard.new(compact)
+	card.body.alignment = BoxContainer.ALIGNMENT_CENTER
 	card.name = "Reward_" + id
 	card.set_meta("key", "reward:" + id)
 	var name := Loc.t(String(Skills.SKILLS[id][1] if skill else Skills.FINISHES[id]))
@@ -445,26 +376,17 @@ static func _standard(id: String, rank: int, shield: bool, compact: bool) -> But
 	card.disabled = rank > 2
 	if card.disabled:
 		card.modulate = Color(0.75, 0.75, 0.75, 0.6)
-	var crest := TextureRect.new()
-	var px := 60 if compact else 90
-	crest.texture = _icon(family) if skill else UIStyle.glyph("trophy", px)
-	if not skill:
-		crest.self_modulate = {"bronze": Color("de985e"), "silver": Color("bacfe8"), "gold": Color("ffdc78")}[id]
-	crest.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	crest.custom_minimum_size = Vector2(px, px)
-	crest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	card.body.add_child(crest)
 	var caption := Loc.t("%s · rank %s") % [Loc.t(Skills.STYLES[family]), "I" if level == 1 else "II"] if skill else Loc.t("The trophy wall")
 	var micro := _center(card.body, caption.to_upper(), 14 if compact else 17, Color("f4d9aa"), _spaced(compact))
 	micro.add_theme_constant_override("line_spacing", 0)
-	_center(card.body, name, 23 if compact else 31, Color("fff0d6"), UIStyle.serif(0))
-	var rule := Ornament.new("rule", Vector2(130, 14) if compact else Vector2(216, 20))
+	_center(card.body, name, 25 if compact else 34, Color("fff0d6"), UIStyle.serif(0))
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(94 if compact else 146, 1)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	rule.color = Color("d9af68")
+	rule.color = Color(UIStyle.GOLD, 0.48)
 	card.body.add_child(rule)
 	if skill:
-		_center(card.body, Loc.t(BENEFITS[id]) % Skills.value(id, level), 21 if compact else 28, Color("f1c079"), UIStyle.body("bold"))
+		_center(card.body, Loc.t(BENEFITS[id]) % Skills.value(id, level), 23 if compact else 32, Color("f1c079"), UIStyle.body("bold"))
 	_center(card.body, effect, 17 if compact else 22)
 	if not warning.is_empty():
 		_center(card.body, warning, 16 if compact else 19, Color("ffbd92"), UIStyle.body("bold"))
@@ -489,9 +411,6 @@ static func _confirm(host: Container, id: String, receipt: Dictionary, personal:
 		action = UIStyle.button(caption, choose.bind(""), true)
 	action.name = "RewardConfirm"
 	action.set_meta("key", "confirm:" + id)
-	action.icon = UIStyle.glyph("swap" if action is MenuButton else "check", 19 if compact else 25)
-	action.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	action.add_theme_constant_override("h_separation", 15)
 	action.custom_minimum_size = Vector2(270, 46) if compact else Vector2(316, 64)
 	action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	StationKit.shrink(action, 16 if compact else 22, 15, 6)
@@ -502,7 +421,7 @@ static func _offer(body: VBoxContainer, personal: Dictionary, session, shield: b
 	var receipt: Dictionary = personal.pending[0]
 	var bout: Dictionary = Ladder.bout(int(receipt.bout))
 	var boss_title := Ladder.foe_name(bout.get("foes", []))
-	var line := boss_title + "   ◆   " + Loc.t("Boss reward")
+	var line := boss_title + "   ·   " + Loc.t("Boss reward")
 	if personal.pending.size() > 1:
 		line += "   ·   " + Loc.t("%d pending. You can return to the coach when you are ready.") % personal.pending.size()
 	_center(body, line.to_upper(), 15 if compact else 18, Color("edc384"), _spaced(compact))

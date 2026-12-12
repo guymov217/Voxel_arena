@@ -4,9 +4,6 @@ extends Control
 
 const Page := preload("res://scripts/ui/menu_page.gd")
 const Stats := preload("res://scripts/ui/armour_stats.gd")
-const GROUND_MARK := {"colosseum": "arena", "temple": "temple", "hippodrome": "hippodrome",
-	"twilight_forest": "twilight_forest", "marsh": "marsh", "lava_cave": "lava_cave",
-	"frozen_lake": "frozen_lake", "dragon_lair": "dragon_lair"}
 const TIPS := {
 	"colosseum": "Open sand. No arena hazards.",
 	"temple": "Step off the gold when it starts to glow.",
@@ -138,30 +135,20 @@ static func _small(words: String) -> Label:
 	font.spacing_glyph = 3
 	return _text(Label.new(), Loc.t(words).to_upper(), font, 19, GOLD)
 
-static func _link(words: String, callback: Callable, symbol := "") -> Button:
+static func _link(words: String, callback: Callable) -> Button:
 	var b := UIStyle.quiet(UIStyle.button(words, callback))
 	b.add_theme_font_override("font", UIStyle.body("medium"))
 	b.add_theme_font_size_override("font_size", 23)
 	b.custom_minimum_size.y = 44
 	b.size_flags_vertical = SIZE_SHRINK_CENTER
-	if symbol != "":
-		b.icon = UIStyle.glyph(symbol, 26)
-		b.add_theme_constant_override("h_separation", 13)
 	return b
 
 func _header(column: Control) -> void:
 	var row := _row(column, 15)
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph("training", 28)
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	row.add_child(icon)
 	row.add_child(_text(Label.new(), "Training", UIStyle.serif(2, 600), 27))
 	row.add_child(StationKit.spacer())
-	row.add_child(_link("Tutorial", menu._tutorial, "scroll"))
-	var dot := TextureRect.new()
-	dot.texture = UIStyle._icon("diamond", 12)
-	dot.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	row.add_child(dot)
+	row.add_child(_link("Tutorial", menu._tutorial))
+	row.add_child(VSeparator.new())
 	var esc := _text(Label.new(), "ESC", UIStyle.body("bold"), 18, GOLD)
 	esc.add_theme_stylebox_override("normal", StationKit.plate(Color("#b39568a8"), 1, 4, 3, Color("#18120e8a")))
 	esc.custom_minimum_size.x = 50
@@ -224,16 +211,6 @@ func _cards(column: Control) -> void:
 		photo.offset_bottom = -49
 		var folder := "courts" if id in ["twilight_forest", "frozen_lake", "dragon_lair"] else "training"
 		photo.texture = Arena.load_texture("res://art/%s/%s.jpg" % [folder, id])
-		var badge := PanelContainer.new()
-		badge.name = "ArenaBadge"
-		badge.mouse_filter = MOUSE_FILTER_IGNORE
-		badge.add_theme_stylebox_override("panel", StationKit.plate(Color("#92734788"), 1, 4, 3, Color("#130f0bdb")))
-		card.add_child(badge)
-		badge.position = Vector2(8, 8)
-		var mark := TextureRect.new()
-		mark.texture = UIStyle.glyph(GROUND_MARK.get(id, "arena"), 21)
-		mark.mouse_filter = MOUSE_FILTER_IGNORE
-		badge.add_child(mark)
 		var caption := _text(Label.new(), card.accessibility_name.trim_prefix("The "), UIStyle.body("medium"), 21)
 		caption.name = "Caption"
 		_fill(card, caption)
@@ -244,13 +221,6 @@ func _cards(column: Control) -> void:
 		caption.add_theme_constant_override("line_spacing", -3)
 		if caption.get_theme_font("font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x > 150:
 			caption.add_theme_font_size_override("font_size", 17)
-		var marker := TextureRect.new()
-		marker.name = "Marker"
-		marker.texture = UIStyle._icon("diamond", 24)
-		marker.mouse_filter = MOUSE_FILTER_IGNORE
-		card.add_child(marker)
-		marker.set_anchors_and_offsets_preset(PRESET_CENTER_TOP, PRESET_MODE_MINSIZE)
-		marker.position.y = -12
 		card.pressed.connect(_choose.bind(cards.size()))
 		card.mouse_entered.connect(func(): photo.modulate.a = 1.0)
 		card.mouse_exited.connect(func(): photo.modulate.a = 1.0 if card.button_pressed else 0.82)
@@ -272,8 +242,8 @@ func _select(i: int) -> void:
 	for card in cards:
 		var active := card == cards[i]
 		card.set_pressed_no_signal(active)
-		card.get_node("Marker").visible = active
 		card.get_node("Thumbnail").modulate.a = 1.0 if active else 0.82
+		card.get_node("Caption").add_theme_font_override("font", UIStyle.body("bold" if active else "medium"))
 		card.get_node("Caption").add_theme_color_override("font_color", Color("#ffe3ac") if active else IVORY)
 
 func _pick(parent: Control, label: String, key: String, keys: Array, names: Array, width := 0) -> OptionButton:
@@ -294,15 +264,7 @@ func _pick(parent: Control, label: String, key: String, keys: Array, names: Arra
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		pick.add_theme_stylebox_override(state, StationKit.plate(Color("#8f734c") if state == "normal" else GOLD, 1, 11, 2, Color("#1d1814")))
 	for i in names.size():
-		var mark := ""
-		match key:
-			"arena": mark = GROUND_MARK.get(keys[i], "arena")
-			"difficulty": mark = ["easy", "medium", "hard", "extreme"][i]
-			"behaviour": mark = ["hero", "shield", "dummy", "walking"][i]
-		if mark.is_empty():
-			pick.add_item(Loc.t(String(names[i])))
-		else:
-			pick.add_icon_item(UIStyle.glyph(mark, 21), Loc.t(String(names[i])))
+		pick.add_item(Loc.t(String(names[i])))
 	pick.get_popup().add_theme_constant_override("v_separation", 11)
 	# Numeric counts arrive as floats from JSON.
 	var at := keys.find(training.get(key))
@@ -341,7 +303,6 @@ func _toolbar(column: Control) -> void:
 	_pick(row, "Difficulty", "difficulty", levels, ["Easy", "Medium", "Hard", "Extreme"], 165)
 	equipment.name = "TrainingEquipment"
 	equipment.accessibility_name = Loc.t("Equipment")
-	equipment.icon = UIStyle.glyph("bag", 30)
 	equipment.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	equipment.custom_minimum_size = Vector2(245, 62)
 	equipment.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -350,7 +311,7 @@ func _toolbar(column: Control) -> void:
 	row.add_child(equipment)
 	var lines := VBoxContainer.new()
 	_fill(equipment, lines)
-	lines.offset_left = 56
+	lines.offset_left = 17
 	lines.offset_right = -8
 	lines.alignment = BoxContainer.ALIGNMENT_CENTER
 	lines.add_theme_constant_override("separation", 0)
@@ -358,15 +319,12 @@ func _toolbar(column: Control) -> void:
 	summary.clip_text = true
 	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lines.add_child(_text(summary, "", UIStyle.body("medium"), 17, GOLD))
-	options = _link("Options", _show_settings, "settings")
+	options = _link("Options", _show_settings)
 	options.name = "TrainingOptions"
 	row.add_child(options)
 	row.add_child(StationKit.spacer())
 	var start := UIStyle.button("Start training", menu._start_training, true)
 	start.custom_minimum_size = Vector2(305, 65)
-	start.icon = UIStyle.glyph("arrow", 24)
-	start.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	start.add_theme_constant_override("h_separation", 16)
 	start.add_theme_font_size_override("font_size", 22)
 	row.add_child(start)
 
@@ -381,10 +339,6 @@ func _panel(key: String, words: String, width: int) -> PanelContainer:
 	frame.grow_vertical = GROW_DIRECTION_BOTH
 	var column := _column(frame, 20)
 	var row := _row(column, 16)
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph("bag" if key == "equipment" else "settings", 35)
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	row.add_child(icon)
 	row.add_child(_text(Label.new(), words, UIStyle.serif(1), 34))
 	row.add_child(StationKit.spacer())
 	var close := UIStyle.button("Done", _close, true)
@@ -410,7 +364,6 @@ func _check(column: Control, key: String, words: String) -> void:
 	var option := CheckBox.new()
 	option.name = "Check_" + key
 	option.text = words
-	option.icon = UIStyle.glyph("heart" if key == "immortal" else "refresh", 22)
 	option.button_pressed = training[key]
 	option.toggled.connect(func(on): training[key] = on)
 	option.add_theme_font_size_override("font_size", 23)
@@ -461,22 +414,22 @@ func _gear() -> void:
 	off.set_item_disabled(off.item_count - 1, built_off.is_empty())
 	main.item_selected.connect(func(_i): _preview("main"))
 	off.item_selected.connect(func(_i): _preview("off"))
-	var fm := _link("Forge main hand", menu._training_forge, "right_hand")
+	var fm := _link("Forge main hand", menu._training_forge)
 	fm.tooltip_text = "Build a weapon for the main hand: free in training"
 	primary.add_child(fm)
-	var fo := _link("Forge off hand", func(): menu._training_forge("L"), "left_hand")
+	var fo := _link("Forge off hand", func(): menu._training_forge("L"))
 	fo.tooltip_text = "Build a weapon for the off hand: free in training"
 	secondary.add_child(fo)
 	for button in [fm, fo]:
 		button.add_theme_font_size_override("font_size", 20)
-	left.add_child(_link("Weapons from My designs", func(): menu.show_screen("training_designs"), "library"))
+	left.add_child(_link("Weapons from My designs", func(): menu.show_screen("training_designs")))
 	left.add_child(HSeparator.new())
 	var armour := Armory.sanitize(training.get("armor", []))
 	var mass := 0.0
 	for id in armour:
 		mass += Armory.kg(id)
 	left.add_child(UIStyle.label((Loc.t("Armour: %d pieces · %.1f kg") % [armour.size(), mass]) if not armour.is_empty() else "Armour: none", 21))
-	left.add_child(_link("Armour (free in training)", func(): menu.show_screen("training_armour"), "armour"))
+	left.add_child(_link("Armour (free in training)", func(): menu.show_screen("training_armour")))
 	burden.name = "TrainingBurden"
 	burden.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_text(burden, "", UIStyle.body("medium"), 18, GOLD)
@@ -500,7 +453,7 @@ func _summary() -> void:
 	equipment.accessibility_description = equipment.tooltip_text
 
 func _show_gear() -> void:
-	# The 3D item previews are an expense only when the bag is actually opened.
+	# Defer weapon previews until this sheet is opened.
 	if bag.get_child_count() == 0:
 		_preview("main")
 		_preview("off")

@@ -16,7 +16,6 @@ var _camera: Camera3D
 var _diagram := Control.new()
 var _heading: Label
 var _counter: Label
-var _icon := TextureRect.new()
 var _next: Button
 var _tip: Label
 var _started: int
@@ -35,14 +34,12 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 14)
 	add_child(head)
-	_icon.name = "LessonIcon"
-	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(_icon)
 	var title := StationKit.heading(Loc.t("Yard lesson"), 27)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	_counter = UIStyle.label("", 20, UIStyle.GOLD)
 	_counter.name = "LessonStep"
+	_counter.add_theme_font_override("font", UIStyle.body("bold"))
 	_counter.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_counter.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(_counter)
@@ -64,7 +61,6 @@ func _ready() -> void:
 	skip.add_theme_font_override("font", UIStyle.body("medium"))
 	_next = UIStyle.button("Next", _advance, true)
 	_next.name = "NextLesson"
-	_next.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for b: Button in [skip, _next]:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -90,8 +86,6 @@ func _show_practice_area() -> void:
 func _show_step(index: int) -> void:
 	_step = index
 	_counter.text = "%d / %d" % [index + 1, STEPS.size()]
-	_icon.texture = UIStyle.glyph(["clock", "shield", "wound"][index], 28)
-	_next.icon = UIStyle.glyph("check" if index + 1 == STEPS.size() else "arrow", 20)
 	_next.text = Loc.t("Return to the yard" if index + 1 == STEPS.size() else "Next")
 	_heading.text = Loc.t(STEPS[index][0])
 	_tip.text = Loc.t(STEPS[index][1])

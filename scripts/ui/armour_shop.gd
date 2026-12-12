@@ -113,13 +113,7 @@ func _pills() -> void:
 			n = ids.filter(func(i): return _region_of(String(i)) == r[0]).size()
 		if n:
 			items.append([r[0], r[1], str(n) if not compact else ""])
-	var tabs := StationKit.pills(items, region, _filter, compact)
-	for tab: Button in tabs.get_children():
-		var key := String(tab.get_meta("key")).trim_prefix("tab:")
-		Stats.Art.decorate(tab, key, 18 if compact else 25)
-		if not compact:
-			StationKit.shrink(tab, 16, 10, 7)
-	pills_host.add_child(tabs)
+	pills_host.add_child(Stats.choices(items, region, _filter, compact))
 
 func _filter(key: String) -> void:
 	region = key
@@ -145,7 +139,7 @@ func _list() -> void:
 	grid.columns = 3 if right_w > 1050 else 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("v_separation", 7 if compact else 10)
 	scroll.add_child(grid)
 	for id in _matches():
 		var tile := _tile(String(id))
@@ -155,38 +149,38 @@ func _list() -> void:
 			scroll.ensure_control_visible.call_deferred(tile)
 	_total()
 
+func _tile_style(id: String, selected: bool) -> StyleBoxFlat:
+	var edge := UIStyle.GOLD if selected else (UIStyle.BRONZE if worn.has(id) else UIStyle.BRONZE_DARK)
+	var bg := Color("#3b2b1d") if selected else StationKit.CARD_BG
+	var box := StationKit.plate(edge, 1, 10 if compact else 15, 5, bg)
+	if selected:
+		box.border_width_left = 4
+	return box
+
 func _tile(id: String) -> Control:
-	var a: Dictionary = Data.armor.get(id, {})
 	var on := worn.has(id)
 	var chosen := id == sel
-	var t := StationKit.card(UIStyle.GOLD if chosen else (UIStyle.BRONZE if on else UIStyle.BRONZE_DARK), 2 if chosen else 1, 8, 8)
-	t.custom_minimum_size = Vector2(0, 92.0 if compact else 112.0)
+	var t := PanelContainer.new()
+	t.add_theme_stylebox_override("panel", _tile_style(id, chosen))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.mouse_filter = Control.MOUSE_FILTER_STOP
-	t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(row)
-	row.add_child(Stats.icon(id, 42 if compact else 66))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	col.add_theme_constant_override("separation", 2)
+	col.add_theme_constant_override("separation", 2 if compact else 6)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(col)
-	var title := Loc.t(String(a.get("name", id)))
-	var nm := UIStyle.label(title, 16 if compact else 20, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
+	t.add_child(col)
+	var title := Loc.t(String(Data.armor[id].name))
+	var nm := UIStyle.label(title, 18 if compact else 23, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
+	nm.name = "PieceName"
 	nm.add_theme_font_override("font", UIStyle.body("bold"))
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(nm)
 	var facts := Stats.details(id, wear)
 	var benefit := Stats.protection(id)
 	for line in [facts, benefit]:
-		var sub := UIStyle.label(line, 13 if compact else 16, UIStyle.MUTED if line == facts else UIStyle.TEXT)
+		var sub := UIStyle.label(line, 14 if compact else 17, UIStyle.MUTED if line == facts else UIStyle.TEXT)
 		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		col.add_child(sub)
-	t.accessibility_name = title + " · " + facts + " · " + benefit
 	var tag: Label
 	if on:
 		var damaged := wear.has(id)
@@ -196,9 +190,11 @@ func _tile(id: String) -> Control:
 		tag = StationKit.price(cost if cost > 0 else -cost, cost <= menu.coins(), 14 if compact else 17)
 		if cost <= 0:
 			tag.text = Loc.t("Swap · %d denarii back") % -cost
-	tag.autowrap_mode = TextServer.AUTOWRAP_OFF
-	tag.clip_text = true
-	tag.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	tag.name = "PriceOrCondition"
+	tag.add_theme_font_override("font", UIStyle.body("bold"))
+	tag.add_theme_font_size_override("font_size", 15 if compact else 19)
+	tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.accessibility_name = " · ".join([title, facts, benefit, tag.text])
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(tag)
 	StationKit.pickable(t, func(): _pick(id), "tile:" + id)
@@ -220,8 +216,7 @@ func _pick(id: String) -> void:
 			continue
 		var tile: PanelContainer = tiles[key]
 		var chosen: bool = key == id
-		var edge := UIStyle.GOLD if chosen else (UIStyle.BRONZE if worn.has(key) else UIStyle.BRONZE_DARK)
-		tile.set_meta("plain", StationKit.plate(edge, 2 if chosen else 1, 8, 8))
+		tile.set_meta("plain", _tile_style(key, chosen))
 		if chosen:
 			tile.set_meta("start", true)
 		else:
@@ -262,12 +257,15 @@ func _detail() -> void:
 	outer.add_child(sc)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 3 if compact else 6)
 	sc.add_child(col)
 	var a: Dictionary = Data.armor.get(sel, {})
 	var on := worn.has(sel)
-	var kick := _region_of(sel)
-	col.add_child(StationKit.kicker(Loc.t(kick) + ("  ·  " + Loc.t("WORN") if on else ""), UIStyle.BRONZE, 12, true))
+	# On short screens the same region and worn state are already on
+	# the selected card. Keep the protection line above the action.
+	if not compact:
+		var kick := _region_of(sel)
+		col.add_child(StationKit.kicker(Loc.t(kick) + ("  ·  " + Loc.t("WORN") if on else ""), UIStyle.BRONZE, 15, true))
 	col.add_child(StationKit.heading(Loc.t(String(a.get("name", sel))), 22 if compact else 26))
 	var where := []
 	for k in Armory.parts_of(sel):

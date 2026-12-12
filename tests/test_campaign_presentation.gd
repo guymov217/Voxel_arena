@@ -15,6 +15,17 @@ func _settle() -> void:
 	for i in 10:
 		await get_tree().process_frame
 
+func test_gate_allocates_its_layout_only_when_shown() -> void:
+	var portrait := GateScreen.new()
+	t.check(portrait.sheet == null, "standalone previews allocate no orphan layout")
+	portrait.free()
+	var view := _view(Vector2i(1067, 600))
+	var gate := GateScreen.open(view, GateChoice.offers(4, 7, []), 4, 1, {"previews": false})
+	var sheet := gate.sheet
+	t.check(sheet.get_parent() == gate, "the displayed gate owns its layout")
+	gate.free()
+	t.check(not is_instance_valid(sheet), "closing the gate frees the layout immediately")
+
 func test_compact_gate_has_a_reachable_action_and_honest_checkpoint() -> void:
 	var view := _view(Vector2i(1067, 600))
 	var bounds := Rect2(Vector2.ZERO, view.size)
@@ -28,6 +39,7 @@ func test_compact_gate_has_a_reachable_action_and_honest_checkpoint() -> void:
 			t.eq(notice.get_child(-1).text, Loc.t("Next checkpoint · bout %d") % int(Data.stage(4).checkpoint), "actual checkpoint")
 		var scene: Control = gate.cards[0].svc
 		var action: Button = gate.cards[0].go
+		t.check(action.icon == null and not gate.find_child("GateBack", true, false).text.contains("◀"), "gate actions are text labels")
 		t.check(bounds.encloses(action.get_global_rect()) and bounds.encloses(scene.get_global_rect()), "both sides fit")
 		t.check(action.get_global_rect().position.x > scene.get_global_rect().end.x, "a solo boss has a separate action column")
 		gate.free()
@@ -67,6 +79,7 @@ func test_settlement_precedes_stats_and_rating_can_change_during_review() -> voi
 	t.check(hard.button_pressed and not fit.button_pressed, "opening details preserves the rating")
 	var award := menu.find_child("Award_dmg", true, false)
 	t.eq(award.find_child("Contribution", true, false).text, "149", "award includes the leader's score")
+	t.check(award.find_children("*", "TextureRect", true, false).is_empty(), "awards use the name and score")
 	t.check(award.find_children("*", "Label", true, false).any(func(l): return l.text == "Titus"), "the award names the correct player")
 	var table: GridContainer = menu.find_child("TeamComparison", true, false)
 	var awards: Control = menu.find_child("TeamAwards", true, false)
@@ -93,6 +106,7 @@ func test_lesson_and_ending_show_progress_and_finish_once() -> void:
 	for step in Lesson.STEPS.size():
 		await _settle()
 		t.eq(lesson.find_child("LessonStep", true, false).text, "%d / 3" % (step + 1), "lesson progress")
+		t.check(button.icon == null and lesson.find_children("*", "TextureRect", true, false).is_empty(), "each lesson has a diagram and text controls")
 		t.check(view.get_visible_rect().encloses(button.get_global_rect()), "next action fits")
 		button.pressed.emit()
 	await _settle()
@@ -102,12 +116,11 @@ func test_lesson_and_ending_show_progress_and_finish_once() -> void:
 	view.add_child(ending)
 	ending.set_process(false)
 	ending._build_layer()
-	var previous: Texture2D
+	var shots := ["THE DRAGON IS SLAIN", "THE EMPEROR RISES", "THE RUDIS", "RUDIS! RUDIS!"]
 	for shot in 4:
-		ending._caption(shot, "THE DRAGON IS SLAIN", "The wooden sword: you are free." if shot < 3 else "")
+		ending._caption(shot, shots[shot], "The wooden sword: you are free." if shot < 3 else "")
 		await _settle()
-		t.check(ending.honour.texture != null and ending.honour.texture != previous, "each shot has its own honour")
-		previous = ending.honour.texture
+		t.eq(ending.title.text, Loc.t(shots[shot]), "each shot has its own translated title")
 		t.check(view.get_visible_rect().encloses(ending.title.get_global_rect()), "title visible")
 		t.eq(ending.sub.visible, shot < 3, "no empty subtitle at the finale")
 	var done := []

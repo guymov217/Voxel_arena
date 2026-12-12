@@ -550,7 +550,7 @@ func show_screen(s: String, msg := "") -> void:
 	var v := _clear()
 	if (in_yard() or s == "yard") and s not in ["evo_lesson", "report", "options", "controls", "credits"]:
 		# The one way out of a stall; the smith seen from anywhere else leads into the yard.
-		var way_out := StationKit.button(Loc.t({"market": "◀  Leave the market  (Esc)", "yard": "◀  Leave the smith  (Esc)", "physician": "◀  Leave the physician  (Esc)", "missions": "◀  Leave the board  (Esc)", "gate": "◀  Leave the gate  (Esc)", "fights": "◀  Back to the yard  (Esc)", "fight_setup": "◀  Back to the yard  (Esc)", "endless": "◀  Back to the yard  (Esc)", "room": "◀  Back to the yard  (Esc)"}.get(s, "◀  Leave the stall  (Esc)")), _close_overlay if in_yard() else func(): enter_yard(), true)
+		var way_out := StationKit.button(Loc.t({"market": "◀  Leave the market  (Esc)", "yard": "◀  Leave the smith  (Esc)", "physician": "◀  Leave the physician  (Esc)", "missions": "◀  Leave the board  (Esc)", "gate": "◀  Leave the gate  (Esc)", "fights": "◀  Back to the yard  (Esc)", "fight_setup": "◀  Back to the yard  (Esc)", "endless": "◀  Back to the yard  (Esc)", "room": "◀  Back to the yard  (Esc)"}.get(s, "◀  Leave the stall  (Esc)")).trim_prefix("◀").strip_edges(), _close_overlay if in_yard() else func(): enter_yard(), true)
 		UIStyle.quiet(way_out)
 		way_out.add_theme_font_override("font", UIStyle.body("medium"))
 		way_out.set_meta("leave", true)
@@ -635,23 +635,23 @@ func _main(v: VBoxContainer) -> void:
 		subtitle = (Loc.t("Bout %s of %d · %s") % [str(stage), Data.campaign.get("stages", []).size(), mode_name]) + " · " + rules
 	var actions := []
 	if SHOW_CIRCUS:
-		actions.append(["Circus", "Bread & Circuses", "arena", func(): show_screen("circus")])
-	actions.append(["Gladiator", "Your gladiator", "hero", func(): show_screen("gladiator")])
+		actions.append(["Circus", "Bread & Circuses", func(): show_screen("circus")])
+	actions.append(["Gladiator", "Your gladiator", func(): show_screen("gladiator")])
 	if admin():
-		actions.append(["Yard", "The Ludus yard (admin)", "shield", enter_yard])
+		actions.append(["Yard", "The Ludus yard (admin)", enter_yard])
 	actions.append_array([
-		["Arena", "Arena", "arena", func(): show_screen("fights")],
-		["Training", "Training", "training", func(): show_screen("training")],
-		["Forge", "The forge", "forge", _workshop_forge],
-		["Multiplayer", "Multiplayer", "people", func(): show_screen("mp")],
+		["Arena", "Arena", func(): show_screen("fights")],
+		["Training", "Training", func(): show_screen("training")],
+		["Forge", "The forge", _workshop_forge],
+		["Multiplayer", "Multiplayer", func(): show_screen("mp")],
 	])
 	var leave := func():
 		Net.say_goodbye()
 		get_tree().quit()
 	var links := [
-		["Settings", "Settings", "settings", func(): show_screen("options")],
-		["Credits", "Credits", "book", func(): show_screen("credits")],
-		["Quit", "Quit", "exit", leave],
+		["Settings", "Settings", func(): show_screen("options")],
+		["Credits", "Credits", func(): show_screen("credits")],
+		["Quit", "Quit", leave],
 	]
 	var purse := Loc.t("%d denarii") % coins()
 	if CampaignRun.unbroken():
@@ -956,7 +956,11 @@ func _gate_seen() -> void:
 ## The gate's cards gone (through the gate, back to the yard, the match over).
 func _gate_shut() -> void:
 	if gate_screen and is_instance_valid(gate_screen):
+		# A staged fight can take over the viewport in this same frame.
+		# Release the preview's drawing and build budget before its hold.
 		gate_screen.queue_free()
+		if gate_screen.is_inside_tree():
+			gate_screen.get_parent().remove_child(gate_screen)
 	gate_screen = null
 	if match_ and is_instance_valid(match_) and match_.gate_picks.is_connected(_gate_seen):
 		match_.gate_picks.disconnect(_gate_seen)
@@ -1102,7 +1106,7 @@ func missions() -> Array:
 func _missions(v: VBoxContainer) -> void:
 	var rep := int(Save.get_value("rep", 0))
 	var rk := Yard.rank_of(rep)
-	Page.heading(v, "The mission board", "book")
+	Page.heading(v, "The mission board")
 	var nxt = rk.next
 	v.add_child(UIStyle.label(Loc.t("Rank: %s · reputation %d%s") % [Loc.t(rk.name), rep, (Loc.t(" · %s at %d") % [Loc.t(nxt.name), int(nxt.rep)]) if nxt else Loc.t(" · the highest rank")], 16, UIStyle.GOLD))
 	v.add_child(UIStyle.label(String(rk.perk), 14, UIStyle.MUTED))
@@ -1331,13 +1335,12 @@ func _training_bag(v: VBoxContainer) -> void:
 			child.queue_free()
 		# The heading already explains the numbered keys.
 		var strip := StationKit.bag_strip(training.bag, 54, false)
-		strip.alignment = BoxContainer.ALIGNMENT_CENTER
-		strip.add_theme_constant_override("separation", 16)
+		strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		belt.add_child(strip)
 	var keep := func():
 		Save.set_value("training", training)
 		show_belt.call()
-	_bag_picker(v, training, keep, "YOUR BAG · free in training · keys 1 to 9 · %d of %d kinds", 420.0)
+	_bag_picker(v, training, keep, "YOUR BAG · free in training · keys 1 to 9 · %d of %d kinds", 440.0)
 	v.add_child(HSeparator.new())
 	v.add_child(belt)
 	show_belt.call()
@@ -1400,11 +1403,6 @@ func _bag_picker(v: VBoxContainer, holder: Dictionary, keep: Callable, head_fmt:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		tile.add_child(row)
-		var tex := TextureRect.new()
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex.custom_minimum_size = Vector2(40, 40)
-		row.add_child(tex)
 		var nm := UIStyle.label(str(table[id].get("name", id)), 15, UIStyle.MUTED)
 		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1421,6 +1419,7 @@ func _bag_picker(v: VBoxContainer, holder: Dictionary, keep: Callable, head_fmt:
 		minus.custom_minimum_size = Vector2(36, 34)
 		row.add_child(minus)
 		var cnt := UIStyle.label("", 17, UIStyle.MUTED)
+		cnt.name = "BagCount"
 		cnt.custom_minimum_size = Vector2(26, 0)
 		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(cnt)
@@ -1434,7 +1433,6 @@ func _bag_picker(v: VBoxContainer, holder: Dictionary, keep: Callable, head_fmt:
 		row.add_child(plus)
 		grid.add_child(tile)
 		tiles.append({"id": item_id, "style": st, "name": nm, "count": cnt, "minus": minus, "plus": plus})
-		Thumbs.item(tex, id)   # once it is in the tree, so the picture can be made for it
 	refresh.call()
 
 ## The forge from the main menu: the smith's forge as it is, to design weapons and keep them in
@@ -1638,7 +1636,6 @@ func _kit_editor(hand: String, practice: bool) -> void:
 		else:
 			show_screen("endless"))
 	f.layout.submit.tooltip_text = Loc.t("Training" if practice else "Arena") + "  ·  " + Loc.t("Off hand" if hand == "L" else "Main hand")
-	f.layout.submit.icon = UIStyle.glyph("left_hand" if hand == "L" else "right_hand", 24)
 
 # ---------- The endless arena ----------
 
@@ -1848,7 +1845,7 @@ func _close_sale() -> bool:
 	sale_opener = null
 	return true
 
-func _sale_sheet(question: String, mark: String) -> VBoxContainer:
+func _sale_sheet(question: String) -> VBoxContainer:
 	_close_sale()
 	sale_opener = get_viewport().gui_get_focus_owner()
 	panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
@@ -1866,7 +1863,7 @@ func _sale_sheet(question: String, mark: String) -> VBoxContainer:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	frame.add_child(col)
-	Page.heading(col, "The smith", mark, 30)
+	Page.heading(col, "The smith", 30)
 	col.add_child(HSeparator.new())
 	col.add_child(UIStyle.label(question, 21, UIStyle.TEXT))
 	return col
@@ -1877,7 +1874,7 @@ func _keep_sale(col: VBoxContainer, caption: String) -> void:
 	keep.grab_focus()
 
 func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable()) -> void:
-	var v := _sale_sheet(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm), "swap")
+	var v := _sale_sheet(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm))
 	var dialog := sale_dialog
 	for sd in sides:
 		var side: String = sd
@@ -1891,7 +1888,6 @@ func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable())
 				bought.call()
 			_pay(got))
 		b.disabled = r.has("error") or int(r.get("cost", 0)) > coins()
-		b.icon = UIStyle.glyph("right_hand" if side == "R" else "left_hand", 26)
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		StationKit.shrink(b, 19, 15, 12)
 		v.add_child(b)
@@ -1902,13 +1898,12 @@ func _sell_confirm(side: String) -> void:
 	if not (d is Dictionary) or Arms.is_stick(d):
 		return
 	var got := Arms.sale_price(d)
-	var v := _sale_sheet(Loc.t("Sell the %s to Vulcanus? It is gone for good.") % Loc.t(str(d.get("name", "it"))), "coin")
+	var v := _sale_sheet(Loc.t("Sell the %s to Vulcanus? It is gone for good.") % Loc.t(str(d.get("name", "it"))))
 	var dialog := sale_dialog
 	v.add_child(UIStyle.label(Loc.t("You get %d denarii · you will have %d") % [got, coins() + got], 20, UIStyle.GOLD))
 	var sell := UIStyle.button("Sell it", func():
 		if dialog == sale_dialog and _close_sale():
 			_pay(Arms.sell(arms(), side)), true)
-	sell.icon = UIStyle.glyph("right_hand" if side == "R" else "left_hand", 24)
 	v.add_child(sell)
 	_keep_sale(v, "Keep it")
 
@@ -1947,10 +1942,6 @@ var trainer_prev := {}         # what the trainer had taught him before the sess
 var station_note := {}         # what a deed leaves to show when its stall is drawn again: the price that rises from the purse, why it could not be done (warn), the ability to light on the radar (axis)
 
 const ARMOUR_PARTS := {"head": "head", "torso": "body", "upperArmR": "arms", "upperArmL": "arms", "forearmR": "forearms", "forearmL": "forearms", "thighR": "thighs", "thighL": "thighs", "shinR": "shins", "shinL": "shins"}
-
-static func _dots(x: float) -> String:
-	var n := clampi(int(round(x * 5.0)), 0, 5)
-	return "●".repeat(n) + "○".repeat(5 - n)
 
 # ---------- Armour at the forge and in training ----------
 
@@ -1995,7 +1986,7 @@ static func _armour_cover(worn: Array) -> Dictionary:
 			out[k] = _armour_colour(id)
 	return out
 
-## The same item art and plate statistics in the free rack and the smith's shop.
+## Keep the numbers next to each name. The live fitting shows the actual piece.
 func _armour_card(id: String, worn: Array, act: Callable) -> PanelContainer:
 	const Stats = preload("res://scripts/ui/armour_stats.gd")
 	var on := worn.has(id)
@@ -2004,13 +1995,12 @@ func _armour_card(id: String, worn: Array, act: Callable) -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
-	row.add_child(Stats.icon(id, 68 if get_viewport_rect().size.x >= 1430 else 52))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 4)
 	row.add_child(col)
 	var title := Loc.t(String(Data.armor[id].name)) + ("  ·  " + Loc.t("WORN") if on else "")
-	var nm := UIStyle.label(title, 16, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
+	var nm := UIStyle.label(title, 18, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
 	nm.add_theme_font_override("font", UIStyle.body("bold"))
 	col.add_child(nm)
 	col.add_child(UIStyle.label(Stats.details(id), 14, UIStyle.GOLD))
@@ -2354,9 +2344,9 @@ func _circus(v: VBoxContainer) -> void:
 	v.add_child(UIStyle.title(Loc.t("Day %s · %s") % [ROMAN[int(run.day)], Loc.t(String(day.get("theme", "")))], 26))
 	for i in day.bouts.size():
 		var b: Dictionary = day.bouts[i]
-		var mark := "●" if i < int(run.bout) else ("◆" if i == int(run.bout) else "○")
+		var number := "%02d" % (i + 1)
 		var col := UIStyle.MUTED if i < int(run.bout) else (UIStyle.GOLD if i == int(run.bout) else UIStyle.TEXT)
-		v.add_child(UIStyle.label("%s  %s%s" % [mark, Loc.t(String(b.name)), Loc.t("  · boss") if b.get("boss", false) else ""], 16, col))
+		v.add_child(UIStyle.label("%s  %s%s" % [number, Loc.t(String(b.name)), Loc.t("  · boss") if b.get("boss", false) else ""], 16, col))
 	var bout := Circus.current(run)
 	v.add_child(UIStyle.label(String(bout.get("intro", "")), 15, UIStyle.TEXT))
 	var bl: Array = run.blessings.map(func(id): return Loc.t(String(Circus.blessings().get(id, {}).get("name", id))))
@@ -2948,7 +2938,7 @@ func _kind_filter_text() -> String:
 func _lobby_filters() -> Control:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 12)
-	var kb := RoomBrowser.action("", "filter", func(): pass, false, true)
+	var kb := RoomBrowser.action("", func(): pass, false, true)
 	kb.text = _kind_filter_text()
 	kb.name = "FilterKind"
 	kb.pressed.connect(func():
@@ -3089,10 +3079,10 @@ func _on_lobbies(list: Array) -> void:
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		caption.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		var join := RoomBrowser.action("Join", "lock" if lock != "" else "door", func(): Net.join_steam(l.id, join_pw), false, true)
+		var join := RoomBrowser.action("Join", func(): Net.join_steam(l.id, join_pw), false, true)
 		join.set_meta("key", "room:" + str(l.id))
 		join.accessibility_description = caption.text
-		_row(room_list, [RoomBrowser.mark("arena" if arena_kind else "shield", 23), caption, join])
+		_row(room_list, [caption, join])
 		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var other := LobbyFilter.other_versions(list)
 	if other > 0:
@@ -3125,7 +3115,7 @@ func _room(v: VBoxContainer) -> void:
 		"slot": _coop_open_slot,
 		"new_slot": _coop_new_slot,
 	}))
-	_party_report_button = RoomBrowser.action("", "book", _resume_party_report, false, true)
+	_party_report_button = RoomBrowser.action("", _resume_party_report, false, true)
 	v.add_child(_party_report_button)
 	_refresh_party_report_button()
 
@@ -3159,7 +3149,7 @@ func _options(v: VBoxContainer) -> void:
 		if options_tab == td[0]:
 			caption = td[1]
 	settings_sheet = SettingsPage.new()
-	settings_sheet.setup(v, "Settings", caption, "settings", leave)
+	settings_sheet.setup(v, "Settings", caption, leave)
 	var nav := settings_sheet.navigation(sections, options_tab, func(id: String):
 		options_tab = id
 		show_screen("options"))
@@ -3179,7 +3169,7 @@ func _options(v: VBoxContainer) -> void:
 
 	var back_label := "Back to the game" if over_match and match_ else "Back"
 	match options_tab:
-		"controls": settings_sheet.footer(back_label, "Rebind keys · gamepad", func(): show_screen("controls"), "keys")
+		"controls": settings_sheet.footer(back_label, "Rebind keys · gamepad", func(): show_screen("controls"))
 		"sound":
 			settings_sheet.footer(back_label, "Accessibility", func():
 				options_tab = "access"
@@ -3197,7 +3187,7 @@ func _credits(v: VBoxContainer) -> void:
 	for sd in Credits.SECTIONS:
 		if sd[0] == credits_section:
 			caption = sd[1]
-	view.setup(v, "Credits & licences", caption, "book", func(): show_screen("main"))
+	view.setup(v, "Credits & licences", caption, func(): show_screen("main"))
 	view.navigation(Credits.SECTIONS, credits_section, func(id: String):
 		credits_section = id
 		show_screen("credits"))
@@ -3224,7 +3214,7 @@ func _credits(v: VBoxContainer) -> void:
 	view.explain("Credits & licences", "Select a passage to copy it, or copy the whole section.")
 	view.footer("Back", "Copy", func():
 		DisplayServer.clipboard_set(box.get_selected_text() if box.has_selection() else box.text)
-		view.explain(caption, "Copied"), "book")
+		view.explain(caption, "Copied"))
 
 func _slider(lo: float, hi: float, step: float, val: float, cb: Callable) -> HSlider:
 	var sl := HSlider.new()
@@ -5114,7 +5104,14 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.is_echo() and e.keycode == KEY_F12 and not Net.steam_ready:
 		_screenshot()
 		return
-	# The bout's report: Space or Enter goes on (not in its first moment: a key still held from the fight).
+	# Overlays and open popups keep their own cancel behaviour. The
+	# standalone pages take exactly the same path as their Back button.
+	if visible and panel.visible and match_ == null and e.is_action_pressed("ui_cancel") and not e.is_echo():
+		var back := panel.find_child("PageBack", true, false) as Button
+		if back != null and back.is_visible_in_tree() and not back.disabled:
+			get_viewport().set_input_as_handled()
+			back.pressed.emit()
+			return
 	if screen == "gladiator" and visible and panel.visible and e.is_action_pressed("ui_cancel") and not e.is_echo():
 		get_viewport().set_input_as_handled()
 		show_screen("main")
@@ -5421,13 +5418,16 @@ var run_shown := {}
 func _run_scroll_rows(v: VBoxContainer, scroll: Dictionary) -> void:
 	var g := GridContainer.new()
 	g.columns = RunScroll.ROWS.size()
-	g.add_theme_constant_override("h_separation", 26)
+	g.add_theme_constant_override("h_separation", 14)
 	for kt in RunScroll.ROWS:
 		var l := UIStyle.label(String(kt[1]), 13, UIStyle.MUTED)
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		g.add_child(l)
 	for kt in RunScroll.ROWS:
-		g.add_child(UIStyle.label(str(int(scroll.get(kt[0], 0))), 22, UIStyle.TEXT))
+		var n := UIStyle.label(str(int(scroll.get(kt[0], 0))), 22, UIStyle.TEXT)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		g.add_child(n)
 	v.add_child(g)
 	var bw := RunScroll.best_weapon(scroll)
 	if not bw.is_empty():
@@ -5449,16 +5449,41 @@ func _scroll_open(why: String, announce := true) -> void:
 		Net.send_all("scroll", {"s": scroll_shown, "why": why})
 	scroll_due = true
 
+## The run may include a single tally or eight names, honours and an award.
+## Fit short records to their content and scroll long ones above the actions.
+func _run_details(v: VBoxContainer, title: String, title_size: int) -> VBoxContainer:
+	var vp := get_viewport_rect().size
+	var inset := 38 if vp.x < 1220 else 72
+	menu_side.add_theme_constant_override("margin_left", inset)
+	panel.custom_minimum_size.x = minf(1000.0, vp.x - 2 * inset)
+	v.add_theme_constant_override("separation", 10 if vp.y < 700 else 14)
+	Page.heading(v, title, 30 if vp.y < 700 else title_size)
+	var body := Page.scroll(v, "RunDetails")
+	body.add_theme_constant_override("separation", 9 if vp.y < 700 else 12)
+	var sc := body.get_parent() as ScrollContainer
+	sc.get_v_scroll_bar().focus_mode = Control.FOCUS_ALL
+	var fit := func():
+		if not is_instance_valid(sc) or not sc.is_inside_tree():
+			return
+		var room := get_viewport_rect().size.y - 2 * PANEL_MARGIN_Y - panel.get_theme_stylebox("panel").get_minimum_size().y
+		for sibling in v.get_children():
+			if sibling != sc and sibling.visible:
+				room -= sibling.get_combined_minimum_size().y + v.get_theme_constant("separation")
+		sc.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(room, 1.0))
+	body.minimum_size_changed.connect(fit)
+	v.minimum_size_changed.connect(fit)
+	sc.resized.connect(fit)
+	return body
+
 func _scroll(v: VBoxContainer) -> void:
-	v.add_theme_constant_override("separation", 10)
-	Page.heading(v, "THE SCROLL OF THE GAMES", "scroll", 36)
+	var body := _run_details(v, "THE SCROLL OF THE GAMES", 36)
 	if not Net.active() and scroll_shown.is_empty():
-		v.add_child(UIStyle.label("The run is over. The scribe reads out what you did in it.", 15, UIStyle.MUTED))
-		_run_scroll_rows(v, run_shown)
+		body.add_child(UIStyle.label("The run is over. The scribe reads out what you did in it.", 15, UIStyle.MUTED))
+		_run_scroll_rows(body, run_shown)
 		v.add_child(UIStyle.button("Back to the yard", func(): enter_yard(""), true))
 		return
-	v.add_child(UIStyle.label("The run is over. The scribe reads out what each of you did in it.", 15, UIStyle.MUTED))
-	_scroll_rows(v)
+	body.add_child(UIStyle.label("The run is over. The scribe reads out what each of you did in it.", 15, UIStyle.MUTED))
+	_scroll_rows(body)
 	if Net.active() and not Net.is_host():
 		v.add_child(UIStyle.button("Back to the room", func(): show_screen("room"), true))
 	else:
@@ -5472,8 +5497,8 @@ func _scroll_rows(v: VBoxContainer) -> void:
 		return
 	var g := GridContainer.new()
 	g.columns = 6
-	g.add_theme_constant_override("h_separation", 22)
-	var cells := []
+	g.add_theme_constant_override("h_separation", 12)
+	var cells: Array[Label] = []
 	for t in ["", "Bouts", "Kills", "Friends lifted", "Limbs lost", "Crowned"]:
 		cells.append(UIStyle.label(t, 13, UIStyle.MUTED))
 	for n in scroll_shown:
@@ -5481,8 +5506,14 @@ func _scroll_rows(v: VBoxContainer) -> void:
 		cells.append(UIStyle.label(String(n), 15, UIStyle.TEXT))
 		for k in ["bouts", "kills", "lifts", "limbs", "fav"]:
 			cells.append(UIStyle.label(str(int(row.get(k, 0))), 15, UIStyle.TEXT))
-	for c in cells:
-		(c as Label).autowrap_mode = TextServer.AUTOWRAP_OFF   # (a column as wide as what is in it)
+	for i in cells.size():
+		var c := cells[i]
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if i % g.columns == 0:
+			c.custom_minimum_size.x = 192.0
+		else:
+			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		g.add_child(c)
 	v.add_child(g)
 
@@ -5505,23 +5536,27 @@ func _rudis_open(kills: int, stage: int) -> void:
 	show_screen("rudis")
 
 func _rudis(v: VBoxContainer) -> void:
-	v.add_theme_constant_override("separation", 10)
-	Page.heading(v, "ONE RUDIS", "vote", 40)
+	var body := _run_details(v, "ONE RUDIS", 40)
 	var t := UIStyle.label("The Emperor rises. The crowd is on its feet. He holds out one wooden sword, not one for each of you: one of you goes free. Share the glory, all of you named on the scroll, or fight one another for it on the sand?", 16, UIStyle.TEXT)
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(t)
-	_scroll_rows(v)
+	body.add_child(t)
+	_scroll_rows(body)
 	if rudis_mine == "":
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 16)
 		row.add_child(UIStyle.button("Share the glory", func(): _rudis_vote("share"), true))
 		row.add_child(UIStyle.button("Fight for it", func(): _rudis_vote("fight")))
+		for button in row.get_children():
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(row)
 	else:
 		v.add_child(UIStyle.label(Loc.t("You would share the glory. %d of %d have spoken." if rudis_mine == "share" else "You would fight for it. %d of %d have spoken.") % [rudis_count[0], rudis_count[1]], 15, UIStyle.GOLD))
 	# (A friend gone quiet, or gone: the host settles it with the word of those who spoke.)
 	if Net.is_host() and not rudis_votes.is_empty() and rudis_votes.size() < 1 + Net.peers.size():
-		v.add_child(UIStyle.button("Settle it with those who have spoken", func(): _rudis_settle(PartyGlory.verdict(rudis_votes.values()))))
+		var settle := UIStyle.button("Settle it with those who have spoken", func(): _rudis_settle(PartyGlory.verdict(rudis_votes.values())))
+		settle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(settle)
 
 func _rudis_vote(choice: String) -> void:
 	rudis_mine = choice
@@ -5585,29 +5620,28 @@ func _rudis_hall(name_: String) -> void:
 ## The campaign won: the rudis, the wooden sword of a gladiator set free. The next campaign
 ## waits in the yard, the same man and his gear, the foes tougher (Match.lap).
 func _campaign_end(v: VBoxContainer) -> void:
-	v.add_theme_constant_override("separation", 12)
 	var lap := int(Save.get_value("coop_lap" if Net.active() else "lap", 2))
-	Page.heading(v, "THE RUDIS", "laurel", 40)
+	var body := _run_details(v, "THE RUDIS", 40)
 	if rudis_end.has("winner"):
-		v.add_child(UIStyle.label(Loc.t("%s took the one rudis, won on the sand from the friends who walked the ladder with him.") % String(rudis_end.winner), 18, UIStyle.GOLD))
+		body.add_child(UIStyle.label(Loc.t("%s took the one rudis, won on the sand from the friends who walked the ladder with him.") % String(rudis_end.winner), 18, UIStyle.GOLD))
 	elif rudis_end.has("shared") and (rudis_end.shared as Array).size() > 1:
-		v.add_child(UIStyle.label(Loc.t("The glory shared: %s, named together in the Hall of Fame.") % ", ".join(rudis_end.shared), 18, UIStyle.GOLD))
-	v.add_child(UIStyle.label(Loc.t("The Emperor rises. The crowd is on its feet. The wooden sword is put in your hand: %d bouts, every beast and monster of the ladder, and you are free.") % Data.campaign.get("stages", []).size(), 17, UIStyle.TEXT))
+		body.add_child(UIStyle.label(Loc.t("The glory shared: %s, named together in the Hall of Fame.") % ", ".join(rudis_end.shared), 18, UIStyle.GOLD))
+	body.add_child(UIStyle.label(Loc.t("The Emperor rises. The crowd is on its feet. The wooden sword is put in your hand: %d bouts, every beast and monster of the ladder, and you are free.") % Data.campaign.get("stages", []).size(), 17, UIStyle.TEXT))
 	if not rudis_end.has("winner") or String(rudis_end.winner) == String(Save.get_value("name", "")):
-		v.add_child(UIStyle.label("Your name is in the Hall of Fame.", 15, UIStyle.GOLD))
+		body.add_child(UIStyle.label("Your name is in the Hall of Fame.", 15, UIStyle.GOLD))
 		_grant_rudis()
 		var gift := UIStyle.label("The Emperor's gilded rudis hangs on the smith's rack, yours to fight with, and the freedman's cap is yours to wear (Your gladiator: Hat).", 15, UIStyle.GOLD)
 		gift.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(gift)
+		body.add_child(gift)
 	if not Net.active() and not run_shown.is_empty():
-		v.add_child(UIStyle.label("THE SCROLL OF THE GAMES", 20, UIStyle.BRONZE))
-		_run_scroll_rows(v, run_shown)
+		body.add_child(UIStyle.label("THE SCROLL OF THE GAMES", 20, UIStyle.BRONZE))
+		_run_scroll_rows(body, run_shown)
 	if bool(Save.get_value("unbroken_news", false)):
 		Save.set_value("unbroken_news", false)
 		var un := UIStyle.label("UNBROKEN. One life, and you never fell. The Emperor sets a laurel of gold on your head (Your gladiator: Hat), and Doctore will teach you Virtus, which no death can take.", 16, UIStyle.GOLD)
 		un.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		v.add_child(un)
-	v.add_child(UIStyle.label(Loc.t("But the arena calls. Campaign %s waits in the yard: your gladiator, his arms and his purse as they are; the foes a third tougher, the beasts bigger.") % str(lap), 15, UIStyle.MUTED))
+		body.add_child(un)
+	body.add_child(UIStyle.label(Loc.t("But the arena calls. Campaign %s waits in the yard: your gladiator, his arms and his purse as they are; the foes a third tougher, the beasts bigger.") % str(lap), 15, UIStyle.MUTED))
 	v.add_child(UIStyle.button("Back to the ludus", func(): show_screen("main" if not Net.active() else "room"), true))
 
 ## The rudis won (alone, the brawl for it won, or the glory shared): the Emperor's gilded wooden
@@ -5628,7 +5662,7 @@ func _grant_rudis() -> void:
 
 func _demo_end(v: VBoxContainer) -> void:
 	v.add_theme_constant_override("separation", 12)
-	Page.heading(v, "The end of the demo", "checkpoint", 40)
+	Page.heading(v, "The end of the demo", 40)
 	v.add_child(UIStyle.label(Loc.t("You have fought through all %d bouts of the demo.") % Edition.DEMO_STAGES, 17, UIStyle.TEXT))
 	if evo_skill_session.active():
 		var personal := evo_skill_session.profile()
@@ -5700,9 +5734,9 @@ func restart_campaign() -> void:
 ## A new campaign: Legionary (back to the last checkpoint on a death) or Ironman (one life).
 func _campaign_mode(v: VBoxContainer) -> void:
 	var coop := Net.active()
-	var head := Page.heading(v, "A NEW CAMPAIGN" + (" · CO-OP" if coop else ""), "campaign", 32)
+	var head := Page.heading(v, "A NEW CAMPAIGN" + (" · CO-OP" if coop else ""), 32)
 	if not coop and not in_yard():
-		head.add_child(Page.link("Back", func(): show_screen("main")))
+		head.add_child(Page.back(func(): show_screen("main")))
 	var form := Page.scroll(v, "CampaignChoices")
 	var rules := Page.campaign_rules()
 	rules.custom_minimum_size.y = 46
@@ -5726,8 +5760,6 @@ func _campaign_mode(v: VBoxContainer) -> void:
 		var title := Loc.t("Go to the gate") if not coop and rules.selected == 0 else "Back in the yard"
 		enter_yard(Loc.t("A new campaign begins · %s") % Loc.t(String(CampaignRun.MODES[m].name)), title), true)
 	begin.custom_minimum_size.y = 58
-	begin.icon = UIStyle.glyph("arrow")
-	begin.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	begin.add_theme_font_size_override("font_size", 20)
 	for m in ["legionary", "ironman"]:
 		var md: Dictionary = CampaignRun.MODES[m]
@@ -5743,7 +5775,6 @@ func _campaign_mode(v: VBoxContainer) -> void:
 		choice.set_meta("mode", m)
 		choice.toggle_mode = true
 		choice.button_group = modes
-		choice.icon = UIStyle.glyph("checkpoint" if m == "legionary" else "laurel", 28)
 		choice.add_theme_constant_override("h_separation", 14)
 		choice.add_theme_font_size_override("font_size", 23)
 		var highlight := func(active: bool):

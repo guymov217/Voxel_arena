@@ -160,8 +160,8 @@ func test_a_guest_holds_until_the_host_says_go() -> void:
 	m.queue_free()
 	await get_tree().physics_frame
 
-## The guest who is not told to hold (the host's start holds nothing) is not held.
-func test_a_guest_not_told_to_hold_does_not() -> void:
+## Headless immediate builds have no visual transition to wait for.
+func test_headless_unmarked_guest_does_not_hold() -> void:
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode": "yard", "role": "guest", "headless": true, "decrees": [], "hazards": []})
@@ -242,3 +242,84 @@ func test_a_match_is_held_once() -> void:
 	await _until(func(): return m.coming == 0, 4000)
 	m.queue_free()
 	await get_tree().physics_frame
+
+## Solo and a host with no connected friends used to reveal six late spawns.
+func test_first_playable_yard_has_every_resident() -> void:
+	for role in ["local", "host"]:
+		var m := Match.new()
+		m.stage_always = true
+		add_child(m)
+		var releases := []
+		m.released.connect(func(): releases.append([m.tick, m.yard.dummies.size(), m.yard.keepers.size(), m.entities.size()]))
+		m.setup({"mode": "yard", "role": role, "seed": 106, "decrees": [], "hazards": [], "peers": [], "loadout": {"main": "", "off": ""}})
+		t.check(m.hold and get_viewport().disable_3d, "%s has no partially drawn yard" % role)
+		t.eq(m.hold_progress().y, 1 + _people(), "%s counts every resident" % role)
+		var elapsed := await _until(func(): return not m.hold, 4000)
+		t.check(elapsed > 0, "%s completes over frames" % role)
+		t.eq(releases, [[0, Yard.DUMMIES.size(), _people() - Yard.DUMMIES.size(), 1 + _people()]], "ready once, before movement")
+		t.check(m.entities.all(func(e): return is_instance_valid(e.f) and e.f.visible and (e.kind != "npc" or e.harmless)), "all visible and configured")
+		t.check(not Net.sim_held and not get_viewport().disable_3d and Physique.budget_us == 0, "restored after entry")
+		await _steps(3)
+		t.check(m.tick > 0, "can move")
+		m.queue_free()
+		await _steps(2)
+
+func _yard_spawn(id: int, own := false) -> Dictionary:
+	return {"id": id, "kind": "remote" if own else "npc", "peer": Net.my_id() if own else -1, "name": "Man %d" % id,
+		"loadout": {"main": "", "off": ""}, "team": 0 if own else Match.ENEMY_TEAM, "pos": [float(id), 0.0, 1.0]}
+
+## An unmarked start arrives on late join. A stale go, a temporarily empty
+## queue and a local player arriving last must all leave the same full yard.
+func test_visitor_only_waits_for_their_local_roster() -> void:
+	for mine_first in [true, false]:
+		var m := Match.new()
+		m.stage_always = true
+		add_child(m)
+		m.setup({"mode": "yard", "role": "guest", "seed": 307, "decrees": [], "hazards": []})
+		if mine_first:
+			m.guest_spawn(_yard_spawn(10, true))
+		m.guest_message("go", {})
+		t.check(m.hold, "a go cannot reveal an empty yard to a late arrival")
+		for id in _people() - 1:
+			m.guest_spawn(_yard_spawn(id + 1))
+		await _until(func(): return not m._guest_building, 4000)
+		t.check(m.hold and m.tick == 0, "an empty queue between messages is not a full yard")
+		m.guest_spawn(_yard_spawn(_people()))
+		if not mine_first:
+			await _until(func(): return not m._guest_building, 4000)
+			t.check(m.hold, "the camera still needs its fighter")
+			m.guest_spawn(_yard_spawn(10, true))
+		t.check(await _until(func(): return not m.hold, 4000) >= 0, "no host go needed for a running yard")
+		t.eq(m.hold_stats.get("men"), 1 + _people(), "released with all residents and our player")
+		t.check(m.me != null and m.guest_pending.is_empty() and not Net.sim_held and not get_viewport().disable_3d, "ready to play")
+		m.queue_free()
+		await _steps(2)
+
+# A gate can be dismissed and a network fight started from the same signal.
+# Exercise the real menu path with just the preview's viewport state.
+func test_gate_and_hold_hand_over_the_viewport_in_the_same_frame() -> void:
+	var menu := preload("res://scripts/ui/menu.gd").new()
+	var viewport := get_viewport()
+	var original := viewport.disable_3d
+	var budget := Physique.budget_us
+	for disabled in [false, true]:
+		var gate := GateScreen.new()
+		add_child(gate)
+		menu.gate_screen = gate
+		gate._was_3d_off = disabled
+		viewport.disable_3d = true
+		gate._budgets(true)
+		menu._gate_shut()
+		t.eq(viewport.disable_3d, disabled, "gate releases drawing before starting the match")
+		t.eq(Physique.budget_us, budget, "gate releases its preview budget")
+		var game := Match.new()
+		add_child(game)
+		game._begin_hold()
+		await get_tree().process_frame
+		t.check(viewport.disable_3d and Physique.budget_us == Match.HOLD_BUILD_US, "gate cleanup cannot lift the hold")
+		game._release("ready")
+		t.eq(viewport.disable_3d, disabled, "fight inherits original drawing state")
+		t.eq(Physique.budget_us, budget, "original frame budget")
+		game.free()
+	viewport.disable_3d = original
+	menu.free()

@@ -8,7 +8,6 @@ extends Control
 ## training dummy would say. In the campaign every voxel costs its material's price (taken off,
 ## refunded); in training it is free. Take it from the smith when you are done.
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
 var prompt: Control
 var design: Dictionary
 var original_value := 0
@@ -117,7 +116,7 @@ var stat_delta := {}
 var stat_t := -100.0       # when the numbers last changed (s, Time)
 var weight_feel := ""      # "Balanced", "Head-heavy"... (ForgeLib.feel)
 var com_mark: Node3D = null   # the balance point on the weapon
-const DELTA_HOLD := 2.5    # how long a change's ▲ / ▼ stays by the bars (s)
+const DELTA_HOLD := 2.5    # how long a change's percentage stays by the bars (s)
 const BAR_ROWS := [["speed", "Speed"], ["damage", "Damage"], ["reach", "Reach"], ["armour", "Vs armour"], ["durability", "Durability"]]
 var bar_rows: Array = BAR_ROWS   # the names of the bars for what is on the anvil: a bow's are what it shoots (ForgeLib.bar_rows)
 const UP_C := Color(0.5, 0.82, 0.42)
@@ -643,20 +642,17 @@ func _try_row() -> VBoxContainer:
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var keys: Array = ["gladiator"]
 	var names: Array = ["A gladiator"]
-	var symbols := ["hero"]
 	for k in Data.campaign.get("enemies", {}):
 		if Edition.foe_open("foe:" + k):
 			keys.append("foe:" + k)
 			names.append(Loc.t(String(Data.campaign.enemies[k].get("label", k))))
-			symbols.append("people")
 	for k in Data.beasts:
 		if Edition.foe_open(k) and k != "goat":
 			keys.append(k)
 			names.append(Loc.t(String(Data.beasts[k].get("name", k))))
-			symbols.append("boss")
 	for n in names:
 		who.add_item(n)
-	Art.popup(who.get_popup(), symbols)
+	layout.style_popup(who.get_popup())
 	who.select(maxi(0, keys.find(dummy_pick)))
 	who.item_selected.connect(func(i): dummy_pick = keys[i])
 	who.tooltip_text = "What stands in front of the weapon"
@@ -691,7 +687,7 @@ func _cards_ui() -> void:
 	var chosen := _current_base()
 	layout.twists.disabled = chosen == ""
 	if not _twists_open or base_key == "":
-		# Five distinct silhouettes at the top. All of the smith's remaining
+		# Five familiar names at the top. All of the smith's remaining
 		# wares and the random design are in the same scrollable list.
 		var list := VBoxContainer.new()
 		list.name = "Wares"
@@ -709,32 +705,36 @@ func _cards_ui() -> void:
 			var key: String = ForgeLib.WARE_PREFIX + String(w.key)
 			var b := UIStyle.button(Loc.t(String(w.name)), func(): _pick_base(key))
 			b.tooltip_text = Loc.t("The smith's own, as he makes it: put a twist on it, or shape it by hand.")
-			layout.add_ware(list, b, w.key, key == chosen)
+			layout.add_ware(list, b, key == chosen)
 		var silly: Dictionary = ForgeLib.BASES.silly
 		var sb := UIStyle.button(silly.label, func(): _pick_base("silly"))
 		sb.tooltip_text = silly.blurb
-		layout.add_ware(list, sb, "silly", chosen == "silly")
+		layout.add_ware(list, sb, chosen == "silly")
 		return
 	var cards := VBoxContainer.new()
 	cards.add_theme_constant_override("separation", 5)
 	mode_box.add_child(cards)
 	var seed_ := rng.seed
-	var now := ForgeLib.three_bars(ForgeLib.compute_stats(_trial(picks, seed_)))
+	var base := _trial(picks, seed_)
+	var now := _twist_figures(base)
+	var rows := ForgeLib.bar_rows(base).slice(0, 3)
 	for k in dealt:
 		var key: String = k
 		var mdef: Dictionary = ForgeLib.MODIFIERS[k]
-		# What it would do to the three bars, as arrows.
+		# What it would do to the three bars, as percentages.
 		var trial := picks.duplicate()
 		if not trial.has(key):
 			trial = (trial + [key]).slice(-ForgeLib.MAX_PICKS)
-		var after := ForgeLib.three_bars(ForgeLib.compute_stats(_trial(trial, seed_)))
-		var arrows := ""
-		for bk in ["speed", "damage", "reach"]:
-			var dv: float = after[bk] - now[bk]
-			arrows += ("▲" if dv > 0.03 else ("▼" if dv < -0.03 else "·"))
+		var effects := []
+		if trial != picks:
+			var after := _twist_figures(_trial(trial, seed_))
+			for stat in rows:
+				var delta := roundi(pin_delta(after[stat[0]], now[stat[0]]))
+				if delta != 0:
+					effects.append("%s %+d%%" % [Loc.t(stat[1]), delta])
 		var b := UIStyle.button(Loc.t(String(mdef.label)), func(): _toggle_pick(key))
 		b.tooltip_text = mdef.blurb
-		layout.add_twist(cards, b, arrows, picks.has(key))
+		layout.add_twist(cards, b, effects, picks.has(key))
 	var row := VBoxContainer.new()
 	row.add_child(UIStyle.button("Deal again", func():
 		dealt = _deal()
@@ -764,7 +764,13 @@ func _blank() -> void:
 	_rebuild()
 	_show_mode("voxels")
 
-## The weapon these cards would make (the same dice for a silly base, so the arrows compare): the smith's own with the twists that go on it as it is, or a simple one built to them.
+## Use the same unclipped figures as the comparison panel without evaluating
+## durability for every card.
+static func _twist_figures(d: Dictionary) -> Dictionary:
+	var stats := ForgeLib.compute_stats(d)
+	return ForgeLib.bar_figures(d, stats, ForgeLib.three_bars(stats))
+
+## The weapon these cards would make (the same dice for a silly base, so the percentages compare): the smith's own with the twists that go on it as it is, or a simple one built to them.
 func _trial(mods: Array, seed_: int) -> Dictionary:
 	if ForgeLib.is_ware(base_key):
 		return ForgeLib.build_from_ware(base_key.substr(ForgeLib.WARE_PREFIX.length()), mods)
@@ -825,83 +831,6 @@ static func _swatch(c: Color, px := 18) -> ImageTexture:
 	for i in range(2, px - 2):
 		img.set_pixel(i, 2, c.lightened(0.35))
 	return ImageTexture.create_from_image(img)
-
-## A picture of each job, drawn: a blade's edge, a point, a block, a bound grip.
-static func _job_icon(j: String, px := 26) -> ImageTexture:
-	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var g := UIStyle.GOLD_LIGHT
-	var d := UIStyle.GOLD.darkened(0.3)
-	for y in px:
-		for x in px:
-			var u := float(x) / (px - 1)
-			var v := float(y) / (px - 1)
-			var on := false
-			var dark := false
-			match j:
-				"edge":
-					# A blade seen flat, its keen side a bright line.
-					on = u > 0.15 and u < 0.85 and v > 0.38 + (u - 0.15) * 0.1 and v < 0.62
-					dark = on and v > 0.47
-				"point":
-					on = absf(v - 0.5) < (u - 0.1) * 0.45 and u > 0.1 and u < 0.92
-					dark = on and v > 0.5
-				"blunt":
-					on = u > 0.2 and u < 0.8 and v > 0.2 and v < 0.8
-					dark = on and (u > 0.62 or v > 0.62)
-				"grip":
-					on = u > 0.38 and u < 0.62 and v > 0.08 and v < 0.92
-					dark = on and int(v * 8.0) % 2 == 0
-			if on:
-				img.set_pixel(x, y, d if dark else g)
-	return ImageTexture.create_from_image(img)
-
-## A small drawn arrow for a button that has no words (the pad that moves the pick, Undo, Redo): an arrow pointing `dir` (left, right, up, down, front or back: a diagonal), or a curved one over the top, its head at the left (undo) or the right (redo). Drawn here
-## and not set in a font: no font has to have the glyph, and none can put a coloured picture in its place.
-static func _arrow_icon(kind: String, px := 18) -> ImageTexture:
-	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var col := UIStyle.GOLD_LIGHT
-	var dir := Vector2.ZERO
-	match kind:
-		"left": dir = Vector2(-1, 0)
-		"right": dir = Vector2(1, 0)
-		"up": dir = Vector2(0, 1)
-		"down": dir = Vector2(0, -1)
-		"front": dir = Vector2(-1, -1).normalized()
-		"back": dir = Vector2(1, 1).normalized()
-	var c := float(px - 1) * 0.5
-	for y in px:
-		for x in px:
-			# (The picture's own axes: x to the right, y up.)
-			var p := Vector2((x - c) / c, (c - y) / c)
-			var on := false
-			if kind == "undo" or kind == "redo":
-				var q := Vector2(p.x if kind == "undo" else -p.x, p.y)
-				# A top semicircle from the right round to the left, its head at the left end pointing down.
-				var r := (q - Vector2(0, -0.15)).length()
-				var ang := rad_to_deg(atan2(q.y + 0.15, q.x))
-				on = r > 0.42 and r < 0.7 and ang > -5.0 and ang < 175.0
-				on = on or (q.y < -0.05 and q.y > -0.78 and absf(q.x + 0.56) < (q.y + 0.78) * 0.62)
-			else:
-				var a := p.dot(dir)
-				var b := p.dot(Vector2(-dir.y, dir.x))
-				# The head is a triangle, the shaft a short bar behind it.
-				on = (a > 0.05 and a < 0.88 and absf(b) < (0.88 - a) * 0.95) or (a <= 0.05 and a > -0.8 and absf(b) < 0.2)
-			if on:
-				img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
-
-## A button with a drawn arrow on it and no words (dimmed with the rest while it cannot be pressed).
-func _icon_button(kind: String, cb: Callable) -> Button:
-	var b := UIStyle.button("", cb)
-	b.icon = _arrow_icon(kind)
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.expand_icon = false
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size.x = 34
-	b.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.3))
-	return b
 
 ## Building from nothing, under Quick start and Shape by hand alike: a blank anvil where the
 ## weapon is new anyway (training, the workshop, a new one at the smith); reshaping your own
@@ -1033,8 +962,7 @@ func _voxels_ui() -> void:
 	mode_box.add_child(opts)
 	mode_box.add_child(HSeparator.new())
 	# 2. What they are made of: swatches by kind, the price on each.
-	var list_button := layout._link("All materials", func(): pass, "chev")
-	list_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var list_button := layout._link("All materials", func(): pass)
 	list_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	list_button.toggle_mode = true
 	list_button.button_pressed = material_list_open
@@ -1134,22 +1062,22 @@ func _toolbar_ui() -> void:
 	_show_marks()
 
 ## Both mirrors in one pull-down (they were two boxes): off, left and right alike, front and back alike, both. M and Shift+M turn them one at a time.
-const MIRRORS := [["Mirror: off", false, false], ["Mirror ⟷", true, false], ["Mirror ⇅", false, true], ["Mirror ⟷ ⇅", true, true]]
+const MIRRORS := [["Off", false, false], ["Left and right", true, false], ["Front and back", false, true], ["Both directions", true, true]]
 func _mirror_index() -> int:
 	return (1 if mirror else 0) + (2 if mirror_z else 0)
 
 func _mirror_menu() -> OptionButton:
 	var ob := OptionButton.new()
-	for caption in ["Off", "Left and right", "Front and back", "Both directions"]:
-		ob.add_item(caption)
-	Art.popup(ob.get_popup(), ["off", "horizontal", "vertical", "axes"])
+	for entry in MIRRORS:
+		ob.add_item(entry[0])
+	layout.style_popup(ob.get_popup())
 	ob.select(_mirror_index())
 	ob.focus_mode = Control.FOCUS_NONE
-	ob.tooltip_text = "A block built on one side goes on the other side too: left and right (⟷), front and back (⇅), or both  [M, Shift+M]"
+	ob.tooltip_text = Loc.t("Left and right") + "   [M]\n" + Loc.t("Front and back") + "   [Shift+M]"
 	ob.item_selected.connect(func(i):
 		mirror = MIRRORS[i][1]
 		mirror_z = MIRRORS[i][2]
-		cost_label.text = Loc.t("Mirror ⟷ %s, mirror ⇅ %s") % [Loc.t("On") if mirror else Loc.t("Off"), Loc.t("On") if mirror_z else Loc.t("Off")])
+		cost_label.text = Loc.t("Mirror") + "   " + Loc.t(MIRRORS[_mirror_index()][0]))
 	return ob
 
 ## What is asked for seldom, behind one button: Clear and, in training, Surprise me (Clear alone is a button of its own).
@@ -1196,9 +1124,7 @@ func _pull_menu(caption: String, tip: String, lines: Array, pick: Callable) -> M
 	var pm := mb.get_popup()
 	for l in lines:
 		pm.add_item(l)
-	var symbols := {"Turn":["rotate", "roll", "tilt"], "Flip":["horizontal", "vertical", "depth"],
-		"Change":["gem", "cube"], "More":["eraser", "random"]}
-	Art.popup(pm, symbols.get(caption, []))
+	layout.style_popup(pm)
 	pm.id_pressed.connect(pick)
 	return mb
 
@@ -1222,8 +1148,6 @@ func _hands_row() -> Control:
 			_show_line([])
 			_toolbar_ui()
 			cost_label.text = Loc.t("Click the block where the main hand holds it (its ring: gold)" if which == "main" else "Click the block where the other hand holds it (its ring: bronze)") if hand_pick == which else TOOL_HINT.hand)
-		pb.icon = Art.icon("ring", 20)
-		pb.add_theme_color_override("icon_normal_color", hd[2])
 		pb.toggle_mode = true
 		pb.button_pressed = hand_pick == which
 		pb.focus_mode = Control.FOCUS_NONE
@@ -1327,18 +1251,18 @@ const MAT_USE := {
 	"sapphire": "A gem socket of frost: a blow may freeze the limb it strikes stiff and give it frostbite: the flesh there whitens, blackens and dies away, bloodless. More sapphires, a deeper frost. Costly.",
 	"emerald": "A gem socket of venom: a blow may poison the wound, which festers and eats into the flesh. More emeralds, a stronger venom. Costly.",
 }
-## The chosen material in a line: its name, how hard and how heavy (the dots), and its price.
+## The selected material’s hardness and weight both use a five-point scale.
 static func material_stats(m: String) -> String:
 	var d: Dictionary = Data.material(m)
 	var h := clampi(int(round(float(d.get("hardness", 0.5)) * 5.0)), 0, 5)
 	var w := clampi(int(round(log(maxf(0.0008, float(d.get("mass", 0.02))) / 0.0008) / log(0.22 / 0.0008) * 5.0)), 0, 5)
-	return Loc.t("%s   Hardness %s   Weight %s") % [Loc.t(str(d.get("name", m))).get_slice(" (", 0).get_slice("（", 0), "●".repeat(h) + "○".repeat(5 - h), "●".repeat(w) + "○".repeat(5 - w)]
+	return Loc.t("%s   Hardness %s   Weight %s") % [Loc.t(str(d.get("name", m))).get_slice(" (", 0).get_slice("（", 0), "%d/5" % h, "%d/5" % w]
 
 static func material_text(m: String) -> String:
 	var d: Dictionary = Data.material(m)
 	var h := clampi(int(round(float(d.get("hardness", 0.5)) * 5.0)), 0, 5)
 	var w := clampi(int(round(log(maxf(0.0008, float(d.get("mass", 0.02))) / 0.0008) / log(0.22 / 0.0008) * 5.0)), 0, 5)
-	return Loc.t("%s: %s  Hardness %s  Weight %s") % [Loc.t(str(d.get("name", m))).get_slice(" (", 0).get_slice("（", 0), Loc.t(MAT_USE.get(m, "")), "●".repeat(h) + "○".repeat(5 - h), "●".repeat(w) + "○".repeat(5 - w)]
+	return Loc.t("%s: %s  Hardness %s  Weight %s") % [Loc.t(str(d.get("name", m))).get_slice(" (", 0).get_slice("（", 0), Loc.t(MAT_USE.get(m, "")), "%d/5" % h, "%d/5" % w]
 
 func _draw_bars() -> void:
 	var font := UIStyle.body("medium")
@@ -1370,8 +1294,7 @@ func _draw_bars() -> void:
 		var pw := font.get_string_size(delta, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x
 		if bars.size.y >= 340:
 			bars.draw_line(Vector2(0, y + 9), Vector2(width, y + 9), layout.HAIR)
-			bars.draw_texture(UIStyle.glyph("pin", 24), Vector2(0, y + 25))
-			layout.caption(bars, Loc.t("Compared with") + "   " + str(pinned.name), 35, y + 25, width - 35, fs, UIStyle.TEXT)
+			layout.caption(bars, Loc.t("Compared with") + "   " + str(pinned.name), 0, y + 25, width, fs, UIStyle.TEXT)
 			bars.draw_line(Vector2(0, y + 65), Vector2(width, y + 65), layout.HAIR)
 			y += 86
 		else:
@@ -1400,7 +1323,7 @@ func _draw_bars() -> void:
 			bars.draw_rect(Rect2(at - 1, track.position.y - 4, 2, track.size.y + 8), Color("fff7ed"))
 		y += step
 
-## How much of a change's ▲ / ▼ is still shown: whole for DELTA_HOLD after it, then gone.
+## How much of a change's percentage is still shown: whole for DELTA_HOLD after it, then gone.
 func _delta_fade() -> float:
 	return clampf((DELTA_HOLD - (Time.get_ticks_msec() / 1000.0 - stat_t)) / 0.6, 0.0, 1.0)
 
@@ -1460,7 +1383,7 @@ const UNPIN_TIP := "Take the comparison away"
 func _pin_refresh() -> void:
 	if pin_button and is_instance_valid(pin_button):
 		pin_button.text = ("Pin for comparison" if workshop else "Pin it") if pinned.is_empty() else "Unpin"
-		pin_button.tooltip_text = PIN_TIP if pinned.is_empty() else UNPIN_TIP
+		pin_button.tooltip_text = Loc.t(PIN_TIP).replace("▲", "+").replace("▼", "−") if pinned.is_empty() else UNPIN_TIP
 	if bars and is_instance_valid(bars):
 		bars.custom_minimum_size.y = 122.0 + (PIN_LINE if not pinned.is_empty() else 0.0)
 		bars.queue_redraw()
@@ -1542,7 +1465,7 @@ func _update_texts() -> void:
 	verdict.text = Loc.t("The dummy: %s  ·  %d voxels") % [Loc.t(ForgeLib.dummy_verdict(d, st)), cells.size()]
 	for c in mode_box.get_children():
 		if c.has_meta("checklist"):
-			c.text = "\n".join(ForgeLib.checklist(d, st).map(func(i): return ("● " if i.done else "○ ") + Loc.t(String(i.text))))
+			c.text = "\n".join(ForgeLib.checklist(d, st).map(func(i): return Loc.t(String(i.text)) + ("    " + Loc.t("Done") if i.done else "")))
 	# (What he has and what it costs is the badge's, over this line: here only what the badge does not say.)
 	cost_label.text = ""
 	layout.update(d)
@@ -1896,7 +1819,7 @@ func _process(dt: float) -> void:
 	if sel_mi and is_instance_valid(sel_mi):
 		sel_mi.visible = mode == "voxels" and tool == "select"
 	if bars and pinned.is_empty() and Time.get_ticks_msec() / 1000.0 - stat_t < DELTA_HOLD + 0.7:
-		bars.queue_redraw()   # (a change's ▲ / ▼ fading out)
+		bars.queue_redraw()   # (a change's percentage fading out)
 	# The whole weapon's taper once the hand has stopped (only that round each change was
 	# worked out while it moved).
 	if taper_t > 0.0:
@@ -2291,24 +2214,24 @@ func _remove(list: Array) -> void:
 
 # ---------- Picked blocks: the Select tool ----------
 
-## What the Select tool's buttons do: the six ways to move (the arrow drawn on its button, a step, a tip), the three quarter turns (a label, the axis, a tip), the three flips.
+## What the Select tool's buttons do: the six ways to move (the signed axis on its button, a step, a tip), the three quarter turns (a label, the axis, a tip), the three flips.
 const MOVES := [
-	["left", Vector3i(-1, 0, 0), "Move the picked blocks left  [←]"],
-	["right", Vector3i(1, 0, 0), "Move the picked blocks right  [→]"],
-	["up", Vector3i(0, 1, 0), "Move the picked blocks up  [↑]"],
-	["down", Vector3i(0, -1, 0), "Move the picked blocks down  [↓]"],
-	["front", Vector3i(0, 0, 1), "Move the picked blocks to the front  [Page Down]"],
-	["back", Vector3i(0, 0, -1), "Move the picked blocks to the back  [Page Up]"],
+	["X−", Vector3i(-1, 0, 0), "Move the picked blocks left  [←]"],
+	["X+", Vector3i(1, 0, 0), "Move the picked blocks right  [→]"],
+	["Y+", Vector3i(0, 1, 0), "Move the picked blocks up  [↑]"],
+	["Y−", Vector3i(0, -1, 0), "Move the picked blocks down  [↓]"],
+	["Z+", Vector3i(0, 0, 1), "Move the picked blocks to the front  [Page Down]"],
+	["Z−", Vector3i(0, 0, -1), "Move the picked blocks to the back  [Page Up]"],
 ]
 const TURNS := [
-	["Turn ↻", 2, "Turn the picked blocks a quarter, like a clock hand (Shift: the other way)"],
+	["Turn", 2, "Turn the picked blocks a quarter, like a clock hand (Shift: the other way)"],
 	["Roll", 1, "Roll the picked blocks a quarter round the weapon's length (Shift: the other way)"],
 	["Tilt", 0, "Tilt the picked blocks a quarter toward you or away (Shift: the other way)"],
 ]
 const FLIPS := [
-	["Flip ⟷", 0, "Flip the picked blocks left for right"],
-	["Flip ⇕", 1, "Flip the picked blocks upside down"],
-	["Flip ⇅", 2, "Flip the picked blocks front for back"],
+	["X", 0, "Flip the picked blocks left for right"],
+	["Y", 1, "Flip the picked blocks upside down"],
+	["Z", 2, "Flip the picked blocks front for back"],
 ]
 const MOVE_FAST := 5   # blocks a step with Shift held
 
@@ -2332,14 +2255,21 @@ func _select_row() -> Control:
 	pad.add_theme_constant_override("separation", 2)
 	for mv in MOVES:
 		var step: Vector3i = mv[1]
-		var b := _icon_button(String(mv[0]), func(): _sel_move(step))
+		var b := UIStyle.button(String(mv[0]), func(): _sel_move(step))
+		b.focus_mode = Control.FOCUS_NONE
+		layout.choice(b, true)
+		b.add_theme_font_size_override("font_size", 16)
+		b.custom_minimum_size = Vector2(34, 34)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.get_theme_stylebox(state).set_content_margin_all(4)
+		b.accessibility_name = Loc.t(mv[2])
 		b.tooltip_text = Loc.t(mv[2]) + "\n" + Loc.t("Shift: five blocks at a time")
 		b.set_meta("move", step)
 		pad.add_child(b)
 	row.add_child(pad)
 	row.add_child(VSeparator.new())
 	var turn := _pull_menu("Turn", "Turn the picked blocks a quarter (Shift: the other way)", TURNS.map(func(tn): return tn[0]), func(id): _sel_turn(int(TURNS[id][1]), -1 if Input.is_key_pressed(KEY_SHIFT) else 1))
-	var flip := _pull_menu("Flip", "Flip the picked blocks over: left for right, upside down or front for back", FLIPS.map(func(fl): return fl[0]), func(id): _sel_flip(int(FLIPS[id][1])))
+	var flip := _pull_menu("Flip", "Flip the picked blocks over: left for right, upside down or front for back", FLIPS.map(func(fl): return fl[0] + "    " + Loc.t(fl[2])), func(id): _sel_flip(int(FLIPS[id][1])))
 	var change := _pull_menu("Change", "Remake the picked blocks: of the material picked on the left, or with the job picked there",
 		[Loc.t("Make them %s") % Loc.t(mat.capitalize()), Loc.t("Make them %s") % Loc.t(_job_name(job))], _make_pick)
 	for i in TURNS.size():
@@ -2711,7 +2641,7 @@ func _shortcut(k: InputEventKey) -> bool:
 		else:
 			mirror = not mirror
 		_toolbar_ui()
-		cost_label.text = Loc.t("Mirror ⟷ %s, mirror ⇅ %s") % [Loc.t("On") if mirror else Loc.t("Off"), Loc.t("On") if mirror_z else Loc.t("Off")]
+		cost_label.text = Loc.t("Mirror") + "   " + Loc.t(MIRRORS[_mirror_index()][0])
 		return true
 	if code == KEY_Q and hover_at != null:
 		var a := _aim(hover_at)

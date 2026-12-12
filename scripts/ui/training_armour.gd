@@ -55,10 +55,6 @@ func _setup() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10 if compact else 20)
 	add_child(head)
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph("shield", 26 if compact else 39)
-	icon.size_flags_vertical = SIZE_SHRINK_CENTER
-	head.add_child(icon)
 	var title := StationKit.heading(Loc.t("Armour" if arena else "Armour for training"), 25 if compact else 40)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -173,7 +169,6 @@ func _redraw_rack(keep: String) -> void:
 		var key: String = region[0]
 		var count := worn.filter(func(id): return menu._armour_region(id) == key).size()
 		var slot := StationKit.button(Loc.t(key) + (" · " + str(count) if count else ""), _jump.bind(key))
-		Stats.Art.decorate(slot, key, 20 if compact else 28)
 		slot.set_meta("key", "slot:" + key)
 		slot.size_flags_horizontal = SIZE_EXPAND_FILL
 		slot.disabled = not first_by_region.has(key)
@@ -185,14 +180,19 @@ func _redraw_rack(keep: String) -> void:
 		slots.add_child(slot)
 	for id in worn:
 		var row := HBoxContainer.new()
-		row.add_child(Stats.icon(id, 22 if compact else 30))
-		var item := _label(Loc.t("%s · %.1f kg") % [Loc.t(Data.armor[id].name), Armory.kg(id)], 14 if compact else 18, UIStyle.TEXT)
+		row.add_theme_constant_override("separation", 8 if compact else 15)
+		var item := _label(Loc.t(Data.armor[id].name), 15 if compact else 19, UIStyle.TEXT)
 		item.autowrap_mode = TextServer.AUTOWRAP_OFF
 		item.clip_text = true
 		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		item.tooltip_text = item.text + "\n" + Stats.details(id) + "\n" + Stats.protection(id)
 		row.add_child(item)
-		var off := StationKit.button("Take off", _equip.bind(id))
+		var mass := _label(Loc.t("%.2f kg") % Armory.kg(id), 14 if compact else 18, UIStyle.GOLD)
+		mass.autowrap_mode = TextServer.AUTOWRAP_OFF
+		mass.size_flags_horizontal = SIZE_SHRINK_END
+		row.add_child(mass)
+		var off := UIStyle.quiet(StationKit.button("Take off", _equip.bind(id)))
+		off.add_theme_font_override("font", UIStyle.body("medium"))
 		StationKit.shrink(off, 13 if compact else 15, 8, 4)
 		off.tooltip_text = Loc.t("Take off the %s") % Loc.t(Data.armor[id].name)
 		off.mouse_entered.connect(_preview.bind(id))
@@ -221,26 +221,42 @@ func _restore(keep: String, y: int) -> void:
 
 func _jump(region: String) -> void:
 	var action: Button = first_by_region[region]
-	rack.ensure_control_visible(action.get_parent().get_parent().get_parent().get_parent())
+	var card := action.get_parent()
+	while card != null and not card is PanelContainer:
+		card = card.get_parent()
+	rack.ensure_control_visible(card if card != null else action)
 	if StationKit.keys_on:
 		action.grab_focus()
 
 func _offer(col: VBoxContainer, id: String, on: bool) -> void:
-	if not compact:
-		for label: Label in col.find_children("*", "Label", true, false):
-			label.add_theme_font_size_override("font_size", 19 if label.get_theme_font_size("font_size") >= 16 else 15)
+	for label: Label in col.find_children("*", "Label", true, false):
+		var primary := label.get_theme_font_size("font_size") >= 16
+		var size_px := (18 if compact else 22) if primary else (14 if compact else 16)
+		label.add_theme_font_size_override("font_size", size_px)
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 7)
-	col.add_child(row)
-	var action := StationKit.button("Take off" if on else "Wear", _equip.bind(id), not on)
+	if col.get_parent() is HBoxContainer and not designs.has(id):
+		row.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.custom_minimum_size.x = 88 if compact else 116
+		col.get_parent().add_child(row)
+	else:
+		col.add_child(row)
+	var action := StationKit.button("Take off" if on else "Wear", _equip.bind(id))
+	action.add_theme_font_override("font", UIStyle.body("bold"))
+	action.custom_minimum_size.x = 82 if compact else 114
 	action.set_meta("key", "equipment:" + id)
 	action.accessibility_name = Loc.t(action.text) + " " + Loc.t(Data.armor[id].name)
-	StationKit.shrink(action, 14 if compact else 16, 14, 6)
+	StationKit.shrink(action, 15 if compact else 18, 14, 5)
 	action.mouse_entered.connect(_preview.bind(id))
 	action.mouse_exited.connect(_reset.bind(id))
 	action.focus_entered.connect(_preview.bind(id))
 	action.focus_exited.connect(_reset.bind(id))
 	row.add_child(action)
+	# The action moves below the copy when its translation needs more space.
+	if row.get_parent() != col and action.get_combined_minimum_size().x > row.custom_minimum_size.x:
+		row.get_parent().remove_child(row)
+		row.custom_minimum_size.x = 0.0
+		col.add_child(row)
 	actions[id] = action
 	var region: String = menu._armour_region(id)
 	if not first_by_region.has(region):

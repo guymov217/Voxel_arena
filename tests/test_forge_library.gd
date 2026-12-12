@@ -31,6 +31,14 @@ func test_gallery_preview_filter_try_and_load() -> void:
 		await get_tree().process_frame
 	t.eq(f.library.grid.columns, 2, "two columns at 1600 x 900")
 	t.eq(f.library.grid.get_child_count(), 4, "all saved designs shown")
+	var previous: Dictionary = Forge.pinned
+	var card: Button = f.library.grid.get_child(1)
+	var pin: Button = card.get_node("Pin")
+	pin.pressed.emit()
+	t.check(pin.icon == null and pin.text == "Unpin", "the pinned state has a text action")
+	t.check(card.get_global_rect().encloses(pin.get_global_rect()), "the longer Unpin label stays inside its card")
+	pin.pressed.emit()
+	Forge.pinned = previous
 	var save: Button = f.find_child("LibrarySave", true, false)
 	t.check(save.get_global_rect().end.y < f.layout.rule.global_position.y, "saving the draft remains in reach")
 	f.library.select(1)

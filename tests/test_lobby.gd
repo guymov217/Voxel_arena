@@ -93,15 +93,13 @@ func test_the_addresses_to_join_by_are_the_networks_first() -> void:
 	t.eq(got, ["192.168.1.20", "10.1.2.3", "172.17.0.2", "172.20.3.4", "8.8.4.4", "172.40.0.1"], "the private ranges in order, then the rest; never the loopback or a link-local one")
 	t.eq(Net.lan_from([]), [], "none found")
 
-func test_the_connection_is_shown_in_bars() -> void:
+func test_latency_label_ranges_and_seat_colours() -> void:
 	t.eq(LobbyScreen.bars_of(-1.0), 0, "not known yet")
 	for pair in [[0.0, 4], [60.0, 4], [61.0, 3], [110.0, 3], [111.0, 2], [180.0, 2], [181.0, 1], [9999.0, 1]]:
 		t.eq(LobbyScreen.bars_of(pair[0]), pair[1], "%d ms" % int(pair[0]))
 	t.check(LobbyScreen.bars_colour(4) != LobbyScreen.bars_colour(2) and LobbyScreen.bars_colour(2) != LobbyScreen.bars_colour(1), "good, middling and poor look different")
 	t.eq(LobbyScreen.ping_text(-1.0), "—", "unknown")
 	t.eq(LobbyScreen.ping_text(34.4), "34 ms", "a round number of milliseconds")
-	t.eq(LobbyScreen.initial_of("  cato"), "C", "the first letter, capital")
-	t.eq(LobbyScreen.initial_of(""), "?", "and for no name a question")
 	var seen := {}
 	for i in Net.MAX_PLAYERS:
 		seen[LobbyScreen.tint_of(i)] = true
@@ -233,8 +231,7 @@ func test_the_host_of_a_campaign_room_has_the_campaign_to_start() -> void:
 	menu.match_ = pair[1]
 	_leave_room_menu(pair)
 
-## The host of a campaign room keeps a campaign for every group of friends he plays with: a card for each (the friends who play it as
-## medallions, the bout it has reached in digits, the open one ringed), a plus for a new group's, and a card opens that campaign for the room.
+## The campaign picker exposes the party names and stage directly.
 func test_the_host_of_a_campaign_room_has_a_card_for_each_campaign_he_keeps() -> void:
 	Save.data["coop_run"] = 4242
 	Save.set_value("coop_stage", 6)
@@ -250,18 +247,18 @@ func test_the_host_of_a_campaign_room_has_a_card_for_each_campaign_he_keeps() ->
 	t.check(_named(menu, "LobbySaves") is ScrollContainer, "the host's campaigns are a row of their own")
 	var open_card: Button = _named(menu, "LobbySave4242")
 	var other: Button = _named(menu, "LobbySave5151")
-	t.check(open_card != null and other != null and _named(menu, "LobbyNewSave") is Button, "a card for each, and a plus for a new one")
-	t.eq(open_card.find_children("*", "Label", true, false).size(), 0, "no writing on a card: the friends are drawn, the bout is a number")
-	var mk: LobbyScreen.SaveMark = open_card.get_child(0)
-	t.check(mk.names == ["Cassia"] and mk.stage == 6, "the open one: Cassia plays it, at bout 6")
-	var mk2: LobbyScreen.SaveMark = other.get_child(0)
-	t.check(mk2.names.is_empty() and mk2.stage == 2, "the other: nobody has played it yet, at bout 2")
+	t.check(open_card != null and other != null and _named(menu, "LobbyNewSave") is Button, "a card for each, and a button for a new one")
+	t.eq(open_card.find_children("*", "Label", true, false).size(), 2, "party and bout are both readable on the card")
+	var mk: Label = _named(open_card, "SavedMembers")
+	t.check(mk.text == "Cassia" and _named(open_card, "SavedBout").text == "Bout 6", "the open one: Cassia plays it, at bout 6")
+	var mk2: Label = _named(other, "SavedBout")
+	t.check(_named(other, "SavedMembers") == null and mk2.text == "Bout 2", "the other: nobody has played it yet, at bout 2")
 	t.check(open_card.get_theme_stylebox("normal") != other.get_theme_stylebox("normal"), "and the open one is ringed apart")
 	# The friends in the room are the open campaign's.
 	Net.peers[20] = {"name": "Friend", "loadout": {"main": "gladius"}}
 	await _steps(60)
-	mk = _named(menu, "LobbySave4242").get_child(0)
-	t.check(mk.names.has("Friend") and mk.names.has("Cassia"), "the friends in the room are shown on the open campaign's card")
+	mk = _named(_named(menu, "LobbySave4242"), "SavedMembers")
+	t.check(mk.text.contains("Friend") and mk.text.contains("Cassia"), "the friends in the room are shown on the open campaign's card")
 	Net.peers.erase(20)
 	# A card opens its campaign for the room.
 	other = _named(menu, "LobbySave5151")
@@ -772,7 +769,7 @@ func test_the_places_scroll_when_the_screen_is_short() -> void:
 		_sits(menu, "a screen %d high" % h, false)
 		var places: ScrollContainer = _named(menu, "LobbyPlaces")
 		var grid_h: float = (_named(menu, "Lobby") as LobbyScreen)._grid.get_combined_minimum_size().y
-		if h >= 900:
+		if h >= 643:
 			t.check(places.custom_minimum_size.y >= grid_h - 0.5, "%d high: the screen has room for all the places (%.0f of %.0f)" % [h, places.custom_minimum_size.y, grid_h])
 		else:
 			t.check(places.custom_minimum_size.y < grid_h - 1.0 and places.custom_minimum_size.y >= LobbyScreen.FIT_LEAST - 0.5, "%d high: the places have what is left of the screen and scroll (%.0f of %.0f)" % [h, places.custom_minimum_size.y, grid_h])
@@ -782,19 +779,14 @@ func test_the_places_scroll_when_the_screen_is_short() -> void:
 		sv.queue_free()
 		await _steps(2)
 
-## The four places of a campaign room keep their large cards, the eight of an Arena room have the small ones, and the medallion is drawn at the size asked.
+## The four places of a campaign room keep their large cards, the eight of an Arena room have the small ones, and names are shown directly.
 func test_a_room_of_four_has_large_cards_and_a_room_of_eight_small_ones() -> void:
 	Net.room_kind = Net.KIND_CAMPAIGN
 	t.check(not LobbyScreen.small_cards(), "four places: the large cards")
 	Net.room_kind = Net.KIND_ARENA
 	t.check(LobbyScreen.small_cards(), "eight places: the small cards")
 	Net.room_kind = Net.KIND_CAMPAIGN
-	var big := LobbyScreen.Medallion.new()
-	var small := LobbyScreen.Medallion.new(0.8)
-	t.check(small.custom_minimum_size.x < big.custom_minimum_size.x and small.custom_minimum_size.y < big.custom_minimum_size.y, "a medallion of 0.8 is smaller (%s, %s)" % [str(small.custom_minimum_size), str(big.custom_minimum_size)])
 	t.check(LobbyScreen.CARD_SMALL.y < LobbyScreen.CARD.y, "the small card is shorter")
-	big.free()
-	small.free()
 
 ## A Steam room has a number, on the top of its waiting room for whoever is in it to read out, and the host's own password beside it (user, #432: "a player who opens a room gets a number that the other types, and a
 ## password if there is one"). A room by address has none, and a guest is not shown the password.

@@ -131,7 +131,7 @@ func test_nickname_and_invitation_controls_still_work() -> void:
 	t.eq(Save.get_value("story"), null, "invitation declined")
 	menu.match_ = null
 
-func test_saved_boss_finishes_change_emblems_without_changing_the_layout() -> void:
+func test_saved_boss_finishes_change_type_and_trim_without_changing_the_layout() -> void:
 	Save.new_rules(true)
 	fill_wall()
 	var run := Save.evolution_run()
@@ -150,8 +150,10 @@ func test_saved_boss_finishes_change_emblems_without_changing_the_layout() -> vo
 	await _settle()
 	var grid := menu.panel.find_child("TrophyGrid", true, false) as GridContainer
 	var first := grid.get_child(0) as Control
-	var icon = first.get_child(0).get_child(0)
-	t.eq(icon.tones, Wall.FINISH_TONES.silver, "the real trophy emblem is silver")
+	var boss := first.find_child("Boss", true, false) as Label
+	t.eq(boss.get_theme_color("font_color"), Wall.FINISH_TONES.silver[0], "the earned title carries the silver finish")
+	t.eq(first.get_theme_stylebox("panel").border_color, Wall.FINISH_TONES.silver[1], "the trim matches the silver title")
+	t.eq(first.get_child(0).get_child_count(), 2, "the row shows the name and count")
 	t.eq(first.tooltip_text, Loc.t("Silver trophy finish"), "a localized name accompanies the color")
 	t.eq(first.find_child("Wins", true, false).text, "×100", "the cosmetic never changes the win count")
 	t.eq(grid.get_child_count(), 16, "the wall retains one cell per boss")

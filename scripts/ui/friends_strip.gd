@@ -28,10 +28,6 @@ func _ready() -> void:
 	row = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	panel.add_child(row)
-	var mark := TextureRect.new()
-	mark.texture = UIStyle.glyph("people", 18)
-	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(mark)
 	var title := UIStyle.label("FRIENDS", 13, UIStyle.GOLD)
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF   # (one line each: a label that may wrap is as narrow as one letter in a row that is not told its width)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -57,8 +53,6 @@ func _button(text: String, what: String, key: String) -> Button:
 	b.name = "Friend_" + what
 	b.focus_mode = Control.FOCUS_NONE
 	StationKit.shrink(b, 18, 7, 3)
-	var glyphs := {"add": "invite", "leave": "exit", "drop": "link", "poor": "network"}
-	b.icon = UIStyle.glyph(glyphs[what], 16)
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.custom_minimum_size = Vector2(48, 30)
 	b.accessibility_name = what.capitalize() + " · " + key

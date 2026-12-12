@@ -1,7 +1,6 @@
 class_name SmithScreen
 extends VBoxContainer
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
 ## A service selection is a quote. Only the footer sends work to the anvil.
 ## The smith's catalogue, armour rack and design bench keep their own transactions.
 
@@ -55,7 +54,7 @@ func setup(leave: Button) -> void:
 	add_theme_constant_override("separation", 8 if compact else 14)
 	a = menu.arms()
 	tab = menu.smith_tab
-	purse = StationKit.shop_head(self, menu, "The smith", "forge", leave, compact)
+	purse = StationKit.shop_head(self, menu, "The smith", leave, compact)
 	var tabs := HBoxContainer.new()
 	add_child(tabs)
 	var nav := StationKit.shop_tabs(TABS, tab, _switch_tab, compact)
@@ -64,7 +63,6 @@ func setup(leave: Button) -> void:
 	var all_: Dictionary = Armory.mend_all(menu.armor_wear(), menu.worn_armor())
 	if int(all_.cost) > 0:
 		var mend_all := StationKit.button(Loc.t("Mend all armour · %d denarii") % int(all_.cost), menu._mend_all_armour, true)
-		mend_all.icon = Art.icon("repair", 18 if compact else 24)
 		mend_all.disabled = int(all_.cost) > menu.coins()
 		mend_all.autowrap_mode = TextServer.AUTOWRAP_OFF
 		mend_all.tooltip_text = Loc.t("The armourer puts back every plate your armour has lost.") + (Loc.t(" Purse after: %d") % (menu.coins() - int(all_.cost)) if int(all_.cost) <= menu.coins() else Loc.t(" %d more needed") % (int(all_.cost) - menu.coins()))
@@ -262,15 +260,14 @@ func _list() -> void:
 			for r in rows:
 				grid.add_child(_design_tile(r))
 
-	box.add_child(_link("Forge a new weapon from nothing", "forge", func(): menu._scratch_forge()))
+	box.add_child(_link("Forge a new weapon from nothing", func(): menu._scratch_forge()))
 
-func _link(title: String, glyph: String, action: Callable) -> Button:
+func _link(title: String, action: Callable) -> Button:
 	var b := StationKit.button(title, func():
 		if not busy:
 			action.call())
 	UIStyle.quiet(b)
 	b.add_theme_font_override("font", UIStyle.body("medium"))
-	b.icon = UIStyle.glyph(glyph, 19 if compact else 26)
 	b.custom_minimum_size.y = 34 if compact else 48
 	b.add_theme_font_size_override("font_size", 16 if compact else 21)
 	b.add_theme_constant_override("h_separation", 8)
@@ -289,11 +286,6 @@ func _hand(r: Dictionary) -> PanelContainer:
 	var gap := Control.new()
 	gap.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_child(gap)
-	var pic := TextureRect.new()
-	pic.mouse_filter = MOUSE_FILTER_IGNORE
-	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	pic.texture = Art.icon(Art.family(Arms.family(d)) if d else "grip", 28 if compact else 40)
-	row.add_child(pic)
 	var col := VBoxContainer.new()
 	col.size_flags_vertical = SIZE_SHRINK_CENTER
 	col.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -330,7 +322,7 @@ func _roman(text_: String, px: int, color := UIStyle.TEXT) -> Label:
 
 func _grid() -> GridContainer:
 	var g := GridContainer.new()
-	g.columns = clampi(int(left_w / (150.0 if compact else 170.0)), 2, 5)
+	g.columns = 2 if left_w >= 445 else 1
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
@@ -340,7 +332,7 @@ func _grid() -> GridContainer:
 func _key_of(r: Dictionary) -> String:
 	return "%s:%s" % [r.get("kind", ""), r.get("key", r.get("i", r.get("side", r.get("part", ""))))]
 
-## One of his arms as a row: a picture, what it is, how sound.
+## The rack and prosthetics share one text row, with the actual item on the stage.
 func _row(r: Dictionary) -> Control:
 	var on := r == sel
 	var d: Variant = _weapon_of(r)
@@ -352,13 +344,6 @@ func _row(r: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 12)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(row)
-	var pic := 48 if compact else 72
-	var tex := TextureRect.new()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.custom_minimum_size = Vector2(pic, pic)
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(tex)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -368,13 +353,11 @@ func _row(r: Dictionary) -> Control:
 	var title := ""
 	var name_ := ""
 	var sub := ""
-	var cond := -1.0
 	match kind:
 		"rack":
 			title = "Kept for you"
 			name_ = str(d.get("name", "?"))
 			sub = Loc.t("%d voxels") % (d.voxels as Array).size()
-			tex.tree_entered.connect(func(): Thumbs.weapon(tex, d, "rack:%d:%s" % [r.i, str(d.hash())]), CONNECT_ONE_SHOT)
 		"pro":
 			var part := String(r.part)
 			var pk: String = Body.smith_prosthetics(menu.body())[part]
@@ -382,7 +365,6 @@ func _row(r: Dictionary) -> Control:
 			title = Body.label(part)
 			name_ = Loc.t(String(Body.PROSTHETICS[pk].name))
 			sub = Loc.t("%s · works %d%% as well as a limb of your own") % [Loc.t(String(Body.PRO_STEPS[lv - 1].label)) if lv > 0 else Loc.t("As the physician made it"), int(round(Body.pro_fn(pk, lv) * 100.0))]
-			tex.tree_entered.connect(func(): Thumbs.prosthetic(tex, pk, part, lv), CONNECT_ONE_SHOT)
 	col.add_child(StationKit.kicker(title, UIStyle.BRONZE, 12, true))
 	var n := UIStyle.label(name_, 16 if compact else 18, UIStyle.TEXT)
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -394,10 +376,6 @@ func _row(r: Dictionary) -> Control:
 	sl.clip_text = true
 	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(sl)
-	if cond >= 0.0:
-		var bar := StationKit.Bar.new(6.0, UIStyle.GOLD if cond >= 0.8 else (UIStyle.BRONZE if cond >= 0.4 else StationKit.BAD))
-		bar.value = cond
-		col.add_child(bar)
 	StationKit.pickable(card, func(): _pick(r), "row:" + _key_of(r))
 	if on:
 		card.set_meta("start", true)
@@ -405,8 +383,11 @@ func _row(r: Dictionary) -> Control:
 
 func _tile_frame(r: Dictionary, border: Color, width := 1) -> PanelContainer:
 	var on := r == sel
-	var t := StationKit.card(UIStyle.GOLD if on else border, 2 if on else width, 8, 8)
-	t.custom_minimum_size = Vector2(0, 110.0 if compact else 150.0)
+	var t := StationKit.card(UIStyle.GOLD if on else border, 0, 9 if compact else 13, 0, Color("302211cf") if on else Color("170f0d70"))
+	var rule := t.get_theme_stylebox("panel") as StyleBoxFlat
+	rule.border_width_left = 3 if on else (width if width > 1 else 0)
+	rule.border_width_bottom = 1
+	t.custom_minimum_size.y = 56 if compact else 76
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.mouse_filter = Control.MOUSE_FILTER_STOP
 	t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -415,45 +396,26 @@ func _tile_frame(r: Dictionary, border: Color, width := 1) -> PanelContainer:
 		t.set_meta("start", true)
 	return t
 
-func _tile_body(t: PanelContainer, d: Dictionary, key: String, name_: String, sub: String, sub_color: Color) -> TextureRect:
+func _tile_body(t: PanelContainer, name_: String, sub: String, sub_color: Color) -> void:
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 2 if compact else 4)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	t.add_child(col)
-	var pic := Control.new()
-	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pic.custom_minimum_size.y = 44.0 if compact else 78.0
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(pic)
-	var tex := TextureRect.new()
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pic.add_child(tex)
-	tex.tree_entered.connect(func(): Thumbs.weapon(tex, d, key), CONNECT_ONE_SHOT)
-	var nm := UIStyle.label(name_, 14 if not compact else 13, UIStyle.TEXT)
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(nm)
-	var sb := UIStyle.label(sub, 13, sub_color)
-	sb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sb.autowrap_mode = TextServer.AUTOWRAP_OFF
-	sb.clip_text = true
-	sb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	sb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(sb)
-	return tex
+	var title := UIStyle.label(name_, 17 if compact else 21, UIStyle.GOLD_LIGHT if t.has_meta("start") else UIStyle.TEXT)
+	title.add_theme_font_override("font", UIStyle.body("bold"))
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(title)
+	col.add_child(UIStyle.label(sub, 15 if compact else 18, sub_color))
+	t.tooltip_text = Loc.t(name_) + " · " + sub
+	t.accessibility_name = t.tooltip_text
 
 func _sale_tile(b: Dictionary) -> Control:
 	var key: String = b.key
 	var r := {"kind": "base", "key": key}
 	var cost := _base_cost(key)
 	var t := _tile_frame(r, UIStyle.BRONZE_DARK)
-	_tile_body(t, Data.preset(key), "base:" + key, str(b.name), "%d %s" % [Arms.base_price(b), Loc.t("denarii")], UIStyle.GOLD if cost.afford else StationKit.BAD)
+	_tile_body(t, str(b.name), "%d %s" % [Arms.base_price(b), Loc.t("denarii")], UIStyle.GOLD if cost.afford else StationKit.BAD)
 	return t
 
 ## What a base costs him now: whether he can pay, the trade-in on what he hands over.
@@ -475,7 +437,7 @@ func _odd_tile(d: Dictionary, i: int, sold: bool) -> Control:
 	var t := _tile_frame(r, Masterworks.colour(tier), 2 if tier < 4 else 3)
 	var price := Arms.oddity_price(d)
 	var sub := Loc.t("Sold") if sold else "%d %s" % [price, Loc.t("denarii")]
-	_tile_body(t, d, "odd:%d:%d:%d" % [menu.run_seed(), _stage(), int(d.oddity.i)], str(d.get("name", "?")), sub, UIStyle.MUTED if sold else UIStyle.GOLD)
+	_tile_body(t, str(d.get("name", "?")), sub, UIStyle.MUTED if sold else UIStyle.GOLD)
 	if sold:
 		t.modulate = Color(1, 1, 1, 0.55)
 	return t
@@ -483,7 +445,7 @@ func _odd_tile(d: Dictionary, i: int, sold: bool) -> Control:
 func _design_tile(r: Dictionary) -> Control:
 	var d: Dictionary = (load("res://scripts/ui/forge.gd").gallery() as Array)[int(r.i)]
 	var t := _tile_frame(r, UIStyle.BRONZE_DARK)
-	_tile_body(t, d, "gallery:%d" % d.hash(), str(d.get("name", "?")), "%d %s" % [Arms.design_price(d), Loc.t("denarii")], UIStyle.GOLD)
+	_tile_body(t, str(d.get("name", "?")), "%d %s" % [Arms.design_price(d), Loc.t("denarii")], UIStyle.GOLD)
 	return t
 
 func _preview_frame(parent: Control) -> void:
@@ -762,10 +724,6 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 	row.mouse_filter = MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 9)
 	card.add_child(row)
-	var symbol: String = {"repair":"repair", "whetstone":"gem", "temper":"fire", "prosthetic":"grip"}.get(id, "forge")
-	var mark := Art.picture(symbol, 22 if compact else 31)
-	mark.modulate.a = 1.0 if active else 0.63
-	row.add_child(mark)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = SIZE_EXPAND_FILL
 	col.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -781,11 +739,6 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 	if available:
 		if active:
 			UIStyle.gradient(card, [Color("a06e2b30"), Color.TRANSPARENT], [0.0, 1.0])
-		var coin := TextureRect.new()
-		coin.texture = UIStyle.glyph("coin", 18 if compact else 25)
-		coin.mouse_filter = MOUSE_FILTER_IGNORE
-		coin.size_flags_vertical = SIZE_SHRINK_CENTER
-		row.add_child(coin)
 		var cost := _roman(str(q.cost), 19 if compact else 26, StationKit.BAD if not ok else UIStyle.TEXT)
 		cost.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(cost)
@@ -798,8 +751,6 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 	if active:
 		quote = q
 		commit = StationKit.button(Loc.t(q.title) + " · " + Loc.t("%d denarii") % q.cost, cb, true)
-		commit.icon = Art.icon(symbol if ok else "lock", 19 if compact else 24)
-		commit.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		commit.disabled = not ok
 		commit.set_meta("key", "smith_commit")
 		StationKit.shop_footer(footer, menu.coins(), q.cost, commit, compact)
@@ -817,7 +768,7 @@ func _detail_arm(col: VBoxContainer) -> void:
 	var d = a.main if side == "R" else a.off
 	if d == null:
 		col.add_child(UIStyle.label("Empty: buy a shield or a dagger from the rack, or have one made", 17, UIStyle.MUTED))
-		col.add_child(_link("Forge a weapon for the off hand", "forge", func(): menu._scratch_forge(side)))
+		col.add_child(_link("Forge a weapon for the off hand", func(): menu._scratch_forge(side)))
 		return
 	var jobs := {}
 	for id in ["repair", "whetstone", "temper"]:
@@ -834,11 +785,11 @@ func _detail_arm(col: VBoxContainer) -> void:
 		col.add_child(_job(id, jobs[id], _commit.bind(id, side, jobs[id].cost)))
 	var links := _flow()
 	col.add_child(links)
-	links.add_child(_link("Reshape in the forge", "cube", func(): menu.open_forge(side)))
-	var nw := _link("Forge a new one for this hand", "forge", func(): menu._scratch_forge(side))
+	links.add_child(_link("Reshape in the forge", func(): menu.open_forge(side)))
+	var nw := _link("Forge a new one for this hand", func(): menu._scratch_forge(side))
 	nw.tooltip_text = Loc.t("A new weapon from nothing for the %s: the one there now is traded in for half its worth") % Loc.t("main hand" if side == "R" else "off hand")
 	links.add_child(nw)
-	var sl := _link("Sell", "coin", func(): menu._sell_confirm(side))
+	var sl := _link("Sell", func(): menu._sell_confirm(side))
 	sl.disabled = Arms.is_stick(d)
 	sl.tooltip_text = Loc.t("Sell · the stick fetches nothing") if sl.disabled else Loc.t("Sell · you get %d denarii") % Arms.sale_price(d)
 	links.add_child(sl)
@@ -853,7 +804,6 @@ func _detail_rack(col: VBoxContainer) -> void:
 	for hs in ["R", "L"]:
 		var side_: String = hs
 		var tb := StationKit.button("Take it in the main hand" if hs == "R" else "Take it in the off hand", func(): menu._pay(Arms.take_from_rack(menu.arms(), i, side_)))
-		tb.icon = Art.icon("grip" if hs == "R" else "shield", 18 if compact else 22)
 		tb.disabled = not hands[hs]
 		tb.tooltip_text = Loc.t("Your right hand cannot hold it" if hs == "R" else "Your left hand cannot hold it") if not hands[hs] else Loc.t("Off the rack into that hand; what the hand holds now goes up in its place")
 		racts.add_child(tb)
@@ -908,7 +858,6 @@ func _detail_base(col: VBoxContainer) -> void:
 			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd), r.choose)
 		else:
 			menu._pay(r), bool(c.afford))
-	buy.icon = Art.icon("cart", 20)
 	buy.disabled = not bool(c.afford)
 	buy.tooltip_text = "" if c.afford else "Not enough in your purse"
 	row.add_child(buy)
@@ -916,7 +865,6 @@ func _detail_base(col: VBoxContainer) -> void:
 		var pre_l := Arms.buy(a, key, "", "L")
 		var afford_l: bool = Arms.base_price(b) <= menu.coins() + int(pre_l.get("trade_in", 0))
 		var buy_l := StationKit.button("For the off hand", func(): menu._pay(Arms.buy(menu.arms(), key, "", "L")), afford_l)
-		buy_l.icon = Art.icon("shield", 20)
 		buy_l.disabled = not afford_l
 		buy_l.tooltip_text = (Loc.t("Into the off hand, %s") % Loc.t("handing in what is there" if int(pre_l.get("trade_in", 0)) > 0 else "the main hand keeps its weapon")) if afford_l else "Not enough in your purse"
 		row.add_child(buy_l)
@@ -960,7 +908,6 @@ func _detail_odd(col: VBoxContainer) -> void:
 				if not (r.has("error") or int(r.get("cost", 0)) > menu.coins()):
 					mark_sold.call()
 				menu._pay(r), true)
-		buy.icon = Art.icon("cart", 20)
 		buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
 		row.add_child(buy)
 	var keep := d.duplicate(true)
@@ -972,7 +919,6 @@ func _detail_odd(col: VBoxContainer) -> void:
 			mine.push_front(keep)
 			Save.set_value("forge_gallery", mine.slice(0, 24))
 		menu.show_screen("yard"))
-	sv.icon = Art.icon("check" if saved else "save", 20)
 	sv.disabled = saved
 	row.add_child(sv)
 
@@ -988,7 +934,6 @@ func _detail_design(col: VBoxContainer) -> void:
 		else:
 			menu._pay(r), true)
 	buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
-	buy.icon = Art.icon("forge", 20)
 	col.add_child(buy)
 
 func _empty(c: Node) -> void:

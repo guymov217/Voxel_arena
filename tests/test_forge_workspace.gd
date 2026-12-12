@@ -56,6 +56,13 @@ func _key(code: Key, ctrl := false) -> void:
 	get_viewport().push_input(key, true)
 
 func _check_centre(f, tag: String) -> void:
+	var actions: Array = f.layout.tools.get_child(1).get_children()
+	actions.append_array([f.layout.focus_button, f.layout.frame_button, f.undo_button, f.redo_button])
+	for b in f.tool_bar.find_children("*", "Button", true, false):
+		if b.has_meta("move"):
+			actions.append(b)
+	for button in actions:
+		t.check(button.icon == null and not button.text.is_empty(), tag + " named action " + button.name)
 	var area: Rect2 = f.layout.workspace
 	var center: Vector2 = f.cam.unproject_position(f.focus)
 	t.check(area.get_center().distance_to(center) < 2, tag + " centred on clear canvas " + str(center) + " in " + str(area))
@@ -67,6 +74,59 @@ func _check_centre(f, tag: String) -> void:
 	for c in [f.layout.left, f.layout.readout, f.layout.tools, f.layout.materials, f.layout.navigation]:
 		if c.is_visible_in_tree():
 			t.check(not c.get_global_rect().intersects(area), tag + " centre stays clear of " + str(c.name))
+
+func test_twist_text_matches_the_comparison_panel() -> void:
+	var f = _open(Data.preset("gladius"))
+	for base in ["axe", "bow"]:
+		f.rng.seed = 104
+		f._pick_base("w:" + base)
+		for ware in f.mode_box.get_node("Wares").get_children():
+			t.check(ware.icon == null and not ware.text.is_empty(), base + " named base")
+		f._toggle_twists()
+		var before: Dictionary = f._trial([], f.rng.seed)
+		var figures: Dictionary = Forge.bars_of(before).now
+		var cards: Control = f.mode_box.get_child(0)
+		var changes := 0
+		for i in f.dealt.size():
+			var b: Button = cards.get_child(i)
+			var after: Dictionary = Forge.bars_of(f._trial([f.dealt[i]], f.rng.seed)).now
+			var details: Label = b.get_child(0)
+			for row in ForgeLib.bar_rows(before).slice(0, 3):
+				var delta := roundi(Forge.pin_delta(after[row[0]], figures[row[0]]))
+				if delta != 0:
+					var expected := "%s %+d%%" % [Loc.t(row[1]), delta]
+					t.check(details.text.contains(expected) and b.tooltip_text.contains(expected), base + " twist shows " + expected)
+					changes += 1
+			if base == "bow":
+				t.eq(details.text, Loc.t(ForgeLib.MODIFIERS[f.dealt[i]].blurb), "elemental arrows explain their effect")
+		if base == "bow":
+			t.eq(changes, 0, "elemental arrows must not invent changes to the bars")
+		else:
+			t.check(changes > 0, base + " previews at least one change")
+	f.get_parent().free()
+
+func test_armour_palette_and_actions_at_large_scale() -> void:
+	var host := Control.new()
+	host.size = Vector2(1066, 600)
+	add_child(host)
+	var bench := ArmourForge.new()
+	host.add_child(bench)
+	bench.open(Armory.design_piece("torso", "iron", 0.0, 1.0, false, false, ""), "torso", func(_d): pass)
+	await _settle()
+	for angle in [0.0, PI, PI / 2]:
+		bench.orbit = Vector2(angle, 0.0)
+		bench._place_camera()
+		t.eq(bench._front_tag.visible, angle == 0.0, "front label only from the front")
+		t.eq(bench._back_tag.visible, angle == PI, "back label only from the back")
+	var actions: Control = bench.find_child("BenchActions", true, false)
+	t.check(host.get_global_rect().encloses(actions.get_global_rect()) and actions.size.y > 28, "armour actions remain reachable")
+	t.check(host.get_global_rect().encloses(bench.vp.get_parent().get_global_rect()), "armour model fits the largest UI")
+	for b in bench.find_children("*", "Button", true, false):
+		if b is CheckBox:
+			t.check(b.size.y < 64, "palette cannot stretch mirror controls")
+		elif b.has_meta("paint"):
+			t.check(host.get_global_rect().encloses(b.get_global_rect()), "paint swatch available")
+	host.free()
 
 func test_selection_workspace_does_not_cover_the_model() -> void:
 	var d: Dictionary = Data.preset("gladius").duplicate(true)
@@ -187,10 +247,10 @@ func test_opponents_and_last_trial_fit_above_the_estimate() -> void:
 	f.show_try_result({"hits": 3, "best": 42.0, "limbs": 1, "kills": 0}, "A gladiator")
 	await _settle()
 	var picker: OptionButton = f.layout.details.get_child(-1).get_child(0)
-	var symbols := true
+	var named := true
 	for i in picker.item_count:
-		symbols = symbols and picker.get_popup().get_item_icon(i) != null
-	t.check(picker.item_count > 0 and symbols, "all available opponents have a class pictogram")
+		named = named and picker.get_popup().get_item_icon(i) == null and not picker.get_item_text(i).is_empty()
+	t.check(picker.item_count > 0 and named, "all available opponents use text labels")
 	t.check(f.try_result.is_visible_in_tree() and f.try_result.text.contains("42"), "latest result is immediately available")
 	t.check(f.layout.info.get_global_rect().grow(1).encloses(f.try_result.get_global_rect()), "compact screen keeps the entire result visible")
 	f.get_parent().free()

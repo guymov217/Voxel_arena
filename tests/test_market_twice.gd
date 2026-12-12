@@ -1,7 +1,6 @@
 extends Node
-## The trader sells the same ware twice in a row, the second time while the first is still flying into the bag (the owner, #139: "when I bought the Thunder pot twice at the shop in the
-## campaign, the game crashed"; the debugger stopped on station_kit.gd: "Lambda capture at index 0 was freed", then "pulse: Cannot call method 'is_inside_tree' on a null value").
-## The bag is drawn anew by the second purchase and the slot the first one flew to is gone with it: no error, and both are in the bag and paid for.
+## Two quick purchases used to leave the first animation pointing at a freed bag slot (#139).
+## Both purchases must complete and the updated quantity must remain on screen.
 
 var t
 
@@ -19,7 +18,7 @@ func _steps(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
 
-func test_a_ware_bought_twice_while_the_first_still_flies_is_no_error() -> void:
+func test_a_ware_bought_twice_while_the_first_slot_animates() -> void:
 	Save.reset()
 	Save.set_value("coins", 1000)
 	var menu = load("res://scripts/ui/menu.gd").new()
@@ -29,11 +28,6 @@ func test_a_ware_bought_twice_while_the_first_still_flies_is_no_error() -> void:
 	fake.mode = "yard"
 	add_child(fake)
 	menu.match_ = fake
-	# (Its picture there, as the game draws it: the purchase flies it into the bag.)
-	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0.4, 0.3, 0.5))
-	var keep = Thumbs.cache.get("item:thunderPot")
-	Thumbs.cache["item:thunderPot"] = ImageTexture.create_from_image(img)
 	await _steps(3)
 	menu.show_screen("market")
 	await _steps(5)
@@ -51,13 +45,13 @@ func test_a_ware_bought_twice_while_the_first_still_flies_is_no_error() -> void:
 	ms._buy()
 	await get_tree().create_timer(1.2).timeout
 	OS.remove_logger(catch)
-	t.check(catch.errors.is_empty(), "no error while the two fly into the bag %s" % str(catch.errors))
+	t.check(catch.errors.is_empty(), "no error when the bag is rebuilt %s" % str(catch.errors))
 	t.eq(int(menu.kit().get("thunderPot", 0)), 2, "two thunder pots in the bag")
 	t.eq(menu.coins(), 1000 - 2 * int(Data.shop.throwables.thunderPot.price), "and two paid for")
-	if keep == null:
-		Thumbs.cache.erase("item:thunderPot")
-	else:
-		Thumbs.cache["item:thunderPot"] = keep
+	var bag := ms.bag_host.get_child(0)
+	var idx: int = bag.get_meta("order").find("thunderPot")
+	if t.check(idx >= 0, "thunder pots have a numbered slot"):
+		t.eq(bag.get_meta("slots")[idx].get_child(2).text, "×2", "the second redraw shows both pots")
 	menu.match_ = null
 	fake.queue_free()
 	menu.queue_free()

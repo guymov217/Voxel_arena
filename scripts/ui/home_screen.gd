@@ -5,7 +5,6 @@ extends Control
 const PLATE_SIZE := Vector2(516, 96)
 const ENTRY_HEIGHT := 60
 const IVORY := Color("#fff2d7")
-static var _crest: Texture2D
 static var _plate: Texture2D
 var _column := Control.new()
 var _profile := Control.new()
@@ -83,22 +82,7 @@ static func _svg(source: String) -> Texture2D:
 		return null
 	return ImageTexture.create_from_image(image)
 
-static func _picture(parent: Control, texture: Texture2D, rect: Rect2) -> void:
-	var pic := TextureRect.new()
-	pic.mouse_filter = MOUSE_FILTER_IGNORE
-	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	pic.texture = texture
-	pic.position = rect.position
-	pic.size = rect.size
-	parent.add_child(pic)
-
 func _brand() -> void:
-	if not _crest:
-		var branch := '<path d="M53 73Q4 58 16 13" fill="none" stroke="#bc8c4b" stroke-width="2"/>'
-		for i in 7:
-			branch += '<path transform="rotate(%d 55 36)" d="M17 35Q5 27 7 15Q17 22 17 35M18 33Q17 20 27 14Q27 24 18 33"/>' % (-54 + i * 14)
-		_crest = _svg('<svg xmlns="http://www.w3.org/2000/svg" width="110" height="78" viewBox="0 0 110 78" fill="#e5b765">%s<g transform="translate(110 0) scale(-1 1)">%s</g><path d="M55 3 62 16 58 48H52L48 16Z M43 47H67L70 52H40ZM52 51H58V63H52Z M55 61 60 66 55 71 50 66Z"/></svg>' % [branch, branch])
-	_picture(_column, _crest, Rect2(241, 0, 110, 78))
 	var logo := _label(_column, "WRECKSMITH", Rect2(0, 69, 592, 97), UIStyle.serif(-2, 800), 76, Color("#f6cf8a"))
 	logo.add_theme_constant_override("shadow_outline_size", 6)
 	_label(_column, "FORGE · FIGHT · FALL", Rect2(121, 169, 350, 31), UIStyle.serif(6, 600), 17, Color("#ebcc94"))
@@ -132,23 +116,21 @@ func _campaign(title: String, sub: String, action: Callable) -> Button:
 	b.size = PLATE_SIZE
 	var face := UIStyle.serif(0, 700)
 	b.add_theme_font_override("font", face)
-	b.add_theme_font_size_override("font_size", _fit(face, title, 25, 367))
+	b.add_theme_font_size_override("font_size", _fit(face, title, 27, 460))
 	b.add_theme_color_override("font_color", IVORY)
 	b.add_theme_color_override("font_outline_color", Color("#602010"))
 	b.add_theme_constant_override("outline_size", 2)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var box := StyleBoxTexture.new()
 		box.texture = _plate
-		box.content_margin_left = 84
-		box.content_margin_right = 62
+		box.content_margin_left = 27
+		box.content_margin_right = 27
 		box.content_margin_top = 0
 		box.content_margin_bottom = 29
 		if state != "normal":
 			box.modulate_color = Color(1.22, 1.22, 1.22) if state == "hover" else Color(0.82, 0.82, 0.82)
 		b.add_theme_stylebox_override(state, box)
-	_picture(b, UIStyle.glyph("campaign", 82), Rect2(23, 27, 41, 41))
-	_picture(b, UIStyle.glyph("chev", 52), Rect2(466, 35, 26, 26))
-	var caption := _label(b, sub, Rect2(84, 49, 372, 30), UIStyle.body(), 20, Color("#f6d4b1"), HORIZONTAL_ALIGNMENT_LEFT)
+	var caption := _label(b, sub, Rect2(27, 49, 462, 30), UIStyle.body(), 20, Color("#f6d4b1"), HORIZONTAL_ALIGNMENT_LEFT)
 	caption.name = "CampaignStatus"
 	var completed := int(Save.get_value("stage", 1)) - 1
 	var total: int = Data.campaign.get("stages", []).size()
@@ -157,23 +139,21 @@ func _campaign(title: String, sub: String, action: Callable) -> Button:
 		line.name = "CampaignProgress"
 		line.color = Color("ffe18e")
 		line.mouse_filter = MOUSE_FILTER_IGNORE
-		line.position = Vector2(84, 83)
-		line.size = Vector2(368.0 * clampf(float(completed) / total, 0.0, 1.0), 3)
+		line.position = Vector2(27, 83)
+		line.size = Vector2(462.0 * clampf(float(completed) / total, 0.0, 1.0), 3)
 		b.add_child(line)
 	b.accessibility_description = sub
 	return b
 
 func _entry(action: Array) -> Button:
-	var b := UIStyle.button(Loc.t(action[1]), action[3])
+	var b := UIStyle.button(Loc.t(action[1]), action[2])
 	b.name = "Home" + action[0]
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.icon = UIStyle.glyph(action[2], 32)
 	b.custom_minimum_size = Vector2(520, ENTRY_HEIGHT)
 	b.size = b.custom_minimum_size
 	var face := UIStyle.serif(1, 600)
 	b.add_theme_font_override("font", face)
-	b.add_theme_font_size_override("font_size", _fit(face, b.text, 26, 412))
-	b.add_theme_constant_override("h_separation", 27)
+	b.add_theme_font_size_override("font_size", _fit(face, b.text, 27, 468))
 	b.add_theme_color_override("font_color", IVORY)
 	b.add_theme_color_override("font_outline_color", Color("#24160d"))
 	b.add_theme_constant_override("outline_size", 3)
@@ -188,20 +168,21 @@ func _entry(action: Array) -> Button:
 
 func _footer(links: Array, y: int, stack: Array[Button]) -> void:
 	var row := HBoxContainer.new()
-	row.position = Vector2(36, y)
+	row.position = Vector2(31, y)
+	row.size.x = PLATE_SIZE.x
 	row.add_theme_constant_override("separation", 7)
 	_column.add_child(row)
 	var font := UIStyle.body("medium")
 	var captions := ""
 	for link in links:
 		captions += Loc.t(link[1])
-	var px := _fit(font, captions, 22, 500 - 64 * links.size())
+	var px := _fit(font, captions, 22, 500 - 40 * links.size())
 	for link in links:
-		var b := UIStyle.quiet(UIStyle.button(Loc.t(link[1]), link[3]))
+		var b := UIStyle.quiet(UIStyle.button(Loc.t(link[1]), link[2]))
 		b.name = "Home" + link[0]
 		b.add_theme_font_override("font", font)
 		b.add_theme_font_size_override("font_size", px)
-		b.icon = UIStyle.glyph(link[2], 23)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(b)
 		stack.append(b)
 	# Follow the list vertically and move across the three utility actions.
@@ -219,5 +200,3 @@ func _purse(player: String, purse: String) -> void:
 	var font := UIStyle.body("medium")
 	var amount := _label(_profile, purse, Rect2(42, 57, 488, 35), font, 24, Color("#f5d395"), HORIZONTAL_ALIGNMENT_RIGHT)
 	amount.name = "ProfilePurse"
-	var width := font.get_string_size(purse, HORIZONTAL_ALIGNMENT_LEFT, -1, amount.get_theme_font_size("font_size")).x
-	_picture(_profile, UIStyle.glyph("coin", 56), Rect2(489 - width, 61, 28, 28))

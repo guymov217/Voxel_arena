@@ -1,12 +1,7 @@
 class_name LobbyScreen
 extends VBoxContainer
-## The waiting room of a multiplayer room, for the host and for every guest. A card for each of the eight places (a medallion with
-## the first letter of the name, a crown on the host's, the connection in bars, Mute and, for the host, Remove); the places still
-## free are dashed rings, and to the host a ring is a button that gives a friend the way in (the address to copy, or Steam's
-## invite); under them the few buttons there are: the host opens the yard (a campaign room's host begins the campaign there), everyone can leave.
-## No instructions: a button does what it says. The screen follows the room by itself: a friend who comes or goes, a connection
-## that changes.
-##
+## The waiting room lists the players, their roles, equipment and latency.
+## An open place lets the host invite a friend or copy a local address.
 ## It is also what the pause menu opens over the yard ("The room"), so the host sees who is there, invites and removes from
 ## anywhere. `acts` are the menu's doings, so that this stays a picture of the room and nothing more:
 ##   enter (the host opens the yard: for a campaign room that is how the campaign begins), gate (the host to the gate, over the yard),
@@ -19,17 +14,16 @@ extends VBoxContainer
 ## (LobbyCampaign is the campaign room's way into the yard; LobbyYard is gone.)
 
 ## (The places a room has: four in a campaign room, eight in an Arena room: Net.room_cap.)
-## The medallions' colours, one for each place (cloth dyes: crimson, indigo, olive, purple, ochre, teal, rust, slate).
+## The seats' colours, one for each place (cloth dyes: crimson, indigo, olive, purple, ochre, teal, rust, slate).
 const RoomUI := preload("res://scripts/ui/room_browser.gd")
 const TINTS := [Color(0.62, 0.17, 0.12), Color(0.17, 0.29, 0.58), Color(0.3, 0.44, 0.17), Color(0.45, 0.22, 0.52), Color(0.74, 0.54, 0.16), Color(0.12, 0.44, 0.44), Color(0.72, 0.34, 0.12), Color(0.36, 0.39, 0.44)]
-const CARD := Vector2(262, 232)   # (262 wide: four of them and their gaps leave room for the places' scroll bar in a room of four)
-const CARD_SMALL := Vector2(262, 176)   # (a room of eight: two rows of these and the talk under them, on a screen 900 high)
+const CARD := Vector2(262, 165)   # (262 wide: four of them and their gaps leave room for the places' scroll bar in a room of four)
+const CARD_SMALL := Vector2(262, 132)   # (a room of eight: two rows of these and the talk under them, on a screen 900 high)
 ## What the screen leaves a room: what the plate takes round the lobby (its margins and frame), the air to keep above and below the plate (the plate is centred on the
 ## screen; less of it on a short screen), and the least of the places to show (a row, cut) before the room is allowed to be taller than the screen.
 const FIT_PLATE := 108.0
 const FIT_AIR := 64.0
 const FIT_LEAST := 100.0
-const SAVE_COINS := 3           # (the friends of a saved campaign shown on its card: a campaign room has places for three besides the host)
 
 var acts := {}
 var _compact := false
@@ -51,7 +45,7 @@ var _away := {}                 # id -> the label of a kept place's time left
 var _t := 1.0
 var _sig := ""
 var _shown := {}                # id -> true: who was on the cards (a new one fades in)
-var _live := {}                 # id -> {bars, ms}: what the next ping refresh moves
+var _live := {}                 # id -> latency label: what the next ping refresh moves
 
 ## How good a round trip is, in bars of four (0: not known yet).
 static func bars_of(ping: float) -> int:
@@ -77,125 +71,8 @@ static func bars_colour(n: int) -> Color:
 static func tint_of(slot: int) -> Color:
 	return TINTS[posmod(slot, TINTS.size())]
 
-static func initial_of(who: String) -> String:
-	var t := who.strip_edges()
-	return t.substr(0, 1).to_upper() if t != "" else "?"
-
 static func ping_text(ping: float) -> String:
 	return "—" if ping < 0.0 else "%d ms" % int(roundf(ping))
-
-## The medallion of a place: a coin of cloth colour with the first letter of the name, a gold ring and a crown if he is the host;
-## a free place is a dashed ring with a plus in it.
-class Medallion extends Control:
-	var tint := Color.WHITE
-	var letter := ""
-	var host := false
-	var empty := false
-	var k := 1.0   # (its size: the cards of a room of eight are drawn smaller, so that the room is no taller than the screen)
-	var _font: Font
-
-	func _init(size_k := 1.0) -> void:
-		k = size_k
-		custom_minimum_size = Vector2(90, 98) * k
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_font = UIStyle.serif(0, 700)
-
-	func _draw() -> void:
-		var r := 37.0 * k
-		var c := Vector2(size.x * 0.5, size.y - r - 3.0)
-		if empty:
-			var n := 18
-			for i in n:
-				var a := TAU * float(i) / float(n)
-				draw_arc(c, r - 1.0, a, a + TAU / float(n) * 0.55, 6, Color(UIStyle.BRONZE_DARK, 0.8), 2.0, true)
-			var col := Color(UIStyle.BRONZE, 0.55)
-			draw_line(c + Vector2(-12, 0) * k, c + Vector2(12, 0) * k, col, 3.0, true)
-			draw_line(c + Vector2(0, -12) * k, c + Vector2(0, 12) * k, col, 3.0, true)
-			return
-		draw_circle(c, r, tint.darkened(0.4))
-		draw_circle(c, r - 3.0, tint)
-		draw_arc(c, r - 6.0, PI * 1.05, PI * 1.62, 14, Color(1, 1, 1, 0.24), 2.5, true)   # (the light on a struck coin)
-		draw_arc(c, r - 0.5, 0.0, TAU, 48, UIStyle.GOLD if host else UIStyle.BRONZE_DARK.lightened(0.3), 3.5 if host else 2.5, true)
-		var fs := roundi(40.0 * k)
-		var ts := _font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		draw_string(_font, Vector2(c.x - ts.x * 0.5, c.y + fs * 0.34), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.82))
-		if host:
-			# A crown on the ring's top: a band and three points.
-			var w := 38.0 * k
-			var by := c.y - r + 6.0 * k
-			var ty := by - 18.0 * k
-			var pts := PackedVector2Array([Vector2(c.x - w * 0.5, by), Vector2(c.x - w * 0.5, ty + 4.0 * k), Vector2(c.x - w * 0.25, ty + 10.0 * k), Vector2(c.x, ty), Vector2(c.x + w * 0.25, ty + 10.0 * k), Vector2(c.x + w * 0.5, ty + 4.0 * k), Vector2(c.x + w * 0.5, by)])
-			draw_colored_polygon(pts, UIStyle.GOLD)
-			draw_polyline(pts + PackedVector2Array([pts[0]]), UIStyle.INK, 1.5, true)
-			for p in [pts[1], pts[3], pts[5]]:
-				draw_circle(p, 2.6, UIStyle.GOLD_LIGHT)
-
-## A connection's four bars.
-class Bars extends Control:
-	var level := 0
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(24, 18)
-		mouse_filter = Control.MOUSE_FILTER_PASS   # (so that its tooltip shows)
-
-	func set_level(n: int) -> void:
-		if n != level:
-			level = n
-			queue_redraw()
-
-	func _draw() -> void:
-		var col := LobbyScreen.bars_colour(level)
-		for i in 4:
-			var h := 6.0 + float(i) * 4.0
-			draw_rect(Rect2(float(i) * 6.0, size.y - h, 4.0, h), col if i < level else Color(UIStyle.BRONZE_DARK, 0.5))
-
-## A saved campaign's face: the friends who play it as small coins of their cloth colours (overlapped; one dashed coin while none has
-## played it yet), and the bout it has reached in digits. The card for a new campaign is a dashed ring with a plus.
-class SaveMark extends Control:
-	var names: Array = []
-	var stage := 1
-	var plus := false
-	var _font: Font
-
-	func _init() -> void:
-		custom_minimum_size = Vector2(150, 56)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_font = UIStyle.serif(0, 700)
-
-	func _draw() -> void:
-		var r := 19.0
-		var cy := size.y * 0.5
-		if plus:
-			var c0 := Vector2(size.x * 0.5, cy)
-			var n := 14
-			for i in n:
-				var a := TAU * float(i) / float(n)
-				draw_arc(c0, r - 1.0, a, a + TAU / float(n) * 0.55, 5, Color(UIStyle.BRONZE_DARK, 0.8), 2.0, true)
-			var col := Color(UIStyle.BRONZE, 0.7)
-			draw_line(c0 + Vector2(-9, 0), c0 + Vector2(9, 0), col, 3.0, true)
-			draw_line(c0 + Vector2(0, -9), c0 + Vector2(0, 9), col, 3.0, true)
-			return
-		var shown := names.slice(maxi(0, names.size() - LobbyScreen.SAVE_COINS))
-		if shown.is_empty():
-			var c1 := Vector2(r + 3.0, cy)
-			for i in 14:
-				var a := TAU * float(i) / 14.0
-				draw_arc(c1, r - 1.0, a, a + TAU / 14.0 * 0.55, 5, Color(UIStyle.BRONZE_DARK, 0.8), 2.0, true)
-		for i in shown.size():
-			var who := String(shown[i])
-			var c := Vector2(r + 3.0 + float(i) * r * 1.6, cy)   # (overlapped, a letter of each still whole)
-			var tint := LobbyScreen.tint_of(absi(hash(who)))
-			draw_circle(c, r, tint.darkened(0.4))
-			draw_circle(c, r - 2.0, tint)
-			draw_arc(c, r - 0.5, 0.0, TAU, 32, UIStyle.BRONZE_DARK.lightened(0.3), 2.0, true)
-			var fs := 22
-			var letter := LobbyScreen.initial_of(who)
-			var ts := _font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-			draw_string(_font, Vector2(c.x - ts.x * 0.5, c.y + fs * 0.34), letter, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.95, 0.82))
-		var fs2 := 28
-		var digits := str(stage)
-		var ds := _font.get_string_size(digits, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2)
-		draw_string(_font, Vector2(size.x - ds.x - 4.0, cy + fs2 * 0.34), digits, HORIZONTAL_ALIGNMENT_LEFT, -1, fs2, UIStyle.GOLD_LIGHT)
 
 func _init(acts_ := {}) -> void:
 	acts = acts_
@@ -217,7 +94,6 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10 if _compact else 18)
 	add_child(head)
-	head.add_child(RoomUI.mark("arena" if arena else "shield", 29 if _compact else 40))
 	_title = UIStyle.title(_title_of(arena, host_name), 27 if _compact else 37)
 	_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -226,7 +102,6 @@ func _ready() -> void:
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(_title)
 	head.add_child(_kind_chip(arena))
-	head.add_child(RoomUI.mark("people", 21 if _compact else 25))
 	_count = Label.new()
 	_count.add_theme_font_override("font", UIStyle.serif(2, 700))
 	_count.add_theme_font_size_override("font_size", 22)
@@ -288,10 +163,9 @@ func _number_row() -> Control:
 	var row := HBoxContainer.new()
 	row.name = "LobbyNumberRow"
 	row.add_theme_constant_override("separation", 8 if _compact else 14)
-	row.add_child(RoomUI.mark("steam", 19 if _compact else 24))
 	row.add_child(_row_word("Room number", "LobbyNumberWord"))
 	row.add_child(_row_figure(Net.number_text(n), "LobbyNumber", 19 if _compact else 24))
-	var copy := RoomUI.action("Copy", "copy", func(): pass, false, _compact)
+	var copy := RoomUI.action("Copy", func(): pass, false, _compact)
 	copy.name = "LobbyNumberCopy"
 	copy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	copy.pressed.connect(func():
@@ -300,7 +174,6 @@ func _number_row() -> Control:
 		get_tree().create_timer(1.6).timeout.connect(copy.set_text.bind(Loc.t("Copy"))))
 	row.add_child(copy)
 	if Net.is_host() and Net.room_password != "":
-		row.add_child(RoomUI.mark("lock", 17 if _compact else 23))
 		row.add_child(_row_word("Password", "LobbyPasswordWord"))
 		row.add_child(_row_figure(Net.room_password, "LobbyPassword", 18))
 	if Net.is_host() and Net.transport == "steam":
@@ -384,9 +257,7 @@ func _kind_chip(arena: bool) -> Control:
 
 ## One of the screen's big buttons: the title screen's plates (the one to press gilded).
 func _action(text: String, cb: Callable, button_name: String, primary: bool) -> Button:
-	var icons := {"LobbyEnter": "door", "LobbyGate": "door", "LobbyCampaign": "shield",
-		"LobbyReady": "check", "LobbyBack": "back", "LobbyLeave": "exit"}
-	var b := RoomUI.action(text, icons[button_name], cb, primary, _compact)
+	var b := RoomUI.action(text, cb, primary, _compact)
 	b.text = Loc.t(text).to_upper()
 	b.name = button_name
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -524,7 +395,7 @@ func _saves_row() -> Control:
 	return sc
 
 ## One card for each campaign kept (the open one ringed in gold: its friends are those in the room now, and those who have played it
-## before) and a plus for a campaign of a new group. A card opens its campaign for the room.
+## before) and a button for a campaign of a new group. A card opens its campaign for the room.
 func _fill_saves(list: Array) -> void:
 	if _saves == null:
 		return
@@ -549,13 +420,10 @@ func _fill_saves(list: Array) -> void:
 	var nb := _save_button("LobbyNewSave", _card_style("guest"), func(): _act("new_slot"))
 	nb.tooltip_text = Loc.t("Begin a new run")
 	nb.accessibility_name = nb.tooltip_text
-	var pm := SaveMark.new()
-	pm.plus = true
-	_in_button(nb, pm)
+	nb.text = nb.tooltip_text
+	nb.add_theme_font_override("font", UIStyle.body("medium"))
+	nb.add_theme_font_size_override("font_size", 16 if _compact else 19)
 	_saves.add_child(nb)
-	var legend := StationKit.kicker("Begin a new run", UIStyle.BRONZE, 14 if _compact else 16)
-	legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_saves.add_child(legend)
 	if open_card != null:
 		_show_card.call_deferred(open_card)
 
@@ -566,12 +434,29 @@ func _show_card(card: Control) -> void:
 
 func _save_card(run: int, names: Array, stage: int, active: bool) -> Button:
 	var b := _save_button("LobbySave%d" % run, _card_style("host" if active else "guest"), func(): _act("slot", run))
-	var mk := SaveMark.new()
-	mk.names = names
-	mk.stage = stage
-	_in_button(b, mk)
 	b.tooltip_text = ", ".join(PackedStringArray(names))
-	b.accessibility_name = (Loc.t("The co-op campaign · bout %d (all of you)") % stage) + " · " + b.tooltip_text
+	var info := VBoxContainer.new()
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	info.add_theme_constant_override("separation", 2)
+	_in_button(b, info)
+	var bout := UIStyle.label(Loc.t("Bout %d") % stage, 17 if _compact else 21, UIStyle.GOLD_LIGHT if active else UIStyle.TEXT)
+	bout.name = "SavedBout"
+	bout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bout.add_theme_font_override("font", UIStyle.body("bold"))
+	info.add_child(bout)
+	if not names.is_empty():
+		var members := Label.new()
+		members.name = "SavedMembers"
+		members.text = b.tooltip_text
+		members.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+		members.clip_text = true
+		members.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		members.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		members.add_theme_font_size_override("font_size", 14 if _compact else 16)
+		members.add_theme_color_override("font_color", UIStyle.MUTED)
+		info.add_child(members)
+	b.accessibility_name = (Loc.t("The co-op campaign · bout %d (all of you)") % stage) + (" · " + b.tooltip_text if not names.is_empty() else "")
 	return b
 
 func _save_button(button_name: String, base: StyleBoxFlat, cb: Callable) -> Button:
@@ -710,7 +595,7 @@ func _card_style(kind: String) -> StyleBoxFlat:
 	s.content_margin_bottom = s.content_margin_top
 	return s
 
-## A place not taken: a dashed ring. To the host it is a button that gives a friend the way in: the address on this network,
+## An open place. To the host it is a button that gives a friend the way in: the address on this network,
 ## copied (the first free place shows it), or Steam's invite window.
 func _free_card(n: int) -> Control:
 	var steam := Net.transport == "steam"
@@ -744,28 +629,19 @@ func _free_card(n: int) -> Control:
 	col.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	if can:
 		col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		col.offset_top = 4 if _slim else (14 if small_cards() else 29)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	holder.add_child(col)
-	var med := Medallion.new(0.5 if _slim else (0.8 if small_cards() else 1.0))
-	med.empty = true
-	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	col.add_child(med)
 	var cap := Label.new()
-	cap.text = caption
+	cap.text = caption if can else Loc.t("Empty")
 	cap.add_theme_font_override("font", UIStyle.serif(2, 700))
 	cap.add_theme_font_size_override("font_size", 15 if _slim else 17)
-	cap.add_theme_color_override("font_color", UIStyle.GOLD)
+	cap.add_theme_color_override("font_color", UIStyle.GOLD if can else UIStyle.MUTED)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cap.custom_minimum_size = Vector2(0, 24)
-	if can:
-		var line := HBoxContainer.new()
-		line.alignment = BoxContainer.ALIGNMENT_CENTER
-		line.add_child(RoomUI.mark("invite" if steam else "copy", 18))
-		line.add_child(cap)
-		col.add_child(line)
-	else:
-		col.add_child(cap)
+	cap.clip_text = true
+	cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(cap)
 	if can:
 		(holder as Button).pressed.connect(func():
 			if steam:
@@ -776,30 +652,16 @@ func _free_card(n: int) -> Control:
 			get_tree().create_timer(1.6).timeout.connect(cap.set_text.bind(caption)))
 	return holder
 
-## At large UI scale the name and equipment sit alongside a smaller portrait.
-## The entire place, including its actions, fits the minimum scroll viewport.
-func _identity(col: VBoxContainer, i: int, who: String, host: bool) -> VBoxContainer:
-	var portrait: BoxContainer = col
-	var labels := col
-	if _slim:
-		portrait = HBoxContainer.new()
-		col.add_child(portrait)
-		labels = VBoxContainer.new()
-		labels.add_theme_constant_override("separation", 0)
-		labels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		labels.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var med := Medallion.new(0.38 if _slim else (0.8 if small_cards() else 1.0))
-	med.tint = tint_of(i)
-	med.letter = initial_of(who)
-	med.host = host
-	med.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	portrait.add_child(med)
-	if _slim:
-		portrait.add_child(labels)
+## Keep the full player name available even at large UI scales.
+func _identity(col: VBoxContainer, who: String, host: bool) -> VBoxContainer:
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	var labels := VBoxContainer.new()
+	labels.add_theme_constant_override("separation", 0 if _slim else 3)
+	col.add_child(labels)
 	var nl := Label.new()
 	nl.text = who
 	nl.add_theme_font_override("font", UIStyle.serif(1, 700))
-	nl.add_theme_font_size_override("font_size", 16 if _slim else 21)
+	nl.add_theme_font_size_override("font_size", 17 if _slim else 23)
 	nl.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT if host else UIStyle.TEXT)
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.clip_text = true
@@ -830,12 +692,11 @@ func _card(i: int, r: Dictionary) -> Control:
 	col.add_theme_constant_override("separation", 1 if _slim or small_cards() else 4)
 	col.alignment = BoxContainer.ALIGNMENT_BEGIN
 	card.add_child(col)
-	var labels := _identity(col, i, who, bool(r.host))
-	var status: BoxContainer = col
-	if _slim:
-		status = HBoxContainer.new()
-		status.alignment = BoxContainer.ALIGNMENT_CENTER
-		col.add_child(status)
+	var labels := _identity(col, who, bool(r.host))
+	var status := HBoxContainer.new()
+	status.alignment = BoxContainer.ALIGNMENT_CENTER
+	status.add_theme_constant_override("separation", 12)
+	col.add_child(status)
 	var role := PackedStringArray()
 	if r.host:
 		role.append(Loc.t("HOST"))
@@ -844,17 +705,18 @@ func _card(i: int, r: Dictionary) -> Control:
 	var ready_now: bool = bool(r.get("ready", false)) and not bool(r.host)
 	if ready_now:
 		role.append(Loc.t("READY"))
-	var rl := UIStyle.label(" · ".join(role), 12 if _compact else 14, Color(0.5, 0.8, 0.4) if ready_now else Color(UIStyle.BRONZE, 0.9))
+	var rl := UIStyle.label(" · ".join(role), 13 if _compact else 16, Color(0.5, 0.8, 0.4) if ready_now else Color(UIStyle.BRONZE, 0.9))
 	rl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rl.custom_minimum_size = Vector2(0, 16)
-	rl.clip_text = _slim
-	if _slim and not role.is_empty():
+	rl.clip_text = true
+	rl.visible = not role.is_empty()
+	if not role.is_empty():
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rl.tooltip_text = rl.text
 	status.add_child(rl)
 	var kt := kit_text(r.get("kit", []))
-	var kl := UIStyle.label(kt, 12 if _compact else 14, UIStyle.MUTED)
+	var kl := UIStyle.label(kt, 14 if _compact else 17, UIStyle.MUTED)
 	kl.name = "Kit%d" % i
 	kl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	kl.clip_text = true
@@ -864,17 +726,11 @@ func _card(i: int, r: Dictionary) -> Control:
 	kl.tooltip_text = kt
 	labels.add_child(kl)
 	if not r.host:
-		var sig := HBoxContainer.new()
-		sig.alignment = BoxContainer.ALIGNMENT_CENTER
-		sig.add_theme_constant_override("separation", 8)
-		status.add_child(sig)
-		var bars := Bars.new()
-		bars.tooltip_text = Loc.t("The round trip to the host: under 60 ms is smooth, over 180 ms will feel late.")
-		sig.add_child(bars)
-		var ms := UIStyle.label("", 13, UIStyle.MUTED)
+		var ms := UIStyle.label("", 14 if _compact else 16, UIStyle.MUTED)
+		ms.tooltip_text = Loc.t("The round trip to the host: under 60 ms is smooth, over 180 ms will feel late.")
 		ms.autowrap_mode = TextServer.AUTOWRAP_OFF
-		sig.add_child(ms)
-		_live[int(r.id)] = {"bars": bars, "ms": ms}
+		status.add_child(ms)
+		_live[int(r.id)] = ms
 		_set_ping(int(r.id), float(r.ping))
 	if not r.you:
 		# Mute (his voice not played here) for everyone, and Remove for the host.
@@ -884,7 +740,6 @@ func _card(i: int, r: Dictionary) -> Control:
 		col.add_child(btns)
 		var pid := int(r.id)
 		var mb := _small_button(Loc.t("Unmute") if VoiceChat.muted.has(pid) else Loc.t("Mute"), func(): pass)
-		mb.icon = UIStyle.glyph("mic" if VoiceChat.muted.has(pid) else "mute", 14)
 		mb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mb.custom_minimum_size.x = 72 if _slim else 82
 		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -895,13 +750,11 @@ func _card(i: int, r: Dictionary) -> Control:
 				VoiceChat.muted.erase(pid)
 			else:
 				VoiceChat.muted[pid] = true
-			mb.icon = UIStyle.glyph("mic" if VoiceChat.muted.has(pid) else "mute", 14)
 			mb.text = Loc.t("Unmute") if VoiceChat.muted.has(pid) else Loc.t("Mute"))
 		btns.add_child(mb)
 		if Net.is_host():
 			var kb := _small_button(Loc.t("Remove"), func(): pass)
 			kb.name = "Remove%d" % i
-			kb.icon = UIStyle.glyph("exit", 14)
 			kb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			kb.custom_minimum_size.x = 72 if _slim else 82
 			kb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -910,7 +763,6 @@ func _card(i: int, r: Dictionary) -> Control:
 				if not kb.has_meta("armed"):
 					kb.set_meta("armed", true)
 					kb.text = Loc.t("Sure?")
-					kb.icon = UIStyle.glyph("check", 14)
 					kb.add_theme_color_override("font_color", Color("ffc19c"))
 					return
 				Net.kick(pid))
@@ -946,7 +798,7 @@ func _away_card(i: int, r: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 1 if _slim or small_cards() else 4)
 	card.add_child(col)
-	var labels := _identity(col, i, String(r.name), false)
+	var labels := _identity(col, String(r.name), false)
 	var al := UIStyle.label(Loc.t("Connection lost: the place is kept"), 12, Color(0.92, 0.72, 0.26))
 	al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(al)
@@ -961,7 +813,6 @@ func _away_card(i: int, r: Dictionary) -> Control:
 			Net.seats.drop(token)
 			Net.send_roster())
 		fb.name = "FreeSeat%d" % i
-		fb.icon = UIStyle.glyph("exit", 14)
 		fb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var row := HBoxContainer.new()
@@ -1030,7 +881,7 @@ func _chat_panel() -> Control:
 		_chat_in.clear())
 	_chat_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_chat_in.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	talk.add_child(RoomUI.field(_chat_in, "chat", _compact))
+	talk.add_child(RoomUI.field(_chat_in, _compact))
 	var phrases := HBoxContainer.new()
 	phrases.add_theme_constant_override("separation", 6)
 	var strip := ScrollContainer.new()
@@ -1072,13 +923,12 @@ func _scroll_chat() -> void:
 		_chat_scroll.scroll_vertical = int(_chat_scroll.get_v_scroll_bar().max_value)
 
 func _set_ping(id: int, ping: float) -> void:
-	var w: Dictionary = _live.get(id, {})
-	if w.is_empty():
+	var ms: Label = _live.get(id)
+	if not is_instance_valid(ms):
 		return
 	var n := bars_of(ping)
-	(w.bars as Bars).set_level(n)
-	(w.ms as Label).text = ping_text(ping)
-	(w.ms as Label).add_theme_color_override("font_color", bars_colour(n) if n > 0 else UIStyle.MUTED)
+	ms.text = ping_text(ping)
+	ms.add_theme_color_override("font_color", bars_colour(n) if n > 0 else UIStyle.MUTED)
 
 func _update_pings(list: Array) -> void:
 	for r in list:

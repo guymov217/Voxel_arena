@@ -23,13 +23,9 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12 if compact else 20)
 	margins.add_child(page)
-	var head := _row(page, 14)
-	var crest := _icon("laurel" if rep.get("won", false) else "skull", 32)
-	crest.name = "ResultCrest"
-	head.add_child(crest)
 	var title := _line(Loc.t("Campaign"), 28, PAPER)
 	title.add_theme_font_override("font", UIStyle.serif(2))
-	head.add_child(title)
+	page.add_child(title)
 
 	var book := _link("FullReport", "Full report")
 	var back := _link("CloseReport", "Back")
@@ -51,10 +47,8 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 		gap.custom_minimum_size.y = 28
 		column.add_child(gap)
 	_summary(column, info, rep, me)
-	var more := _row(column, 12)
-	more.add_child(_icon("scroll", 27))
-	more.add_child(book)
-	more.add_child(_icon("chev", 17))
+	book.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	column.add_child(book)
 
 	# Construct the detailed report once, on demand, so the medals and bars
 	# play when the player actually opens it. Keep its scroll position on return.
@@ -87,15 +81,13 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 	if info.has("stage"):
 		context.append(Loc.t("Bout %d") % int(info.stage))
 	context.append(time)
-	var meta := _row(col, 12)
-	meta.add_child(_icon("clock", 20))
 	var kicker := UIStyle.label("  ·  ".join(context).to_upper(), 18, Color("edc384"))
 	var tracked := FontVariation.new()
 	tracked.base_font = UIStyle.body("bold")
 	tracked.spacing_glyph = 2
 	kicker.add_theme_font_override("font", tracked)
 	kicker.size_flags_horizontal = SIZE_EXPAND_FILL
-	meta.add_child(kicker)
+	col.add_child(kicker)
 
 	var headline := UIStyle.label(str(info.get("title", "")), 92, Color("ffe1a5"))
 	var face := UIStyle.serif(1)
@@ -110,25 +102,20 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 	var note := str(info.get("advice", lines[0] if lines.size() == 3 and not rep.get("won", false) else ""))
 	if not note.is_empty():
 		var split := maxi(note.rfind(". "), note.rfind("。"))
-		var advice := _row(col, 12)
-		advice.name = "CauseAndAdvice"
-		advice.add_child(_icon("wound", 27))
 		var lines_box := VBoxContainer.new()
-		lines_box.size_flags_horizontal = SIZE_EXPAND_FILL
-		advice.add_child(lines_box)
+		lines_box.name = "CauseAndAdvice"
+		col.add_child(lines_box)
 		lines_box.add_child(UIStyle.label(note.left(split + 1) if split >= 0 else note, 25, PAPER))
 		if split >= 0 and split < note.length() - 1:
 			lines_box.add_child(UIStyle.label(note.substr(split + 1).strip_edges(), 22, CAPTION))
 	var purse: Dictionary = rep.purse if rep.get("purse") is Dictionary else {}
 	if rep.get("won", false) and int(purse.get("each", 0)) > 0:
 		var award := Loc.t("%d denarii to each of you") if rows.size() > 1 else Loc.t("%d denarii")
-		var prize := _row(col, 12)
-		prize.name = "PurseAward"
-		prize.add_child(_icon("coin", 28))
 		var pay := UIStyle.label(award % int(purse.each), 30, UIStyle.GOLD_LIGHT)
 		pay.size_flags_horizontal = SIZE_EXPAND_FILL
 		pay.add_theme_font_override("font", UIStyle.body("bold"))
-		prize.add_child(pay)
+		pay.name = "PurseAward"
+		col.add_child(pay)
 	if info.has("balance"):
 		var balance := HFlowContainer.new()
 		balance.name = "Settlement"
@@ -140,8 +127,7 @@ func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String)
 		balance.add_child(money)
 		var gain := int(info.get("rep_gain", 0))
 		if gain > 0:
-			balance.add_child(_icon("star", 20))
-			balance.add_child(_line(Loc.t("+%d reputation") % gain, 22, Color("b5d79d")))
+			balance.add_child(_line(Loc.t("+%d reputation") % gain, 22, UIStyle.GOLD))
 	if not rows.is_empty():
 		var player: Dictionary = rows[0]
 		if rows.size() > 1:
@@ -172,12 +158,10 @@ func _ledger(col: VBoxContainer, player: Dictionary) -> void:
 		stat.size_flags_horizontal = SIZE_EXPAND_FILL
 		stat.add_theme_constant_override("separation", 0)
 		stats.add_child(stat)
-		var score := _row(stat, 11)
-		score.add_child(_icon({"dmg":"gladius", "hurt":"shield", "fav":"people"}[key], 22 if compact else 30))
 		var val := _line(str(int(player.get(key, 0))), 32 if compact else 43, Color("ffe8b9"))
 		val.name = "Stat_" + key
 		val.add_theme_font_override("font", UIStyle.serif(0))
-		score.add_child(val)
+		stat.add_child(val)
 		stat.add_child(UIStyle.label(Loc.t(measure[1]), 21, CAPTION))
 	_rule(band)
 
@@ -196,10 +180,8 @@ func _detail(page: VBoxContainer, back: LinkButton) -> PanelContainer:
 	body.add_theme_constant_override("separation", 10)
 	box.add_child(body)
 	var top := _row(body, 8)
-	top.add_child(_icon("back", 24))
 	top.add_child(back)
 	top.add_child(StationKit.spacer())
-	top.add_child(_icon("scroll", 23))
 	top.add_child(_line(Loc.t("Full report"), 21, UIStyle.GOLD_LIGHT))
 	box.hide()
 	return box
@@ -211,8 +193,6 @@ func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go:
 		var b := verdict.find_child("Verdict%d" % i, true, false) as Button
 		if not b:
 			continue
-		b.icon = UIStyle.glyph(["speed", "check", "wound"][i], 18)
-		b.add_theme_constant_override("h_separation", 6)
 		for state in ["pressed", "hover_pressed"]:
 			var selected := StationKit.plate(UIStyle.GOLD, 1, 10, 3, Color("51391d"))
 			selected.content_margin_top = 8
@@ -231,7 +211,6 @@ func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go:
 			child.alignment = FlowContainer.ALIGNMENT_BEGIN
 			for b in child.get_children():
 				UIStyle.quiet(b)
-				b.icon = UIStyle.glyph("redo" if b.get_index() == 0 else "training", 25)
 				b.add_theme_font_override("font", UIStyle.body("medium"))
 				b.add_theme_font_size_override("font_size", 21)
 		elif child is Label:
@@ -244,10 +223,7 @@ func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go:
 	if not stacked:
 		verdict.size_flags_vertical = SIZE_SHRINK_CENTER
 		actions.add_child(verdict)
-	go.icon = UIStyle.glyph("arrow", 26)
 	go.set_meta("start", true)
-	go.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	go.add_theme_constant_override("h_separation", 14)
 	go.add_theme_font_size_override("font_size", 21)
 	go.custom_minimum_size = Vector2(292, 64)
 	go.size_flags_horizontal = SIZE_SHRINK_END if stacked else SIZE_EXPAND | SIZE_SHRINK_END
@@ -273,13 +249,6 @@ func _line(value: String, px: int, color: Color) -> Label:
 	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return line
 
-func _icon(kind: String, px: int) -> TextureRect:
-	var icon := TextureRect.new()
-	icon.texture = UIStyle.glyph(kind, px)
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	icon.mouse_filter = MOUSE_FILTER_IGNORE
-	return icon
-
 func _link(id: String, label_text: String) -> LinkButton:
 	var link := LinkButton.new()
 	link.name = id
@@ -288,6 +257,6 @@ func _link(id: String, label_text: String) -> LinkButton:
 	link.underline = LinkButton.UNDERLINE_MODE_ON_HOVER
 	link.add_theme_font_override("font", UIStyle.body("medium"))
 	link.add_theme_font_size_override("font_size", 23)
-	link.add_theme_color_override("font_color", UIStyle.TEXT)
+	link.add_theme_color_override("font_color", UIStyle.GOLD)
 	link.add_theme_color_override("font_hover_color", UIStyle.GOLD_LIGHT)
 	return link

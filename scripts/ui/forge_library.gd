@@ -2,7 +2,6 @@ extends RefCounted
 ## The saved templates are separate from the working design and its undo stack.
 ## The forge retains this controller across tabs. Only the gallery owns its extra controls.
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
 var f
 var entries: Array
 var index := 0
@@ -47,11 +46,9 @@ func build(bench: Control) -> void:
 	filter.clip_text = true
 	filter.custom_minimum_size.x = 124
 	filter.add_theme_font_size_override("font_size", 18)
-	var symbols := []
 	for family in types:
 		filter.add_item(Loc.t("All types" if family == "" else String(family).capitalize()) + ("   ·   %d" % counts[family] if family != "" else ""))
-		symbols.append(Art.family(family))
-	Art.popup(filter.get_popup(), symbols)
+	f.layout.style_popup(filter.get_popup())
 	filter.custom_minimum_size.x = 150 if f.size.x >= 1310 else 115
 	filter.select(types.find(category))
 	filter.item_selected.connect(func(i): set_filter(types[i]))
@@ -103,12 +100,11 @@ func _card(d: Dictionary, i: int, family: String) -> void:
 			f._pin(d)
 		_marks()))
 	pin.name = "Pin"
-	pin.icon = UIStyle.glyph("pin", 17)
 	pin.add_theme_font_override("font", UIStyle.body("medium"))
 	pin.add_theme_font_size_override("font_size", 15)
 	pin.tooltip_text = "Pin this design: the bars show how the weapon on the anvil compares with it"
 	card.add_child(pin)
-	pin.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 3)
+	pin.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 func _text(value: String, px: int, color: Color) -> Label:
 	var text := UIStyle.label(value, px, color)
@@ -128,8 +124,8 @@ func _marks() -> void:
 		var pin: Button = card.get_node("Pin")
 		var pinned := _pinned(entries[card.get_index()])
 		pin.text = "Unpin" if pinned else "Pin"
+		pin.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 3)
 		pin.tooltip_text = f.UNPIN_TIP if pinned else "Pin this design: the bars show how the weapon on the anvil compares with it"
-		pin.icon = UIStyle.glyph("check" if pinned else "pin", 17)
 		pin.add_theme_color_override("font_color", UIStyle.GOLD if pinned else UIStyle.MUTED)
 		for state in ["normal", "hover", "pressed"]:
 			var box := StyleBoxFlat.new()
@@ -141,8 +137,6 @@ func _marks() -> void:
 func _action(id: String, text: String, callback: Callable, n: int) -> Button:
 	var b := UIStyle.quiet(UIStyle.button(text, callback))
 	b.name = id
-	var symbol: String = {"LibraryRename":"rename", "LibraryDuplicate":"copy", "LibraryDelete":"trash", "LibraryBuy":"cart"}[id]
-	b.icon = Art.icon(symbol, 17 if f.size.x < 1310 else 22)
 	b.add_theme_font_override("font", UIStyle.body("medium"))
 	_attach(f.layout.bottom, b, n)
 	return b
@@ -175,7 +169,6 @@ func enter() -> void:
 			quiet.shadow_size = 0
 			layout.submit.add_theme_stylebox_override(state, quiet)
 	var save := UIStyle.quiet(UIStyle.button("Save current design", _save))
-	save.icon = UIStyle.glyph("save", 22)
 	save.name = "LibrarySave"
 	save.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	save.add_theme_font_override("font", UIStyle.body("medium"))
@@ -196,8 +189,6 @@ func enter() -> void:
 		buy = _action("LibraryBuy", "Buy", _purchase, layout.bottom.get_child_count())
 	var load_button := UIStyle.button("Load", func(): f._load_design(selected_design()), true)
 	load_button.name = "LibraryLoad"
-	load_button.icon = UIStyle.glyph("arrow", 24)
-	load_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	load_button.custom_minimum_size = Vector2(168 if f.size.x < 1310 else 240, 52 if f.size.y < 755 else 64)
 	_attach(layout.bottom, load_button)
 	f.pin_button.pressed.connect(_marks)

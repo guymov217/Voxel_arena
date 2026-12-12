@@ -19,7 +19,7 @@ func _ready() -> void:
 	Save.reset()
 	Loc.apply("en")
 	var vp := SubViewport.new()
-	vp.size = Vector2i(1600, 900)
+	vp.size = Vector2i(1067, 600) if OS.get_environment("MENU_COMPACT") == "1" else Vector2i(1600, 900)
 	vp.disable_3d = true
 	add_child(vp)
 	menu = Menu.new()
@@ -52,6 +52,23 @@ func _ready() -> void:
 	print("MENU PARITY checks=", checks, " visits=", visits.size(), " choice groups=", choices.size(), " failures=", failures.size())
 	get_tree().quit(0 if failures.is_empty() else 1)
 
+# Compare the old directional tooltips to their labels on the same axes.
+# Keep each action distinct so a missing direction or menu entry still fails.
+const SELECTION_LABELS := {
+	"Button move the picked blocks left [←] shift: five blocks at a time": "Button x−",
+	"Button move the picked blocks right [→] shift: five blocks at a time": "Button x+",
+	"Button move the picked blocks up [↑] shift: five blocks at a time": "Button y+",
+	"Button move the picked blocks down [↓] shift: five blocks at a time": "Button y−",
+	"Button move the picked blocks to the front [page down] shift: five blocks at a time": "Button z+",
+	"Button move the picked blocks to the back [page up] shift: five blocks at a time": "Button z−",
+	'MenuButton turn ▾["turn ↻", "roll", "tilt"]': 'MenuButton turn ▾["turn", "roll", "tilt"]',
+	'MenuButton flip ▾["flip ⟷", "flip ⇕", "flip ⇅"]': 'MenuButton flip ▾["x flip the picked blocks left for right", "y flip the picked blocks upside down", "z flip the picked blocks front for back"]',
+}
+
+static func _signature(key: String, value) -> String:
+	var label := str(value).replace("Button ◆ ", "Button ").replace("Button ◀ leave ", "Button leave ")
+	return SELECTION_LABELS.get(label, label) if key == "forge/selection" else label
+
 # Count repeated controls (for example two sliders with identical ranges).
 # Additions are allowed. The maps from a displayed choice to the selected
 # game value must retain every earlier pairing, even after a reorder.
@@ -60,7 +77,7 @@ func _compare(key: String, expected, actual) -> void:
 		return
 	var missing := []
 	if expected is Array:
-		var signature := func(value): return str(value).replace("Button ◆ ", "Button ")
+		var signature := func(value): return _signature(key, value)
 		var remaining: Array = actual.map(signature)
 		for item in expected:
 			var token: String = signature.call(item)

@@ -10,7 +10,7 @@ static func build(menu, v: VBoxContainer) -> void:
 	var small := vp.x < 1280 or vp.y < 760
 	menu.panel.custom_minimum_size = Vector2(minf(1330, vp.x - 144), vp.y - 80)
 	v.add_theme_constant_override("separation", 12 if small else 20)
-	var head := Page.heading(v, "My designs", "library", 31 if small else 42)
+	var head := Page.heading(v, "My designs", 31 if small else 42)
 	head.add_child(Page.link("Back", menu.return_to_training_gear))
 	var columns := HBoxContainer.new()
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -49,7 +49,6 @@ static func build(menu, v: VBoxContainer) -> void:
 		var card := _card(menu, d, gear, small)
 		card.set_meta("family", family)
 		grid.add_child(card)
-		Thumbs.weapon(card.find_child("Thumbnail", true, false), d, "gallery:%d" % d.hash())
 	if entries.is_empty():
 		grid.hide()
 		var empty := VBoxContainer.new()
@@ -58,10 +57,6 @@ static func build(menu, v: VBoxContainer) -> void:
 		empty.alignment = BoxContainer.ALIGNMENT_CENTER
 		empty.add_theme_constant_override("separation", 20)
 		scroll.add_child(empty)
-		var icon := TextureRect.new()
-		icon.texture = UIStyle.glyph("save", 44)
-		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		empty.add_child(icon)
 		var message := UIStyle.label("Nothing saved yet: save a design in the forge first", 23, UIStyle.TEXT)
 		message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.add_child(message)
@@ -90,18 +85,10 @@ static func build(menu, v: VBoxContainer) -> void:
 		var item = gear[key]
 		var d: Dictionary = item if item is Dictionary else (Data.preset(item) if item else {})
 		rail.add_child(UIStyle.label("Main hand" if key == "main" else "Off hand", 17, UIStyle.GOLD))
-		var line := HBoxContainer.new()
-		line.add_theme_constant_override("separation", 14)
-		rail.add_child(line)
-		if not d.is_empty():
-			var icon := _thumbnail(58 if small else 83)
-			icon.custom_minimum_size.x = icon.custom_minimum_size.y
-			line.add_child(icon)
-			Thumbs.weapon(icon, d, "gallery:%d" % d.hash())
 		var title := UIStyle.label(str(d.get("name", "Bare hands" if key == "main" else "Nothing")), 20)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		line.add_child(title)
+		rail.add_child(title)
 		rail.add_child(HSeparator.new())
 	rail.add_child(UIStyle.label("Free in training", 18, UIStyle.GOLD))
 	var ids: Array = gear.armor
@@ -116,37 +103,28 @@ static func build(menu, v: VBoxContainer) -> void:
 		b.custom_minimum_size.x = side.custom_minimum_size.x
 		side.add_child(b)
 
-static func _thumbnail(height: int) -> TextureRect:
-	var tex := TextureRect.new()
-	tex.name = "Thumbnail"
-	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.custom_minimum_size.y = height
-	return tex
-
 static func _card(menu, d: Dictionary, gear: Dictionary, small: bool) -> PanelContainer:
 	var main: bool = gear.main is Dictionary and gear.main == d
 	var off: bool = gear.off is Dictionary and gear.off == d
-	var card := StationKit.card(UIStyle.GOLD if main or off else UIStyle.BRONZE_DARK, 2 if main or off else 1, 12, 3, Color("362717ef" if main or off else "1c1611ee"))
+	var card := StationKit.card(UIStyle.GOLD if main or off else UIStyle.BRONZE_DARK, 0, 14, 0, Color("362717bd" if main or off else "1c161170"))
+	var rule := card.get_theme_stylebox("panel") as StyleBoxFlat
+	rule.border_width_top = 2 if main or off else 1
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 5)
 	card.add_child(col)
-	col.add_child(_thumbnail(86 if small else 125))
-	var title := UIStyle.label(str(d.get("name", "?")), 18 if small else 22)
+	var title := UIStyle.label(str(d.get("name", "?")), 20 if small else 24, UIStyle.GOLD_LIGHT if main or off else UIStyle.TEXT)
 	title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title.add_theme_font_override("font", UIStyle.serif(0))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	var st := ForgeLib.compute_stats(d)
 	var info := UIStyle.label(Loc.t("%.1f kg · reach %.1f m%s") % [float(st.mass), float(st.reach), Loc.t(" · two hands") if d.get("twoHanded", false) else ""], 17, UIStyle.MUTED)
-	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(info)
 	UIStyle.push_down(col)
 	if main or off:
 		var mark := UIStyle.label(Loc.t("In both hands") if main and off else Loc.t("In your %s") % Loc.t("main hand" if main else "off hand"), 16, UIStyle.GOLD)
-		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(mark)
+	col.add_child(HSeparator.new())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	col.add_child(row)
@@ -155,7 +133,6 @@ static func _card(menu, d: Dictionary, gear: Dictionary, small: bool) -> PanelCo
 			Save.set_value("training_weapon" if hand == "main" else "training_off_weapon", d.duplicate(true))
 			menu.training["my_" + hand] = "built"
 			menu.return_to_training_gear())
-		action.icon = UIStyle.glyph("right_hand" if hand == "main" else "left_hand", 18)
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		action.add_theme_font_override("font", UIStyle.body("medium"))
 		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

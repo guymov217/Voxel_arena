@@ -42,7 +42,7 @@ func test_picking_for_the_bag_leaves_the_list_where_it_was() -> void:
 	var at := scroll.scroll_vertical
 	t.check(at > 0, "the list is scrolled down to the last tile (%d)" % at)
 	var row: Node = plus.get_parent()
-	var count: Label = row.get_child(3)
+	var count: Label = row.find_child("BagCount", true, false)
 	t.eq(count.text, "0", "none of it in the bag")
 	plus.pressed.emit()
 	await get_tree().process_frame
@@ -98,9 +98,14 @@ func test_equipment_previews_and_hotkeys_follow_the_actual_loadout() -> void:
 	var page := panel.find_child("Panel_equipment", true, false)
 	var primary := page.find_child("Pick_my_main", true, false) as OptionButton
 	var secondary := page.find_child("Pick_my_off", true, false) as OptionButton
+	primary.select(3)
+	primary.item_selected.emit(3)
 	var hand := page.find_child("Preview_main", true, false)
 	# Queue multiple changes in one frame, before a thumbnail can be rendered.
-	for index in [2, 3, 4]:
+	primary.select(2)
+	primary.item_selected.emit(2)
+	t.check(page.find_child("Preview_main", true, false) == null, "bare hands have no decorative placeholder")
+	for index in [3, 4]:
 		primary.select(index)
 		primary.item_selected.emit(index)
 	t.check(not hand.is_inside_tree(), "a stale thumbnail cannot override the latest selection")

@@ -271,7 +271,7 @@ func test_the_arena_list_in_the_friends_yard_goes_back_to_the_yard() -> void:
 	var menu: Node = pair[0]
 	menu.show_screen("fights")
 	await _steps(2)
-	t.check(_buttons(menu, "◀  Back to the yard").size() == 1, "the way out at the top says where it leads")
+	t.check(_buttons(menu, "Back to the yard").size() == 1, "the way out at the top says where it leads")
 	t.eq(_buttons(menu, "Back to the yard, all of you").size(), 0, "and is the only one (the yard went on behind)")
 	t.eq(_buttons(menu, "Co-op").size(), 0, "no co-op campaign card among the fights")
 	_leave_room_menu(pair)

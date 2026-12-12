@@ -61,6 +61,7 @@ func test_three_offers_and_inactive_skill_actions() -> void:
 	Coach._offer(body, personal, session, false, footer)
 	var choices := body.get_child(-1) as GridContainer
 	t.eq(choices.columns, 3, "one row of rewards")
+	t.check(body.find_children("*", "TextureRect", true, false).is_empty(), "preferences and reward cards use text only")
 	var buttons := choices.find_children("*", "Button", true, false)
 	t.eq(buttons.size(), 3, "each reward has an action")
 	var warnings := 0
@@ -73,11 +74,11 @@ func test_three_offers_and_inactive_skill_actions() -> void:
 	footer.get_child(0).pressed.emit()
 	t.eq(session.last.data.id, "brace", "can still choose a shield skill")
 	var families := body.find_children("*", "Button", true, false).filter(func(b): return str(b.get_meta("key", "")).begins_with("family:"))
-	t.eq(families.size(), Skills.STYLES.size(), "each preference has a selectable banner")
+	t.eq(families.size(), Skills.STYLES.size(), "each preference has a selectable card")
 	for family in families:
 		family.pressed.emit()
-		t.eq(session.last.op, "style", "family banners change preference only")
-		t.eq(family.get_meta("key"), "family:" + session.last.data.id, "preference matches the selected crest")
+		t.eq(session.last.op, "style", "family cards change preference only")
+		t.eq(family.get_meta("key"), "family:" + session.last.data.id, "preference matches the selected family")
 	personal.ranks = {"brace": 1}
 	Coach._collection(body, personal, session, false)
 	body.get_child(-1).find_children("*", "Button", true, false)[0].pressed.emit()
@@ -195,6 +196,8 @@ func test_replacements_are_explicit_and_rewards_can_be_saved() -> void:
 	var options := footer.find_children("*", "MenuButton", true, false)
 	t.eq(options.size(), 1, "one confirmation menu for the selected reward")
 	var choice: PopupMenu = options[0].get_popup()
+	for i in choice.item_count:
+		t.check(choice.get_item_icon(i) == null and not choice.get_item_text(i).is_empty(), "replacement actions are named")
 	choice.index_pressed.emit(0)
 	t.eq(session.last.data.replace, "", "keep current loadout when saving a reward")
 	choice.index_pressed.emit(1)

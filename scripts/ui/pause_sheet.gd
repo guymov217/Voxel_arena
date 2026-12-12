@@ -31,7 +31,7 @@ func setup(menu, layer: CanvasLayer) -> void:
 	var crumb := UIStyle.label(_context(menu).to_upper(), 15 if compact else 19, UIStyle.GOLD)
 	crumb.add_theme_font_override("font", UIStyle.body("bold"))
 	column.add_child(crumb)
-	Page.heading(column, "Multiplayer" if online else "Paused", "people" if online else "pause", 30 if compact else 43)
+	Page.heading(column, "Multiplayer" if online else "Paused", 30 if compact else 43)
 	var info := _hint(menu)
 	if info != "":
 		column.add_child(UIStyle.label(info, 16 if compact else 21, UIStyle.GOLD_LIGHT if online else UIStyle.TEXT))
@@ -40,7 +40,6 @@ func setup(menu, layer: CanvasLayer) -> void:
 	actions.add_theme_constant_override("separation", 4 if compact else 6)
 	column.add_child(HSeparator.new())
 	resume = StationKit.button("Back to the yard" if menu.in_yard() else "Back to the fight", menu._toggle_pause, true)
-	resume.icon = UIStyle.glyph("play", 19 if compact else 25)
 	resume.add_theme_constant_override("h_separation", 14)
 	StationKit.shrink(resume, 17 if compact else 23, 18, 8 if compact else 14)
 	resume.custom_minimum_size.y = 43 if compact else 65
@@ -78,7 +77,6 @@ func action(mark: String, caption: String, callback: Callable) -> Button:
 	var b := StationKit.button(caption, callback)
 	actions.add_child(b)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.icon = UIStyle.glyph(mark, 22 if compact else 28)
 	b.add_theme_constant_override("h_separation", 14 if compact else 23)
 	b.add_theme_font_override("font", UIStyle.body("medium"))
 	StationKit.shrink(b, 18 if compact else 24, 18, 6 if compact else 11)
@@ -100,7 +98,6 @@ func action(mark: String, caption: String, callback: Callable) -> Button:
 
 func warn(button: Button) -> void:
 	button.text = "Click again: start over from bout 1 (all progress lost)"
-	button.icon = UIStyle.glyph("warning", 22 if compact else 27)
 	for state in ["normal", "hover", "pressed", "focus"]:
 		button.add_theme_stylebox_override(state, StationKit.plate(UIStyle.GOLD, 1, 9, 3, UIStyle.RED))
 

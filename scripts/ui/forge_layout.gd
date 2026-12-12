@@ -2,12 +2,8 @@ extends RefCounted
 ## Responsive controls around the live smithy. The lists, options and notes
 ## can scroll independently of the controls that take a design or go back.
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
 const IVORY := Color("fff2d7")
 const HAIR := Color("e0b57160")
-const SYMBOLS := {"axe": "axe", "executionerAxe": "axe", "mace": "mace", "warhammer": "mace",
-		"hammer": "mace", "trident": "trident", "spear": "spear", "javelin": "spear", "dagger":"dagger", "throwingAxe":"axe",
-		"falx": "falx", "bow": "bow", "crossbow":"bow", "roundShield": "round", "scutum": "scutum", "silly": "forge"}
 var f
 var title: Label
 var back: HBoxContainer
@@ -69,7 +65,6 @@ func build(bench: Control) -> void:
 	focus_button.focus_mode = Control.FOCUS_NONE
 	navigation.add_child(focus_button)
 	frame_button = _link("F", f._frame)
-	frame_button.icon = Art.icon("frame_model")
 	frame_button.name = "FrameModel"
 	frame_button.tooltip_text = Loc.t("Frame model") + "  [F]"
 	frame_button.accessibility_name = Loc.t("Frame model")
@@ -96,13 +91,23 @@ func build(bench: Control) -> void:
 	f.add_child(f.cost_label)
 	f.cost_label.minimum_size_changed.connect(_feedback)
 
-static func _link(text: String, action: Callable, symbol := "") -> Button:
+static func style_popup(menu: PopupMenu) -> void:
+	menu.add_theme_constant_override("v_separation", 13)
+	menu.add_theme_constant_override("h_separation", 13)
+	menu.add_theme_font_override("font", UIStyle.body("medium"))
+	menu.add_theme_font_size_override("font_size", 19)
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color("18110c")
+	plate.border_color = Color("a37b49")
+	plate.set_border_width_all(1)
+	plate.set_content_margin_all(13)
+	menu.add_theme_stylebox_override("panel", plate)
+
+static func _link(text: String, action: Callable) -> Button:
 	var b := UIStyle.quiet(UIStyle.button(text, action))
 	b.add_theme_font_override("font", UIStyle.body("medium"))
 	b.add_theme_font_size_override("font_size", 21)
 	b.add_theme_constant_override("outline_size", 0)
-	if symbol != "":
-		b.icon = UIStyle.glyph(symbol, 24)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		var st := b.get_theme_stylebox(state) as StyleBoxFlat
 		st.content_margin_left = 2
@@ -222,14 +227,13 @@ func _left_panel() -> void:
 	all_bases = _link("All bases", func():
 		expanded = not expanded
 		refresh()
-		scroll.scroll_vertical = 0, "chev")
-	all_bases.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		scroll.scroll_vertical = 0)
 	all_bases.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	left.add_child(all_bases)
 	var line := HSeparator.new()
 	line.name = "Divider"
 	left.add_child(line)
-	twists = _link("Choose twists", f._toggle_twists, "settings")
+	twists = _link("Choose twists", f._toggle_twists)
 	twists.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	twists.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var options := HBoxContainer.new()
@@ -281,12 +285,12 @@ func _stats() -> void:
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([Color("9e6b3a"), Color("fbcc80")])
 	gold.gradient = gradient
-	f.pin_button = _link("Pin it", f._pin_toggle, "pin")
+	f.pin_button = _link("Pin it", f._pin_toggle)
 	f.pin_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	f.pin_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	comparison = HBoxContainer.new()
 	comparison.add_theme_constant_override("separation", 10)
-	about = _link("Details", f._toggle_details, "info")
+	about = _link("Details", f._toggle_details)
 	about.toggle_mode = true
 	about.tooltip_text = "What stands in front of the weapon"
 	comparison.add_child(about)
@@ -322,7 +326,7 @@ func _stats() -> void:
 	f.verdict = UIStyle.label("", 17, UIStyle.MUTED)
 	details.add_child(f.says)
 	details.add_child(f.verdict)
-	var swing := _link("Swing it", func(): f.swing_t = 0.0, "play")
+	var swing := _link("Swing it", func(): f.swing_t = 0.0)
 	swing.name = "ForgeSwing"
 	details.add_child(swing)
 	details.add_child(HSeparator.new())
@@ -336,12 +340,9 @@ func _footer() -> void:
 	bottom.name = "ForgeActions"
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	f.add_child(bottom)
-	var save := _link("Save design", f._ask_save, "save")
+	var save := _link("Save design", f._ask_save)
 	save.name = "ForgeSave"
 	bottom.add_child(save)
-	var jewel := UIStyle.label("◆", 12, UIStyle.GOLD)
-	jewel.autowrap_mode = TextServer.AUTOWRAP_OFF
-	bottom.add_child(jewel)
 	amount = UIStyle.label("", 21, UIStyle.MUTED)
 	amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 	bottom.add_child(amount)
@@ -349,9 +350,7 @@ func _footer() -> void:
 	space.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(space)
-	shape = _link("Shape by hand", func(): f._show_mode("voxels"), "chev")
-	shape.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	shape.add_theme_constant_override("h_separation", 36)
+	shape = _link("Shape by hand", func(): f._show_mode("voxels"))
 	bottom.add_child(shape)
 	tip = UIStyle.label("", 22, IVORY)
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -368,9 +367,6 @@ func _footer() -> void:
 		bottom.add_child(UIStyle.quiet(run))
 		run.add_theme_font_override("font", UIStyle.body("medium"))
 		submit = UIStyle.button("Take it" if f.free_build else "Pay and take it", f._take, true)
-	submit.icon = UIStyle.glyph("arrow", 27)
-	submit.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	submit.add_theme_constant_override("h_separation", 16)
 	bottom.add_child(submit)
 
 func show_details(show: bool) -> void:
@@ -399,7 +395,6 @@ func refresh() -> void:
 	left.get_node("Divider").visible = quick
 	all_bases.visible = quick
 	all_bases.text = Loc.t("Back") if expanded else Loc.t("All bases")
-	all_bases.icon = UIStyle.glyph("back" if expanded else "chev")
 	counter.visible = quick
 	counter.text = "%d / %d" % [f.picks.size(), ForgeLib.MAX_PICKS]
 	note.visible = quick and not expanded
@@ -417,7 +412,6 @@ func refresh() -> void:
 	else:
 		section.text = Loc.t("CHOOSE A BASE")
 	twists.text = Loc.t("PICK A BASE") if f._twists_open else Loc.t("Choose twists")
-	twists.icon = Art.icon("back" if f._twists_open else "twist", 26)
 	reflow()
 
 func update(d: Dictionary) -> void:
@@ -489,7 +483,6 @@ func reflow() -> void:
 	focus_button.visible = not f.lesson_card
 	controls_hint.visible = focused
 	var fs := 17 if small else 22
-	shape.add_theme_constant_override("h_separation", 8 if small else 36)
 	tip.add_theme_font_size_override("font_size", fs)
 	submit.custom_minimum_size = Vector2(0 if small else 325, 52 if small else 64)
 	for px in range(fs, 12, -1):
@@ -546,7 +539,6 @@ func reflow() -> void:
 	all_bases.add_theme_font_size_override("font_size", fs)
 	counter.add_theme_font_size_override("font_size", fs)
 	about.add_theme_font_size_override("font_size", fs)
-	f.pin_button.icon = null if not f.pinned.is_empty() else UIStyle.glyph("pin", 22)
 	var pinned: bool = not f.pinned.is_empty()
 	anvil.visible = readout.size.y >= 350
 	_size_name()
@@ -569,16 +561,18 @@ func reflow() -> void:
 		view_end = controls_hint.position.y
 	var inset := margin + maxf(left_width, width) + 8
 	if focused:
-		inset = margin + 100
+		inset = margin + tools.size.x + 16
 	workspace = Rect2(inset, view_top, sz.x - inset * 2, maxf(1.0, view_end - view_top - 8))
 	f._view_limits(view_top, workspace.end.y, workspace.size.x)
 	_feedback()
 
-func add_twist(cards: VBoxContainer, b: Button, arrows: String, selected: bool) -> void:
-	var effects := []
-	for i in 3:
-		effects.append("%s %s" % [Loc.t(["Speed", "Damage", "Reach"][i]), arrows[i]])
-	b.tooltip_text = Loc.t(b.tooltip_text) + "\n" + "    ".join(effects)
+func add_twist(cards: VBoxContainer, b: Button, effects: Array, selected: bool) -> void:
+	# A modifier such as elemental arrows changes a property without
+	# changing any of the figures. Keep its description available by touch.
+	var description := Loc.t(b.tooltip_text)
+	if not effects.is_empty():
+		description = "    ".join(effects)
+		b.tooltip_text = Loc.t(b.tooltip_text) + "\n" + description
 	b.toggle_mode = true
 	b.button_pressed = selected
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -590,38 +584,30 @@ func add_twist(cards: VBoxContainer, b: Button, arrows: String, selected: bool) 
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var st := StyleBoxFlat.new()
 		st.set_content_margin_all(9)
-		st.content_margin_right = 92
-		st.border_color = HAIR
+		st.content_margin_bottom = 29
+		st.border_color = UIStyle.GOLD if selected else HAIR
+		st.border_width_left = 3 if selected else 0
 		st.border_width_bottom = 1
 		st.bg_color = Color("bb833335") if selected or state == "hover" else Color.TRANSPARENT
 		b.add_theme_stylebox_override(state, st)
 	cards.add_child(b)
-	var hints := HBoxContainer.new()
-	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hints.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	hints.offset_left = -80
-	hints.add_theme_constant_override("separation", 5)
-	b.add_child(hints)
-	for glyph in ("✓" if selected else arrows):
-		var tint := UIStyle.MUTED
-		if glyph == "✓":
-			tint = UIStyle.GOLD
-		elif glyph != "·":
-			tint = f.UP_C if glyph == "▲" else f.DOWN_C
-		var icon := UIStyle.label(glyph, 15, tint)
-		icon.add_theme_font_override("font", ThemeDB.fallback_font)
-		icon.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		icon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hints.add_child(icon)
+	var summary := UIStyle.label(description, 15, UIStyle.MUTED)
+	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	summary.autowrap_mode = TextServer.AUTOWRAP_OFF
+	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	summary.clip_text = true
+	b.add_child(summary)
+	summary.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	summary.offset_left = 10
+	summary.offset_right = -8
+	summary.offset_top = -25
+	summary.offset_bottom = -4
 
-func add_ware(list: VBoxContainer, b: Button, key: String, selected: bool) -> void:
+func add_ware(list: VBoxContainer, b: Button, selected: bool) -> void:
 	b.toggle_mode = true
 	b.button_pressed = selected
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.icon = Art.icon(SYMBOLS.get(key, "gladius"), 28)
-	b.add_theme_constant_override("h_separation", 16)
 	b.add_theme_font_override("font", UIStyle.serif(0, 600))
 	b.add_theme_constant_override("outline_size", 0)
 	b.add_theme_color_override("font_color", IVORY)
@@ -629,7 +615,7 @@ func add_ware(list: VBoxContainer, b: Button, key: String, selected: bool) -> vo
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var st := StyleBoxFlat.new()
 		st.content_margin_left = 20
-		st.content_margin_right = 39
+		st.content_margin_right = 20
 		st.content_margin_top = 6
 		st.content_margin_bottom = 6
 		st.bg_color = Color("bb833310") if state == "hover" else Color.TRANSPARENT
@@ -644,12 +630,6 @@ func add_ware(list: VBoxContainer, b: Button, key: String, selected: bool) -> vo
 		edge.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 		edge.offset_right = 3
 		b.add_child(edge)
-		var mark := TextureRect.new()
-		mark.texture = UIStyle.glyph("check", 25)
-		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
-		mark.position.x -= 18
-		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(mark)
 	list.add_child(b)
 
 func caption(target: Control, text: String, x: float, y: float, width: float, px: int, color: Color) -> void:
@@ -712,8 +692,6 @@ func palette(main: Control) -> GridContainer:
 
 func add_tool(grid: GridContainer, b: Button, key: String) -> void:
 	choice(b, true)
-	b.set_meta("full_name", b.text)
-	b.set_meta("keycap", key)
 	b.accessibility_name = Loc.t(b.text)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -746,16 +724,12 @@ func history(main: Control, mirror: OptionButton) -> void:
 	main.add_child(history_row)
 	f.undo_button = _link("Undo", f._undo)
 	f.redo_button = _link("Redo", f._redo)
-	f.undo_button.icon = UIStyle.glyph("undo")
-	f.redo_button.icon = UIStyle.glyph("redo")
 	f.undo_button.tooltip_text = "Take back the last change  [Ctrl+Z]"
 	f.redo_button.tooltip_text = "Put back what was taken back  [Ctrl+Y]"
 	history_row.add_child(f.undo_button)
 	history_row.add_child(f.redo_button)
-	history_row.add_child(UIStyle.label("◆", 13, UIStyle.GOLD))
 	mirror_row = HBoxContainer.new()
 	main.add_child(mirror_row)
-	mirror_row.add_child(Art.picture("mirror", 24))
 	var label := UIStyle.label("Mirror", 21, IVORY)
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.add_theme_font_override("font", UIStyle.body("medium"))
@@ -779,25 +753,23 @@ func history(main: Control, mirror: OptionButton) -> void:
 func _arrange_tools(sz: Vector2, margin: float, top: float, width: float, small: bool) -> float:
 	var root: Vector2 = f.global_position
 	var fs := 17 if small else 22
-	for control in [f.undo_button, f.redo_button, mirror_row.get_child(1), mirror_row.get_child(2)]:
+	for control in [f.undo_button, f.redo_button, mirror_row.get_child(0), mirror_row.get_child(1)]:
 		control.add_theme_font_size_override("font_size", fs)
-	history_row.get_child(2).visible = not focused
 	history_row.reset_size()
 	f.tool_bar.size = history_row.size
 	var x_history: float = sz.x - margin if focused else back.position.x - 24
 	var top_y: float = (16 if small else 25) if focused else back.position.y
 	f.tool_bar.position = Vector2(x_history - history_row.size.x, top_y)
 	focus_button.text = Loc.t("Show panels" if focused else "Focus view")
-	focus_button.icon = Art.icon("back" if focused else "select", 20 if small else 24)
 	focus_button.add_theme_font_size_override("font_size", fs)
 	frame_button.add_theme_font_size_override("font_size", fs)
 	frame_button.text = "F" if small and not focused else Loc.t("Frame model") + "  ·  F"
+	navigation.add_theme_constant_override("separation", 14 if small else 22)
 	navigation.reset_size()
 	var nav_x: float = margin if focused else f.tool_bar.position.x - navigation.size.x - 30
 	if not focused and nav_x < title.get_rect().end.x + 8:
-		# Long translated labels still expose a full tooltip and key.
-		focus_button.tooltip_text = focus_button.text
-		focus_button.text = ""
+		# Retain the focus label and the shortcut when a translation is wide.
+		frame_button.text = "F"
 		navigation.reset_size()
 		nav_x = f.tool_bar.position.x - navigation.size.x - 14
 	navigation.position = Vector2(nav_x, top_y)
@@ -807,9 +779,7 @@ func _arrange_tools(sz: Vector2, margin: float, top: float, width: float, small:
 	for b: Button in grid.get_children():
 		b.custom_minimum_size.y = 38 if small else 49
 		b.add_theme_font_size_override("font_size", fs)
-		b.text = "" if focused else b.get_meta("full_name")
-		b.icon = Art.icon(Art.focused_glyph(b.get_meta("keycap")), 22 if small else 27) if focused else null
-	tools.size = Vector2(79 if focused else width - 4, 0)
+	tools.size = Vector2((160 if small else 198) if focused else width - 4, 0)
 	tools.global_position = root + Vector2(margin, roundf((sz.y - tools.size.y) * 0.5) if focused else top)
 	mirror_row.visible = not focused
 	mirror_row.size = Vector2(width - 4, 0)

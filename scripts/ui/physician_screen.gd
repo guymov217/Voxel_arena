@@ -1,7 +1,6 @@
 class_name PhysicianScreen
 extends VBoxContainer
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
 ## Medical stall and between-bout visit. Body owns prices and outcomes.
 ## The same group key connects a list action to each wound on the live model.
 
@@ -120,7 +119,7 @@ func setup(leave: Button) -> void:
 	if leave == null and done_text != "":
 		leave = StationKit.button(done_text, func(): done.call(b))
 		leave.set_meta("leave", true)
-	purse = StationKit.shop_head(self, menu, "The physician", "heart", leave, compact)
+	purse = StationKit.shop_head(self, menu, "The physician", leave, compact)
 	tabs = VBoxContainer.new()
 	tabs.visible = supplies
 	add_child(tabs)
@@ -216,8 +215,6 @@ func _clinic() -> void:
 			scope.custom_minimum_size.x = inner.x * 0.4
 			left.add_child(scope)
 		var action := _pay_button(full, Loc.t("Full care · %d denarii") % price, true)
-		action.icon = Art.icon("medicine", _fs(24))
-		action.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		StationKit.shop_footer(injuries, menu.coins(), price, action, compact)
 	var divider := ColorRect.new()
 	divider.color = HAIR
@@ -351,9 +348,6 @@ func _pay_button(o: Dictionary, words: String, primary := false) -> Button:
 	btn.name = "Treat_" + id.replace(":", "_")
 	btn.set_meta("key", "treatment:" + id)
 	btn.disabled = price > menu.coins()
-	var symbol: String = {"set":"repair", "stitch":"bandage", "unstone":"gem", "elixir":"elixir",
-		"peg":"footing", "hook":"grip", "blade":"gladius", "eye":"eye"}.get(id.get_slice(":", 0), "medicine")
-	btn.icon = Art.icon("lock" if btn.disabled else symbol, _fs(20))
 	btn.tooltip_text = Loc.t(String(o.desc))
 	if btn.disabled:
 		btn.tooltip_text += Loc.t("  (%d more needed)") % (price - menu.coins())
@@ -421,11 +415,6 @@ func _group_row(i: int) -> Control:
 		card.set_meta("on", true)
 	else:
 		var low := _cheapest(g)
-		var coin := TextureRect.new()
-		coin.texture = UIStyle.glyph("coin", _fs(22))
-		coin.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		coin.mouse_filter = MOUSE_FILTER_IGNORE
-		content.add_child(coin)
 		var amount := _text(str(low), 25, GOLD if low <= menu.coins() else StationKit.BAD, true)
 		amount.autowrap_mode = TextServer.AUTOWRAP_OFF
 		content.add_child(amount)
@@ -478,7 +467,7 @@ func _treat(id: String, price: int) -> void:
 
 # ---------- The supplies for the fight ----------
 
-## The medical stock shares the market's prices, item models and carry limits.
+## Supplies share prices and carry limits with the market.
 func _supplies() -> Control:
 	var kit: Dictionary = menu.kit()
 	var table: Dictionary = Data.shop.get("throwables", {})
@@ -500,41 +489,30 @@ func _supplies() -> Control:
 	grid.add_theme_constant_override("h_separation", 10 if compact else 22)
 	grid.add_theme_constant_override("v_separation", 10 if compact else 18)
 	wrap.add_child(grid)
-	var px := 78 if compact else _fs(148)
 	for id in table:
 		if menu.kit_use(id) != "self":
 			continue
 		var it: Dictionary = table[id]
 		var carry := StationKit.carry_of(kit, id)
 		var none := String(carry.why) != ""
-		var card := StationKit.card(UIStyle.BRONZE if kit.get(id, 0) > 0 else HAIR, 1, 10 if compact else 23, 4, Color("#1f1610b8"))
+		var card := StationKit.card(UIStyle.BRONZE if kit.get(id, 0) > 0 else HAIR, 0, 9 if compact else 18, 0, Color("1f161070"))
+		(card.get_theme_stylebox("panel") as StyleBoxFlat).border_width_top = 2 if carry.have else 1
 		card.size_flags_horizontal = SIZE_EXPAND_FILL
 		card.size_flags_vertical = SIZE_EXPAND_FILL
 		grid.add_child(card)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 9 if compact else 22)
-		card.add_child(h)
-		var tex := TextureRect.new()
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex.custom_minimum_size = Vector2(px, px)
-		tex.size_flags_vertical = SIZE_SHRINK_CENTER
-		h.add_child(tex)
-		tex.tree_entered.connect(func(): Thumbs.item(tex, id), CONNECT_ONE_SHOT)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = SIZE_EXPAND_FILL
 		col.alignment = BoxContainer.ALIGNMENT_CENTER
 		col.add_theme_constant_override("separation", 3 if compact else 10)
-		h.add_child(col)
+		card.add_child(col)
 		var nm := _text(Loc.t(String(it.name)), 26, IVORY, true)
-		nm.custom_minimum_size.x = maxf(120.0, inner.x * 0.47 - px - 85.0)
+		nm.custom_minimum_size.x = maxf(120.0, inner.x * 0.47 - 85.0)
 		col.add_child(nm)
 		col.add_child(_text(String(it.get("desc", "")), 20, MUTED))
 		col.add_child(_text(StationKit.carry_line(carry), 18, StationKit.BAD if none else GOLD))
 		var price := int(it.price)
 		var buy := StationKit.button(StationKit.carry_short(carry) if none else Loc.t("Buy · %d denarii") % price, _buy_supply.bind(id, price), price <= menu.coins() and not none)
 		buy.disabled = price > menu.coins() or none
-		buy.icon = Art.icon("bag" if none else ("lock" if buy.disabled else "cart"), 16 if compact else _fs(19))
 		buy.tooltip_text = StationKit.carry_line(carry)
 		buy.set_meta("key", "supply:" + id)
 		buy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -620,8 +598,6 @@ func _process(_dt: float) -> void:
 
 func _draw_map() -> void:
 	var center := _map.size * 0.5
-	for scale_ in [0.39, 0.44]:
-		_map.draw_arc(center, minf(_map.size.x, _map.size.y) * scale_, 0, TAU, 96, Color(GOLD, 0.13), 1.0, true)
 	var font := UIStyle.body("medium")
 	var used: Array[Rect2] = []
 	for pin: Pin in pins.values():

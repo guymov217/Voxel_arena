@@ -4,7 +4,6 @@ extends ColorRect
 signal confirmed
 signal canceled
 
-const Art = preload("res://scripts/ui/workshop_ui.gd")
 var field: LineEdit
 var accept: Button
 var cancel: Button
@@ -54,7 +53,6 @@ func open(f, kind: String, d: Dictionary, i := -1) -> void:
 	inset.add_child(body)
 	var crumb := HBoxContainer.new()
 	crumb.add_theme_constant_override("separation", 15)
-	crumb.add_child(Art.picture("forge", 25 if compact else 32))
 	var trail := _label((Loc.t("The forge") + "    /    " + Loc.t("My designs")).to_upper(), 15 if compact else 19, UIStyle.GOLD)
 	trail.add_theme_font_override("font", UIStyle.body("bold"))
 	crumb.add_child(trail)
@@ -81,25 +79,25 @@ func open(f, kind: String, d: Dictionary, i := -1) -> void:
 		field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		field.text_changed.connect(_validate)
 		field.text_submitted.connect(func(_text): _submit())
-		var input_row := _row("rename", true)
+		var input_row := _row(true)
 		input_row.add_child(field)
 		count = _label("", 16 if compact else 20, UIStyle.MUTED)
+		count.size_flags_horizontal = Control.SIZE_SHRINK_END
 		count.autowrap_mode = TextServer.AUTOWRAP_OFF
 		input_row.add_child(count)
 	else:
 		hint.text = Loc.t("Delete “%s” from My designs?") % original
-		_entry("save", "Saved template", original, true)
+		_entry("Saved template", original, true)
 	if kind == "rename":
-		_entry("save", "Current name", original)
+		_entry("Current name", original)
 	else:
 		var family := Arms.family(d)
-		_entry(Art.family(family), "Family", Loc.t(family.capitalize()) + "    ·    " + Loc.t("%d voxels") % d.voxels.size())
-	total = _entry("book", "Remaining templates" if kind == "trash" else "My designs", "%d / %d" % [entries.size() - int(kind == "trash"), f.GALLERY_MAX])
+		_entry("Family", Loc.t(family.capitalize()) + "    ·    " + Loc.t("%d voxels") % d.voxels.size())
+	total = _entry("Remaining templates" if kind == "trash" else "My designs", "%d / %d" % [entries.size() - int(kind == "trash"), f.GALLERY_MAX])
 	body.add_child(HSeparator.new())
 	var buttons := HBoxContainer.new()
 	body.add_child(buttons)
 	cancel = UIStyle.quiet(UIStyle.button("Cancel", func(): canceled.emit()))
-	cancel.icon = Art.icon("back")
 	cancel.focus_mode = Control.FOCUS_ALL
 	buttons.add_child(cancel)
 	var spacer := Control.new()
@@ -107,8 +105,6 @@ func open(f, kind: String, d: Dictionary, i := -1) -> void:
 	buttons.add_child(spacer)
 	accept = UIStyle.button({"rename":"Rename", "trash":"Delete", "save":"Save design"}[kind], _submit, true)
 	accept.custom_minimum_size = Vector2(212 if compact else 276, 48 if compact else 62)
-	accept.icon = Art.icon(kind, 21 if compact else 25)
-	accept.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	accept.add_theme_constant_override("h_separation", 17)
 	accept.focus_mode = Control.FOCUS_ALL
 	buttons.add_child(accept)
@@ -137,7 +133,7 @@ func _label(words: String, px: int, tint: Color) -> Label:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return l
 
-func _row(symbol: String, active: bool) -> HBoxContainer:
+func _row(active: bool) -> HBoxContainer:
 	var block := PanelContainer.new()
 	var border: Color = UIStyle.GOLD if active else Color("503f30")
 	var bg := Color("472e1b") if active else Color("231b147f")
@@ -148,11 +144,10 @@ func _row(symbol: String, active: bool) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12 if compact else 20)
 	block.add_child(row)
-	row.add_child(Art.picture(symbol, 24 if compact else 31))
 	return row
 
-func _entry(symbol: String, caption: String, value: String, active := false) -> Label:
-	var row := _row(symbol, active)
+func _entry(caption: String, value: String, active := false) -> Label:
+	var row := _row(active)
 	var title := _label(caption, 17 if compact else 23, UIStyle.TEXT)
 	row.add_child(title)
 	var result := _label(value, 17 if compact else 22, UIStyle.GOLD_LIGHT)

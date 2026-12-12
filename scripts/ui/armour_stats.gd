@@ -1,7 +1,6 @@
 extends RefCounted
 ## Menus use the same rules as a fighter. Protection is for one intact plate at
 ## the spot struck. There is no blanket damage reduction over uncovered skin.
-const Art = preload("res://scripts/ui/armour_art.gd")
 
 ## Use the same lighting and the real remaining plates for each fitting.
 static func fitting(wear: Dictionary = {}) -> ArmourStage:
@@ -11,19 +10,23 @@ static func fitting(wear: Dictionary = {}) -> ArmourStage:
 			source.light_energy *= 0.55
 		elif source is WorldEnvironment:
 			source.environment.ambient_light_energy = 0.48
+	# Start at a slight angle so the player can see the depth of a helmet
+	# or shoulder guard. Redressing keeps the player's own viewing angle.
+	stage.built.connect(func(): stage.stage.yaw = 0.28, CONNECT_ONE_SHOT)
 	if not wear.is_empty():
 		stage.built.connect(func(): stage.man.apply_armor_wear(wear))
 	return stage
 
-static func icon(id: String, px := 52) -> TextureRect:
-	var art := TextureRect.new()
-	art.custom_minimum_size = Vector2(px, px)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	art.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	art.texture = Art.texture(id)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return art
+## Short text choices for regions and materials. Every option remains
+## focusable as a real button, and long translations wrap onto another row.
+static func choices(items: Array, selected: String, callback: Callable, compact: bool) -> HFlowContainer:
+	var tabs := StationKit.pills(items, selected, callback, compact)
+	for tab: Button in tabs.get_children():
+		var active: bool = tab.get_meta("key") == "tab:" + selected
+		tab.add_theme_font_override("font", UIStyle.body("bold" if active else "medium"))
+		tab.custom_minimum_size.x = 62 if compact else 106
+		StationKit.shrink(tab, 15 if compact else 19, 9 if compact else 14, 6 if compact else 10)
+	return tabs
 
 ## The chips in campaign gear and the massScale on a design count in
 ## Weapon.setup/reweigh. A preset and a design have the same weight.
