@@ -202,3 +202,27 @@ func test_the_gate_from_the_wire_is_made_safe() -> void:
 	t.eq([m.yard.picks_seen.get("l"), told], [1, [true]], "and the party's picks, his cards told")
 	m.queue_free()
 	await get_tree().physics_frame
+
+func test_early_accept_never_reveals_departing_cards_again() -> void:
+	var holder := Control.new()
+	add_child(holder)
+	holder.size = Vector2(1600, 900)
+	var gate := GateScreen.open(holder, GateChoice.offers(3, 7, []), 3, 1, {"previews": false})
+	var choices := []
+	gate.chosen.connect(func(i): choices.append(i))
+	for i in 8:
+		await get_tree().process_frame
+	gate._press(0)
+	gate._press(1)
+	var last := [1.0, 1.0, 1.0]
+	var reappeared := false
+	for i in 72:
+		await get_tree().process_frame
+		for j in range(1, gate.cards.size()):
+			var alpha: float = gate.cards[j].panel.modulate.a
+			reappeared = reappeared or alpha > float(last[j]) + 0.0001
+			last[j] = alpha
+	t.check(not reappeared, "departing cards only fade out during a quick choice")
+	t.eq(choices, [0], "early accept launches only the first selection")
+	holder.queue_free()
+	await get_tree().process_frame

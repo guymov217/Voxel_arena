@@ -1,5 +1,5 @@
 extends Control
-## A top-down view of the selected court in the gate's portrait.
+## A top-down view of the selected court beside the prize on the gate card.
 
 const Layout := preload("res://scripts/game/evolution_arenas.gd")
 const SIZE := Vector2(116, 72)
@@ -69,8 +69,15 @@ func _draw() -> void:
 			rect = rect.intersection(court)
 			if not rect.has_area():
 				continue
-		draw_rect(rect, COVER)
-		draw_rect(rect, WARNING if prop.breakable else STONE, false, 1.0)
+		if _map == "twilight_forest":
+			var center := rect.get_center()
+			draw_circle(center, 3.0, Color("233d31"), true, -1, true)
+			draw_arc(center, 3.0, 0.0, TAU, 12, WARNING if prop.breakable else Color("97b08a"), 1.0, true)
+			if prop.breakable:
+				draw_line(center - Vector2(2, 0), center + Vector2(2, 0), WARNING, 1.5)
+		else:
+			draw_rect(rect, COVER)
+			draw_rect(rect, WARNING if prop.breakable else STONE, false, 1.0)
 	draw_rect(court, FRAME, false, 1.0)
 	for side in [-1.0, 1.0]:
 		var gate := _point(Vector2(side * _limit.x, 0.0))

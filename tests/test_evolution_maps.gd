@@ -89,7 +89,8 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 		{"bout": 3, "kind": "ladder", "arena": "temple", "evolution": true},
 		{"bout": 3, "kind": "ladder", "arena": "ruined_temple", "evolution": true}]
 	var gate := GateScreen.open(holder, offers, 3, 1, {"previews": false})
-	await get_tree().process_frame
+	for frame in 5:
+		await get_tree().process_frame
 	for i in gate.cards.size():
 		var portrait: Control = gate.cards[i].svc
 		var nameplate := portrait.get_node("ArenaOverlay/ArenaBanner") as PanelContainer
@@ -99,10 +100,11 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 		t.eq(nameplate.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the banner leaves card interaction to its panel")
 		t.eq(title.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the arena title leaves card interaction to its panel")
 		t.check(not GateScreen.tags_of(offers[i], []).has(ArenaMap.name_of(offers[i].arena)), "the banner is the only map heading")
-		var thumbnail := portrait.get_node_or_null("ArenaMiniature") as Control
+		var thumbnail := (gate.cards[i].panel as Control).find_child("ArenaMiniature", true, false) as Control
 		if i != 0:
-			t.check(thumbnail != null and thumbnail.size == Vector2(116, 72), "the evolved card displays a small map inside its portrait")
+			t.check(thumbnail != null and thumbnail.size == Vector2(116, 72), "the evolved card displays a small map next to the prize")
 			if thumbnail != null:
+				t.check(not portrait.get_global_rect().intersects(thumbnail.get_global_rect()), "map leaves the opponents fully visible")
 				t.eq(thumbnail.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the thumbnail does not intercept card interaction")
 		else:
 			t.eq(thumbnail, null, "the classic card keeps its portrait")
@@ -153,39 +155,67 @@ func test_gate_arena_banner_preserves_long_localized_names_at_960_by_540() -> vo
 	Loc.apply(locale)
 	await get_tree().process_frame
 
-func test_gate_portraits_use_lightweight_themed_worlds_for_all_six_evolution_maps() -> void:
-	var expected := {"twilight_forest": "cypress_a", "marsh": "aqueduct", "ruined_temple": "column",
-		"lava_cave": "rubble_a", "frozen_lake": "rubble_b", "dragon_lair": "column_broken"}
-	var colors := {}
+func test_gate_portraits_use_court_plates_in_isolated_worlds() -> void:
+	var worlds := {}
 	var only_evolved := GateScreen.new()
 	add_child(only_evolved)
 	only_evolved.offers = [{"evolution": true, "arena": "twilight_forest"}]
 	only_evolved._build_world()
 	t.eq(only_evolved.arena, null, "all-themed offers skip even the shared Colosseum build")
-	for id: String in ArenaMap.EVOLUTION_MAPS:
-		t.eq(PortraitStage.for_offer({"evolution": true, "arena": id}), id, "each Evolution court has a portrait set")
+	for id: String in ArenaMap.EVOLUTION_MAPS + ["temple"]:
+		t.eq(PortraitStage.for_offer({"evolution": true, "arena": id}), id, "each Evolution court has a portrait plate")
 		t.eq(PortraitStage.for_offer({"arena": id}), "", "Classic offers preserve the existing portrait")
 		var view := SubViewport.new()
+		view.size = GateScreen.VIEW
 		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		add_child(view)
 		var set := PortraitStage.build(view, id, Vector3(9, 0, 0), Vector3.RIGHT)
-		var terrain := set.get_node("PortraitTerrain") as MultiMeshInstance3D
-		var env := set.get_node("PortraitEnvironment") as WorldEnvironment
-		colors[env.environment.background_color] = true
+		var world := view.find_world_3d()
+		t.check(view.own_world_3d and not worlds.has(world), id + " keeps its lighting and foes in a private world")
+		worlds[world] = true
+		var layer := set.get_node_or_null("Landscape") as CanvasLayer
+		t.check(layer != null, id + " has a background canvas")
+		if layer != null:
+			t.eq(layer.layer, -8, id + " draws its court behind the fighters")
+			t.check(layer.get_viewport() == view and layer.custom_viewport == view, id + " keeps its court texture inside the card")
+		var env := set.get_node_or_null("PortraitEnvironment") as WorldEnvironment
+		t.check(env != null and env.environment != null, id + " has a portrait environment")
+		if env != null and env.environment != null:
+			t.eq(env.environment.background_mode, Environment.BG_CANVAS, id + " composites the canvas behind the live actors")
+			t.eq(env.environment.background_canvas_max_layer, -8, id + " only composites the background canvas")
+		var picture := set.get_node_or_null("Landscape/CourtView") as TextureRect
+		t.check(picture != null and picture.texture != null, id + " has an imported court image")
+		if picture != null and picture.texture != null:
+			t.eq(picture.texture.resource_path, "res://art/courts/%s.jpg" % id, id + " uses its own court image")
+			_check_court_plate_framing(picture, id)
 		var bodies := set.find_children("*", "CollisionObject3D", true, false)
-		t.eq(bodies.map(func(body): return String(body.name)), ["PortraitFloor"], id + " only needs a floor collider for stance")
-		t.check(view.own_world_3d, id + " isolates its preview lighting and foes")
-		t.check(terrain.multimesh.instance_count < 80, id + " uses one small terrain batch")
-		var props := set.get_children().filter(func(child): return child.has_meta("voxel_prop"))
-		t.check(props.any(func(child): return child.get_meta("voxel_prop") == expected[id]), id + " uses familiar game scenery")
-		t.check(props.all(func(child): return child.position.z > 3.0), id + " keeps props behind the opponents")
+		t.eq(bodies.map(func(body): return String(body.name)), ["PortraitFloor"], id + " keeps one stance collider")
+		var floor := set.get_node_or_null("PortraitFloor") as StaticBody3D
+		t.check(floor != null and (floor.collision_layer & VoxelPart.LAYER_WORLD) != 0, id + " lets preview fighters stand on the floor")
+		if floor != null:
+			var shape := floor.get_child(0) as CollisionShape3D if floor.get_child_count() > 0 else null
+			t.check(shape != null and shape.shape is BoxShape3D and not shape.disabled, id + " keeps an enabled stance floor shape")
 		view.queue_free()
-	t.eq(colors.size(), 6, "all six scenery palettes are distinguishable")
 	t.eq(PortraitStage.for_offer({"evolution": true, "arena": "colosseum"}), "", "the Colosseum keeps the legacy preview")
 	# This one built just the shared container, so it never changed the parent viewport's render state.
 	only_evolved.previews = false
 	only_evolved.queue_free()
 	await get_tree().process_frame
+
+func _check_court_plate_framing(picture: TextureRect, id: String) -> void:
+	for size: Vector2 in [Vector2(GateScreen.VIEW), Vector2(GateScreen.VIEW_ALONE)]:
+		var frame := Rect2(Vector2.ZERO, size)
+		PortraitStage.arrange(picture, size, 0.0, 0.0, 0.0)
+		var neutral := picture.get_rect()
+		t.check(neutral.get_center().is_equal_approx(frame.get_center()), id + " centers its court image at rest")
+		t.check(neutral.size.x > size.x and neutral.size.y > size.y, id + " overscans both axes for parallax")
+		t.check(is_equal_approx(neutral.size.aspect(), picture.texture.get_size().aspect()), id + " preserves the court image aspect ratio")
+		for direction in [-1.0, 1.0]:
+			PortraitStage.arrange(picture, size, direction * 1.4, 1.0, direction * 0.5)
+			var moved := picture.get_rect()
+			var shift := moved.get_center() - neutral.get_center()
+			t.check(moved.encloses(frame), id + " keeps the full card covered at both drag extremes")
+			t.check(not is_zero_approx(shift.x) and not is_zero_approx(shift.y), id + " shifts the court image with orbit and pitch")
 
 func test_original_temple_evolution_card_names_its_real_cover_hazards_and_art() -> void:
 	var locale := Loc.code()
@@ -195,7 +225,7 @@ func test_original_temple_evolution_card_names_its_real_cover_hazards_and_art() 
 	add_child(holder)
 	var gate := GateScreen.open(holder, [offer], 21, 1, {"previews": false})
 	var card: Dictionary = gate.cards[0]
-	var thumbnail := (card.svc as Control).get_node("ArenaMiniature") as Control
+	var thumbnail := (card.panel as Control).find_child("ArenaMiniature", true, false) as Control
 	var title := (card.svc as Control).get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
 	t.eq(title.text, Loc.t("The Temple Court"), "an evolved original Temple card carries the classic title")
 	var description := (card.panel as Control).find_child("CourtDescription", true, false) as Label
@@ -214,14 +244,7 @@ func test_original_temple_evolution_card_names_its_real_cover_hazards_and_art() 
 	t.eq(preview.filter(func(p): return p.breakable).size(), ArenaMap.breakables_of(original).size(), "the miniature marks each original destructible prop")
 	t.eq(PortraitStage.for_offer(offer), "temple", "the Evolution card uses an original Temple backdrop")
 	t.eq(PortraitStage.for_offer({"arena": "temple"}), "", "a Classic Temple card keeps its old shared view")
-	t.eq(PortraitStage.for_offer({"arena": "ruined_temple", "evolution": true}), "ruined_temple", "legacy Ruined Temple cards retain their own set")
-	var view := SubViewport.new()
-	holder.add_child(view)
-	var scenery := PortraitStage.build(view, "temple", Vector3(9, 0, 0), Vector3.RIGHT)
-	var props := scenery.get_children().filter(func(child): return child.has_meta("voxel_prop"))
-	var meshes := props.map(func(prop): return String(prop.get_meta("voxel_prop")))
-	t.check(meshes.has("colossus") and meshes.has("altar") and meshes.has("brazier_tall"), "the small view uses original Temple assets")
-	t.eq(scenery.find_children("*", "CollisionObject3D", true, false).size(), 1, "the portrait has a stance floor and lightweight scenery")
+	t.eq(PortraitStage.for_offer({"arena": "ruined_temple", "evolution": true}), "ruined_temple", "legacy Ruined Temple cards retain their own backdrop")
 	original.queue_free()
 	holder.queue_free()
 	Loc.apply(locale)
@@ -293,3 +316,39 @@ func test_dragon_perimeter_cover_blocks_projectiles_and_loses_sections() -> void
 	t.eq(space.intersect_ray(ray).get("collider"), d, "the base keeps blocking a low ray")
 	m.queue_free()
 	await get_tree().process_frame
+
+func test_gate_disposes_only_hidden_coarse_geometry_with_a_live_replacement() -> void:
+	var actor := Fighter.new()
+	add_child(actor)
+	for i in 3:
+		var part := VoxelPart.new()
+		actor.add_child(part)
+		actor.parts.append(part)
+		part.mmi = MultiMeshInstance3D.new()
+		part.add_child(part.mmi)
+		part.mmi.visible = i == 1
+		var fine := MultiMeshInstance3D.new()
+		part.add_child(fine)
+		fine.top_level = true
+		fine.visible = i != 2
+		part.draw_with.append(fine)
+		part.fine["mi"] = fine
+	PortraitStage.release_hidden_shells(actor)
+	var replaced: VoxelPart = actor.parts[0]
+	t.eq(replaced.mmi, null, "the fine body no longer consumes a second shader instance")
+	t.check(actor.parts[1].mmi.visible, "visible body parts are retained")
+	t.check(is_instance_valid(actor.parts[2].mmi), "a hidden replacement never retires its fallback")
+	replaced.position = Vector3(1.25, 2.0, 0.5)
+	replaced.snap_drawing()
+	replaced._process(0.0)
+	t.eq(replaced.fine.mi.global_position, replaced.global_position, "the fine shell still follows its body")
+	actor.queue_free()
+	await get_tree().process_frame
+
+func test_lair_and_colosseum_both_use_the_wide_boss_frame() -> void:
+	var gate := GateScreen.new()
+	gate.offers = [{"kind": "boss", "arena": "dragon_lair"}, {"kind": "boss"}]
+	t.eq(gate._view(), GateScreen.VIEW_ALONE, "two dragon cards both use the wide frame")
+	gate.offers = [{"kind": "ladder"}, {"kind": "other", "arena": "marsh"}]
+	t.eq(gate._view(), GateScreen.VIEW, "a normal offer keeps the regular frame")
+	gate.free()

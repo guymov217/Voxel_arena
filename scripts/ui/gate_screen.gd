@@ -3,7 +3,7 @@ extends Control
 ## The arena gate (user: the choice of the next fight attractive, interactive, dynamic and easy to
 ## use; a real background behind every foe): a card for each fight on offer by it (GateChoice).
 ## On a card: its kind on a ribbon; the foes themselves as the bout will bring them (Match.bout_foes:
-## the same men, the same arms), standing in the evening Colosseum or a small set styled for
+## the same men, the same arms), standing in the evening Colosseum or against a view captured in
 ## their Evolution court. The card lists their names, equipment and prize. The card the pointer
 ## is on (or ← → pick) comes forward, lit:
 ## its foes stir (they stand as they stand in a fight; the others hold still), the view comes
@@ -264,6 +264,7 @@ func _build() -> void:
 		var p: Control = cards[i].panel
 		p.modulate.a = 0.0
 		var tw := p.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		cards[i]["arrival"] = tw
 		tw.tween_interval(0.05 + 0.1 * i)
 		tw.tween_property(p, "modulate:a", 1.0, 0.3)
 	if previews:
@@ -398,8 +399,8 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		if portrait_map.is_empty():
 			vp.world_3d = world.find_world_3d()
 		else:
-			PortraitStage.build(vp, portrait_map, c.spot, c.dir)
-			vp.msaa_3d = Viewport.MSAA_2X
+			var stage := PortraitStage.build(vp, portrait_map, c.spot, c.dir)
+			c["backdrop"] = stage.get_node("Landscape/CourtView")
 			actor_parent = vp
 		c["actor_parent"] = actor_parent
 		var cam := Camera3D.new()
@@ -415,6 +416,9 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		# (Brighter on a beast's dark hide, and on a boss in the shade of the Emperor's box.)
 		var beasts_only := specs.all(func(f): return String((f.spec as Dictionary).get("kind", "")) == "beast")
 		fill.light_energy = 3.0 if String(o.get("kind", "")) == "boss" else (2.2 if beasts_only else 0.8)
+		if portrait_map.is_empty() and is_equal_approx(float(c.deg), 270.0):
+			fill.light_color = Color(1.0, 0.94, 0.86)
+			fill.light_energy = maxf(fill.light_energy, 3.1)
 		fill.shadow_enabled = false
 		actor_parent.add_child(fill)
 		c["fill"] = fill
@@ -453,16 +457,6 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	foot_shade.anchor_bottom = 1.0
 	svc.add_child(foot_shade)
 	var map_id := String(o.get("arena", ""))
-	if temple_card or ArenaMap.is_evolution(map_id):
-		const ArenaMiniature := preload("res://scripts/ui/arena_miniature.gd")
-		var miniature := ArenaMiniature.new(map_id)
-		miniature.name = "ArenaMiniature"
-		svc.add_child(miniature)
-		miniature.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		miniature.offset_left = -ArenaMiniature.SIZE.x - 10.0
-		miniature.offset_top = -ArenaMiniature.SIZE.y - 9.0
-		miniature.offset_right = -10.0
-		miniature.offset_bottom = -9.0
 	var tags := HFlowContainer.new()
 	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tags.add_theme_constant_override("h_separation", 6)
@@ -553,6 +547,18 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		var dbl := _chip("×2", UIStyle.GOLD_LIGHT, Color(0.6, 0.12, 0.08))
 		dbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pay_row.add_child(dbl)
+	# Keep the diagram alongside the reward, clear of the fighters' feet.
+	if temple_card or ArenaMap.is_evolution(map_id):
+		const ArenaMiniature := preload("res://scripts/ui/arena_miniature.gd")
+		var spacer := Control.new()
+		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pay_row.add_child(spacer)
+		var miniature := ArenaMiniature.new(map_id)
+		miniature.name = "ArenaMiniature"
+		miniature.custom_minimum_size = ArenaMiniature.SIZE
+		miniature.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		pay_row.add_child(miniature)
 	var chips := HFlowContainer.new()
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chips.add_theme_constant_override("h_separation", 6)
@@ -593,15 +599,15 @@ static func _arena_banner(map_id: String) -> PanelContainer:
 	banner.name = "ArenaBanner"
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.12, 0.085, 0.06, 0.97)
+	style.bg_color = Color(0.085, 0.054, 0.035, 0.83)
 	style.border_color = UIStyle.BRONZE.lightened(0.20)
 	style.set_border_width_all(1)
 	style.border_width_bottom = 2
 	style.set_corner_radius_all(5)
 	style.content_margin_left = 10
 	style.content_margin_right = 10
-	style.content_margin_top = 5
-	style.content_margin_bottom = 6
+	style.content_margin_top = 2
+	style.content_margin_bottom = 3
 	banner.add_theme_stylebox_override("panel", style)
 	var title := UIStyle.label(Loc.t(ArenaMap.name_of(map_id)), 26, UIStyle.GOLD_LIGHT)
 	title.name = "ArenaTitle"
@@ -612,9 +618,12 @@ static func _arena_banner(map_id: String) -> PanelContainer:
 	banner.add_child(title)
 	return banner
 
-## A card's view: a lone card's bigger.
+## Both arenas for the final boss have room for the wide boss frame.
 func _view() -> Vector2i:
-	return VIEW if offers.size() > 1 else VIEW_ALONE
+	return VIEW_ALONE if offers.size() == 1 or _dragon_choice() else VIEW
+
+func _dragon_choice() -> bool:
+	return offers.size() == 2 and offers.any(func(o): return o.get("arena") == "dragon_lair")
 
 ## Where in the arena card `i`'s foes stand: its kind's place (another, if that is taken).
 func _spot(c: Dictionary, i: int) -> void:
@@ -741,6 +750,11 @@ func _build_world() -> void:
 	arena = Arena.new()
 	world.add_child(arena)
 	arena.build("colosseum", true, "golden")
+	# Bring the light above the west stand in the preview arena. At the
+	# match's sunset angle the entire first group stood in deep shade.
+	if arena.sun:
+		arena.sun.rotation_degrees.x = -52.0
+		arena.sun.light_color = Color(1.0, 0.86, 0.70)
 	arena.set_physics_process(false)   # (the crowd's noise is the yard's arena's to make)
 	if arena.crowd_mat:
 		arena.crowd_mat.set_shader_parameter("excitement", 0.55)
@@ -798,7 +812,12 @@ func _foes(c: Dictionary) -> void:
 			actor_parent.add_child(b)
 			var sc: float = float(spec.scale) if spec.get("scale") != null else float(Data.beasts.get(spec.beast, {}).get("scale", 1.0))
 			# (Half turned: a beast seen along its flank, its head toward the view.)
-			await b.build_beast(String(spec.beast), at_first, face + 0.75, {"name": spec.get("name", ""), "scale": sc, "boss": spec.get("boss", false), "team": 1, "seed": 1, "staged": true})
+			# Turn the flanks in towards the middle of the pack. Single beasts
+			# still show a three-quarter view of the whole body.
+			var angle := 0.75
+			if c.has("backdrop") and list.size() > 1:
+				angle = lerpf(-0.58, 0.68, float(k) / float(list.size() - 1))
+			await b.build_beast(String(spec.beast), at_first, face + angle, {"name": spec.get("name", ""), "scale": sc, "boss": spec.get("boss", false), "team": 1, "seed": 1, "staged": true})
 			w = b
 		else:
 			var f := Fighter.new()
@@ -822,6 +841,8 @@ func _foes(c: Dictionary) -> void:
 			w.queue_free()
 			break
 		# Whole: into the arena beside those before him, standing.
+		if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			PortraitStage.release_hidden_shells(w)
 		w.process_mode = Node.PROCESS_MODE_INHERIT
 		w.visible = true
 		if not built.is_empty():
@@ -842,6 +863,10 @@ func _foes(c: Dictionary) -> void:
 				_shift(w, -side * mid)
 				w.set_meta("anchor", (w.get_meta("anchor") as Vector3) - side * mid)
 		_fit(c, side)
+	if c.has("backdrop") and not done:
+		for w: Fighter in built:
+			if is_instance_valid(w):
+				PortraitStage.shadow(w, side, _box_of(w, side))
 
 ## A foe moved where he stands by `by` (all of him: his parts, what he holds).
 func _shift(w: Fighter, by: Vector3) -> void:
@@ -909,8 +934,12 @@ func _fit(c: Dictionary, side: Vector3) -> void:
 	var half_v := deg_to_rad(FOV * 0.5)
 	var aspect := float(_view().x) / float(_view().y)
 	var need_h := all.size.y * 0.5 / (0.66 * tan(half_v))
-	var need_w := all.size.x * 0.5 / (0.8 * tan(half_v) * aspect)
-	c.dist = clampf(maxf(need_h, need_w) + all.size.z * 0.5, 2.4, FOE_R + 4.0)
+	var width_share := 0.74 if c.has("backdrop") else 0.8
+	var need_w := all.size.x * 0.5 / (width_share * tan(half_v) * aspect)
+	var distance := maxf(need_h, need_w) + all.size.z * 0.5
+	# The dragon towers over a human and extends well beyond the usual
+	# dolly limit. Keep the head and the tips of the wings below the title.
+	c.dist = clampf(distance * 1.1, 2.4, 28.0) if _dragon_choice() else clampf(distance, 2.4, FOE_R + 4.0)
 
 ## The view of a card: from the arena's middle toward its foes, low (they stand over it, the
 ## stands and the sky behind them), swinging slowly round them; nearer while the card is forward;
@@ -922,13 +951,23 @@ func _place(c: Dictionary, t: float) -> void:
 	var dir: Vector3 = c.dir
 	var j := cards.find(c)
 	var look: Vector2 = c.look
-	var yaw := atan2(dir.x, dir.z) + PI + sin(t * 0.3 + float(j) * 1.7) * 0.16 + float(c.turn) + look.x * 0.3
-	var d: float = float(c.dist) * (1.0 - 0.14 * float(c.near))
+	var orbit := sin(t * 0.3 + float(j) * 1.7) * 0.16 + float(c.turn) + look.x * 0.3
+	var yaw := atan2(dir.x, dir.z) + PI + orbit
+	if c.has("backdrop"):
+		PortraitStage.arrange(c.backdrop, Vector2((c.vp as SubViewport).size), orbit, float(c.near), look.y)
+	var zoom := 0.055 if _dragon_choice() else 0.14
+	var d: float = float(c.dist) * (1.0 - zoom * float(c.near))
 	var ctr: Vector3 = c.centre
 	var bx: AABB = c.box
 	var h := maxf(0.35, ctr.y * 0.62 - look.y * 0.5)
+	var aim_y := ctr.y + bx.size.y * 0.1
+	if c.has("backdrop"):
+		# A wide pack or a low snake needs visible ground beneath it. Anchor
+		# its feet below the far wall and reveal the contact shadows.
+		h = maxf(h, d * 0.17)
+		aim_y = maxf(aim_y, d * 0.19)
 	cam.position = Vector3(ctr.x, 0, ctr.z) + Vector3(sin(yaw), 0, cos(yaw)) * d + Vector3(0, h, 0)
-	cam.look_at(ctr + Vector3(0, bx.size.y * 0.1, 0))
+	cam.look_at(Vector3(ctr.x, aim_y, ctr.z))
 	if c.has("fill") and is_instance_valid(c.fill):
 		var fill: OmniLight3D = c.fill
 		fill.position = Vector3(ctr.x, 0, ctr.z) + Vector3(sin(yaw + 0.5), 0, cos(yaw + 0.5)) * (d * 0.45) + Vector3(0, ctr.y + bx.size.y * 0.4 + 0.6, 0)
@@ -1152,6 +1191,11 @@ func _go(i: int) -> void:
 		if j == to:
 			tw.tween_property(p, "scale", Vector2.ONE * 1.08, 0.4)
 		else:
+			# Accepting while the cards enter must not start two opposing
+			# alpha tweens. The selected card can finish appearing normally.
+			var arrival: Tween = cards[j].get("arrival")
+			if arrival != null and arrival.is_valid():
+				arrival.kill()
 			tw.tween_property(p, "modulate:a", 0.0, 0.25)
 	var ft := create_tween()
 	ft.tween_interval(0.15)

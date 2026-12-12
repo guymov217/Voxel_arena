@@ -1,61 +1,41 @@
 extends RefCounted
-## Small, display-only sets for the gate's live foe portraits.
+## Live, lit fighters against photographs taken in the actual courts. Only the
+## floor needs physics here. The arena, its hazards and its audio stay in Match.
 
-const Layout := preload("res://scripts/game/evolution_arenas.gd")
-const SETS := {
-	"twilight_forest": [
-		["cypress_a", -3.1, 4.1, 1.15], ["cypress_b", 3.0, 4.7, 1.03],
-		["umbrella_pine", -5.9, 7.6, 1.0], ["umbrella_pine", 5.1, 8.1, 1.15],
-		["cypress_a", -0.8, 11.7, 1.35], ["cypress_b", 8.0, 9.4, 1.12],
-	],
-	"marsh": [
-		["rubble_a", -3.8, 3.6, 1.35], ["rubble_b", 4.6, 5.1, 1.25],
-		["cypress_b", -6.7, 9.2, 0.84], ["cypress_b", 5.2, 11.6, 0.85],
-		["aqueduct", 0.6, 14.5, 0.56],
-	],
-	"ruined_temple": [
-		["column", -3.7, 3.7, 0.89], ["column_broken", 3.8, 5.3, 0.94],
-		["fallen_column", 5.2, 4.6, 0.85], ["rubble_b", -4.6, 7.4, 1.25],
-		["aqueduct", 0.5, 14.6, 0.72],
-	],
-	"temple": [
-		["colossus", -4.4, 8.0, 0.42], ["altar", 0.7, 7.2, 0.92],
-		["brazier_tall", 3.8, 4.8, 0.90], ["brazier_tall", -4.7, 5.2, 0.81],
-		["fire_pit", 3.0, 8.0, 1.0],
-	],
-	"lava_cave": [
-		["rubble_a", -4.4, 4.6, 1.95], ["rubble_b", 4.7, 5.8, 2.1],
-		["rubble_b", -5.7, 8.2, 3.0], ["rubble_a", 6.4, 11.3, 2.8],
-	],
-	"frozen_lake": [
-		["rubble_a", -4.5, 5.2, 1.2], ["rubble_b", 4.6, 7.1, 0.92],
-		["rubble_b", -7.8, 10.6, 1.8],
-	],
-	"dragon_lair": [
-		["rubble_a", -7.0, 6.8, 4.5], ["rubble_b", 8.2, 7.1, 4.8],
-		["column_broken", -9.8, 12.5, 2.7], ["fallen_column", 10.0, 7.8, 2.0],
-		["rubble_b", 11.0, 13.4, 4.6],
-	],
-}
+static var _shadow_material: StandardMaterial3D
 
 static func for_offer(offer: Dictionary) -> String:
 	var map_id := String(offer.get("arena", ""))
-	return map_id if offer.get("evolution") == true and SETS.has(map_id) else ""
+	if offer.get("evolution") == true and (map_id == "temple" or ArenaMap.is_evolution(map_id)):
+		return map_id
+	return ""
 
 static func build(view: SubViewport, map_id: String, spot: Vector3, direction: Vector3) -> Node3D:
 	view.own_world_3d = true
-	var spec: Dictionary = Layout.MAPS.get(map_id, {})
 	var look: Dictionary = ArenaMap.info(map_id).look
 	var stage := Node3D.new()
 	stage.name = "PortraitStage"
 	view.add_child(stage)
 	stage.transform = Transform3D(Basis(Vector3(direction.z, 0, -direction.x), Vector3.UP, direction), spot)
 	stage.set_meta("arena", map_id)
+	var landscape := CanvasLayer.new()
+	landscape.name = "Landscape"
+	landscape.layer = -8
+	landscape.custom_viewport = view
+	stage.add_child(landscape)
+	var picture := TextureRect.new()
+	picture.name = "CourtView"
+	picture.texture = load("res://art/courts/%s.jpg" % map_id) as Texture2D
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_SCALE
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	landscape.add_child(picture)
+	arrange(picture, Vector2(view.size), 0.0, 0.0, 0.0)
 	var env := WorldEnvironment.new()
 	env.name = "PortraitEnvironment"
 	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = (look.fog_color as Color).darkened(0.24)
+	env.environment.background_mode = Environment.BG_CANVAS
+	env.environment.background_canvas_max_layer = landscape.layer
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = (look.ambient_color as Color).lightened(0.27)
 	env.environment.ambient_light_energy = 0.85
@@ -65,6 +45,11 @@ static func build(view: SubViewport, map_id: String, spot: Vector3, direction: V
 	key.light_energy = 1.15
 	key.rotation_degrees = Vector3(-38, -145, 0)
 	stage.add_child(key)
+	var rim := DirectionalLight3D.new()
+	rim.rotation_degrees = Vector3(-22, 32, 0)
+	rim.light_color = (look.sun_color as Color).lightened(0.18)
+	rim.light_energy = 0.52
+	stage.add_child(rim)
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "PortraitFloor"
 	floor_body.collision_layer = VoxelPart.LAYER_WORLD
@@ -76,66 +61,58 @@ static func build(view: SubViewport, map_id: String, spot: Vector3, direction: V
 	floor_shape.shape = shape
 	floor_body.add_child(floor_shape)
 	stage.add_child(floor_body)
-	var boxes := []
-	Layout.stone(boxes, Vector3(0, -0.09, 0), Vector3(72.0, 0.18, 72.0), spec.get("ground", look.ground))
-	_surfaces(boxes, map_id, spec)
-	Layout.batch(stage, "PortraitTerrain", boxes, false)
-	for row: Array in SETS[map_id]:
-		var asset: String = row[0]
-		var prop := VoxelArt.place(stage, asset, Vector3(row[1], 0.0, row[2]), row[1] * 0.075)
-		if prop != null:
-			prop.scale = Vector3.ONE * float(row[3])
-			prop.set_meta("voxel_prop", asset)
-			ArenaMap._no_shadow(prop)
 	return stage
 
-static func _surfaces(boxes: Array, map_id: String, spec: Dictionary) -> void:
-	match map_id:
-		"twilight_forest":
-			for i in 9:
-				var side := -1.0 if i % 2 == 0 else 1.0
-				var p := Vector3(side * (2.8 + 0.62 * (i % 3)), 0.015, 2.9 + i * 0.88)
-				Layout.stone(boxes, p, Vector3(1.8, 0.04, 1.2), (spec.ground as Color).lerp(spec.moss, 0.34), side * 0.25)
-		"marsh":
-			Layout.stone(boxes, Vector3(0, 0.02, 7.0), Vector3(34, 0.04, 8.2), Color("456b6c"))
-			for i in 7:
-				var x := float(i - 3) * 2.3
-				Layout.stone(boxes, Vector3(x, 0.057, 4.5 + 0.55 * (i % 3)), Vector3(1.65, 0.03, 0.14), Color("759090"))
-				for reed in 3:
-					var height := 0.4 + 0.16 * ((i + reed) % 3)
-					Layout.stone(boxes, Vector3(x + 0.18 * reed, height * 0.5, 6.8 + 1.1 * (i % 2)), Vector3(0.09, height, 0.09), spec.moss)
-		"ruined_temple":
-			for z in 5:
-				for x in range(-5, 6):
-					var tile: Color = (spec.ground as Color).lerp(spec.moss, 0.27 + 0.11 * posmod(x + z, 4))
-					Layout.stone(boxes, Vector3(x * 1.5, 0.005, -1.5 + z * 1.5), Vector3(1.43, 0.037, 1.43), tile)
-		"temple":
-			for z in 6:
-				for x in range(-4, 5):
-					var tile := Color("a29887").lerp(Color("d4c5ae"), 0.16 + 0.18 * posmod(x + 3 * z, 4))
-					Layout.stone(boxes, Vector3(x * 1.72, 0.004, -2.0 + z * 1.72), Vector3(1.68, 0.04, 1.68), tile)
-			var gold := Color("c09b5b")
-			var ring := Wrath.RING_R * 0.73
-			for i in 16:
-				var a := i * TAU / 16.0
-				Layout.stone(boxes, Vector3(sin(a) * ring, 0.032, 6.4 + cos(a) * ring), Vector3(1.61, 0.019, 0.17), gold, a)
-			Layout.stone(boxes, Vector3(0.0, 0.032, 4.4), Vector3(11.8, 0.018, 0.16), gold)
-		"lava_cave":
-			for i in range(-8, 9):
-				var z := 5.7 + sin(i * 0.62) * 1.15
-				var color := Color("a03d23").lerp(Color("ef8b44"), 0.38 + 0.11 * posmod(i, 4))
-				Layout.stone(boxes, Vector3(i * 1.15, 0.05, z), Vector3(1.16, 0.10, 1.05), color)
-				Layout.stone(boxes, Vector3(i * 1.69, 1.0 + 0.30 * posmod(i, 4), 12.3), Vector3(2.2, 3.5 + 0.45 * posmod(i, 5), 2.8), spec.edge, i * 0.07)
-		"frozen_lake":
-			for i in range(-6, 7):
-				var x := i * 1.9
-				var z := 2.8 + 0.36 * posmod(i, 4)
-				Layout.stone(boxes, Vector3(x, 0.019, z), Vector3(1.83, 0.047, 9.2), Color("618b9f").lerp(spec.moss, 0.15 * posmod(i, 4)), i * 0.025)
-				Layout.stone(boxes, Vector3(x * 1.22, 0.8 + 0.27 * posmod(i, 5), 12.8), Vector3(2.6, 2.35 + 0.44 * posmod(i, 3), 3.0), spec.moss, i * 0.12)
-		"dragon_lair":
-			for i in 13:
-				var angle := float(i) * TAU / 13.0
-				var p := Vector3(sin(angle) * 8.3, 0.03, cos(angle) * 8.3)
-				Layout.stone(boxes, p, Vector3(1.25, 0.06, 0.38), spec.moss, angle + PI * 0.5)
-				var x := i * 2.6 - 15.6
-				Layout.stone(boxes, Vector3(x, 2.4, 16.0 + 0.8 * (i % 2)), Vector3(3.3, 4.8 + (i % 3) * 1.2, 2.5), spec.edge, i * 0.12)
+## Cover both the regular and the wider boss frame without stretching the image.
+## Let the background move a little more slowly than the foreground on a drag.
+static func arrange(picture: TextureRect, size: Vector2, orbit: float, near: float, pitch: float) -> void:
+	if picture.texture == null:
+		return
+	var source := picture.texture.get_size()
+	var zoom := maxf(size.x / source.x, size.y / source.y) * (1.08 + near * 0.045)
+	picture.size = source * zoom
+	var margin := (picture.size - size) * 0.5
+	picture.position = -margin + Vector2(margin.x * 0.85 * sin(orbit), margin.y * 0.6 * clampf(pitch, -1.0, 1.0))
+
+## Stay under the actor's mark as the camera orbits. Unlike a painted shadow
+## in the photograph this also works for pairs, packs and giant-sized foes.
+static func shadow(actor: Fighter, side: Vector3, bounds: AABB) -> void:
+	if _shadow_material == null:
+		var falloff := Gradient.new()
+		falloff.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+		falloff.colors = PackedColorArray([Color(0.055, 0.03, 0.02, 0.76), Color(0.06, 0.035, 0.02, 0.46), Color(0.06, 0.035, 0.02, 0.0)])
+		var texture := GradientTexture2D.new()
+		texture.gradient = falloff
+		texture.width = 128
+		texture.height = 128
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		_shadow_material = StandardMaterial3D.new()
+		_shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shadow_material.albedo_texture = texture
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(bounds.size.x, bounds.size.z) if actor is Beast else Vector2(1.48, 1.12) * actor.S
+	var shade := MeshInstance3D.new()
+	shade.name = "ContactShadow"
+	shade.mesh = ground
+	shade.material_override = _shadow_material
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	actor.add_child(shade)
+	var mark: Vector3 = actor.get_meta("anchor")
+	mark.y = 0.01
+	shade.global_transform = Transform3D(Basis(side, Vector3.UP, Vector3(-side.z, 0, side.x)), mark)
+
+## A preview never takes damage or changes its skin. Godot's Compatibility
+## renderer reserves per-instance shader slots even for hidden geometry.
+## Retire only the superseded coarse drawing, keeping its voxel data and
+## every visible mesh, including the remnants of coarse heads and jaws.
+static func release_hidden_shells(actor: Fighter) -> void:
+	for part: VoxelPart in actor.parts:
+		if not is_instance_valid(part) or not is_instance_valid(part.mmi) or part.mmi.visible:
+			continue
+		var fine := part.fine.get("mi") as MultiMeshInstance3D
+		if is_instance_valid(fine) and fine.visible and fine in part.draw_with:
+			part.mmi.queue_free()
+			part.mmi = null
