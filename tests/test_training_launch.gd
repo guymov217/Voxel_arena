@@ -44,8 +44,14 @@ func test_training_launches_each_arena_and_restores_the_previous_pick() -> void:
 		if not t.check(pick != null and start != null and not start.disabled, "%s has usable controls" % id):
 			break
 		t.eq(pick.selected, previous, "restores %s" % arenas[previous])
-		pick.select(index)
-		pick.item_selected.emit(index)
+		var card := menu.panel.find_child("Arena_" + id, true, false) as Button
+		if not t.check(card != null and card.is_visible_in_tree(), "%s has a visible card" % id):
+			break
+		var photo := card.get_node("Thumbnail") as TextureRect
+		t.check(photo.texture != null, "%s thumbnail is imported" % id)
+		card.pressed.emit()
+		t.eq(pick.selected, index, "%s synced with the accessible list" % id)
+		t.check(card.button_pressed and card.get_node("Marker").visible, "%s highlighted" % id)
 		start.pressed.emit()
 		var m := menu.match_
 		if not t.check(is_instance_valid(m), "%s starts a match" % id):
@@ -67,6 +73,51 @@ func test_training_launches_each_arena_and_restores_the_previous_pick() -> void:
 		await get_tree().process_frame
 		t.check(not is_instance_valid(m) and menu.world_root.get_child_count() == 0, "%s was released" % id)
 		previous = index
+	for node in get_tree().root.get_children():
+		if node is FpsMeter and not previous_nodes.has(node):
+			node.queue_free()
+	menu.world_root.queue_free()
+	menu.queue_free()
+	await get_tree().process_frame
+
+func _select(pick: OptionButton, label: String) -> void:
+	for i in pick.item_count:
+		if pick.get_item_text(i) == Loc.t(label):
+			pick.select(i)
+			pick.item_selected.emit(i)
+			return
+	t.check(false, "Missing option %s" % label)
+
+func test_equipment_and_rules_reach_the_fighter() -> void:
+	var previous_nodes := get_tree().root.get_children()
+	var menu := TrainingMenu.new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	Save.set_value("training", {"bag": {}})
+	menu.show_screen("training")
+	await get_tree().process_frame
+	var panel := menu.panel
+	panel.find_child("TrainingEquipment", true, false).pressed.emit()
+	await get_tree().process_frame
+	_select(panel.find_child("Pick_my_main", true, false), Data.preset("mace").name)
+	_select(panel.find_child("Pick_my_off", true, false), "Dagger")
+	for button: Button in panel.find_child("Panel_equipment", true, false).find_children("*", "Button", true, false):
+		if button.text == "+":
+			button.pressed.emit()
+			break
+	panel.find_child("Close_equipment", true, false).pressed.emit()
+	panel.find_child("TrainingOptions", true, false).pressed.emit()
+	panel.find_child("Check_immortal", true, false).button_pressed = false
+	panel.find_child("Close_options", true, false).pressed.emit()
+	_launch(panel).pressed.emit()
+	var m := menu.match_
+	if t.check(is_instance_valid(m), "the configured training session begins"):
+		t.eq(m.me.f.weapons.R.design.name, Data.preset("mace").name, "the selected main hand is equipped")
+		t.eq(m.me.f.weapons.L.design.name, Data.preset("dagger").name, "the selected off hand is equipped")
+		t.eq(m.me.inventory.get(Data.shop.throwables.keys()[0]), 1, "the chosen bag item was delivered")
+		t.eq(m.training.immortal, false, "the selected rule applies to this bout")
+		menu._end_match()
 	for node in get_tree().root.get_children():
 		if node is FpsMeter and not previous_nodes.has(node):
 			node.queue_free()

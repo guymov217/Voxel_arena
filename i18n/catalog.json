@@ -10462,5 +10462,134 @@
 ],
 "Choose a skill to replace": [
 "scripts/ui/evolution_coach.gd:203"
+],
+"Choose later": [
+"scripts/ui/evolution_coach.gd:170"
+],
+"Boss reward": [
+"scripts/ui/evolution_coach.gd:203",
+"scripts/ui/evolution_coach.gd:484"
+],
+"Reward preference": [
+"scripts/ui/evolution_coach.gd:203"
+],
+"Your next slot unlocks after the second boss win.": [
+"scripts/ui/evolution_coach.gd:242"
+],
+"Your next slot unlocks after the fourth boss win.": [
+"scripts/ui/evolution_coach.gd:244"
+],
+"+%d stamina": [
+"scripts/ui/evolution_coach.gd:399",
+"scripts/ui/evolution_coach.gd:400",
+"scripts/ui/evolution_coach.gd:401",
+"scripts/ui/evolution_coach.gd:402"
+],
+"+%d%% stamina recovery": [
+"scripts/ui/evolution_coach.gd:399",
+"scripts/ui/evolution_coach.gd:400",
+"scripts/ui/evolution_coach.gd:401"
+],
+"−%d%% stagger": [
+"scripts/ui/evolution_coach.gd:399"
+],
+"−%d%% sprint cost": [
+"scripts/ui/evolution_coach.gd:400",
+"scripts/ui/evolution_coach.gd:402"
+],
+"+%d%% melee damage": [
+"scripts/ui/evolution_coach.gd:401"
+],
+"%.1f s highlight": [
+"scripts/ui/evolution_coach.gd:402"
+],
+"Equip %s": [
+"scripts/ui/evolution_coach.gd:463",
+"scripts/ui/evolution_coach.gd:467"
+],
+"Upgrade %s": [
+"scripts/ui/evolution_coach.gd:467"
+],
+"Choose one skill": [
+"scripts/ui/evolution_coach.gd:489"
+],
+"Choose one reward": [
+"scripts/ui/evolution_coach.gd:489"
+],
+"Your choice fills the open slot and activates automatically in campaign fights.": [
+"scripts/ui/evolution_coach.gd:517"
+],
+"Open sand. No arena hazards.": [
+"scripts/ui/training_screen.gd:6"
+],
+"Step off the gold when it starts to glow.": [
+"scripts/ui/training_screen.gd:7"
+],
+"When the horn sounds, clear the track.": [
+"scripts/ui/training_screen.gd:8"
+],
+"A creaking tree is about to fall. Watch its path.": [
+"scripts/ui/training_screen.gd:9"
+],
+"Stay on dry paths to keep your speed.": [
+"scripts/ui/training_screen.gd:10"
+],
+"Leave the circle before the rock hits.": [
+"scripts/ui/training_screen.gd:11"
+],
+"Cracked ice gives you better grip.": [
+"scripts/ui/training_screen.gd:12"
+],
+"The rocks at the sides offer shelter.": [
+"scripts/ui/training_screen.gd:13"
+],
+"Training ground": [
+"scripts/ui/training_screen.gd:167",
+"scripts/ui/training_screen.gd:244"
+],
+"Choose an arena": [
+"scripts/ui/training_screen.gd:179"
+],
+"Opponent": [
+"scripts/ui/training_screen.gd:300"
+],
+"Equipment": [
+"scripts/ui/training_screen.gd:310",
+"scripts/ui/training_screen.gd:324",
+"scripts/ui/training_screen.gd:382"
+],
+"PICK A BASE": [
+"scripts/ui/forge_layout.gd:171",
+"scripts/ui/forge_layout.gd:312",
+"scripts/ui/forge_layout.gd:313"
+],
+"Choose twists": [
+"scripts/ui/forge_layout.gd:184",
+"scripts/ui/forge_layout.gd:310",
+"scripts/ui/forge_layout.gd:313"
+],
+"ON THE ANVIL": [
+"scripts/ui/forge_layout.gd:194"
+],
+"Details": [
+"scripts/ui/forge_layout.gd:277"
+],
+"Quick play joins an open Arena room.": [
+"scripts/ui/menu.gd:3464"
+],
+"Accessibility": [
+"scripts/ui/menu.gd:3709"
+],
+"The game continues online.": [
+"scripts/ui/menu.gd:6417"
+],
+"Pin for comparison": [
+"scripts/ui/forge.gd:1446"
+],
+"Full report": [
+"scripts/ui/bout_summary.gd:32"
+],
+"Estimated balance": [
+"scripts/ui/bout_summary.gd:135"
 ]
 }

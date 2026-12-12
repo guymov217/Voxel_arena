@@ -27,6 +27,14 @@ func _check_layout(panel: Control, state: String) -> void:
 		for other in bounds:
 			t.check(not box.intersects(other), "%s actions do not overlap" % context)
 		bounds.append(box)
+	for key in ["TrainingEquipment", "TrainingOptions", "Pick_enemy", "Pick_difficulty"]:
+		var control := panel.find_child(key, true, false) as Button
+		var box := control.get_global_rect()
+		t.check(control.is_visible_in_tree() and not control.disabled and box.has_area() and screen.encloses(box),
+			"%s can reach %s at %s" % [context, key, box])
+		for other in bounds:
+			t.check(not box.intersects(other), "%s controls do not overlap" % context)
+		bounds.append(box)
 	var warning: Label
 	for label in panel.find_children("*", "Label", true, false):
 		if label.text == RETIRED:
@@ -63,4 +71,22 @@ func test_training_header_fits_with_and_without_a_saved_defeat() -> void:
 			for frame in 4:
 				await get_tree().process_frame
 			_check_layout(menu.panel, state)
+			if state == "ordinary":
+				await _check_panels(menu.panel)
 	Loc.apply(previous)
+
+func _check_panels(panel: Control) -> void:
+	var screen := panel.get_viewport_rect()
+	for id in ["options", "equipment"]:
+		panel.find_child("Training" + id.capitalize(), true, false).pressed.emit()
+		for frame in 3:
+			await get_tree().process_frame
+		var page := panel.find_child("Panel_" + id, true, false) as PanelContainer
+		var box := page.get_global_rect()
+		t.check(page.is_visible_in_tree() and box.has_area() and screen.encloses(box),
+			"%s fits %s at %s" % [Loc.code(), id, box])
+		for b: Button in page.find_children("*", "Button", true, false):
+			var rect := b.get_global_rect()
+			t.check(rect.position.x >= box.position.x and rect.end.x <= box.end.x, "%s %s controls fit" % [Loc.code(), id])
+		page.find_child("Close_" + id, true, false).pressed.emit()
+		t.check(not page.is_visible_in_tree(), "%s closes" % id)

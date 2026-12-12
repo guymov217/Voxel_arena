@@ -135,6 +135,11 @@ func show_meter(on: bool) -> void:
 
 func _exit_tree() -> void:
 	prof_on = false
+	# A slow draw can still be sampling the CPU when the window closes.
+	# Join before the worker can call back on a freed meter.
+	if _census_thread != null:
+		_census_thread.wait_to_finish()
+		_census_thread = null
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.is_echo() and e.keycode == KEY_F3:

@@ -50,6 +50,9 @@ static func text_of(st: Dictionary) -> String:
 	for k in st.get("keys", []):
 		args.append(Tutorial.key_label(String(k)))
 	var tx := Loc.t(String(st.text))
+	# Keep the full translated sentence, but use the current tab caption.
+	if st.get("id") == "byhand":
+		tx = tx.replace(Loc.t("2 · Shape by hand"), Loc.t("Shape by hand"))
 	return tx % args if not args.is_empty() else tx
 
 ## What the card shows now.

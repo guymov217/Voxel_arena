@@ -16,6 +16,8 @@ func test_picking_for_the_bag_leaves_the_list_where_it_was() -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	menu.show_screen("training")
+	var equipment: Button = menu.panel.find_child("TrainingEquipment", true, false)
+	equipment.pressed.emit()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var pluses := []
@@ -65,6 +67,8 @@ func test_a_full_bag_closes_the_other_pluses_in_place() -> void:
 	add_child(menu)
 	await get_tree().process_frame
 	menu.show_screen("training")
+	var equipment: Button = menu.panel.find_child("TrainingEquipment", true, false)
+	equipment.pressed.emit()
 	await get_tree().process_frame
 	var pluses := []
 	_all(menu, func(n): return n is Button and (n as Button).text == "+", pluses)

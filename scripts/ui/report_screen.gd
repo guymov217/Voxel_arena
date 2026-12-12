@@ -39,6 +39,11 @@ func _init(rep: Dictionary, my_name := "") -> void:
 
 func _ready() -> void:
 	_play()
+	# In the full-screen report the parent already reserves space for the
+	# fixed header and actions. Let the comparison table scroll on both axes.
+	if size_flags_vertical & Control.SIZE_EXPAND:
+		horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		return
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 

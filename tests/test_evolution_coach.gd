@@ -56,7 +56,9 @@ func test_three_offers_and_inactive_skill_actions() -> void:
 	var personal := Skills.award({}, 17, 1, 4, "cyclops", "a".repeat(32))
 	personal.pending[0].offer = ["brace", "shield_breath", "cover"]
 	Coach._style_choices(body, personal, session)
-	Coach._offer(body, personal, session, false)
+	var footer := HBoxContainer.new()
+	add_child(footer)
+	Coach._offer(body, personal, session, false, footer)
 	var choices := body.get_child(-1) as GridContainer
 	t.eq(choices.columns, 3, "one row of rewards")
 	var buttons := choices.find_children("*", "Button", true, false)
@@ -67,7 +69,15 @@ func test_three_offers_and_inactive_skill_actions() -> void:
 			warnings += 1
 	t.eq(warnings, 2, "only the two guard skills are marked")
 	buttons[0].pressed.emit()
+	t.check(session.last.is_empty(), "the first click only previews the skill")
+	footer.get_child(0).pressed.emit()
 	t.eq(session.last.data.id, "brace", "can still choose a shield skill")
+	var families := body.find_children("*", "Button", true, false).filter(func(b): return str(b.get_meta("key", "")).begins_with("family:"))
+	t.eq(families.size(), Skills.STYLES.size(), "each preference has a selectable banner")
+	for family in families:
+		family.pressed.emit()
+		t.eq(session.last.op, "style", "family banners change preference only")
+		t.eq(family.get_meta("key"), "family:" + session.last.data.id, "preference matches the selected crest")
 	personal.ranks = {"brace": 1}
 	Coach._collection(body, personal, session, false)
 	body.get_child(-1).find_children("*", "Button", true, false)[0].pressed.emit()
@@ -97,7 +107,7 @@ func test_stall_fits_with_one_exit_and_three_visible_rewards() -> void:
 		for b in menu.panel.find_children("*", "Button", true, false):
 			if b.has_meta("leave") or b.text == "Return to the yard":
 				exits += 1
-			if b.text == "Choose":
+			if b.name.begins_with("Reward_"):
 				offers += 1
 				if size.x == 1600:
 					var scroll := menu.panel.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer
@@ -174,9 +184,16 @@ func test_replacements_are_explicit_and_rewards_can_be_saved() -> void:
 	t.check(session.last.is_empty(), "no automatic replacement")
 	swap.index_pressed.emit(0)
 	t.eq(session.last.data, {"id": "pressure", "replace": "brace", "equipped": true}, "replace chosen equipped skill")
-	Coach._offer(body, personal, session, false)
-	var options := body.get_child(-1).find_children("*", "MenuButton", true, false)
-	t.eq(options.size(), 1, "rank upgrades and cosmetics do not prompt for a replacement")
+	var footer := HBoxContainer.new()
+	add_child(footer)
+	Coach._offer(body, personal, session, false, footer)
+	var choices := body.get_child(-1)
+	for id in ["brace", "silver"]:
+		choices.get_node("Reward_" + id).pressed.emit()
+		t.check(not (footer.get_child(0) is MenuButton), "rank upgrades and cosmetics do not prompt for a replacement")
+	choices.get_node("Reward_cover").pressed.emit()
+	var options := footer.find_children("*", "MenuButton", true, false)
+	t.eq(options.size(), 1, "one confirmation menu for the selected reward")
 	var choice: PopupMenu = options[0].get_popup()
 	choice.index_pressed.emit(0)
 	t.eq(session.last.data.replace, "", "keep current loadout when saving a reward")
@@ -191,9 +208,98 @@ func test_stale_offer_cannot_exceed_rank_two() -> void:
 	var personal := Skills.award({}, 17, 1, 4, "cyclops", "a".repeat(32))
 	personal.pending[0].offer = ["cover", "brace", "silver"]
 	personal.ranks = {"cover": 2}
-	Coach._offer(body, personal, Session.new(), false)
+	var footer := HBoxContainer.new()
+	add_child(footer)
+	Coach._offer(body, personal, Session.new(), false, footer)
 	var actions := body.find_children("*", "Button", true, false)
 	t.eq(actions[0].disabled, true, "an outdated reward cannot grant a third rank")
 	t.eq(actions[1].disabled, false, "other rewards remain available")
 	t.check(_has_text(body, Coach._effect("cover", 2)), "display stays within the catalogue")
+	t.check(actions[1].button_pressed, "the first available card is selected")
 	body.free()
+
+func test_selecting_a_skill_is_reversible_until_confirmation() -> void:
+	var menu = preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	var yard := Match.new()
+	yard.mode = "yard"
+	menu.match_ = yard
+	Save.data.evolution = true
+	Save.data.evolution_run = 17
+	var before := Skills.award({}, 17, 1, 4, "lion", "a".repeat(32))
+	before.pending[0].offer = ["pressure", "reset_stance", "precision"]
+	Save.data.evo_skills = before.duplicate(true)
+	menu.show_screen("evo_skills")
+	var panel: Control = menu.panel
+	var pressure: Button = panel.find_child("Reward_pressure", true, false)
+	var precision: Button = panel.find_child("Reward_precision", true, false)
+	t.eq(StationKit.first_focus(panel), pressure, "the pad starts on the first available skill")
+	t.check(pressure.button_pressed and not precision.button_pressed, "one initial selection")
+	t.check(_has_text(pressure, "+3% melee damage"), "ranked headline")
+	t.eq(precision.accessibility_description, Coach._effect("precision", 1), "accessible trigger")
+	precision.pressed.emit()
+	t.check(precision.button_pressed and not pressure.button_pressed, "preview changes the selected card")
+	panel.find_child("CoachPreference", true, false).pressed.emit()
+	t.check(not precision.is_visible_in_tree(), "preferring future rewards uses its own page")
+	panel.find_child("CoachReward", true, false).pressed.emit()
+	t.check(precision.button_pressed and precision.is_visible_in_tree(), "selection survives changing tabs")
+	t.eq(Save.data.evo_skills, before, "previewing cards and tabs does not spend a reward")
+	var confirm: Button = panel.find_child("RewardConfirm", true, false)
+	t.eq(precision.get_node(precision.focus_neighbor_bottom), confirm, "down reaches confirmation")
+	t.eq(confirm.get_node(confirm.focus_neighbor_top), precision, "up returns to selected card")
+	t.eq(confirm.text, "Equip Precision", "confirmation identifies the selected skill")
+	confirm.pressed.emit()
+	t.eq(Save.data.evo_skills.equipped, ["precision"], "only the last previewed skill activates")
+	t.eq(Save.data.evo_skills.pending, [], "the chosen reward is consumed")
+	t.check(_has_text(panel, Loc.t("Equipped")), "the active collection appears after choosing")
+	menu.match_ = null
+	yard.free()
+	menu.queue_free()
+
+func test_scaled_reward_and_collection_keep_actions_on_screen() -> void:
+	var menu = preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	Save.data.evolution = true
+	Save.data.evolution_run = 17
+	var state := Skills.award({}, 17, 1, 4, "lion", "a".repeat(32))
+	state = Skills.award(state, 17, 1, 8, "titan", "a".repeat(32))
+	state = Skills.award(state, 17, 1, 12, "troll", "a".repeat(32))
+	state = Skills.award(state, 17, 1, 16, "cyclops", "a".repeat(32))
+	state.ranks = {"pressure": 1, "brace": 2, "shield_breath": 1, "light_step": 1}
+	state.equipped = ["pressure", "brace", "shield_breath"]
+	state.pending[0].offer = ["shield_breath", "light_step", "read_signs"]
+	Save.data.evo_skills = state
+	var window := get_tree().root
+	var original := window.content_scale_size
+	var aspect := window.content_scale_aspect
+	var language := Loc.code()
+	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	var sizes := {"en": Vector2i(1600, 900), "de": Vector2i(1067, 600), "ru": Vector2i(960, 540), "pt_BR": Vector2i(680, 383)}
+	for locale in sizes:
+		Loc.apply(locale)
+		window.content_scale_size = sizes[locale]
+		await get_tree().process_frame
+		menu.show_screen("evo_skills")
+		var panel: Control = menu.panel
+		# A request redraws the open stall without a window resize.
+		for frame in 8:
+			await get_tree().process_frame
+		menu.show_screen("evo_skills")
+		for tab in ["CoachReward", "CoachPreference", "CoachCollection"]:
+			if tab != "CoachReward":
+				panel.find_child(tab, true, false).pressed.emit()
+			for frame in 15:
+				await get_tree().process_frame
+			var view := panel.get_viewport_rect().grow(1)
+			var scroll: Control = panel.find_child("CoachScroll", true, false)
+			t.check(view.encloses(panel.get_global_rect()), "%s %s panel fits %s (%s)" % [locale, tab, view, panel.get_global_rect()])
+			t.check(scroll.size.y > 60, "%s %s content can scroll" % [locale, tab])
+			for b in panel.find_children("*", "Button", true, false):
+				if b.is_visible_in_tree() and not scroll.is_ancestor_of(b):
+					t.check(view.encloses(b.get_global_rect()), "%s %s action visible %s" % [locale, tab, b.name])
+	window.content_scale_size = original
+	window.content_scale_aspect = aspect
+	Loc.apply(language)
+	menu.queue_free()

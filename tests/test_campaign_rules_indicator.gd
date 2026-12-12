@@ -15,27 +15,23 @@ func test_continue_shows_active_rules_within_the_menu_width() -> void:
 			Save.data.evolution = evolution
 			menu.show_screen("main")
 			var expected := Loc.t("Evolution" if evolution else "Original rules")
-			var hero: Button
-			for button in menu.panel.find_children("*", "Button", true, false):
-				if button.text == Loc.t("Continue the campaign").to_upper():
-					hero = button
-					break
+			var hero := menu.panel.find_child("HomeCampaign", true, false) as Button
 			if not t.check(hero != null, "Continue still appears in " + language[0]):
 				continue
-			var status_row := hero.get_parent().get_child(hero.get_index() + 1) as MarginContainer
-			var caption := status_row.get_child(0) as Label
-			t.eq(caption.text, expected, "campaign rules shown in %s" % language[0])
+			t.eq(hero.text, Loc.t("Continue the campaign"), "translated action in " + language[0])
+			var caption := hero.get_node("CampaignStatus") as Label
+			var status := Loc.t("Bout %s of %d · %s") % ["64", Data.campaign.get("stages", []).size(), Loc.t("Legionary")]
+			t.eq(caption.text, status + " · " + expected, "bout, mode and rules in %s" % language[0])
 			var font := caption.get_theme_font("font")
 			var width := font.get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, caption.get_theme_font_size("font_size")).x
-			t.check(width + status_row.get_theme_constant("margin_left") <= hero.custom_minimum_size.x, "caption fits in %s (%0.1f px)" % [language[0], width])
-			if language[0] == "en" and not evolution:
-				await get_tree().process_frame
-				await get_tree().process_frame
-				var next_action := hero.get_parent().get_child(status_row.get_index() + 1) as Control
-				var status_rect := caption.get_global_rect()
-				t.check(not status_rect.intersects(hero.get_global_rect()), "status clears the Continue button")
-				t.check(not status_rect.intersects(next_action.get_global_rect()), "status clears the next action")
-				t.check(get_viewport().get_visible_rect().encloses(status_rect), "status stays inside the viewport")
+			t.check(width <= caption.size.x, "caption fits in %s (%0.1f px)" % [language[0], width])
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var next_action := menu.panel.find_child("HomeGladiator", true, false) as Button
+			var status_rect := caption.get_global_rect()
+			t.check(hero.get_global_rect().encloses(status_rect), "status stays inside Continue in " + language[0])
+			t.check(not hero.get_global_rect().intersects(next_action.get_global_rect()), "Continue clears the next action")
+			t.check(get_viewport().get_visible_rect().encloses(status_rect), "status stays inside the viewport")
 		await get_tree().process_frame
 	Loc.apply(previous)
 

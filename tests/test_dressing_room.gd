@@ -29,11 +29,14 @@ func test_the_man_is_made_over_the_frames_and_the_last_asked_for_stands() -> voi
 	t.check(man.visible and man.parts.size() >= 10, "a whole man (%d parts)" % man.parts.size())
 	t.check(man.parts.all(func(p): return p.freeze and p.collision_layer == 0), "held still, touching nothing")
 	var with_helmet := _drawn(man)
+	# The old preview is freed during replacement. Only its identity is stable
+	# across the frames that the fitting takes.
+	var old_id := man.get_instance_id()
 	# Armour asked for three times in a row: the last stands, one man made at a time, one man on the stand.
 	s.dress(["helmet", "lorica", "greaves"])
 	s.dress(["lorica"])
 	s.dress(["helmet", "lorica", "greaves", "manica"])
-	var done := await _until(func(): return not s._busy and s.man != man)
+	var done := await _until(func(): return not s._busy and is_instance_valid(s.man) and s.man.get_instance_id() != old_id)
 	t.check(done >= 0, "the man stands when the last is made (%d)" % done)
 	t.eq(s.ids, ["helmet", "lorica", "greaves", "manica"], "dressed as the last asked for")
 	t.check(_drawn(s.man) > with_helmet, "with more on him than the helmet alone (%d against %d)" % [_drawn(s.man), with_helmet])

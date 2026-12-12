@@ -62,9 +62,11 @@ var turn_ghost: MeshInstance3D    # a halo on the sharp block the mouse is on: t
 var framed := false
 var fit_dist := 1.0   # how far back the camera must be for the whole weapon
 var fit_ext := 0.0    # how far the weapon reaches from its middle (m)
-const AIM_RISE := 0.08   # the camera aims this far above what it looks at, per metre back
+const AIM_RISE := 0.08  # camera elevation relative to its orbit around the anvil
 var cells := {}                 # Vector3i -> [mat, job]
-var orbit := Vector2(0.6, 0.35)
+var orbit := Vector2(0.46, 0.05)
+var camera_scale := 1.0
+var camera_lift := 0.0
 var dist := 1.6
 var dragging := false
 var focus := Vector3.ZERO     # what the camera looks at: set when a weapon is framed, then the player's
@@ -114,7 +116,6 @@ var com_mark: Node3D = null   # the balance point on the weapon
 const DELTA_HOLD := 2.5    # how long a change's ▲ / ▼ stays by the bars (s)
 const BAR_ROWS := [["speed", "Speed"], ["damage", "Damage"], ["reach", "Reach"], ["armour", "Vs armour"], ["durability", "Durability"]]
 var bar_rows: Array = BAR_ROWS   # the names of the bars for what is on the anvil: a bow's are what it shoots (ForgeLib.bar_rows)
-const DURABILITY_C := Color(0.56, 0.7, 0.8)   # (the durability bar: cold steel)
 const UP_C := Color(0.5, 0.82, 0.42)
 const DOWN_C := Color(0.92, 0.4, 0.3)
 var says: Label
@@ -179,164 +180,77 @@ func _design_now() -> Dictionary:
 
 # ---------- UI ----------
 
+var layout := preload("res://scripts/ui/forge_layout.gd").new()
+var _twists_open := false
+
 func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UIStyle.theme()
-	var bg := ColorRect.new()
-	bg.color = Color(0.06, 0.045, 0.035)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var h := HBoxContainer.new()
-	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(h)
-	var frame := PanelContainer.new()
-	frame.custom_minimum_size = Vector2(470, 0)
-	h.add_child(frame)
-	# Three parts, top to bottom: what you are making and how (fixed), the tools for it
-	# (scrolls), and what it comes to and the way out (fixed: never scrolled off the screen).
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	frame.add_child(col)
-	var head := HBoxContainer.new()
-	var t := UIStyle.title("THE FORGE", 34)
-	t.add_theme_font_override("font", UIStyle.serif(3))
-	t.add_theme_color_override("font_color", UIStyle.GOLD)
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	col.add_child(head)
-	mode_row = HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 4)
-	for m in [["cards", "1 · Quick start", "Pick a base weapon and up to two twists: done in two clicks."], ["voxels", "2 · Shape by hand", "Add, paint and take off single blocks on the anvil."], ["gallery", "My designs", "Weapons you saved as templates: load one onto the anvil."]]:
-		var key: String = m[0]
-		var b := UIStyle.button(m[1], func(): _show_mode(key))
-		b.toggle_mode = true
-		b.tooltip_text = m[2]
-		b.set_meta("mode", key)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mode_row.add_child(b)
-	# Armour is made at the same forge: plate by plate on the body part, its own bench (while it is open).
-	if Armory.plate_bench_open and get_parent() and get_parent().has_method("armour_from_forge"):
-		var ab := UIStyle.button("Armour", func(): get_parent().armour_from_forge(self))
-		ab.tooltip_text = "Make a piece of armour, plate by plate: where it goes, what it is made of"
-		ab.set_meta("mode", "armour")
-		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mode_row.add_child(ab)
-	col.add_child(mode_row)
-	var nr := HBoxContainer.new()
-	var nl := UIStyle.label("Name", 14, UIStyle.MUTED)
-	nl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	nr.add_child(nl)
-	name_edit = LineEdit.new()
-	name_edit.placeholder_text = "Name it"
-	name_edit.max_length = 32
-	name_edit.text = str(design.get("name", ""))
-	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nr.add_child(name_edit)
-	pin_button = UIStyle.button("Pin it", _pin_toggle)
-	nr.add_child(pin_button)
-	col.add_child(nr)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(scroll)
-	side_box = VBoxContainer.new()
-	side_box.add_theme_constant_override("separation", 8)
-	side_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(side_box)
-	mode_box = VBoxContainer.new()
-	mode_box.add_theme_constant_override("separation", 6)
-	mode_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	side_box.add_child(mode_box)
-	col.add_child(HSeparator.new())
-	bars = Control.new()
-	bars.custom_minimum_size = Vector2(420, 122)
-	bars.draw.connect(_draw_bars)
-	bars.tooltip_text = "Speed: how fast it swings and comes back. Damage: how hard a blow lands on bare skin. Reach: how far it hits from the hand. Vs armour: how hard it still lands through an iron plate (an edge skids off unless the blade is heavy; a point finds the joins; a heavy head carries through). The dot on the weapon is its balance point."
-	col.add_child(bars)
-	says = UIStyle.label("", 13, UIStyle.TEXT)
-	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	says.custom_minimum_size = Vector2(420, 0)
-	col.add_child(says)
-	verdict = UIStyle.label("", 12, UIStyle.MUTED)
-	verdict.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	verdict.custom_minimum_size = Vector2(420, 0)
-	col.add_child(verdict)
-	# What he has and what the job costs, always in sight (user: it covered the tools over the anvil, so
-	# it is in the panel now, over what the smith says of the work, and out of the way of the work).
-	var pb := PanelContainer.new()
-	var pbs := StyleBoxFlat.new()
-	pbs.bg_color = Color(0.07, 0.05, 0.035, 0.82)
-	pbs.border_color = UIStyle.BRONZE_DARK
-	pbs.set_border_width_all(1)
-	pbs.set_corner_radius_all(8)
-	pbs.content_margin_left = 12; pbs.content_margin_right = 12; pbs.content_margin_top = 5; pbs.content_margin_bottom = 5
-	pb.add_theme_stylebox_override("panel", pbs)
-	pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	price_badge = UIStyle.label("", 17, UIStyle.GOLD)
-	price_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	price_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	price_badge.custom_minimum_size = Vector2(396, 0)
-	pb.add_child(price_badge)
-	pb.name = "PriceBadge"
-	col.add_child(pb)
-	cost_label = UIStyle.label("", 15, UIStyle.BRONZE)
-	cost_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cost_label.custom_minimum_size = Vector2(420, 0)
-	col.add_child(cost_label)
-	var fresh := _from_nothing_button()
-	if fresh:
-		col.add_child(fresh)
-	var end := HBoxContainer.new()
-	end.add_theme_constant_override("separation", 6)
-	if not workshop:
-		end.add_child(UIStyle.button("Take it" if free_build else "Pay and take it", _take, true))
-	end.add_child(UIStyle.button("Swing it", func(): swing_t = 0.0))
-	col.add_child(_try_row())
-	try_result = UIStyle.label(try_text, 13, UIStyle.GOLD)
-	try_result.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	try_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	try_result.custom_minimum_size = Vector2(420, 0)
-	try_result.visible = try_text != ""
-	col.add_child(try_result)
-	end.add_child(UIStyle.button("Save design", _save_design, workshop))
-	end.add_child(UIStyle.button("Back" if workshop else "Leave it as it was", func(): done.call(null, 0)))
-	col.add_child(end)
-	var right := Control.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	h.add_child(right)
-	view_box = right
+	# The live anvil is the background. Its input and selection rectangle share
+	# the full viewport so a click stays on the same cell at any UI scale.
+	view_box = Control.new()
+	view_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(view_box)
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
-	svc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	svc.gui_input.connect(_on_view_input)
 	svc.mouse_exited.connect(func(): view_mouse = Vector2(-1, -1))
 	svc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	right.add_child(svc)
-	tool_bar = PanelContainer.new()
-	var tbs := StyleBoxFlat.new()
-	tbs.bg_color = Color(0.07, 0.05, 0.035, 0.88)
-	tbs.border_color = UIStyle.BRONZE_DARK
-	tbs.set_border_width_all(1)
-	tbs.set_corner_radius_all(8)
-	tbs.content_margin_left = 8; tbs.content_margin_right = 8; tbs.content_margin_top = 6; tbs.content_margin_bottom = 6
-	tool_bar.add_theme_stylebox_override("panel", tbs)
-	tool_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	tool_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	tool_bar.position.y = 12
-	tool_bar.theme = _compact_theme()
-	right.add_child(tool_bar)
-	# (The box dragged with the Select tool: drawn over the view, never in the mouse's way.)
-	marquee = Control.new()
-	marquee.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	marquee.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	marquee.draw.connect(_draw_marquee)
-	right.add_child(marquee)
+	view_box.add_child(svc)
 	viewport = SubViewport.new()
 	viewport.own_world_3d = true
 	svc.add_child(viewport)
 	viewport.msaa_3d = Viewport.MSAA_4X
 	_build_smithy()
+	marquee = Control.new()
+	marquee.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marquee.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	marquee.draw.connect(_draw_marquee)
+	view_box.add_child(marquee)
+	layout.build(self)
+	tool_bar = PanelContainer.new()
+	tool_bar.theme = _compact_theme()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("140e0bec")
+	st.border_color = Color(UIStyle.GOLD, 0.46)
+	st.border_width_bottom = 1
+	st.set_content_margin_all(6.0)
+	tool_bar.add_theme_stylebox_override("panel", st)
+	add_child(tool_bar)
+	# Flow containers report their wrapped height only after sorting.
+	tool_bar.minimum_size_changed.connect(layout.reflow)
 	_pin_refresh()
+	resized.connect(layout.reflow)
+
+func _toggle_details() -> void:
+	layout.show_details(not layout.details.visible)
+
+func _toggle_twists() -> void:
+	if not _twists_open and base_key == "":
+		base_key = _current_base()
+		if base_key == "":
+			return
+		dealt = _deal()
+	_twists_open = not _twists_open
+	_show_mode("cards")
+	layout.scroll.scroll_vertical = 0
+
+# Opening a stock design should highlight it without changing the design or
+# consuming the lesson's first step. A custom design is never silently replaced.
+func _current_base() -> String:
+	if base_key != "":
+		return base_key
+	for w in Arms.bases():
+		if w.name != design.get("name", ""):
+			continue
+		var d := Data.preset(w.key)
+		if cells.size() != d.voxels.size():
+			continue
+		for voxel in d.voxels:
+			if cells.get(Vector3i(voxel[0], voxel[1], voxel[2])) != [voxel[3], voxel[4], ForgeLib.face_of(voxel)]:
+				return ""
+		return ForgeLib.WARE_PREFIX + String(w.key)
+	return ""
 
 ## The theme of the tools over the view: the buttons' slabs cut close, so that a row of them is no wider than the view in a language that spells its words long.
 static func _compact_theme() -> Theme:
@@ -603,6 +517,9 @@ static func room_side_hidden(side: String, lp: Vector3) -> bool:
 	return false
 
 func _show_mode(m: String) -> void:
+	if mode != m:
+		layout.scroll.scroll_vertical = 0
+		_twists_open = false
 	mode = m
 	for c in mode_box.get_children():
 		# Out of the panel at once, not at the frame's end: the old tools beside the new made the
@@ -626,6 +543,7 @@ func _show_mode(m: String) -> void:
 	_show_line([])
 	if tool_bar:
 		_toolbar_ui()
+	layout.refresh()
 	_update_texts()
 
 ## The guided lesson (ForgeLesson): its card over the foot of the view, one thing to do at a
@@ -644,11 +562,7 @@ func start_lesson() -> void:
 	st.set_corner_radius_all(8)
 	st.content_margin_left = 18; st.content_margin_right = 18; st.content_margin_top = 12; st.content_margin_bottom = 12
 	lesson_card.add_theme_stylebox_override("panel", st)
-	lesson_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	lesson_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	lesson_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	lesson_card.offset_bottom = -16
-	view_box.add_child(lesson_card)
+	add_child(lesson_card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	lesson_card.add_child(v)
@@ -656,7 +570,6 @@ func start_lesson() -> void:
 	lesson_bits.title = UIStyle.label("", 22, UIStyle.GOLD_LIGHT)
 	lesson_bits.text = UIStyle.label("", 15, UIStyle.TEXT)
 	lesson_bits.text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lesson_bits.text.custom_minimum_size = Vector2(540, 0)
 	for k in ["step", "title", "text"]:
 		v.add_child(lesson_bits[k])
 	var row := HBoxContainer.new()
@@ -670,10 +583,14 @@ func start_lesson() -> void:
 	lesson_bits.skip = UIStyle.button("Skip the lesson", func():
 		lesson.skip()
 		_end_lesson())
+	lesson_bits.skip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lesson_bits.skip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(lesson_bits.skip)
 	row.add_child(lesson_bits.next)
 	v.add_child(row)
+	lesson_card.minimum_size_changed.connect(layout.place_lesson)
 	_lesson_show()
+	layout.place_lesson()
 
 func _end_lesson() -> void:
 	if lesson_card:
@@ -700,10 +617,13 @@ func _lesson_show() -> void:
 ## Try it in the arena: the weapon in hand, in front of a dummy of the player's choosing (a
 ## man or a beast; standing still, or fighting back), and back to the anvil afterwards with
 ## everything as it was.
-func _try_row() -> HBoxContainer:
-	var row := HBoxContainer.new()
+func _try_row() -> VBoxContainer:
+	var row := VBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var who := OptionButton.new()
+	who.fit_to_longest_item = false
+	who.clip_text = true
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var keys: Array = ["gladiator"]
 	var names: Array = ["A gladiator"]
 	for k in Data.campaign.get("enemies", {}):
@@ -731,7 +651,7 @@ func _try_row() -> HBoxContainer:
 			cost_label.text = "It needs somewhere to be held: build a Grip block, or Move hand"
 			return
 		if get_parent() and get_parent().has_method("try_from_forge"):
-			get_parent().try_from_forge(self, d, dummy_pick, dummy_fights, String(names[maxi(0, keys.find(dummy_pick))]))))
+			get_parent().try_from_forge(self, d, dummy_pick, dummy_fights, String(names[maxi(0, keys.find(dummy_pick))])), workshop))
 	return row
 
 ## Back from the arena: what the weapon did there (Menu.back_to_forge, its tally of the blows of
@@ -744,34 +664,38 @@ func show_try_result(t: Dictionary, who: String) -> void:
 	if try_result and is_instance_valid(try_result):
 		try_result.text = try_text
 		try_result.visible = true
+		layout.show_details(true)
 
 func _cards_ui() -> void:
-	mode_box.add_child(UIStyle.label("1 · PICK A BASE", 13, UIStyle.BRONZE))
-	# The smith's wares, as he makes them (user: the same weapons here as at the smith's), and Something silly among them (user: no row of
-	# simple bases apart: the dice are rolled for a weapon of any shape, and it takes every twist).
-	var grid := GridContainer.new()
-	grid.columns = 3
-	mode_box.add_child(grid)
-	for w in Arms.bases():
-		var key: String = ForgeLib.WARE_PREFIX + String(w.key)
-		var b := UIStyle.button(Loc.t(String(w.name)), func(): _pick_base(key))
-		b.tooltip_text = Loc.t("The smith's own, as he makes it: put a twist on it, or shape it by hand.")
-		b.toggle_mode = true
-		b.button_pressed = key == base_key
-		b.custom_minimum_size = Vector2(135, 0)
-		grid.add_child(b)
-	var silly: Dictionary = ForgeLib.BASES.silly
-	var sb := UIStyle.button(silly.label, func(): _pick_base("silly"))
-	sb.tooltip_text = silly.blurb
-	sb.toggle_mode = true
-	sb.button_pressed = base_key == "silly"
-	sb.custom_minimum_size = Vector2(135, 0)
-	grid.add_child(sb)
-	if base_key == "":
+	var chosen := _current_base()
+	layout.twists.disabled = chosen == ""
+	if not _twists_open or base_key == "":
+		# Five distinct silhouettes at the top. All of the smith's remaining
+		# wares and the random design are in the same scrollable list.
+		var list := VBoxContainer.new()
+		list.name = "Wares"
+		list.add_theme_constant_override("separation", 0)
+		mode_box.add_child(list)
+		var stock := Arms.bases()
+		var first := ["gladius", "axe", "mace", "trident", "falx"]
+		var wares := []
+		for k in first:
+			for w in stock:
+				if w.key == k:
+					wares.append(w)
+		wares.append_array(stock.filter(func(w): return not first.has(w.key)))
+		for w in wares:
+			var key: String = ForgeLib.WARE_PREFIX + String(w.key)
+			var b := UIStyle.button(Loc.t(String(w.name)), func(): _pick_base(key))
+			b.tooltip_text = Loc.t("The smith's own, as he makes it: put a twist on it, or shape it by hand.")
+			layout.add_ware(list, b, w.key, key == chosen)
+		var silly: Dictionary = ForgeLib.BASES.silly
+		var sb := UIStyle.button(silly.label, func(): _pick_base("silly"))
+		sb.tooltip_text = silly.blurb
+		layout.add_ware(list, sb, "silly", chosen == "silly")
 		return
-	mode_box.add_child(UIStyle.label(Loc.t("2 · ADD UP TO %d TWISTS") % ForgeLib.MAX_PICKS, 13, UIStyle.BRONZE))
-	var cards := GridContainer.new()
-	cards.columns = 2
+	var cards := VBoxContainer.new()
+	cards.add_theme_constant_override("separation", 5)
 	mode_box.add_child(cards)
 	var seed_ := rng.seed
 	var now := ForgeLib.three_bars(ForgeLib.compute_stats(_trial(picks, seed_)))
@@ -787,19 +711,18 @@ func _cards_ui() -> void:
 		for bk in ["speed", "damage", "reach"]:
 			var dv: float = after[bk] - now[bk]
 			arrows += ("▲" if dv > 0.03 else ("▼" if dv < -0.03 else "·"))
-		var b := UIStyle.button("%s  %s" % [Loc.t(String(mdef.label)), "●" if picks.has(key) else arrows], func(): _toggle_pick(key))
+		var b := UIStyle.button(Loc.t(String(mdef.label)), func(): _toggle_pick(key))
 		b.tooltip_text = mdef.blurb
-		b.toggle_mode = true
-		b.button_pressed = picks.has(key)
-		b.custom_minimum_size = Vector2(205, 0)
-		cards.add_child(b)
-	var row := HBoxContainer.new()
+		layout.add_twist(cards, b, arrows, picks.has(key))
+	var row := VBoxContainer.new()
 	row.add_child(UIStyle.button("Deal again", func():
 		dealt = _deal()
 		picks = picks.filter(func(p): return dealt.has(p))
 		_from_cards()
 		_show_mode("cards")))
 	row.add_child(UIStyle.button("Customize the voxels", func(): _show_mode("voxels")))
+	for action in row.get_children():
+		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mode_box.add_child(row)
 
 ## A clean start: one block of grip on the anvil, everything else yours to put on it (and, at
@@ -835,6 +758,7 @@ func _deal() -> Array:
 	return ForgeLib.deal_modifiers(base_key, rng)
 
 func _pick_base(k: String) -> void:
+	_twists_open = lesson != null
 	base_key = k
 	picks = []
 	dealt = _deal()
@@ -992,7 +916,7 @@ func _voxels_ui() -> void:
 	# 1. What the next blocks do: a big choice of four.
 	mode_box.add_child(UIStyle.label("1 · WHAT THE BLOCK DOES", 13, UIStyle.BRONZE))
 	var jr := GridContainer.new()
-	jr.columns = 4
+	jr.columns = 2
 	jr.add_theme_constant_override("h_separation", 6)
 	for jp in JOB_PICK:
 		var key: String = jp[0]
@@ -1011,7 +935,9 @@ func _voxels_ui() -> void:
 		b.tooltip_text = JOB_USE[key]
 		b.toggle_mode = true
 		b.button_pressed = job == key
-		b.custom_minimum_size = Vector2(98, 46)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size.y = 42
 		jr.add_child(b)
 	mode_box.add_child(jr)
 	# 2. What they are made of: swatches by kind, the price on each.
@@ -1023,8 +949,8 @@ func _voxels_ui() -> void:
 	mg.add_theme_constant_override("v_separation", 4)
 	for grp in MAT_GROUPS:
 		var gl := UIStyle.label(String(grp[0]), 14, UIStyle.MUTED)
-		gl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		gl.custom_minimum_size = Vector2(92, 0)
+		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		gl.custom_minimum_size = Vector2(78, 0)
 		mg.add_child(gl)
 		# The swatches of a kind wrap at the panel's edge: five metals in one row were wider than the panel and Lead lay off the screen (user).
 		var row := HFlowContainer.new()
@@ -1060,7 +986,7 @@ func _voxels_ui() -> void:
 	mode_box.add_child(md)
 	# How it is held, and where: one hand or two, and each hand put on its block with a click
 	# (the gold ring is the main hand, the bronze one the other).
-	var held := HBoxContainer.new()
+	var held := HFlowContainer.new()
 	held.add_theme_constant_override("separation", 4)
 	var hl := UIStyle.label("Held in", 14, UIStyle.MUTED)
 	hl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1101,8 +1027,8 @@ func _voxels_ui() -> void:
 	sl.max_value = 1.0
 	sl.step = 0.05
 	sl.value = float(design.get("sharpness", 0.8))
-	sl.custom_minimum_size = Vector2(220, 0)
-	var sr := HBoxContainer.new()
+	sl.custom_minimum_size = Vector2(120, 18)
+	var sr := VBoxContainer.new()
 	# Not wrapped: in a row a wrapping label is squeezed to one letter a line.
 	var sl_l := UIStyle.label("Sharpness", 14, UIStyle.MUTED)
 	sl_l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1112,7 +1038,7 @@ func _voxels_ui() -> void:
 	sr.add_child(sl)
 	# What the honing costs, by the block, at the sharpness set (Cut and Stab blocks only).
 	var sl_v := UIStyle.label(_sharp_note(sl.value), 13, UIStyle.GOLD)
-	sl_v.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sl_v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sr.add_child(sl_v)
 	var tip := Loc.t("Sharpness: how easily the Cut and Stab blocks get into flesh and how deep they wound. Crush and Hold blocks have no edge: it does nothing for them and they cost no honing.\nHoning each Cut or Stab block costs, by the sharpness set:\n%s") % "\n".join([0.25, 0.5, 0.75, 1.0].map(func(k): return Loc.t("  %d%%: %.1f denarii a block") % [roundi(k * 100.0), Arms.sharp_cost("edge", k)]))
 	for c in [sl_l, sl, sl_v]:
@@ -1136,6 +1062,7 @@ func _voxels_ui() -> void:
 ## The tools over the view (shaping by hand only): what a click does, Mirror, and the fix-ups.
 func _toolbar_ui() -> void:
 	for c in tool_bar.get_children():
+		tool_bar.remove_child(c)
 		c.queue_free()
 	tool_bar.visible = mode == "voxels"
 	if mode != "voxels":
@@ -1145,7 +1072,8 @@ func _toolbar_ui() -> void:
 	tool_bar.add_child(rows)
 	# One row: the tools, the mirror, the way back and what is asked for seldom (user: far too many buttons). What belongs to one tool only,
 	# the pick's or the two hands', comes in a row of its own under it while that tool is in hand, and not before.
-	var trow := HBoxContainer.new()
+	var trow := HFlowContainer.new()
+	trow.alignment = FlowContainer.ALIGNMENT_CENTER
 	trow.add_theme_constant_override("separation", 4)
 	for td in TOOLS:
 		var key: String = td[0]
@@ -1176,6 +1104,7 @@ func _toolbar_ui() -> void:
 	var under := _tool_row()
 	if under != null:
 		rows.add_child(under)
+	layout.reflow()
 
 ## Both mirrors in one pull-down (they were two boxes): off, left and right alike, front and back alike, both. M and Shift+M turn them one at a time.
 const MIRRORS := [["Mirror: off", false, false], ["Mirror ⟷", true, false], ["Mirror ⇅", false, true], ["Mirror ⟷ ⇅", true, true]]
@@ -1301,13 +1230,12 @@ func _save_design() -> void:
 		_show_mode("gallery")
 
 func _gallery_ui() -> void:
-	mode_box.add_child(UIStyle.label("MY DESIGNS", 13, UIStyle.BRONZE))
 	var g := gallery()
 	if g.is_empty():
 		mode_box.add_child(UIStyle.label("Nothing saved yet", 14, UIStyle.MUTED))
 		return
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	mode_box.add_child(grid)
@@ -1315,17 +1243,18 @@ func _gallery_ui() -> void:
 		var d: Dictionary = g[i]
 		var idx := i
 		var card := VBoxContainer.new()
-		card.custom_minimum_size = Vector2(205, 0)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tex := TextureRect.new()
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex.custom_minimum_size = Vector2(0, 84)
+		tex.custom_minimum_size = Vector2(0, 110)
 		card.add_child(tex)
-		var nm := UIStyle.label(str(d.get("name", "?")), 14, UIStyle.TEXT)
+		var nm := UIStyle.label(str(d.get("name", "?")), 20, UIStyle.TEXT)
+		nm.add_theme_font_override("font", UIStyle.serif(0))
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.add_child(nm)
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		var row := HFlowContainer.new()
+		row.alignment = FlowContainer.ALIGNMENT_CENTER
 		row.add_child(UIStyle.button("Load", func(): _load_design(d)))
 		var pin_b := UIStyle.button("Pin", func(): _pin(d))
 		pin_b.tooltip_text = "Pin this design: the bars show how the weapon on the anvil compares with it"
@@ -1345,6 +1274,7 @@ func _gallery_ui() -> void:
 			_show_mode("gallery")))
 		UIStyle.push_down(card)
 		card.add_child(row)
+		card.add_child(HSeparator.new())
 		grid.add_child(card)
 		Thumbs.weapon(tex, d, "gallery:%d" % d.hash())
 
@@ -1405,72 +1335,63 @@ static func material_text(m: String) -> String:
 	return Loc.t("%s: %s  Hardness %s  Weight %s") % [Loc.t(str(d.get("name", m))).get_slice(" (", 0).get_slice("（", 0), Loc.t(MAT_USE.get(m, "")), "●".repeat(h) + "○".repeat(5 - h), "●".repeat(w) + "○".repeat(5 - w)]
 
 func _draw_bars() -> void:
-	var font := UIStyle.serif(1)
-	# (The names as wide as the language makes them.)
-	var lw := 64.0
-	for r in bar_rows + [["", "Weight"]]:
-		lw = maxf(lw, font.get_string_size(Loc.t(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
-	var x0 := lw + 12.0
-	# With a weapon pinned the figures against it take a column at the right of the bars, and its name a line over them.
-	var pv: Dictionary = pinned.get("vals", {}) if not pinned.is_empty() else {}
-	var pin_col := PIN_COL if not pv.is_empty() else 0.0
-	var w := maxf(120.0, bars.size.x - x0 - 70.0 - pin_col)
-	var fade := _delta_fade()
-	var y := 2.0
-	if not pv.is_empty():
-		bars.draw_string(font, Vector2(0, y + 12), Loc.t("Pinned: %s") % str(pinned.get("name", "?")), HORIZONTAL_ALIGNMENT_LEFT, bars.size.x, 13, UIStyle.GOLD)
-		y += PIN_LINE
-	for r in bar_rows:
-		var k: String = r[0]
-		bars.draw_string(font, Vector2(0, y + 14), Loc.t(r[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UIStyle.MUTED)
-		bars.draw_rect(Rect2(x0, y + 3, w, 12), Color(0, 0, 0, 0.5))
-		var col: Color = Color(0.85, 0.32, 0.2) if k == "damage" else (UIStyle.BRONZE if k == "armour" else (DURABILITY_C if k == "durability" else UIStyle.GOLD))
-		bars.draw_rect(Rect2(x0, y + 3, w * float(bar_vals.get(k, 0.0)), 12), col)
-		# The pinned weapon's mark on the bar, and how far this one is from it: the whole time, not only after a change.
-		if not pv.is_empty():
-			bars.draw_rect(Rect2(x0 + w * float(pv.bars.get(k, 0.0)) - 1.0, y + 1, 2, 16), Color(0.96, 0.95, 0.9))
-			var dp := pin_delta(float(stat_now.get(k, 0.0)), float(pv.now.get(k, 0.0)))
-			var pc: Color = UIStyle.MUTED
-			var pt := "="
-			if absf(dp) >= 1.0:
-				pc = UP_C if dp > 0.0 else DOWN_C
-				pt = "%s %d%%" % ["▲" if dp > 0.0 else "▼", int(round(absf(dp)))]
-			bars.draw_string(font, Vector2(bars.size.x - PIN_COL, y + 14), pt, HORIZONTAL_ALIGNMENT_RIGHT, PIN_COL, 13, pc)
-		# What the last change did to it, for a moment: ▲ 6% or ▼ 4%.
-		var dv := float(stat_delta.get(k, 0.0))
-		if fade > 0.0 and absf(dv) >= 1.0:
-			var c: Color = UP_C if dv > 0.0 else DOWN_C
-			c.a = fade
-			bars.draw_string(font, Vector2(x0 + w + 8.0, y + 14), "%s %d%%" % ["▲" if dv > 0.0 else "▼", int(round(absf(dv)))], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, c)
-		y += 20.0
-	# The weight, how it sits in the hand, and what the last change put on or took off.
-	bars.draw_string(font, Vector2(0, y + 14), Loc.t("Weight"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UIStyle.MUTED)
+	var font := UIStyle.body("medium")
+	var pv: Dictionary = pinned.get("vals", {})
+	var fs := clampi(int(bars.size.x / 16.0), 16, 22)
+	if bars.size.y < 205:
+		fs = 14
+	var width := bars.size.x
+	# A pin supplies a stable baseline. Never print the same percentage
+	# twice when the starting design for a change is also the pinned one.
+	var fade := _delta_fade() if pv.is_empty() else 0.0
+	var y := 0.0
+	var line := float(fs + 8)
 	var kg := Loc.t("%.2f kg") % float(stat_now.get("mass", 0.0))
-	bars.draw_string(font, Vector2(x0, y + 14), kg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UIStyle.TEXT)
-	var xr := x0 + font.get_string_size(kg, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10.0
-	if weight_feel != "":
-		var fs := "·  " + Loc.t(weight_feel)
-		bars.draw_string(font, Vector2(xr, y + 14), fs, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UIStyle.GOLD)
-		xr += font.get_string_size(fs, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 10.0
-	if not pv.is_empty():
-		var dk := float(stat_now.get("mass", 0.0)) - float(pv.now.get("mass", 0.0))
-		bars.draw_string(font, Vector2(bars.size.x - PIN_COL, y + 14), Loc.t("%+.2f kg") % dk, HORIZONTAL_ALIGNMENT_RIGHT, PIN_COL, 13, UIStyle.MUTED)
+	var weight_width := font.get_string_size(kg, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var feel := Loc.t(weight_feel)
+	var feel_width := font.get_string_size(feel, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	layout.caption(bars, feel, 0.0, y, width - weight_width - 10, fs, UIStyle.MUTED)
+	layout.caption(bars, kg, width - weight_width, y, weight_width, fs, UIStyle.TEXT)
 	var dm := float(stat_delta.get("mass", 0.0))
 	if fade > 0.0 and absf(dm) >= 0.005:
-		var mc := UIStyle.MUTED
-		mc.a = fade
 		var mt := Loc.t("%+.2f kg") % dm
-		var mx := maxf(xr, x0 + w + 8.0)
-		# (With a weapon pinned, its figure has the right-hand end of the line: this one is left out where the two would meet.)
-		if mx + font.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x <= bars.size.x - pin_col - 4.0:
-			bars.draw_string(font, Vector2(mx, y + 14), mt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, mc)
+		if feel_width + weight_width + font.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs-3).x + 20.0 < width:
+			layout.caption(bars, mt, feel_width + 10.0, y + 2, width - weight_width - feel_width - 20.0, fs - 3, Color(UIStyle.MUTED, fade))
+	y += line + 9.0
+	if not pv.is_empty():
+		var dk := float(stat_now.get("mass", 0.0)) - float(pv.now.get("mass", 0.0))
+		var delta := Loc.t("%+.2f kg") % dk
+		var pw := font.get_string_size(delta, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x
+		layout.caption(bars, Loc.t("Pinned: %s") % str(pinned.name), 0, y, width - pw - 9, fs - 2, UIStyle.GOLD)
+		layout.caption(bars, delta, width - pw, y, pw, fs - 2, UIStyle.MUTED)
+		y += line
+	var step := (bars.size.y - y) / bar_rows.size()
+	for r in bar_rows:
+		var k: String = r[0]
+		var edge := width
+		var label := Loc.t(r[1])
+		if not pv.is_empty():
+			var dp := pin_delta(float(stat_now.get(k, 0.0)), float(pv.now.get(k, 0.0)))
+			edge = layout.delta(bars, edge, y, dp, fs - 1, 1.0)
+		var dv := float(stat_delta.get(k, 0.0))
+		if fade > 0.0 and absf(dv) >= 1.0:
+			edge = layout.delta(bars, edge, y + 1, dv, fs - 3, fade)
+		layout.caption(bars, label, 0.0, y, edge, fs, UIStyle.TEXT)
+		var track := Rect2(0, y + step * 0.70, width, 6 if step >= 48.0 else 4)
+		bars.draw_rect(track, Color("493d33ad"))
+		track.size.x *= clampf(float(bar_vals.get(k, 0)), 0, 1)
+		if track.size.x > 0.0:
+			bars.draw_texture_rect(layout.gold, track, false)
+		if not pv.is_empty():
+			var at := clampf(width * float(pv.bars.get(k, 0.0)), 1.0, width - 1)
+			bars.draw_rect(Rect2(at - 1, track.position.y - 4, 2, track.size.y + 8), Color("fff7ed"))
+		y += step
 
 ## How much of a change's ▲ / ▼ is still shown: whole for DELTA_HOLD after it, then gone.
 func _delta_fade() -> float:
 	return clampf((DELTA_HOLD - (Time.get_ticks_msec() / 1000.0 - stat_t)) / 0.6, 0.0, 1.0)
 
 const PIN_LINE := 16.0   # the line over the bars that names the pinned weapon (px)
-const PIN_COL := 62.0    # the column at the right of the bars for its per cent (px)
 
 ## What a design comes to on the bars, as _update_texts counts the weapon on the anvil: the five bars (0 to 1) and the figures the changes are counted on (the swing speed, the reach in metres, the weight).
 static func bars_of(d: Dictionary) -> Dictionary:
@@ -1520,11 +1441,12 @@ const UNPIN_TIP := "Take the comparison away"
 ## The pin's button and the room for its line over the bars.
 func _pin_refresh() -> void:
 	if pin_button and is_instance_valid(pin_button):
-		pin_button.text = "Pin it" if pinned.is_empty() else "Unpin"
+		pin_button.text = ("Pin for comparison" if workshop else "Pin it") if pinned.is_empty() else "Unpin"
 		pin_button.tooltip_text = PIN_TIP if pinned.is_empty() else UNPIN_TIP
 	if bars and is_instance_valid(bars):
 		bars.custom_minimum_size.y = 122.0 + (PIN_LINE if not pinned.is_empty() else 0.0)
 		bars.queue_redraw()
+		layout.reflow()
 
 ## The balance point on the weapon: a small white dot where its weight sits, seen through the
 ## blocks, named beside it (user: see where the weight is).
@@ -1560,7 +1482,16 @@ func _place_balance(st: Dictionary) -> void:
 		weapon_root.add_child(com_mark)
 	var c: Array = st.get("com", [0.0, 0.0, 0.0])
 	com_mark.position = Vector3(float(c[0]), float(c[1]), float(c[2])) * vs
-	com_mark.visible = not cells.is_empty() and weight_feel != ""
+	_show_marks()
+
+## The editor and the detailed readout show the weight and hand guides.
+## The stock and gallery previews leave the model unobstructed.
+func _show_marks() -> void:
+	var guides := mode == "voxels" or layout.details.visible
+	if com_mark:
+		com_mark.visible = guides and not cells.is_empty() and weight_feel != ""
+	for piece in ring_nodes:
+		piece.visible = guides
 
 func _update_texts() -> void:
 	if bars == null:
@@ -1595,7 +1526,8 @@ func _update_texts() -> void:
 		if c.has_meta("checklist"):
 			c.text = "\n".join(ForgeLib.checklist(d, st).map(func(i): return ("● " if i.done else "○ ") + Loc.t(String(i.text))))
 	# (What he has and what it costs is the badge's, over this line: here only what the badge does not say.)
-	cost_label.text = price_text(d) if (free_build and not scratch) or workshop else ""
+	cost_label.text = ""
+	layout.update(d)
 	var sharp := _sharp_blocks() > 0 or job == "edge" or job == "point"
 	for c in mode_box.get_children():
 		if c.has_meta("sharp_row"):
@@ -1645,7 +1577,7 @@ func _price_badge() -> void:
 		return
 	panel.visible = true
 	if workshop:
-		price_badge.text = Loc.t("At the smith: %d denarii") % Arms.design_price(_design_now())
+		price_badge.text = price_text(_design_now())
 		price_badge.add_theme_color_override("font_color", UIStyle.GOLD)
 		return
 	var pr := _price_now()
@@ -1789,6 +1721,7 @@ func _rebuild() -> void:
 			tag.position = (hd[0] as Vector3) * vs + Vector3(vs * 2.2, 0, 0)
 			weapon_root.add_child(tag)
 			ring_nodes.append(tag)
+	_show_marks()
 	var low := INF
 	for k in cells:
 		low = minf(low, float(k.y) * vs)
@@ -1841,7 +1774,7 @@ func _retaper() -> void:
 ## How far back the camera must stand for all of it, for the view as big as it is now (the
 ## view is laid out after the weapon is put on: framed again, F uses its size then).
 func _fit() -> void:
-	var half := deg_to_rad(_view_fov() * 0.5) - atan(AIM_RISE)
+	var half := deg_to_rad(_view_fov() * 0.5) - atan(0.01)
 	fit_dist = maxf(0.4, fit_ext / sin(half) * 1.1 + 0.1)
 
 func _view_fov() -> float:
@@ -1872,21 +1805,39 @@ func _frame() -> void:
 	focus = weapon_root.get_meta("centre", Vector3.ZERO)
 	_place_camera()
 
+## A wrapped toolbar takes more room at the largest text size. Treat it and
+## the footer as the edges of the usable view without changing the player's
+## zoom level, focus, or the pointer coordinates of the live viewport.
+func _view_limits(top: float, bottom: float) -> void:
+	if size.y < 1:
+		return
+	var room := maxf(0.30, (bottom - top) / size.y)
+	var scale_ := maxf(1.02, 0.74 / room)
+	var lift := maxf(0.0, (top + bottom) / size.y - 1.0) * tan(deg_to_rad(cam.fov * 0.5))
+	if is_equal_approx(camera_scale, scale_) and is_equal_approx(camera_lift, lift):
+		return
+	camera_scale = scale_
+	camera_lift = lift
+	if framed:
+		_place_camera()
+
 func _place_camera() -> void:
-	# Aimed a little above the point it looks at: the weapon sits low in the view, clear of the
-	# toolbar.
-	var c: Vector3 = focus + Vector3(0, AIM_RISE * dist, 0)
-	cam.global_position = c + Vector3(cos(orbit.y) * sin(orbit.x), sin(orbit.y), cos(orbit.y) * cos(orbit.x)) * dist
+	var radius := dist * camera_scale
+	var c: Vector3 = focus + Vector3(0, camera_lift * radius, 0)
+	# Preserve the raised orbit used to clear the smithy's walls and rafters.
+	# Only the aim point changes with the space available to the model.
+	var direction := Vector3(cos(orbit.y) * sin(orbit.x), sin(orbit.y) + AIM_RISE, cos(orbit.y) * cos(orbit.x))
+	cam.global_position = c + direction.normalized() * radius
 	cam.look_at(c)
 	if fog_env:
-		fog_env.fog_depth_begin = dist + 1.0
-		fog_env.fog_depth_end = dist + 16.0
+		fog_env.fog_depth_begin = radius + 1.0
+		fog_env.fog_depth_end = radius + 16.0
 	_decor_update()
 
 ## The camera slid sideways and up or down in its own plane (a pan), as far as the mouse moved:
 ## what was under the mouse stays under it.
 func _pan(rel: Vector2) -> void:
-	var px := 2.0 * dist * tan(deg_to_rad(cam.fov * 0.5)) / maxf(1.0, float(viewport.size.y))
+	var px := 2.0 * dist * camera_scale * tan(deg_to_rad(cam.fov * 0.5)) / maxf(1.0, float(viewport.size.y))
 	var b := cam.global_transform.basis
 	focus += (-b.x * rel.x + b.y * rel.y) * px
 	_place_camera()
@@ -1921,8 +1872,8 @@ func _process(dt: float) -> void:
 		texts_due = false
 		_update_texts()
 	if sel_mi and is_instance_valid(sel_mi):
-		sel_mi.visible = tool == "select"   # (the pick is shown while the tool is in hand)
-	if bars and Time.get_ticks_msec() / 1000.0 - stat_t < DELTA_HOLD + 0.7:
+		sel_mi.visible = mode == "voxels" and tool == "select"
+	if bars and pinned.is_empty() and Time.get_ticks_msec() / 1000.0 - stat_t < DELTA_HOLD + 0.7:
 		bars.queue_redraw()   # (a change's ▲ / ▼ fading out)
 	# The whole weapon's taper once the hand has stopped (only that round each change was
 	# worked out while it moved).
@@ -2341,7 +2292,8 @@ const MOVE_FAST := 5   # blocks a step with Shift held
 
 ## The Select tool's row under the tools: with nothing picked, only the way to pick everything; with blocks picked, what can be done with them (Copy and the six moves, then Turn, Flip and Change, each a short list).
 func _select_row() -> Control:
-	var row := HBoxContainer.new()
+	var row := HFlowContainer.new()
+	row.alignment = FlowContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 4)
 	if sel.is_empty():
 		row.add_child(UIStyle.button("Select all", _sel_all))
@@ -2599,6 +2551,17 @@ func _sel_make(m: String, j: String) -> void:
 ## The arrow keys and Page Up and Down nudge the pick while the mouse is over the anvil (the buttons are the same, for the mouse); Ctrl+A picks everything.
 func _input(e: InputEvent) -> void:
 	var k := e as InputEventKey
+	if is_visible_in_tree() and e.is_action_pressed("ui_cancel") and not e.is_echo():
+		if name_edit and name_edit.has_focus():
+			name_edit.release_focus()
+		elif layout.details.visible:
+			layout.show_details(false)
+		elif _twists_open:
+			_toggle_twists()
+		else:
+			done.call(null, 0)
+		get_viewport().set_input_as_handled()
+		return
 	if k == null or not k.pressed or k.echo or viewport == null or mode != "voxels" or tool != "select" or view_mouse.x < 0.0 or not visible:
 		return
 	if k.ctrl_pressed or k.alt_pressed or not FlyCam.keys_free(self):

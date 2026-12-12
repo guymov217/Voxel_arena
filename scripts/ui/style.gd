@@ -7,14 +7,14 @@ class_name UIStyle
 
 const BG := Color(0.08, 0.06, 0.045, 0.94)
 const PANEL := Color(0.075, 0.058, 0.045, 0.9)
-const STONE := Color(0.115, 0.088, 0.064)
+const STONE := Color("221c18")
 const BRONZE := Color(0.79, 0.64, 0.35)
 const BRONZE_DARK := Color(0.45, 0.32, 0.16)
-const TEXT := Color(0.95, 0.9, 0.8)
-const MUTED := Color(0.74, 0.67, 0.56)
-const RED := Color(0.55, 0.13, 0.09)
-const GOLD := Color(0.88, 0.71, 0.38)
-const GOLD_LIGHT := Color(1.0, 0.86, 0.55)
+const TEXT := Color("f8ecd3")
+const MUTED := Color("cdbda5")
+const RED := Color("912a1b")
+const GOLD := Color("ebbf79")
+const GOLD_LIGHT := Color("ffe1a5")
 const INK := Color(0.14, 0.08, 0.025)
 
 static var _theme: Theme
@@ -80,7 +80,7 @@ static func _slab(bg: Color, border: Color, bw := 1) -> StyleBoxFlat:
 	s.bg_color = bg
 	s.border_color = border
 	s.set_border_width_all(bw)
-	s.border_width_top = bw + 1
+	s.border_width_top = bw
 	s.set_corner_radius_all(2)
 	s.shadow_color = Color(0, 0, 0, 0.35)
 	s.shadow_size = 3
@@ -116,6 +116,87 @@ static func _icon(kind: String, px := 18) -> ImageTexture:
 						img.set_pixel(x, y, GOLD)
 	return ImageTexture.create_from_image(img)
 
+## Vector marks are rasterized on demand, once for each requested size.
+const GLYPHS := {
+	"arrow": "M4 12h16m-7-7 7 7-7 7",
+	"chev": "m9 5 7 7-7 7",
+	"check": "M4 12l5 5L21 5",
+	"hero": "M5 17 4 9 Q4 2 13 3L20 6 18 12 20 14 16 14 16 20 12 17 10 13 10 22 5 19Z M10 13 12 9H18 M5 7 1 5Q10-2 19 2L21 5 19 7",
+	"arena": "M2 21V7L22 3V21ZM2 11l20-3M2 15l20-2M6 7v3m5-5v5m6-6v5M6 21v-3a2 2 0 0 1 4 0v3m4 0v-4a2 2 0 0 1 4 0v4",
+	"training": "M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12 22 2M17 7V4l3-3v3h3l-3 3Z",
+	"forge": "M2 7H22L19 11 15 12 14 15 17 19H6L9 15 8 12 4 11ZM7 7V5H22V7 M6 21H18",
+	"people": "M12 22v-4a5 5 0 0 0-10 0v4M22 22v-4a5 5 0 0 0-8-4M10 7A3 3 0 1 1 4 7A3 3 0 1 1 10 7ZM19 7A3 3 0 1 1 13 7A3 3 0 1 1 19 7Z",
+	"shield": "M12 2 3 5 4 14Q5 18 12 22Q19 18 20 14L21 5Z M12 6V18M7 10H17",
+	"coin": "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12ZM9 6V18Q21 12 9 6Z M7 11H12M7 14H12",
+	"settings": "M3 5h18M3 12h18M3 19h18M8 2v6M16 9v6M10 16v6",
+	"book": "M12 6Q9 3 2 4V19Q9 18 12 21Q15 18 22 19V4Q15 3 12 6V21",
+	"exit": "M12 5V2H3V22H12V19M7 12H22M17 7L22 12 17 17",
+	"pin": "M14 3 21 10 18 10 14 15 13 20 4 11 9 10 14 6Z M9 15 2 22",
+	"redo": "M3 5V11H9M3 11Q5 3 13 4A8 8 0 1 1 6 17",
+	"save": "M5 3H19V22L12 17 5 22Z",
+	"gladius": "M12 1 15 5 14 16 12 18 10 16 9 5Z M6 17H18M12 17V22 M10 22H14",
+	"falx": "M5 22Q21 14 17 2Q23 12 8 21M6 16 11 22",
+	"trident": "M12 1V23M6 3V10Q12 17 18 10V3M4 5L6 2 8 5M16 5L18 2 20 5",
+	"mace": "M12 22V12M12 12 7 10 6 6 9 2H15L18 6 17 10ZM10 3V11M14 3V11M10 22H14",
+	"axe": "M7 22 13 3M10 4 16 6 21 5 18 14 14 10 9 8Z",
+	"back": "M20 12H4m7-7-7 7 7 7",
+	"bag": "M4 7H20L21 21H3ZM8 8V6a4 4 0 0 1 8 0V8M8 14H16",
+	"audio": "M2 9H6L11 4V20L6 15H2ZM15 8Q19 12 15 16M18 5Q25 12 18 19",
+	"eye": "M2 12Q12-3 22 12Q12 27 2 12ZM15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z",
+	"keys": "M2 5H22V19H2ZM6 9H7M10 9H11M14 9H15M18 9H19M6 12H7M10 12H11M14 12H15M18 12H19M8 15H16",
+	"trophy": "M6 3H18V8Q18 15 12 16Q6 15 6 8ZM6 6H2Q2 12 7 12M18 6H22Q22 12 17 12M12 16V21M7 21H17",
+	"heart": "M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12ZM4 12H9L11 10 13 14 15 12H20",
+}
+static var _glyphs := {}
+
+static func glyph(kind: String, px := 24) -> Texture2D:
+	if not GLYPHS.has(kind):
+		return null
+	var key := "%s_%d" % [kind, px]
+	if not _glyphs.has(key):
+		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="%s" fill="none" stroke="#edc384" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>' % GLYPHS[kind]
+		var image := Image.new()
+		if image.load_svg_from_string(svg, float(px) / 24.0) != OK:
+			return null
+		_glyphs[key] = ImageTexture.create_from_image(image)
+	return _glyphs[key]
+
+## An overlay shouldn't contribute a minimum size, take the focus or intercept a click.
+static func gradient(parent: Control, colors: Array, offsets: Array, vertical := false) -> TextureRect:
+	var stops := Gradient.new()
+	stops.offsets = PackedFloat32Array(offsets)
+	stops.colors = PackedColorArray(colors)
+	var tex := GradientTexture2D.new()
+	tex.gradient = stops
+	tex.width = 2 if vertical else 256
+	tex.height = 256 if vertical else 2
+	tex.fill_to = Vector2.DOWN if vertical else Vector2.RIGHT
+	var layer := TextureRect.new()
+	layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	layer.texture = tex
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(layer)
+	return layer
+
+## Secondary actions and tabs share the same footprint in every state.
+static func quiet(b: Button) -> Button:
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var active: bool = state in ["pressed", "hover_pressed"]
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color(GOLD, 0.13 if active else (0.07 if state == "hover" else 0.0))
+		st.border_width_bottom = 2 if active else 1
+		st.border_color = GOLD if active else Color(BRONZE, 0.42 if state == "hover" else 0.0)
+		st.content_margin_left = 12
+		st.content_margin_right = 12
+		st.content_margin_top = 8
+		st.content_margin_bottom = 8
+		b.add_theme_stylebox_override(state, st)
+	b.add_theme_color_override("font_color", TEXT)
+	b.add_theme_color_override("font_hover_color", GOLD_LIGHT)
+	b.add_theme_constant_override("h_separation", 10)
+	return b
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
@@ -124,14 +205,14 @@ static func theme() -> Theme:
 	t.default_font_size = 18
 	# Buttons: carved stone slabs, Roman capitals; a toggled one (a chosen tab, a picked base)
 	# is gilded.
-	var btn := _slab(Color(STONE, 0.94), Color(0.42, 0.31, 0.16))
+	var btn := _slab(Color(STONE, 0.94), Color("71583a"))
 	var hov := _slab(Color(0.19, 0.14, 0.09, 0.97), GOLD)
-	var prs := _slab(Color(0.36, 0.25, 0.1, 0.97), GOLD, 2)
+	var prs := _slab(Color("50371f"), GOLD, 2)
 	var dis := _slab(Color(0.09, 0.075, 0.06, 0.85), Color(0.25, 0.2, 0.14))
 	var foc := StyleBoxFlat.new()
 	foc.draw_center = false
-	foc.border_color = Color(GOLD_LIGHT, 0.7)
-	foc.set_border_width_all(1)
+	foc.border_color = Color("fff2c7")
+	foc.set_border_width_all(2)
 	foc.set_corner_radius_all(2)
 	foc.set_expand_margin_all(2)
 	var none := StyleBoxEmpty.new()
@@ -264,11 +345,11 @@ static func theme() -> Theme:
 static func title(text: String, size := 44) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_override("font", serif(3, 700))
+	l.add_theme_font_override("font", serif(1, 700))
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", GOLD)
 	l.add_theme_color_override("font_outline_color", INK)
-	l.add_theme_constant_override("outline_size", maxi(3, int(size / 9)))
+	l.add_theme_constant_override("outline_size", maxi(1, int(size / 18)))
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
 	l.add_theme_constant_override("shadow_offset_y", 3)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_TOP
@@ -336,11 +417,15 @@ static func button(text: String, cb: Callable, primary := false) -> Button:
 	b.pressed.connect(cb)
 	if primary:
 		# The one to press: crimson, framed in gold.
-		var s := _slab(RED, GOLD)
+		var s := _slab(RED, GOLD, 2)
+		s.border_width_bottom = 3
+		s.border_color = Color("eabc79")
+		s.set_corner_radius_all(6)
+		s.shadow_size = 5
 		s.content_margin_left = 18; s.content_margin_right = 18; s.content_margin_top = 11; s.content_margin_bottom = 11
 		b.add_theme_stylebox_override("normal", s)
 		var h := s.duplicate()
-		h.bg_color = RED.lightened(0.16)
+		h.bg_color = Color("b33e25")
 		h.border_color = GOLD_LIGHT
 		b.add_theme_stylebox_override("hover", h)
 		var p := s.duplicate()
@@ -488,7 +573,7 @@ static func _on_node_added(n: Node) -> void:
 		return
 	var b: BaseButton = n
 	b.set_meta("ui_hooked", true)
-	b.mouse_entered.connect(func(): _lift(b, 1.03))
+	b.mouse_entered.connect(func(): _lift(b, 1.015))
 	b.mouse_exited.connect(func(): _lift(b, 1.0))
 	b.pressed.connect(func():
 		Sfx.ui("tick")
@@ -501,4 +586,4 @@ static func _lift(b: BaseButton, to: float, back_after := 0.0) -> void:
 	var tw := b.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "scale", Vector2.ONE * to, 0.12 if back_after <= 0.0 else back_after)
 	if back_after > 0.0:
-		tw.tween_property(b, "scale", Vector2.ONE * (1.03 if b.is_hovered() else 1.0), 0.1)
+		tw.tween_property(b, "scale", Vector2.ONE * (1.015 if b.is_hovered() else 1.0), 0.1)
