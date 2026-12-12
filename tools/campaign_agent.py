@@ -41,7 +41,10 @@ def run(args, bouts):
                         log.flush()
                         print(line.rstrip(), file=sys.stderr)
                     if "SCRIPT ERROR:" in line or line.startswith("ERROR:"):
-                        raise ValueError(f"{line.strip()} (see {args.run})")
+                        # Godot prints the responsible script and line on the next line.
+                        source = next(proc.stdout, "")
+                        log.write(source)
+                        raise ValueError(f"{line.strip()} {source.strip()} (see {args.run})")
             finally:
                 if proc.poll() is None and sys.exc_info()[0] is not None:
                     proc.terminate()

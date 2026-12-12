@@ -202,3 +202,19 @@ func test_campaign_autopilot_pilot() -> void:
 			t.eq(m.enemy_tactics, null, "classic campaign does not activate tactical AI")
 		m.queue_free()
 		await get_tree().process_frame
+
+func test_stampede_calls_the_bound_start_in_target_actor_order() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "campaign", "stage": 47, "bout": 47, "evolution": true, "headless": true,
+		"decrees": [], "hazards": [], "seed": 1})
+	for i in 4:
+		await get_tree().physics_frame
+	var e: Dictionary = m.enemies()[0]
+	var rhino: Beast = e.f
+	t.check(rhino.campaign_active() and rhino.target == m.me.f, "the campaign installed the real rhino callback")
+	m.enemy_tactics.starts.clear()
+	t.check(rhino._campaign_begin(), "first attack is accepted")
+	t.eq(int(m.enemy_tactics.starts[m.me.f.get_instance_id()].actor), int(e.id), "window is charged to this target and records the rhino")
+	t.check(not rhino._campaign_begin(), "second attempt observes the same window")
+	m.queue_free()

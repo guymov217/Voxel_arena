@@ -215,6 +215,11 @@ func begin(e: Dictionary, f: Fighter) -> bool:
 	starts[f.get_instance_id()] = {"at": now, "actor": e.id}
 	return true
 
+## Beast passes its target to the callback. Callable.bind appends the
+## bound attacker after that argument. Keep the same window as armed bots.
+func begin_beast(target: Fighter, actor: Dictionary) -> bool:
+	return begin(actor, target)
+
 func _first_attacker(target: Fighter, team, prior: int) -> Dictionary:
 	var best := {}
 	var nearest := INF

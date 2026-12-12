@@ -2052,7 +2052,7 @@ func _physics_process(dt: float) -> void:
 				var tb = nearest_enemy(e, true, enemy_tactics if directed else null)
 				if directed:
 					enemy_tactics.observe_target(e, tb)
-					f.set_campaign_order(enemy_tactics.order_for(e), enemy_tactics.begin.bind(e))
+					f.set_campaign_order(enemy_tactics.order_for(e), enemy_tactics.begin_beast.bind(e))
 				elif f.campaign_active():
 					f.set_campaign_order({}, Callable())
 				f.target = tb.f if tb else null
