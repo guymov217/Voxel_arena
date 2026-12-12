@@ -693,7 +693,7 @@ func refresh_trophy_wall() -> void:
 		match_.yard.refresh_trophy_wall()
 
 ## The Ludus yard: walk between the stations; G at one opens it over the yard.
-func enter_yard(banner_text := "") -> void:
+func enter_yard(banner_text := "", banner_title := "Back in the yard") -> void:
 	hub = true
 	_coop_note_friends()   # (the campaign begins, or goes on, with the friends who are here: the group its slot is)
 	var lo := Arms.loadout(arms())
@@ -706,7 +706,7 @@ func enter_yard(banner_text := "") -> void:
 	if Sfx.music:
 		Sfx.music.set_state("yard")
 	if banner_text != "":
-		match_._banner("Back in the yard", banner_text)
+		match_._banner(banner_title, banner_text)
 
 func _open_station(id: String) -> void:
 	if id == "team_go":
@@ -6404,7 +6404,9 @@ func _campaign_mode(v: VBoxContainer) -> void:
 			if not Save.commit_result():
 				note.text = Loc.t("Could not save. Check your storage and try again.")
 				return
-			enter_yard(Loc.t("A new campaign begins · %s") % Loc.t(String(md.name))), m == "legionary"))
+			# On a first visit the upcoming boss replaces the gate hint in the HUD.
+			var title := Loc.t("Go to the gate") if not coop and rules.selected == 0 else "Back in the yard"
+			enter_yard(Loc.t("A new campaign begins · %s") % Loc.t(String(md.name)), title), m == "legionary"))
 
 func _toggle_pause() -> void:
 	if pause_layer:

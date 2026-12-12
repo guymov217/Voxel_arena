@@ -69,3 +69,20 @@ func test_yard_uses_host_rules_and_leaves_training_and_friends_yard_alone() -> v
 	match_.mode = "training"
 	hud._place()
 	t.check(not hud.campaign_rules_label.visible, "training HUD stays unchanged")
+
+func test_a_fresh_solo_evolution_visit_names_the_first_destination() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame   # Menu attaches its 3D world on the next frame.
+	menu.show_screen("campaign_mode")
+	for button in menu.panel.find_children("*", "Button", true, false):
+		if button.text == "Begin as a legionary":
+			button.pressed.emit()
+			break
+	if not t.check(menu.in_yard(), "a fresh solo campaign starts in the yard"):
+		return
+	await get_tree().process_frame
+	t.eq(menu.hud.banner_label.text, Loc.t("Go to the gate"), "the player has a destination even during the boss preview")
+	t.check(menu.hud.banner_sub.text.contains(Loc.t("Legionary")), "the selected death rules are still visible")
+	menu._end_match()
