@@ -202,13 +202,20 @@ func test_the_host_of_a_campaign_room_has_the_campaign_to_start() -> void:
 	t.check(_named(menu, "LobbyCampaign") is Button, "the campaign to begin")
 	t.check(_named(menu, "LobbyYard") == null and _named(menu, "LobbyEnter") == null, "and no other way in: it begins in the yard, as it does alone")
 	t.check(String(_named(menu, "LobbyCampaign").text).to_lower().contains("campaign"), "named for the campaign")
-	t.eq(menu.find_children("*", "OptionButton", true, false).size(), 1, "before the first bout he says how death is dealt with")
+	t.eq(menu.find_children("*", "OptionButton", true, false).size(), 2, "the host chooses death and campaign rules separately")
+	var death := _named(menu, "LobbyDeath") as OptionButton
+	var rules := _named(menu, "CampaignRules") as OptionButton
+	t.check(death != null and death.item_count == 2, "before the first bout he says how death is dealt with")
+	t.check(rules != null and rules.item_count == 2 and rules.selected == 0
+		and rules.get_item_text(0) == Loc.t("Evolution") and rules.get_item_text(1) == Loc.t("Original rules"),
+		"a new party defaults to Evolution and can choose the original rules")
 	var cap: Button = _named(menu, "LobbyCampaign")
 	t.check(not cap.disabled, "alone, the campaign can begin")
 	# Pressed, it begins in the yard (the lobby), never in a bout.
 	cap.pressed.emit()
 	await _steps(4)
 	t.check(menu.in_yard() and menu.match_ != pair[1], "pressed, the campaign begins in the yard")
+	t.check(Save.evolution_active(true), "the yard uses the campaign rules chosen by the host")
 	menu._end_match()
 	menu.match_ = null
 	# The room takes four: its places are four, and a fifth is turned away.
@@ -264,6 +271,7 @@ func test_the_host_of_a_campaign_room_has_a_card_for_each_campaign_he_keeps() ->
 	t.eq(int(Save.get_value("coop_stage", 1)), 2, "at its bout")
 	t.check(String(_named(menu, "LobbyCampaign").text).to_lower().contains("continue"), "to continue")
 	t.check(_named(menu, "LobbyDeath") == null, "and how death is dealt with is not asked again, past the first bout")
+	t.check(_named(menu, "CampaignRules") == null, "an existing campaign keeps its rules")
 	# The plus is a campaign for a new group: a run of its own, begun as a campaign begins.
 	_named(menu, "LobbyNewSave").pressed.emit()
 	await _steps(3)
