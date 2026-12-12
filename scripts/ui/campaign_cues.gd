@@ -1,5 +1,5 @@
 extends Control
-## One warning at a time, from the replicated boss gauge or marked terrain.
+## One warning at a time, from the boss gauge, marked terrain or forest sounds.
 ## Direction cues sit at the edge only while the threat is out of view.
 const Terrain := preload("res://scripts/game/evolution_terrain.gd")
 const NOTICE_MARGIN := 4.0
@@ -15,12 +15,28 @@ var phase_time := 0.0
 var phase_seen := {}
 var terrain_caption := ""
 var terrain_direction := Vector2.ZERO
+var _forest: Terrain
+var _growl_until := -1.0
+var _growl_side := Vector2.ZERO
+const GROWL_HOLD := 0.9
 const PHASE_HOLD := 1.35
 
 func _init(match_, font: Font) -> void:
 	m = match_
 	face = font
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _enter_tree() -> void:
+	var area: Terrain = m._evolution_terrain
+	if area != null and area.map_id == "twilight_forest":
+		_forest = area
+		_forest.forest_growl.connect(_heard_growl)
+
+func _exit_tree() -> void:
+	if _forest != null:
+		_forest.forest_growl.disconnect(_heard_growl)
+		_forest = null
+	_growl_until = -1.0
 
 func _process(dt: float) -> void:
 	terrain_caption = ""
@@ -47,23 +63,63 @@ func _process(dt: float) -> void:
 			if f.boss_warn_t > 0.0 and f.boss_warn_len > 0.0:
 				if current == null or f.boss_warn_t < current.boss_warn_t:
 					current = f
-		if current == null and phase_time <= 0.0:
-			_terrain_warning()
+	if m.over or show_intro or current != null or phase_time > 0.0:
+		_growl_until = -1.0
+	else:
+		_terrain_warning()
 	visible = show_intro or phase_time > 0.0 or is_instance_valid(current) or terrain_caption != "" or terrain_direction != Vector2.ZERO
 	if visible:
 		queue_redraw()
 
-func _terrain_warning() -> void:
-	var area: Terrain = m._evolution_terrain
-	if area == null or area.left <= 0.0 or area.event.get("phase") != "warn":
-		return
+func _listener() -> Fighter:
+	if not is_instance_valid(m) or not is_instance_valid(m.presentation) or m.over or m.presentation.waiting:
+		return null
 	if not m.evolution or m.mode != "campaign" or not m.presentation.visuals_on or m.hold or m.coming > 0 or m.me == null:
-		return
+		return null
 	if get_tree().paused or (is_instance_valid(m.killcam) and m.killcam.playing) or (not m.headless and not get_window().has_focus()):
-		return
+		return null
 	var f: Fighter = m.me.f
 	if not is_instance_valid(f) or not is_instance_valid(f.torso) or Terrain._court_protected(f):
+		return null
+	return f
+
+func _heard_growl(at: Vector3) -> void:
+	var f := _listener()
+	# A host can be warning a different player. Use the same 12 m hearing
+	# radius and keep only a rough side at the instant of the sound.
+	if f == null or f.torso.global_position.distance_squared_to(at) > 144.0:
 		return
+	_growl_until = m.time + GROWL_HOLD
+	_growl_side = Vector2.ZERO
+	if is_instance_valid(m.cam) and not m.cam.is_position_in_frustum(at):
+		var a: Vector3 = m.cam.to_local(at)
+		if a.z > absf(a.x):
+			_growl_side = Vector2.DOWN
+		elif absf(a.x) > 0.2 * absf(a.z):
+			_growl_side = Vector2.RIGHT if a.x > 0.0 else Vector2.LEFT
+
+func _terrain_warning() -> void:
+	var area: Terrain = m._evolution_terrain
+	if area == null:
+		return
+	var pending: bool = area.left > 0.0 and area.event.get("phase") == "warn"
+	if not pending and m.time >= _growl_until:
+		return
+	var f := _listener()
+	if f == null:
+		if not get_tree().paused:
+			_growl_until = -1.0
+		return
+	if pending:
+		_marked_warning(area, f)
+	if m.time < _growl_until and area == _forest:
+		var st: Dictionary = Save.get_value("settings", {})
+		if st.get("danger_captions", true):
+			terrain_caption = Loc.t("Growl")
+		if st.get("direction_cues", true):
+			terrain_direction = _growl_side
+
+func _marked_warning(area: Terrain, f: Fighter) -> void:
 	var event := area.event
 	var fall: bool = event.kind == "fall" and area.map_id in ["twilight_forest", "ruined_temple"]
 	if not fall and not (event.kind == "lava" and area.map_id == "lava_cave"):
@@ -75,6 +131,7 @@ func _terrain_warning() -> void:
 	var near := Geometry2D.get_closest_point_to_segment(here, at, end) if fall else at
 	if near.distance_squared_to(here) > (radius + NOTICE_MARGIN) ** 2:
 		return
+	_growl_until = -1.0
 	var st: Dictionary = Save.get_value("settings", {})
 	if st.get("danger_captions", true):
 		if fall:

@@ -18,6 +18,8 @@ var _cache := {}
 var _players: Array = []
 const BOSS_CUE_LENGTHS := {"boss_warn": 0.40, "boss_fury": 0.88}
 var _boss_players: Dictionary = {}
+const HAZARD_CUES := {"hazard_growl": "growl", "hazard_scrape": "scrape", "hazard_crack": "crack", "hazard_hiss": "hiss"}
+var _hazard_players: Array[AudioStreamPlayer3D] = []
 const TAKES := 3
 const MAX_TAKES := 8        # rendered voices: as many takes as there are files (men have six)
 var _last_take := {}        # voice key -> the take heard last, never played twice running
@@ -42,22 +44,28 @@ func _ready() -> void:
 	_ui_player = AudioStreamPlayer.new()
 	_ui_player.bus = "SFX"
 	add_child(_ui_player)
-	for i in 16:
-		var p := AudioStreamPlayer3D.new()
-		p.max_distance = 40.0
-		p.bus = "SFX"
-		add_child(p)
-		_players.append(p)
-	for kind in BOSS_CUE_LENGTHS:
-		# The warning needs a voice even when a busy arena has filled the usual pool.
-		var p := AudioStreamPlayer3D.new()
-		p.max_distance = 40.0
-		p.unit_size = 6.0
-		p.bus = "SFX"
-		add_child(p)
-		_boss_players[kind] = p
+	_spatial_players()
 	_bank_thread = Thread.new()
 	_bank_thread.start(_fill_bank, Thread.PRIORITY_LOW)
+
+func _spatial_player() -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.max_distance = 40.0
+	p.bus = "SFX"
+	add_child(p)
+	return p
+
+func _spatial_players() -> void:
+	for i in 16:
+		_players.append(_spatial_player())
+	# A hidden growl can coincide with a falling tree. Keep both spatial
+	# warnings separate from the boss players even when combat fills the pool.
+	for i in 2:
+		_hazard_players.append(_spatial_player())
+	for kind in BOSS_CUE_LENGTHS:
+		var p := _spatial_player()
+		p.unit_size = 6.0
+		_boss_players[kind] = p
 
 ## Every sound made before it is first heard (user: the frame rate drops in a fight). Made when
 ## first played, a blow's sound took the frame the blow landed in: 30 to 80 ms each, at the first
@@ -930,6 +938,9 @@ func play(kind: String, at: Vector3, gain := 1.0) -> void:
 	if ClashSound.is_kind(kind):
 		_play_clash(kind.substr(ClashSound.PREFIX.length()), at, gain)
 		return
+	var hazard := HAZARD_CUES.has(kind)
+	if hazard and (muted or volume <= 0.0):
+		return
 	var now := Time.get_ticks_msec()
 	var lp = _last_play.get(kind)
 	if lp != null and now - int(lp[0]) < int(REPEAT_S * 1000.0) and (lp[1] as Vector3).distance_to(at) < 1.5:
@@ -943,9 +954,14 @@ func play(kind: String, at: Vector3, gain := 1.0) -> void:
 			if not p.playing:
 				player = p
 				break
+	if player == null and hazard:
+		for p in _hazard_players:
+			if not p.playing:
+				player = p
+				break
 	if player == null:
 		return
-	player.stream = _make(kind, _vary.randi() % TAKES)
+	player.stream = _make(HAZARD_CUES[kind] if hazard else kind, _vary.randi() % TAKES)
 	player.global_position = at
 	player.volume_db = linear_to_db(clampf(gain * volume * backdrop_mul, 0.01, 1.0)) + _vary.randf_range(-1.5, 1.5)
 	player.pitch_scale = _vary.randf_range(0.88, 1.12)

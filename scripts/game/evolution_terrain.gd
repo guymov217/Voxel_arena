@@ -1,6 +1,8 @@
 extends RefCounted
 ## Terrain events are decided by the host. Guests keep the same cover and draw the host's warnings.
 
+signal forest_growl(at: Vector3)
+
 const Geometry := preload("res://scripts/game/evolution_arenas.gd")
 const FALL_TIME := 0.48
 const ICE_RADIUS := 1.32
@@ -158,7 +160,9 @@ func apply_packet(m, raw: Dictionary, cue := true) -> void:
 
 func forest_cue(m, p) -> void:
 	if map_id == "twilight_forest" and _valid_point(p):
-		m.sfx("growl", Vector3(p.x, 0.65, p.y), 0.8)
+		var at := Vector3(p.x, 0.65, p.y)
+		m.sfx("hazard_growl", at, 0.8)
+		forest_growl.emit(at)
 
 func _forest_warnings(m) -> void:
 	if m.over or m.time < 5.0:
@@ -360,7 +364,7 @@ func _rebuild(m, cue: bool) -> void:
 				if prop != null:
 					_timer_warn = prop.visual
 				if cue:
-					m.sfx("scrape" if map_id == "twilight_forest" else "crack", at, 0.76)
+					m.sfx("hazard_scrape" if map_id == "twilight_forest" else "hazard_crack", at, 0.76)
 			elif prop != null and is_instance_valid(prop.visual):
 				_motion = prop.visual
 				_motion.reparent(holder, true)
@@ -375,7 +379,7 @@ func _rebuild(m, cue: bool) -> void:
 			if event.phase == "warn":
 				_motion = _lava_rock(p)
 			if cue:
-				m.sfx("hiss" if event.phase == "warn" else "thud", at, 0.78)
+				m.sfx("hazard_hiss" if event.phase == "warn" else "thud", at, 0.78)
 		"ice":
 			_marker = _disc(p, ICE_RADIUS, Color("#d7fdff"), true, 0.066)
 			if cue:

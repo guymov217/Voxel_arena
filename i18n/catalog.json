@@ -10422,5 +10422,8 @@
 ],
 "Skip lesson": [
 "scripts/ui/evolution_yard_lesson.gd:43"
+],
+"Growl": [
+"scripts/ui/campaign_cues.gd:118"
 ]
 }

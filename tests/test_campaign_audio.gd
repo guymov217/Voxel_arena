@@ -5,6 +5,48 @@ const Score := preload("res://scripts/game/campaign_score.gd")
 const Pose := preload("res://scripts/game/boss_pose.gd")
 const Cues := preload("res://scripts/ui/campaign_cues.gd")
 
+class SpatialMixer extends "res://scripts/autoload/sfx.gd":
+	func _ready() -> void:
+		_buses()
+		_spatial_players()
+
+	func sfx(kind: String, at: Vector3, gain: float) -> void:
+		play(kind, at, gain)
+
+func test_hazard_warnings_survive_a_full_combat_pool() -> void:
+	var mixer := SpatialMixer.new()
+	add_child(mixer)
+	var busy := Score.render("tension")
+	t.eq(mixer._players.size(), 16, "the ordinary pool stays bounded")
+	for p in mixer._players:
+		p.stream = busy
+		p.play()
+	var near := Vector3(2, 0.1, -2)
+	mixer.play("boss_warn", Vector3.LEFT)
+	var boss: AudioStreamPlayer3D = mixer._boss_players.boss_warn
+	var warning := boss.stream
+	for sound in ["growl", "crack", "scrape", "hiss", "thud"]:
+		mixer.play(sound, near)
+	mixer.configure({"muted": true})
+	mixer.play("hazard_hiss", near)
+	mixer.configure({"volume": 0.0})
+	mixer.play("hazard_crack", near)
+	t.check(mixer._hazard_players.all(func(p): return p.stream == null), "ordinary overflow and muted calls cannot occupy reserves")
+	mixer.configure({"volume": 0.8})
+	var forest := preload("res://scripts/game/evolution_terrain.gd").new("twilight_forest", null, false)
+	forest.forest_cue(mixer, Vector2(-3, 2))
+	mixer.play("hazard_scrape", near)
+	var growl := mixer._hazard_players[0]
+	var tree := mixer._hazard_players[1]
+	t.check(growl.playing and growl.global_position == Vector3(-3, 0.65, 2) and growl.bus == "SFX", "the growl comes from cover")
+	t.check(tree.playing and tree.global_position == near and tree.bus == "SFX", "the falling tree also sounds, at its own location")
+	t.check(boss.playing and boss.stream == warning and boss.global_position == Vector3.LEFT, "the boss keeps its own player")
+	t.check(mixer._players.all(func(p): return p.playing and p.stream == busy), "none of the 16 running sounds were stolen")
+	t.eq(mixer.get_child_count(), 20, "overflow cannot spawn more players")
+	for p in mixer.get_children():
+		p.stop()
+	Sfx._apply_mute()
+
 func test_campaign_score_is_bounded_and_distinct() -> void:
 	var unique := {}
 	var motifs := {}
