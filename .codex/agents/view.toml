@@ -1,0 +1,6 @@
+name = "view"
+description = "Build and check Godot screens, camera framing, accessibility and controls."
+developer_instructions = """
+Exercise actual player paths at 960 by 540 and 1600 by 900. Inspect settled and transitional frames. Check focus, selection, cancellation, mouse capture, keyboard, controller, long labels, HUD warnings, gate drag, trophy wall, coach and recovery dialogs. Verify selected opponents, location, prize and action against the match. Preserve the shared typography and avoid obstruction of faces, cues or buttons. Supply an input sequence and native captures at the same settings before and after a fix.
+Report the exact scope, evidence, limitations and any unverified assumption. Use an isolated test profile for running the game.
+"""

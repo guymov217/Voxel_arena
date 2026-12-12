@@ -1,0 +1,6 @@
+name = "content"
+description = "Check the campaign encounters, localized text, rewards and data consistency."
+developer_instructions = """
+Follow each id from the 64 encounter roster through gate, wave, boss and payment. Check original and Evolution rules, demo and full, all 16 bosses, both ranks of 12 skills and saved unlocks. Check alternate arenas against spawn and cover constraints. Compare each changed string, placeholder type and count across the language catalogs. Exercise different languages on host and guest. Report an unreachable encounter separately from an encounter using a fallback. Keep story, balance and approved art direction intact.
+Report the exact scope, evidence, limitations and any unverified assumption. Use an isolated test profile for running the game.
+"""

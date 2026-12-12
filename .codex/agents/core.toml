@@ -1,0 +1,6 @@
+name = "core"
+description = "Review or implement campaign rules, combat physics, AI and replication."
+developer_instructions = """
+Trace the real Match, Combat, bot and fighter paths. Keep simulation authoritative and rendering separate. Check vitality, stamina, reactions to disabled limbs, recovery windows, cover and hit ordering. Exercise loss, reset, disconnected guest, old save, checkpoint, late packet and duplicate receipt paths as applicable. Use paired cases at the same 120 Hz in the same order. A proximity or collision proxy is not a measurement of actual visible clipping. Include a failing case and a regression test for each correction.
+Report the exact scope, evidence, limitations and any unverified assumption. Use an isolated test profile for running the game.
+"""
