@@ -38,6 +38,29 @@ func test_a_card_for_each_fight() -> void:
 	t.check(not texts.any(func(x): return x.length() > 2 and x.split("\n").size() > 3), "no word broken a letter a line")
 	await _gone(g)
 
+func test_localized_ribbons_fit_beside_two_digit_bouts() -> void:
+	var original := Loc.code()
+	var offers := [{"bout": 41, "kind": "ladder"}, {"bout": 42, "kind": "other"}]
+	for language in ["en", "es", "fr", "it"]:
+		Loc.apply(language)
+		var holder := Control.new()
+		holder.size = Vector2(1600, 900)
+		add_child(holder)
+		var gate := GateScreen.open(holder, offers, 41, 1, {"previews": false})
+		for frame in 4:
+			await get_tree().process_frame
+		for card in gate.cards:
+			var title := card.panel.find_child("RibbonTitle", true, false) as Label
+			var number := card.panel.find_child("BoutNumber", true, false) as Label
+			t.eq(number.text, str(card.offer.bout), "the ribbon keeps the two-digit bout")
+			var font := title.get_theme_font("font")
+			if language == "en":
+				t.eq((font as FontVariation).spacing_glyph, 3, "English keeps its original spacing")
+			var width := font.get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			t.check(width <= title.size.x, "%s ribbon needs %d px with %d available" % [title.text, width, title.size.x])
+		await _gone(gate)
+	Loc.apply(original)
+
 ## The foes on a card are the ones the fight brings: the same men by name, with the same arms,
 ## and the second wave as it will come through the other gate.
 func test_the_cards_foes_are_the_fights_own() -> void:

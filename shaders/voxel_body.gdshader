@@ -395,6 +395,10 @@ float corner_shade(vec3 a, vec3 p, float m) {
 }
 
 vec3 to_linear(vec3 c) {
+	// Instance COLOR is packed sRGB. Only linear renderers need decoding.
+	if (OUTPUT_IS_SRGB) {
+		return c;
+	}
 	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
 }
 

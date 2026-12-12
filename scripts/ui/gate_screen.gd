@@ -365,21 +365,30 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rib.add_child(rh)
 	var kt := Label.new()
+	kt.name = "RibbonTitle"
 	kt.text = Loc.t(String(k.title)).to_upper()
-	kt.add_theme_font_override("font", UIStyle.serif(3, 700))
 	kt.add_theme_font_size_override("font_size", 18)
 	kt.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
 	kt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
 	kt.add_theme_constant_override("outline_size", 4)
 	kt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	kt.clip_text = true
+	kt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rh.add_child(kt)
 	var num := Label.new()
+	num.name = "BoutNumber"
 	num.text = str(bout)
 	num.add_theme_font_override("font", UIStyle.serif(2, 700))
 	num.add_theme_font_size_override("font_size", 18)
 	num.add_theme_color_override("font_color", Color(1, 0.95, 0.85, 0.6))
 	rh.add_child(num)
+	# Keep the inscription at full size. Tighten tracking only when a two-digit bout needs the space.
+	var digits := num.get_theme_font("font").get_string_size("88", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var room := view.x - rs.get_minimum_size().x - rh.get_theme_constant("separation") - maxf(digits, num.get_combined_minimum_size().x)
+	for spacing in range(3, -1, -1):
+		var face := UIStyle.serif(spacing, 700)
+		kt.add_theme_font_override("font", face)
+		if face.get_string_size(kt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= room:
+			break
 	# The foes, in the arena.
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
