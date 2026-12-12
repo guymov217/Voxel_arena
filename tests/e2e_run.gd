@@ -5,6 +5,7 @@ extends Node
 ##   --visible        the games open in windows you can watch (else they run without a picture)
 ##   --watch guest    only that game (host, guest or late) gets a window
 ##   --quick          leaves out the tournament and the single modes (about half the time)
+##   --yard-only      exercise a staged lobby, yard entry and late join, then stop
 ##   --staged         every game builds as one with a screen does (the friends' men, the yard's people and the waves come in over the frames: Match.screen_emulated)
 ##   --lag 120 --loss 3   pretend a poor connection (milliseconds, percent) for every game
 ##   --port 17900     the port of the room
@@ -17,6 +18,7 @@ const TITLES := {"mp": "The Multiplayer screen", "lobby": "The room's lobby", "y
 var visible_games := false
 var watch := ""
 var quick := false
+var yard_only := false
 var staged := false
 var port := 17900
 var lag := 0
@@ -37,7 +39,8 @@ func _ready() -> void:
 	if args.has("--watch") and args.size() > args.find("--watch") + 1:
 		watch = args[args.find("--watch") + 1]
 	quick = args.has("--quick")
-	staged = args.has("--staged")
+	yard_only = args.has("--yard-only")
+	staged = yard_only or args.has("--staged")
 	port = int(args[args.find("--port") + 1]) if args.has("--port") and args.size() > args.find("--port") + 1 else 17900
 	if args.has("--lag") and args.size() > args.find("--lag") + 1:
 		lag = int(args[args.find("--lag") + 1])
@@ -52,7 +55,7 @@ func _ready() -> void:
 	for f in DirAccess.get_files_at(dir):
 		DirAccess.remove_absolute("%s/%s" % [dir, f])
 	print("")
-	print("WRECKSMITH multiplayer, from the first click to the last: a host, a friend and a late friend play it out%s%s%s" % [(" (quick)" if quick else "") + (" (staged)" if staged else ""), " on a poor connection (%d ms, %d%% lost)" % [lag, loss] if lag > 0 else "", ", in windows" if visible_games else ""])
+	print("WRECKSMITH multiplayer, from the first click to the last: a host, a friend and a late friend play it out%s%s%s" % [(" (yard only)" if yard_only else (" (quick)" if quick else "")) + (" (staged)" if staged else ""), " on a poor connection (%d ms, %d%% lost)" % [lag, loss] if lag > 0 else "", ", in windows" if visible_games else ""])
 	print("")
 	started_at = Time.get_ticks_msec()
 	pids["host"] = _spawn("host", Vector2i(30, 40))
@@ -75,6 +78,8 @@ func _spawn(role: String, at: Vector2i) -> int:
 		a.append("--quick")
 	if staged:
 		a.append("--staged")
+	if yard_only:
+		a.append("--yard-only")
 	if lag > 0:
 		a.append_array(["--lag", str(lag), "--loss", str(loss)])
 	if windowed:
@@ -135,7 +140,7 @@ func _finish() -> void:
 	_show_new()
 	var out := PackedStringArray()
 	out.append("WRECKSMITH multiplayer: the end-to-end run")
-	out.append("%s, %s%s" % [Time.get_datetime_string_from_system(), ("quick" if quick else "everything") + (", staged" if staged else ""), " on a poor connection (%d ms, %d%% lost)" % [lag, loss] if lag > 0 else ""])
+	out.append("%s, %s%s" % [Time.get_datetime_string_from_system(), ("yard only" if yard_only else ("quick" if quick else "everything")) + (", staged" if staged else ""), " on a poor connection (%d ms, %d%% lost)" % [lag, loss] if lag > 0 else ""])
 	out.append("")
 	# By area: the part of an id before its first dot.
 	var areas: Array = []
@@ -161,11 +166,13 @@ func _finish() -> void:
 		var code := OS.get_process_exit_code(int(pids[role])) if int(pids[role]) > 0 else -1
 		exits.append("%s %d" % [role, code])
 	var crashed: Array = exits.filter(func(e): return not String(e).ends_with(" 0") and not String(e).ends_with(" 1"))
-	var missing := rows.is_empty() or not rows.any(func(r): return String(r[2]) == "campaign.guest_end" or String(r[2]) == "campaign.won")
+	var missing := not rows.any(func(r): return String(r[2]) in ["campaign.guest_end", "campaign.won"])
+	if yard_only:
+		missing = ["yard.roster", "late.residents", "late.guest_saw"].any(func(id): return not rows.any(func(r): return r[2] == id))
 	var ok := failed == 0 and not rows.is_empty() and crashed.is_empty() and not missing
 	out.append("%d checks, %d failed. Games ended: %s" % [rows.size(), failed, ", ".join(exits)])
 	if missing and failed == 0:
-		out.append("The run did not reach the end (the campaign room): see the games' logs in %s" % ProjectSettings.globalize_path("user://e2e"))
+		out.append("The run did not reach its last check, see the games' logs in %s" % ProjectSettings.globalize_path("user://e2e"))
 	out.append("RESULT: %s" % ("EVERYTHING PASSED" if ok else "SOMETHING FAILED"))
 	var text := "\n".join(out)
 	print("")

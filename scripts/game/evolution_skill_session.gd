@@ -271,6 +271,12 @@ func _apply(raw: Dictionary, op: String, data: Dictionary) -> Dictionary:
 func maybe_show() -> void:
 	if not active() or not menu.in_yard() or menu.visible:
 		return
+	# Do not consume an offer behind the loading screen. A guest can also
+	# receive the same prompt through profile sync during assembly.
+	if menu.match_.hold:
+		if not menu.match_.released.is_connected(maybe_show):
+			menu.match_.released.connect(maybe_show, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+		return
 	if Net.active() and not Net.is_host() and _sync_key != "%d/%d" % [run(), revision()]:
 		return
 	var current := profile()

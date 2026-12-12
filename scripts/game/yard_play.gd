@@ -36,24 +36,23 @@ func setup() -> void:
 	set_boards(board_texts(m.humans().size()))
 	scenery()
 
-## With a screen the dummies and the keepers are built apart, one after another, over the frames that
-## follow the yard's start (Match.stage_start), not all six before its first frame: a man is a fifth
-## of a second of work (twice that the first time a look is seen), and the six were a stop of a second
-## and more before anyone could move (the yard's start in the friends' game). The yard is up at once,
-## the dummies and the stall keepers come in one after another within the first seconds, and a
-## guest sees each as the host brings him in (Match._register).
+## Reserve these slots before the first staged friend can finish. A guest
+## joining a live yard receives the same residents as ordinary NPC spawns.
+static func resident_count() -> int:
+	var count := Yard.DUMMIES.size()
+	for station in Yard.stations().values():
+		if station.has("npc"):
+			count += 1
+	return count
+
+## Keep work spread across frames behind StartVeil. A slot is complete only
+## after the resident has its behaviour and collision layers.
 func _setup_staged() -> void:
 	set_boards(board_texts(m.humans().size()))
 	scenery()
-	# A room's start is held until everyone is in (Match.hold): the yard's own people are among them, counted now, before any frame has passed.
-	var people := Yard.DUMMIES.size()
-	for id in Yard.stations():
-		if not _keeper_spec(id).is_empty():
-			people += 1
-	m.hold_count(people)
-	while m.coming > 0 and is_instance_valid(m) and m.is_inside_tree():   # (the friends' men first: two men built in one frame are two chunks in it)
+	while is_instance_valid(m) and m.is_inside_tree() and not m.over and m.coming > 0:
 		await m.get_tree().process_frame
-	if not is_instance_valid(m) or not m.is_inside_tree():
+	if not is_instance_valid(m) or not m.is_inside_tree() or m.over:
 		return
 	for p in Yard.DUMMIES:
 		var e = await m.spawn_fighter_staged(_dummy_spec(p))

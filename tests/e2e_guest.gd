@@ -15,6 +15,7 @@ var menu: Node
 var role := "guest"
 var port := 17900
 var quick := false
+var yard_only := false
 var snaps := 0
 var my_name := "Brutus"
 var slot_a := 0                      # (the host's campaign he came into: the run his gladiator is kept under)
@@ -25,6 +26,7 @@ func _ready() -> void:
 		role = args[args.find("--role") + 1]
 	port = int(args[args.find("--port") + 1]) if args.has("--port") and args.size() > args.find("--port") + 1 else 17900
 	quick = args.has("--quick")
+	yard_only = args.has("--yard-only")
 	Match.screen_emulated = args.has("--staged")
 	my_name = "Cassia" if role == "late" else "Brutus"
 	k = Kit.new(role, self)
@@ -48,6 +50,8 @@ func _ready() -> void:
 		await _run_late()
 	else:
 		await _run_guest()
+	if yard_only:
+		await k.wait_line("host", "CUE", "end", 60.0)
 	print("E2E %s finished: %d ok, %d failed" % [role, k.passes, k.fails])
 	await k.pause(0.5)
 	get_tree().quit(1 if k.fails > 0 else 0)
@@ -90,6 +94,9 @@ func _run_guest() -> void:
 	k.check("join", joined, "he joins the host's room by address")
 	if not joined:
 		return
+	if yard_only:
+		await _steps([["lobby", _lobby], ["yard", _yard], ["late", _late_seen]])
+		return
 	var steps := [
 		["lobby", _lobby], ["yard", _yard], ["shop", _shop], ["stall", _stall], ["respawn", _respawn],
 		["ffa.start", _ffa_start], ["ffa.round2", _ffa_round2], ["ffa.end", _back_in_yard],
@@ -128,6 +135,7 @@ func _yard() -> void:
 	var go: bool = await k.until(func(): return m() != null and not m().hold, 30.0, "the host's go")
 	k.check("yard.go", go and (not Match.screen_emulated or String(m().hold_stats.get("why", "")) == "the host said go"), "the yard's start was held for him until the host said go", "hold %s" % [str(m().hold_stats) if m() != null else ""])
 	k.check("yard.purses", int(Save.data.coins) == 77 and menu.coins() == Save.UNLIMITED, "his campaign's purse is untouched, and money is no object here", "campaign %s" % str(Save.data.coins))
+	_yard_ready("yard.roster")
 	await k.shot("yard")
 
 func _shop() -> void:
@@ -290,12 +298,24 @@ func _run_late() -> void:
 	k.check("join", joined, "he joins the room late, by address")
 	if not joined:
 		return
+	if yard_only:
+		await _steps([["late", _late_in]])
+		return
 	await _steps([["late", _late_in], ["endless.start", _endless_start], ["endless.offer", _endless_offer], ["endless.done", _endless_done], ["endless.end", _back_in_yard3], ["kick", _removed]])
+
+func _yard_ready(key: String) -> void:
+	if not Match.screen_emulated:
+		return
+	var count := 0
+	if m() != null:
+		count = m().entities.filter(func(e): return e.kind == "npc" and is_instance_valid(e.f) and e.f.visible).size()
+	k.check(key, m() != null and m().me != null and not m().hold and count == YardPlay.resident_count() and m().guest_pending.is_empty(), "every yard resident is visible when play starts", str(count))
 
 func _late_in() -> void:
 	var ok: bool = await k.until(func(): return _yard_of(3), 40.0, "the yard")
 	var names: Array = m().humans().map(func(e): return String(e.f.display_name)) if m() != null else []
 	k.check("late.in", ok and names.has("Aulus") and names.has("Brutus") and names.has(my_name), "he walks into the yard that is already up and sees the other two", str(names))
+	_yard_ready("late.residents")
 	await k.shot("late")
 
 func _removed() -> void:

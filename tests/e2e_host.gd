@@ -15,6 +15,7 @@ var k: RefCounted
 var menu: Node
 var port := 17900
 var quick := false
+var yard_only := false
 var gid := 0                     # the guest's peer id
 var lid := 0                     # the late guest's
 
@@ -22,6 +23,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	port = int(args[args.find("--port") + 1]) if args.has("--port") and args.size() > args.find("--port") + 1 else 17900
 	quick = args.has("--quick")
+	yard_only = args.has("--yard-only")
 	Match.screen_emulated = args.has("--staged")
 	k = Kit.new("host", self)
 	Save.data["coins"] = 150            # (the campaign's purse: it must be 150 until the campaign room)
@@ -50,6 +52,9 @@ func _run() -> void:
 	if not await _lobby():
 		return
 	await _yard()
+	if yard_only:
+		await _late()
+		return
 	await _ffa()
 	await _teams()
 	if not quick:
@@ -150,11 +155,13 @@ func _yard() -> void:
 	# With a screen (or a game that builds as one does, `--staged`) the yard's start was held until the friend said he had built the men too, and began at his word: the men came in together.
 	var held_over: bool = await k.until(func(): return m() != null and not m().hold, 30.0, "the start's hold over")
 	var why := String(m().hold_stats.get("why", "")) if m() != null else ""
-	k.check("yard.held", held_over and (not Match.screen_emulated or (why == "everyone is ready" and int(m().hold_stats.get("men", 0)) >= 2)), "the yard's start waited for the friend to say he had built the men, and began at his word", "hold %s" % [str(m().hold_stats) if m() != null else ""])
+	k.check("yard.held", held_over and (not Match.screen_emulated or (why == "everyone is ready" and int(m().hold_stats.get("men", 0)) >= 2 + YardPlay.resident_count())), "the yard's start waited for the friend to say he had built the men, and began at his word", "hold %s" % [str(m().hold_stats) if m() != null else ""])
 	k.check("yard.campaign_untouched", int(Save.data.coins) == 150 and menu.coins() == Save.UNLIMITED, "the campaign's purse is untouched and money is no object here", "campaign %s" % str(Save.data.coins))
 	k.cue("yard")
 	await k.shot("yard")
 	k.check("yard.guest_saw", await k.wait_line("guest", "DONE", "yard", 40.0), "the friend sees the host in the same yard")
+	if yard_only:
+		return
 	# The friend buys an axe at the smith: it reaches the host, and he is armed with it.
 	k.cue("shop")
 	var armed: bool = await k.until(func():

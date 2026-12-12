@@ -517,9 +517,12 @@ func _setup(opts: Dictionary) -> void:
 			yard.scenery()              # (the board by the gate reads what the host sends: yard_next)
 		if bool(opts.get("hold", false)):
 			# The host holds his start for everyone (his "start" said so): this guest builds the men he is told of behind the veil and says when he has, then the host says "go".
-			hold = true
-			_hold_on()
-			get_tree().create_timer(HOLD_MOST_S).timeout.connect(_hold_timeout)
+			_begin_hold()
+		elif mode == "yard" and not headless and guest_staging():
+			# Joining a live yard has no room-wide ready/go exchange. Keep the
+			# veil on this peer only, until its own body and the roster are in.
+			_joining_yard = true
+			_begin_hold()
 		return
 	if Modes.handles(mode):
 		modes = Modes.new(self, mode)
@@ -551,6 +554,11 @@ func _setup(opts: Dictionary) -> void:
 			continue
 		var pe = spawn_fighter(pspec)
 		pe.inventory = Net.sanitize_kit(p.get("kit", {}))
+	# Reserve the residents before starting the peer queue. With a warm
+	# cache the last peer can finish in the same frame as the first.
+	if mode == "yard" and stage_start() and (not headless or _hold_wanted()):
+		_begin_hold()
+		hold_count(YardPlay.resident_count())
 	if friends_staged:
 		var on_peer := func(pe):
 			var id := int(pe.get("peer", -1))
@@ -967,7 +975,7 @@ func bring_in(specs: Array, on_in := Callable(), at_start := false) -> void:
 				on_in.call(e0)
 		return
 	# The start of a game in a room waits for everyone (see `hold`): the men of the start are counted, and the world does not begin until they are all in and every guest has built them too.
-	var held_start := at_start and _hold_wanted()
+	var held_start := at_start and (_hold_wanted() or (hold and mode == "yard"))
 	if at_start:
 		opening_foes = specs.filter(func(s): return s.get("team") == ENEMY_TEAM)
 	if held_start:
@@ -1017,8 +1025,8 @@ func bring_in(specs: Array, on_in := Callable(), at_start := false) -> void:
 ## on the screen and the fight on: the first man in could walk, the last came in four or five seconds after, and a guest saw it all later still. Now the world is held from the first frame
 ## (the physics asleep and nothing of the match asked, `_physics_process`), the menu's veil is on the screen (`StartVeil`), and the men are built a good share of every frame (the veil hides
 ## it and the picture is not drawn: `HOLD_BUILD_US`). When the host has every man in he says "assembled"; each guest says "ready" when he has built them all too; the host says "go": the veil
-## comes off and the fight begins for everyone at once. A guest who does not answer is waited for `HOLD_GUESTS_S`; a start not done in `HOLD_MOST_S` is begun as it stands. Only in a room, with
-## a screen (a game without one builds every man in the frame that asks and has nothing to wait for), and only for the men a start brings in (`bring_in`'s `at_start`).
+## comes off and the fight begins for everyone at once. A guest who does not answer is waited for `HOLD_GUESTS_S`; a start not done in `HOLD_MOST_S` is begun as it stands. A walkable yard also waits for its own residents,
+## even when playing alone. Guests joining a running yard catch up locally.
 signal released             # the hold is over: the game begins (the menu takes its veil off)
 var hold := false
 var hold_always := false    # (a test's: held as a room's host does, without a room)
@@ -1032,6 +1040,8 @@ var _held_calls: Array = [] # what the start would have said (its banner), said 
 var _hold_budget := 0
 var _assembled_seen := false   # (a guest's) the host has said every man is in
 var _ready_sent := false
+var _joining_yard := false
+var _was_3d_disabled := false
 const HOLD_BUILD_US := 30000
 const HOLD_GUESTS_S := 20.0
 const HOLD_MOST_S := 60.0
@@ -1059,6 +1069,7 @@ func _hold_on() -> void:
 	_hold_budget = Physique.budget_us
 	Physique.budget_us = HOLD_BUILD_US
 	if is_inside_tree():
+		_was_3d_disabled = get_viewport().disable_3d
 		get_viewport().disable_3d = true
 
 func _hold_off() -> void:
@@ -1066,7 +1077,7 @@ func _hold_off() -> void:
 	Net.sim_held = false
 	Physique.budget_us = _hold_budget
 	if is_inside_tree():
-		get_viewport().disable_3d = false
+		get_viewport().disable_3d = _was_3d_disabled
 
 func _hold_timeout() -> void:
 	_release("it took too long")
@@ -1093,7 +1104,7 @@ func _check_assembled() -> void:
 		return
 	_assembled = true
 	_hold_waiting = {}
-	if Net.active():
+	if role == "host" and Net.active():
 		for id in Net.peers:
 			_hold_waiting[int(id)] = true
 		Net.send_all("assembled", {})
@@ -1127,9 +1138,15 @@ func _release(why := "") -> void:
 
 ## A guest: the host has said every man is in; when this guest has built them he says so.
 func _guest_ready_check() -> void:
-	if _assembled_seen and not _ready_sent and guest_pending.is_empty() and not _guest_building:
+	if _guest_building or not guest_pending.is_empty():
+		return
+	if _assembled_seen and not _ready_sent:
 		_ready_sent = true
 		Net.send_host("ready", {})
+	if hold and _joining_yard and me != null and is_instance_valid(me.f):
+		var residents := entities.filter(func(e): return e.kind == "npc" and is_instance_valid(e.f))
+		if residents.size() >= YardPlay.resident_count():
+			_release("yard roster built")
 
 ## A staged training group reserves each bot's seed immediately after its
 ## equipment roll, before drawing the next partner's kit. Do not retain that
@@ -3340,7 +3357,8 @@ func guest_message(type: String, data) -> void:
 			_guest_ready_check()
 		"go":
 			# The host's word that the game begins (the veil comes off with it).
-			_release("the host said go")
+			if not _joining_yard:
+				_release("the host said go")
 		"gate_picks":
 			if yard:
 				yard.picks_seen = YardPlay.clean_picks(data)
@@ -6879,6 +6897,8 @@ func guest_spawn(spec: Dictionary) -> void:
 	var mine: bool = spec.kind == "remote" and int(spec.get("peer", -1)) == Net.my_id()
 	if mine or not guest_staging():
 		_guest_build(spec)
+		if _joining_yard and hold:
+			_guest_ready_check()
 		return
 	spec["_said"] = []
 	guest_pending[int(spec.id)] = spec
@@ -7006,6 +7026,8 @@ func _process(dt: float) -> void:
 
 var _net_warm_asked := false
 func _process_frame(dt: float) -> void:
+	if hold and mode == "yard":
+		return
 	# The rope shader of a net, made before the first net is thrown (Items.warm_net): where a line of sight a little below the middle of the view passes under the sand (in the view, and hidden by the sand).
 	if not _net_warm_asked and not headless and cam != null and items != null:
 		_net_warm_asked = true
