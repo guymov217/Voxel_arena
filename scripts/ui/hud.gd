@@ -1338,7 +1338,7 @@ func _place() -> void:
 			place_label.text = "THE FRIENDS' YARD" if friends_yard else "THE LUDUS YARD"
 			if campaign_rules_label.visible:
 				campaign_rules_label.text = Loc.t("Evolution" if m.party_rules else "Original rules")
-			var at := Yard.station_at(m.me.f.torso.global_position) if m.me and is_instance_valid(m.me.f) else ""
+			var at := m.yard.station_here(m.me.f.torso.global_position) if m.yard and m.me and is_instance_valid(m.me.f) else ""
 			place_sub.text = Loc.t(String(Yard.STATIONS[at].label)).to_upper() if at != "" else Loc.t("THE GATE OPENS THE ARENA'S FIGHTS" if friends_yard else "THE GATE LEADS TO THE ARENA")
 			if not friends_yard and m.yard and m.yard.boss_preview > 0 and at in ["", "gate"]:
 				var lead: Dictionary = Ladder.bout(m.yard.boss_preview).foes[0]

@@ -682,6 +682,10 @@ var hub := false                 # in the walkable yard, or coming back to it af
 func in_yard() -> bool:
 	return match_ != null and is_instance_valid(match_) and match_.mode == "yard"
 
+func refresh_trophy_wall() -> void:
+	if in_yard() and match_.yard:
+		match_.yard.refresh_trophy_wall()
+
 ## The Ludus yard: walk between the stations; G at one opens it over the yard.
 func enter_yard(banner_text := "") -> void:
 	hub = true

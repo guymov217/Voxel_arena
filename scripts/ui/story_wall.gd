@@ -44,18 +44,17 @@ static func latest_finishes(receipts: Dictionary) -> Dictionary:
 			selected[bout] = receipts[receipt]
 	return selected
 
-static func _personal_finishes() -> Dictionary:
+static func personal_finishes() -> Dictionary:
 	if Save.arena() or not Save.evolution_active(Save.coop()):
 		return {}
 	return latest_finishes(Skills.state(Save.get_value("evo_skills"), Save.evolution_run(Save.coop())).trophies)
 
-static func build(parent: Node, position: Vector3, trophies: Dictionary) -> Node3D:
+static func build(parent: Node, position: Vector3, trophies: Dictionary, finishes: Dictionary = personal_finishes()) -> Node3D:
 	var root := Node3D.new()
 	root.name = "TrophyWall"
 	parent.add_child(root)
 	root.position = position
 	var cubes := []
-	var finishes := _personal_finishes()
 	var wood := Color("44251c")
 	var bronze := Color("ab7146")
 	_block(cubes, Vector3(0, 1.05, 0), Vector3(4.28, 2.1, 0.15), wood)
@@ -235,9 +234,10 @@ static func show_wall(menu, v: VBoxContainer) -> void:
 		var updated := Story.personal()
 		updated.hidden = not updated.get("hidden", false)
 		Save.set_value(Story.PERSONAL, updated)
+		menu.refresh_trophy_wall()
 		menu.show_screen("trophies")))
 	var trophies: Dictionary = state.get("trophies", {})
-	var finishes := _personal_finishes()
+	var finishes := personal_finishes()
 	body.add_child(UIStyle.label(Loc.t("Boss trophies · %d / 16") % trophies.size(), 18, UIStyle.GOLD_LIGHT))
 	body.add_child(wall.grid)
 	for i in 16:

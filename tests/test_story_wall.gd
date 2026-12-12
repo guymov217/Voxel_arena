@@ -156,3 +156,95 @@ func test_saved_boss_finishes_change_emblems_without_changing_the_layout() -> vo
 	t.eq(first.find_child("Wins", true, false).text, "×100", "the cosmetic never changes the win count")
 	t.eq(grid.get_child_count(), 16, "the wall retains one cell per boss")
 	menu.match_ = null
+
+func _live_yard(menu) -> YardPlay:
+	var world: Match = menu.match_
+	world.party_rules = true
+	world.yard = YardPlay.new(world)
+	world.yard.refresh_trophy_wall()
+	return world.yard
+
+func test_nickname_changes_the_existing_yard_sign_immediately() -> void:
+	Save.new_rules(true)
+	fill_wall()
+	var menu = _menu()
+	var yard := _live_yard(menu)
+	var sign: Label3D = yard.signs[0]
+	var original := sign.text
+	var display := yard.m.get_node("TrophyWall")
+	menu.show_screen("trophies")
+	_press(menu, "Hide nickname")
+	t.eq(sign.text, Loc.t(String(Yard.TROPHY_WALL.label)), "3D sign loses the nickname before leaving the stall")
+	_press(menu, "Show nickname")
+	t.eq(sign.text, original, "nickname back on the same sign")
+	t.check(original.contains(Loc.t("Wall of the arena")), "earned nickname")
+	t.eq(yard.signs.size(), 1, "no duplicate signs")
+	t.eq(yard.m.get_node("TrophyWall"), display, "no mesh replacement for a name change")
+	menu.match_ = null
+
+func _finish_choice(run: int) -> Dictionary:
+	var profile := Skills.state({}, run)
+	for skill in Skills.SKILLS:
+		profile.ranks[skill] = 2
+	return Skills.award(profile, run, 100, 4, "cyclops", "a".repeat(32))
+
+func test_coach_finish_updates_the_existing_yard_before_closing() -> void:
+	Save.new_rules(true)
+	fill_wall()
+	Save.set_value("evo_skills", _finish_choice(Save.evolution_run()))
+	var menu = _menu()
+	var yard := _live_yard(menu)
+	var original := yard.m.get_node("TrophyWall")
+	menu.show_screen("evo_skills")
+	_press(menu, "Choose")
+	var updated := yard.m.get_node("TrophyWall")
+	t.check(original.is_queued_for_deletion() and updated != original, "display replaced immediately")
+	t.eq(yard._wall_finishes, {4: "bronze"}, "chosen finish on the correct boss")
+	t.eq(updated.find_children("*", "Label3D", true, false).size(), 16, "all counts retained")
+	yard.refresh_trophy_wall()
+	t.eq(yard.m.get_node("TrophyWall"), updated, "repeat notifications leave an unchanged wall alone")
+	await _settle()
+	t.eq(yard.m.find_children("*", "MultiMeshInstance3D", true, false).size(), 1, "one live trophy display")
+	menu.match_ = null
+
+func test_host_finish_reply_refreshes_a_guest_who_left_the_coach() -> void:
+	var menu = _menu()
+	var run := 204
+	Save.box_begin({}, "coop", run)
+	Save.accept_host_rules(true, run, 1)
+	fill_wall()
+	var yard := _live_yard(menu)
+	var profile := _finish_choice(run)
+	var earned := Skills.choose(profile, run, profile.pending[0].id, "silver")
+	var session = menu.evo_skill_session
+	menu.visible = false
+	session.receive({"op": "state", "run": run, "revision": 1,
+		"player": session.player_id(session._secret()), "state": earned}, 1)
+	t.eq(yard._wall_finishes, {4: "silver"}, "guest updates after the host reply")
+	t.check(not menu.visible, "the coach stays closed")
+	menu.match_ = null
+	Save.box_end()
+
+class YardVisitor:
+	var torso := Node3D.new()
+
+func test_wall_caption_agrees_with_the_station_despite_a_boss_preview() -> void:
+	var world := Match.new()
+	world.mode = "yard"
+	world.party_rules = true
+	world.yard = YardPlay.new(world)
+	world.yard.boss_preview = 4
+	add_child(world)
+	var visitor := YardVisitor.new()
+	world.add_child(visitor.torso)
+	visitor.torso.global_position = Yard.TROPHY_WALL.p
+	world.me = {"f": visitor}
+	var hud := Hud.new(world)
+	for key in ["place_label", "place_sub", "campaign_rules_label"]:
+		var label := Label.new()
+		hud.add_child(label)
+		hud.set(key, label)
+	hud._place()
+	t.eq(hud.place_sub.text, Loc.t(String(Yard.TROPHY_WALL.label)).to_upper(), "wall has priority over the next boss")
+	hud.free()
+	world.me = null

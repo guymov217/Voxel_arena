@@ -158,6 +158,8 @@ func request(op: String, data: Dictionary) -> void:
 	if not Save.commit_result():
 		menu.show_screen("evo_skills", Loc.t("Could not save. Check your storage and try again."))
 		return
+	if op == "choose" and Skills.FINISHES.has(data.get("id")):
+		menu.refresh_trophy_wall()
 	menu.show_screen("evo_skills")
 
 func _send(op: String, data: Dictionary) -> void:
@@ -206,6 +208,8 @@ func receive(packet, peer: int) -> void:
 				return
 			_sync_key = "%d/%d" % [run(), revision()]
 			if menu.in_yard():
+				# The player may have left the coach before the host replied.
+				menu.refresh_trophy_wall()
 				if menu.visible and menu.screen == "evo_skills":
 					menu.show_screen("evo_skills")
 				elif not menu.visible:

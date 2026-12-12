@@ -382,16 +382,41 @@ func _ring(p: Vector3, r: float, color: Color) -> MeshInstance3D:
 ## table. Each stands solid: nobody walks through the smith's hearth.
 const STATION_PROPS := {"smith": "smithy", "market": "market_stall", "board": "notice_board", "physician": "physician", "trainer": "notice_board"}
 
+const StoryWall := preload("res://scripts/ui/story_wall.gd")
+var _wall: Node3D
+var _wall_title: Label3D
+var _wall_trophies := {}
+var _wall_finishes := {}
+
+## A nickname only changes the sign. Replace the single display mesh when a
+## trophy or its finish changes, leaving all other yard scenery in place.
+func refresh_trophy_wall() -> void:
+	if not m.party_rules or m.headless:
+		return
+	var state := StoryWall.Story.personal()
+	var pos := Vector3(0, 0, -12.85)
+	var title := Loc.t(String(Yard.TROPHY_WALL.label))
+	if state.has("nickname") and not state.get("hidden", false):
+		title += " · " + Loc.t(String(state.nickname))
+	if not is_instance_valid(_wall_title):
+		_wall_title = _label(pos + Vector3.UP * 2.45, title)
+	else:
+		_wall_title.text = title
+	var trophies: Dictionary = state.get("trophies", {})
+	var finishes := StoryWall.personal_finishes()
+	if is_instance_valid(_wall):
+		if trophies == _wall_trophies and finishes == _wall_finishes:
+			return
+		_wall.queue_free()
+		m.remove_child(_wall)
+	_wall = StoryWall.build(m, pos, trophies, finishes)
+	_wall_trophies = trophies
+	_wall_finishes = finishes
+
 func _dress_stations() -> void:
 	for id in STATION_PROPS:
 		if id == "board" and m.party_rules:
-			var state := preload("res://scripts/game/campaign_story.gd").personal()
-			var pos := Vector3(0, 0, -12.85)
-			preload("res://scripts/ui/story_wall.gd").build(m, pos, state.get("trophies", {}))
-			var title := Loc.t(String(Yard.TROPHY_WALL.label))
-			if state.has("nickname") and not state.get("hidden", false):
-				title += " · " + Loc.t(String(state.nickname))
-			_label(pos + Vector3.UP * 2.45, title)
+			refresh_trophy_wall()
 			continue
 		var sp: Vector3 = Yard.STATIONS[id].p
 		var out := Vector3(sp.x, 0, sp.z).normalized()
@@ -422,7 +447,7 @@ func _sign(p: Vector3, text: String) -> void:
 	post.global_position = Vector3(p.x, (p.y - 0.2) * 0.5, p.z)
 	_label(p, text)
 
-func _label(p: Vector3, text: String) -> void:
+func _label(p: Vector3, text: String) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
 	l.font = UIStyle.serif(2)
@@ -435,6 +460,7 @@ func _label(p: Vector3, text: String) -> void:
 	m.add_child(l)
 	l.global_position = p
 	signs.append(l)
+	return l
 
 func _board(p: Vector3) -> void:
 	var root := Node3D.new()
