@@ -6,6 +6,7 @@ case "${1:-}" in
 		cat <<'HELP'
 Usage: sh tools/net_map_check.sh [arena]
 Environment: GODOT, NET_PORT (17777), NET_LAG (0 ms), NET_LOSS (0%), NET_MAP_RECOVER (0).
+NET_MAP_EVOLUTION=1 selects Evolution rules even on a classic map.
 NET_MAP_RECOVER=1 drops the initial guest after the map changes and reuses the reserved seat.
 The arena defaults to ruined_temple. NET_MAP_LOG_DIR selects the output folder.
 NET_MAP_PLAIN=1 runs the local fixture without DTLS for handshake troubleshooting.

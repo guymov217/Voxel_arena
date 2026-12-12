@@ -10,6 +10,7 @@ var reconnect_ok := false
 func _ready() -> void:
 	var port := int(OS.get_environment("NET_PORT")) if OS.get_environment("NET_PORT") != "" else 17777
 	var map := OS.get_environment("NET_MAP") if OS.get_environment("NET_MAP") != "" else "temple"
+	var use_evolution := ArenaMap.is_evolution(map) or OS.get_environment("NET_MAP_EVOLUTION") == "1"
 	var recovering := OS.get_environment("NET_MAP_RECOVER") == "1"
 	Net.dtls = OS.get_environment("NET_MAP_PLAIN") != "1"
 	print("HOST listen ", await Net.host_enet(port))
@@ -27,10 +28,10 @@ func _ready() -> void:
 		peers.append({"id": id, "name": Net.peers[id].name, "loadout": {"main": "gladius"}})
 	var sky := ArenaMap.sky_of(map)
 	var bout_id := "map-probe/" + map
-	Net.send_all("start", {"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "arena": map, "sky": sky, "result_id": bout_id})
+	Net.send_all("start", {"mode": "campaign", "stage": 1, "coop": true, "evolution": use_evolution, "arena": map, "sky": sky, "result_id": bout_id})
 	m = Match.new()
 	add_child(m)
-	m.setup({"mode": "campaign", "stage": 1, "coop": true, "evolution": ArenaMap.is_evolution(map), "role": "host", "headless": true, "autopilot": true, "peers": peers, "seed": 9, "arena": map, "sky": sky, "props": true, "result_id": bout_id})
+	m.setup({"mode": "campaign", "stage": 1, "coop": true, "evolution": use_evolution, "role": "host", "headless": true, "autopilot": true, "peers": peers, "seed": 9, "arena": map, "sky": sky, "props": true, "result_id": bout_id})
 	if recovering:
 		Net.peer_seat_lost.connect(m.reserve_bout_peer)
 		Net.peer_left.connect(m.drop_peer)

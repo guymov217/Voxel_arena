@@ -133,6 +133,26 @@ func test_what_the_host_breaks_breaks_on_the_guest() -> void:
 		late.queue_free()
 		await _steps(4)
 
+func test_classic_court_rejoin_preserves_partial_damage_without_a_destruction() -> void:
+	for map in ["temple", "hippodrome"]:
+		var host := _host(map, {"evolution": true})
+		var late := _guest(map)
+		var prop := ArenaMap.breakable(host.arena, 1)
+		var copy := ArenaMap.breakable(late.arena, 1)
+		prop.struck(prop.global_position, 12.0, Vector3.RIGHT)
+		var packet = bytes_to_var(var_to_bytes(host._classic_prop_snapshot()))
+		t.check(packet.gone.is_empty() and packet.hurt.size() == 1, map + " partially damaged only")
+		late.guest_message("mapb_all", {"map": "elsewhere", "hurt": [[1, 1.0]]})
+		t.eq(copy.hp, copy.hp_max, "unrelated map ignored")
+		late.guest_message("mapb_all", packet)
+		t.check(copy.hp < copy.hp_max and is_equal_approx(copy.hp, prop.hp), "original remaining integrity")
+		late.guest_message("mapb_all", {"map": map, "hurt": [[1, -1], [1, NAN], [1, INF], [1, "5"], [], [1, copy.hp_max]]})
+		t.check(is_equal_approx(copy.hp, prop.hp), "bad or stale rows cannot destroy or repair")
+		host.let_go()
+		host.queue_free()
+		late.queue_free()
+		await _steps(3)
+
 func test_the_traps_clocks_are_the_hosts() -> void:
 	# The Race: a guest whose start was later, or who came in the middle, has the host's clock from the next snapshot.
 	var h := _host("hippodrome")

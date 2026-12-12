@@ -672,7 +672,33 @@ func _guest_prop(data) -> void:
 	var dir := Vector3(float(data[5]), float(data[6]), float(data[7])).limit_length(1.0)
 	b.told(at, clampf(float(data[4]), 0.0, PROP_J_MAX), dir, data[8] is bool and data[8])
 
+# The original courts have no sectional terrain. Restore partial integrity
+# without replaying old impacts, sounds or debris on a reconnecting client.
+func _classic_prop_snapshot() -> Dictionary:
+	var hurt := []
+	for pid in ArenaMap.breakables_of(arena).size():
+		var prop := ArenaMap.breakable(arena, pid)
+		if prop != null and prop.hp < prop.hp_max:
+			hurt.append([pid, prop.hp])
+	return {"map": _map_id, "gone": props_gone.duplicate(), "hurt": hurt}
+
 func _guest_props_gone(data) -> void:
+	if data is Dictionary and _evolution_terrain == null:
+		if not ArenaMap.MAPS.has(_map_id) or data.get("map") != _map_id:
+			return
+		if data.get("hurt") is Array:
+			for pair in data.hurt.slice(0, 256):
+				if not pair is Array or pair.size() != 2 or not pair[0] is int:
+					continue
+				if not (pair[1] is float or pair[1] is int):
+					continue
+				var hp := float(pair[1])
+				var prop := ArenaMap.breakable(arena, pair[0])
+				if prop != null and is_finite(hp) and hp > 0.0:
+					prop.hp = minf(prop.hp, hp)
+		data = data.get("gone", [])
+		if not data is Array:
+			return
 	if data is Dictionary:
 		if _evolution_terrain == null or data.get("map") != _map_id:
 			return
@@ -1312,8 +1338,10 @@ func _send_world_to(id: int, resuming := false) -> void:
 			Net.send_to(id, "spawn", spawn)
 	if _evolution_terrain != null:
 		Net.send_to(id, "mapb_all", {"map": _map_id, "sections": _evolution_sections.values(), "terrain": _evolution_terrain.packet()})
-	elif not props_gone.is_empty():
-		Net.send_to(id, "mapb_all", props_gone)
+	elif ArenaMap.MAPS.has(_map_id):
+		var state := _classic_prop_snapshot()
+		if not state.hurt.is_empty() or not state.gone.is_empty():
+			Net.send_to(id, "mapb_all", state)
 	for w in loose_ids.values():
 		if is_instance_valid(w) and w.holder == null and w.design.get("prop") is String and not w.design.get("broken", false):
 			var loose := _loose_spawn_record(w)
