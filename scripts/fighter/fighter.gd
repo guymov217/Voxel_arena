@@ -44,12 +44,17 @@ const CARRY_REACH := 2.08
 const CARRY_REACH_FREE := 1.5   # kg*m: what weight times length a weapon may have and ask nothing more (a gladius is 1.34, an axe 1.77, a longsword 3.9, a greatsword 6.8, a war hammer 7.4)
 const BLEED_RATE := 0.6
 const CLOT_K := 0.06
+const GIANT_BOSS_FLOW := 0.68
 ## The blood a body loses in a step to the bleeding on it (`bleed`, the wounds, arteries and stumps
 ## added up): a bigger body has more blood to lose and a cut flows as its own size, so a body twice
 ## a man's loses it half as fast from the same wound, but never none. (It went with the square of the
 ## size, and with the artery's own flow cut by the size on top of it: a lion boss lost 4 blood in
 ## 160 s of cuts and a giant next to none, and none of them could bleed to death; user.)
 func blood_lost(bleed: float, dt: float) -> float:
+	# Slow the drain, not the carving or clotting. Talos still loses his
+	# ichor at the full rate once his plug is out.
+	if boss and not player and giant_foe() and not plug_out:
+		bleed *= GIANT_BOSS_FLOW
 	return bleed * BLEED_RATE * float(mods.bleed) / S * dt
 ## A giant (not a beast) stands on what would fell a man: legs as worked as GIANT_STAND_LEGS of their two, and his blood
 ## down to GIANT_STAND_BLOOD (a man's 14). He bled down to 14 in under a minute of a greatsword's cuts, 3% of his body gone,
@@ -162,11 +167,17 @@ var kneel_t := 0.0
 var rise_stall := 0.0   # how long the rise has been over and he is not up (held by something: RISE_STALL)
 var tilt_t := 0.0
 var stood_at := -99.0
+# Allow time for the body to right itself after the rise animation. The
+# standing part of this window is always limited to half a second.
+const GIANT_RISE_GRACE := 3.5
+const GIANT_STAND_GRACE := 0.5
+var _giant_rise_until := -1.0
 ## When something from outside last shook him (a blow, a shove, a blast). A man on his feet goes
 ## over by tipping only for such a cause: his own stoop to a low guard, the weight of what he
 ## holds, or a foot caught on what lies in the way never throws him (user: never, whatever lies
 ## in his way or however low he takes his blade). He rights himself instead.
 var jolt_t := -99.0
+var _giant_jolt := false
 const JOLT_GRACE := 1.2
 ## The most a man's trunk bends forward of its own (a stoop to a low guard, a crouch, a lunge),
 ## well short of where he would tip over: lower than that he bends his knees (user: reaching low
@@ -2984,7 +2995,7 @@ func _wrench(dt: float) -> void:
 			pull = maxf(pull, clampf((float(arm_strain[two_off()]) - 0.05 * S) / (0.22 * S), 0.0, 1.5)) * 1.5
 		pull *= float(mods.strength) * (0.45 + 0.55 * minf(1.0, stamina / 60.0)) * (1.0 if state == "stand" else 0.4)
 		wrench_t[side] += pull * dt
-		stamina = maxf(0.0, stamina - pull * dt * 5.0)
+		spend_breath(pull * dt * 5.0)
 		if wrench_t[side] >= float(w.stuck.get("need", 0.5)):
 			wrench_t[side] = 0.0
 			var at := w.stuck_point()
@@ -3423,7 +3434,7 @@ func throw_weapon(side: String, target = null, power := 0.8, dir = null) -> Weap
 		w.angular_velocity = sd * -spin
 	w.thrower = self
 	w.thrown_t = 3.0
-	stamina = maxf(0.0, stamina - (6.0 + 8.0 * power) * (0.6 + 0.15 * minf(6.0, w.mass)))
+	spend_breath((6.0 + 8.0 * power) * (0.6 + 0.15 * minf(6.0, w.mass)))
 	return w
 
 # ---------- Function of limbs ----------
@@ -3598,6 +3609,7 @@ func _land_hard(speed: float) -> void:
 	var J := (speed - 4.5) * 3.2 * sqrt(S)
 	if J < 3.0:
 		return
+	var by_giant := giant_hit_from(thrown_by) if thrown_t > 0.0 else _recent_giant_jolt()
 	var targets := []
 	if state == "stand" or state == "rising":
 		for n in ["shinL", "shinR"]:
@@ -3614,11 +3626,11 @@ func _land_hard(speed: float) -> void:
 	for q in targets:
 		var at: Vector3 = q.global_position - Vector3(0, q.half_ext.y * 0.9, 0)
 		# (The blow is driven down into the sand, which holds him: the hurt without a bounce.)
-		var res: Dictionary = apply_hit(q, {"impulse": J / targets.size(), "type": "blunt", "hardness": 0.8, "sharpness": 0.0, "point": at, "dir": Vector3.DOWN, "heavy": 0.2, "crush": minf(0.08, 0.002 * J)})
+		var res: Dictionary = apply_hit(q, {"impulse": J / targets.size(), "type": "blunt", "hardness": 0.8, "sharpness": 0.0, "point": at, "dir": Vector3.DOWN, "heavy": 0.2, "crush": minf(0.08, 0.002 * J), "by_giant": by_giant})
 		if Combat.current:
 			Combat.current.hit.emit({"kind": "hit", "p": at, "dir": Vector3.DOWN, "J": J / targets.size(), "type": "blunt", "char": self, "part": q, "attacker": null, "res": res, "killed": not alive, "fall": true})
 	if J > 14.0 and state == "stand":
-		fall(1.2, true)
+		knock_down(1.2, true, by_giant)
 
 ## Out cold: on the sand with the head too far gone (bled white or rung senseless) to ever get
 ## up again. Alive, but beaten: the bout is over for him.
@@ -4743,6 +4755,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	concussion = maxf(maxf(float(mods.drunk), brain_floor), concussion - dt * (0.05 if state == "stand" else 0.16))
 	if enraged:
 		concussion = minf(concussion, 0.45)
+	elif concussion >= 0.85 and _recent_giant_jolt() and (_recovering_from_fall() or (state == "down" and down_timer <= dt and not limp)):
+		# Resolve this hit's temporary stun now. Otherwise the old hit can
+		# knock him down again when the grace expires, with no new contact.
+		concussion = maxf(maxf(float(mods.drunk), brain_floor), 0.84)
 	if live and (blood <= 0.0 or head.hp <= 0.0 or head.severed or torso.hp <= 0.0 or _head_ruined()):
 		die("decap" if head.severed else ("bleed" if blood <= 0.0 else "wounds"))
 		live = false
@@ -4758,8 +4774,12 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	# roll, his limb was wrenched off the teeth.)
 	var jolted := time - jolt_t < JOLT_GRACE or stagger > 0.25 or grabbed_by != null or torso.linear_velocity.length() > 5.0 or (has_meta("rolled_by") and is_instance_valid(get_meta("rolled_by"))) or (has_meta("beast_hold") and is_instance_valid(get_meta("beast_hold")))
 	var tipped := tilt_t > (0.45 if fresh else 0.2) or (tilt > 1.5 and (not fresh or tilt_t > 0.25))
-	if state == "stand" and ((tipped and (jolted or tilt_t > 2.5)) or not can_stand()):
-		fall(1.8 if can_stand() else 99.0, true)
+	if state == "stand":
+		if not can_stand():
+			fall(99.0, true)
+		elif tipped and (jolted or tilt_t > 2.5):
+			var by_giant := giant_hit_from(grabbed_by) if is_instance_valid(grabbed_by) else _recent_giant_jolt()
+			knock_down(1.8, true, by_giant)
 	if state == "down":
 		down_timer -= dt
 		# Felled for a cause (too rung, too drained, the legs gone) he lies "until further
@@ -4770,6 +4790,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			state = "rising"
 			rise_t = 0.0
 			rise_q0 = null
+			if player and S < GIANT_OVER:
+				_giant_rise_until = time + GIANT_RISE_GRACE
 			_legs_touch_ground(false)
 	# On his knees of his own will (he has given himself up): from his feet down into the middle of a rise, and held there while it is asked of him.
 	var kneel_ask: bool = live and bool(inp.get("kneel", false))
@@ -4793,6 +4815,8 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		if rise_q0 == null:
 			rise_q0 = t_rot
 		if rise_t >= 1.0 and tilt < 0.5:
+			if _recovering_from_fall():
+				_giant_rise_until = time + GIANT_STAND_GRACE
 			set_standing(true)
 			rise_stall = 0.0
 		elif rise_t >= 1.0:
@@ -5044,11 +5068,11 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		torso.apply_central_impulse(Vector3(ix.x, 0, ix.y))
 		if sprint:
 			stamina_use += 10.0 * dt
-		if inp.get("jump", false) and stamina > 15.0:
+		if inp.get("jump", false) and stamina > breath_cost(15.0):
 			# (A man's jump: at 5 it went up a metre and more and hung there; at 3.8 it barely left the
 			# sand, user.)
 			torso.apply_central_impulse(Vector3(0, total_mass * JUMP_V * maxf(0.3, leg_avg), 0))
-			stamina -= 15.0
+			spend_breath(15.0)
 			jump_t = 0.9
 	# Down but alive: drag yourself along on your arms, slowly, slower still the worse you are.
 	crawling = false
@@ -5184,7 +5208,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	# to it: the knee is not up yet; nor does one begun later in the kick (a breath got back as it goes out). The man himself is not driven by it: only the foot is.)
 	if kick_wind != 2 and kick_timer > 0.0 and stomp_at == null and punt_at == null:
 		kick_key = bool(inp.get("kickHold", false))
-		var holding: bool = kick_key and standing and stamina >= PUSH_COST and not leg_broken("R") and not leg_broken("L")
+		var holding: bool = kick_key and standing and stamina >= breath_cost(PUSH_COST) and not leg_broken("R") and not leg_broken("L")
 		if kick_wind == 0 and holding and kick_timer <= KICK_TIME - PUSH_AT and kick_timer > KICK_TIME - PUSH_AT - 0.05:
 			kick_wind = 1
 		if kick_wind == 1:
@@ -5196,7 +5220,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 				if holding:
 					kick_push = 1.0
 					kick_e0 = KICK_TIME - kick_timer
-					stamina -= PUSH_COST
+					spend_breath(PUSH_COST)
 	elif kick_timer <= 0.0 and (kick_wind != 0 or kick_hold > 0.0 or kick_push > 0.0):
 		kick_wind = 0
 		kick_hold = 0.0
@@ -5205,7 +5229,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	# (Not on a broken leg, nor standing on one: it is no use at all, user.) A colossus's `stamp` kicks
 	# only with a man under the foot there and then, a `punt` low through the man's middle.
 	var stamp_in: bool = inp.get("stamp", false) and bool(mods.get("colossus", false))
-	if (inp.get("kick", false) or stamp_in) and kick_timer <= 0.0 and stamina > 12.0 and standing and not leg_broken("R") and not leg_broken("L"):
+	if (inp.get("kick", false) or stamp_in) and kick_timer <= 0.0 and stamina > breath_cost(12.0) and standing and not leg_broken("R") and not leg_broken("L"):
 		var pn = inp.get("punt")
 		var colossal_punt: bool = pn is Vector3 and bool(mods.get("colossus", false))
 		var spot = null if colossal_punt else _stomp_spot(yaw_q)
@@ -5216,7 +5240,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			kick_hold = 0.0
 			kick_push = 0.0
 			kick_landed = false
-			stamina -= 12.0
+			spend_breath(12.0)
 			stomp_at = spot
 			punt_at = pn if colossal_punt else null
 	var move_amt: float = minf(1.0, h_speed / 2.5)
@@ -5410,8 +5434,9 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	regen *= (0.35 + 0.65 * torso.function()) * float(mods.get("wind", 1.0))   # (wind: the trainer's)
 	# Torn lungs draw breath slower and fill no further than they still can.
 	var lungs_now := lungs()   # (once for the breath that comes back and for the most there can be: breath_cap's own line)
-	stamina = clampf(stamina - stamina_use + regen * heavy * (0.35 + 0.65 * lungs_now) * dt, 0.0,
-			maxf(stamina - stamina_use, 100.0 * (0.3 + 0.7 * lungs_now) * (1.0 - 0.06 * mini(5, ribs_broken)) * float(mods.get("wind", 1.0))))
+	var reserve := breath_reserve()
+	stamina = clampf(stamina - stamina_use + regen * heavy * (0.35 + 0.65 * lungs_now) * dt, reserve,
+			maxf(maxf(reserve, stamina - stamina_use), 100.0 * (0.3 + 0.7 * lungs_now) * (1.0 - 0.06 * mini(5, ribs_broken)) * float(mods.get("wind", 1.0))))
 
 ## Every joint drawn whole (drawing only): a block of the limb's own thickness and colour sits
 ## on the joint's pivot, hidden inside the two parts while the limb is straight, and filling
@@ -6963,10 +6988,10 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	var jab_in: bool = inp.get("jabR" if side == "R" else "jabL", false)
 	if jab_in and jab_t[side] > 0.0 and 1.0 - float(jab_t[side]) / float(jab_len[side]) >= JAB_BACK:
 		jab_next[side] = true
-	if not w and (jab_in or jab_next[side]) and jab_t[side] <= 0.0 and state == "stand" and stamina > 4.0:
+	if not w and (jab_in or jab_next[side]) and jab_t[side] <= 0.0 and state == "stand" and stamina > breath_cost(4.0):
 		jab_len[side] = JAB_TIME * (CRUSH_SLOW if inp.get("crush", false) else 1.0)
 		jab_t[side] = float(jab_len[side])
-		stamina -= 5.0
+		spend_breath(5.0, -INF)
 		jab_next[side] = false
 	elif jab_t[side] <= 0.0 or w:
 		jab_next[side] = false
@@ -9425,6 +9450,33 @@ func _lie_to_face(t_rot: Quaternion, dt: float) -> void:
 func daze(t: float) -> void:
 	daze_t = maxf(daze_t, t)
 
+func giant_hit_from(attacker) -> bool:
+	if not player or S >= GIANT_OVER or not is_instance_valid(attacker) or not (attacker is Fighter) or attacker is Beast:
+		return false
+	return attacker.is_bot and attacker.team != team and attacker.S > S * GIANT_OVER
+
+func note_jolt(by_giant := false) -> void:
+	jolt_t = time
+	_giant_jolt = by_giant
+
+func _recent_giant_jolt() -> bool:
+	return _giant_jolt and time - jolt_t < JOLT_GRACE
+
+func _recovering_from_fall() -> bool:
+	if time >= _giant_rise_until or limp:
+		return false
+	return (state == "rising" and not kneeling) or (state == "stand" and time - stood_at < GIANT_STAND_GRACE)
+
+## Repeated giant blows still hurt. A healthy player gets one chance to recover without the same foe resetting the fall.
+func knock_down(duration: float, force := false, by_giant := false) -> bool:
+	if by_giant:
+		if state == "down":
+			return false
+		if _recovering_from_fall():
+			return false
+	fall(duration, force)
+	return state == "down"
+
 static var trace_falls := false   # (probes: who put him down)
 var fall_stack := []
 func fall(duration: float, force := false) -> void:
@@ -9633,14 +9685,15 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	if untouchable:
 		res.blocked = true
 		return res
+	var by_giant := bool(hit.get("by_giant", false))
 	if stone_n > 0 and part.stone and not part.severed:
 		# Stone takes no wound: it rings and chips, and it breaks (Stone.hit): a limb snaps off with no blood and crumbles on the sand, a statue
 		# breaks to pieces like one of marble, and the man in it is dead.
 		if float(hit.get("impulse", 0.0)) > 2.0:
-			jolt_t = time
+			note_jolt(by_giant)
 		return Stone.hit(self, part, hit, res)
 	if float(hit.get("impulse", 0.0)) > 2.0:
-		jolt_t = time   # (a blow, a bite, a blast, a fall: a cause to go over by)
+		note_jolt(by_giant)
 	if _shield_takes(hit):
 		res.blocked = true
 		return res
@@ -9971,7 +10024,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			_bruise_organs(part, lp, ld, J)
 			_break_trunk_bones(part, lp, J, heavy, res)
 		if part == torso and lp.y < 0.0 and J > 8.0 and not detached:
-			stamina = maxf(0.0, stamina - J * 0.6)
+			spend_breath(J * 0.6)
 			res.winded = true
 		# A giant's bones are as much thicker as he is bigger: what breaks a man's thigh only
 		# bruises his.
@@ -10125,12 +10178,14 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	if part.prosthetic != "":
 		part.bleed = bleed_before
 		dmg *= 0.5
-	# A point (an arrow, a bolt, a thrust) goes into a giant as it goes into a man: flesh is
-	# flesh, and its size soaks it only a little (thirty arrows left the titan at 88%: user).
-	var soak := pow(S, 0.5 if type == "point" else 1.5) * float(mods.toughness)
+	# A held point on a giant now uses the same size law as an edge. Keep its
+	# wound channel, and keep the old penetration of bolts and thrown points.
+	var held: bool = not hit.get("thrown", false) and ((hit.get("weapon", false) and hit.has("hand")) or float(hit.get("thrust", 0.0)) > 0.0)
+	var melee_point := type == "point" and held and not player and giant_foe()
+	var soak := pow(S, 0.5 if type == "point" and not melee_point else 1.5) * float(mods.toughness)
 	dmg *= part.mult / soak * (0.75 if part == torso or part == head else 1.0)
 	if boss:
-		dmg *= 0.6
+		dmg *= 0.4 if melee_point and part == torso else 0.6
 	# What one blow of a held edge or crushing weapon can do at the most is the share of its ceiling that the hand's effort gives (the owner: "the moment a player takes the greatsword the campaign is too
 	# easy: he swings it fast and strong, and every monster dies at once", "the fix must hold for every weapon"): the ceilings below are reached by any heavy or long weapon at 6 m/s of the hand, where a
 	# gladius needs 9 to 12 (a Big Lion's head dies in 8 blows of a greatsword, a longsword or an executioner's axe from 7 m/s, in 17 of a gladius at 6 and 11 at 7). The hand's speed over EFFORT_FULL
@@ -10173,9 +10228,9 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	pain = minf(1.0, pain + dmg / 70.0)
 	var steady: bool = bool(mods.get("unstoppable", false)) and blood > 40.0
 	if concussion > 0.85 and state == "stand" and not steady:
-		fall(3.0)
+		knock_down(3.0, false, by_giant)
 	if stagger > 0.95 and J >= 22.0 * maxf(1.0, S * 0.8) * float(mods.get("footing", 1.0)) and state == "stand" and not steady:
-		fall(1.5 / float(mods.get("footing", 1.0)))
+		knock_down(1.5 / float(mods.get("footing", 1.0)), false, by_giant)
 	if remove.is_empty() and not detached and J > 3.0:
 		var bruise := type == "blunt"
 		part.wound(lp, (minf(0.13, 0.05 + J * 0.003) if bruise else V * 1.6) * S, "bruise" if bruise else "blood")
@@ -10269,6 +10324,11 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 			torso.bleed = minf(torso.bleed, torso_bleed0 + BLEED_BLOW + POINT_ORGAN_BLEED)
 		if not part.severed and part.integrity < (HEAD_DEATH if part == head else 0.4):
 			part.hp = 0.0
+	# Scale only the fresh wound by the weapon's size relative to the boss.
+	# Arteries, a stump, a torn heart and an open belly keep their own flow.
+	if held and boss and not player and giant_foe() and not detached and not part.severed and part.bleed > bleed_before:
+		if not organs_hit.has(Anatomy.HEART) and not res.get("spilled", false):
+			part.bleed = lerpf(bleed_before, part.bleed, minf(1.0, wsz / S))
 	# One knock rings the head and may floor him, all it does at once (the blow, the crater, the
 	# brain shaken) together; it takes another before the first has cleared, or a skull already
 	# cracked, to leave him senseless (CONC_PER_BLOW).
@@ -11353,7 +11413,29 @@ func _read_cord() -> void:
 
 ## The top of his breath: torn lungs fill no further.
 func breath_cap() -> float:
-	return 100.0 * (0.3 + 0.7 * lungs()) * (1.0 - 0.06 * mini(5, ribs_broken)) * float(mods.get("wind", 1.0))
+	return maxf(breath_reserve(), 100.0 * (0.3 + 0.7 * lungs()) * (1.0 - 0.06 * mini(5, ribs_broken)) * float(mods.get("wind", 1.0)))
+
+const GIANT_BLOW_RESERVE := 20.0
+
+## Giant foes hold their breath for one more attack. The larger lungs make fixed exertions
+## take a smaller share of their wind, while the stamina bar and injury cap keep their scale.
+func breath_reserve() -> float:
+	return GIANT_BLOW_RESERVE if not player and giant_foe() else 0.0
+
+func breath_cost(amount: float) -> float:
+	return amount / S if breath_reserve() > 0.0 else amount
+
+func spend_breath(amount: float, minimum := 0.0) -> void:
+	var reserve := breath_reserve()
+	stamina = maxf(reserve if reserve > 0.0 else minimum, stamina - breath_cost(amount))
+
+func shove_breath_cost() -> float:
+	return 8.0 if breath_reserve() > 0.0 else 10.0
+
+## A shove is a spacing tool. A giant needs extra wind beyond the next blow to use one.
+func can_spare_shove_breath() -> bool:
+	var reserve := breath_reserve()
+	return stamina >= breath_cost(shove_breath_cost()) + reserve + (10.0 if reserve > 0.0 else 0.0)
 
 ## A blast's shock through the trunk or the skull (Throwables.blast): every organ in it is
 ## bruised a little, the lungs worst (they burst), the brain rung like a bell.
@@ -11501,7 +11583,7 @@ func _check_belly(res: Dictionary) -> void:
 	_organ_lost(torso, flat)
 	torso.bleed += 3.0
 	pain = 1.0
-	stamina = maxf(0.0, stamina - 30.0)
+	spend_breath(30.0)
 	stagger = minf(1.0, stagger + 0.5)
 	res.spilled = true
 	var at := torso.global_transform * (centre + lout * torso.vf * torso.part_scale * 2.0)

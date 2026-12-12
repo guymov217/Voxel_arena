@@ -1093,7 +1093,8 @@ func _blow(g: Dictionary) -> Dictionary:
 	var dealt = cool.get(dealt_key)
 	if is_weapon and typ == "point" and thrust_k > 0.3 and dealt != null and time - float(dealt[0]) < 0.32:
 		prior = float(dealt[1])
-	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "punch": punch, "speed": speed, "hand": hand_v})
+	var by_giant: bool = vic_char.giant_hit_from(attacker)
+	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "punch": punch, "speed": speed, "hand": hand_v, "by_giant": by_giant})
 	if is_weapon and typ == "point" and thrust_k > 0.3:
 		cool[dealt_key] = [float(dealt[0]) if prior > 0.0 else time, prior + float(res.get("dmg", 0.0))]
 	# Skidding off a plate: the blade goes on along it, not into it (its push into the plate
@@ -1147,7 +1148,7 @@ func _blow(g: Dictionary) -> Dictionary:
 				vic_char.torso.apply_central_impulse((flat.normalized() * 22.0 + Vector3.UP * 2.0) * minf(k, 2.0) * vic_char.MS)
 			vic_char.stagger = minf(1.0, vic_char.stagger + 0.22 * k * (1.4 if vic == vic_char.head else 1.0))
 			vic_char.daze(0.18 + 0.2 * minf(k, 1.5))
-			vic_char.jolt_t = vic_char.time
+			vic_char.note_jolt(by_giant)
 	if kick and not vic.severed and vic_char.get("torso"):
 		var m := 260.0 if att.fighter.mods.get("superKick", false) else minf(55.0 + PUSH_SHOVE * kpush, J * (3.0 + 2.5 * kpush))
 		var sdir := Vector3(dir.x, 0.0, dir.z)
@@ -1168,7 +1169,7 @@ func _blow(g: Dictionary) -> Dictionary:
 			for side in vic_char.feet:
 				if vic_char.feet[side]:
 					vic_char.feet[side].swing = true
-			vic_char.jolt_t = vic_char.time
+			vic_char.note_jolt(by_giant)
 		# It rocks him a little, the same however hard it lands: kicks one after another do not
 		# pile up into a fall the way they did. (A push kick sends him reeling.)
 		vic_char.stagger = minf(1.0, minf(vic_char.stagger, stag0 + 0.06) + 0.04 + 0.5 * kpush)
@@ -1189,8 +1190,8 @@ func _blow(g: Dictionary) -> Dictionary:
 			vic_char.set_meta("sweep_roll", now)
 		res.sweep = sweep   # (the chance this kick had of it: what the blow's own record says it was)
 		if (vic.def.get("leg", false) or kpush > 0.0) and vic_char.state == "stand" and not rolled and randf() < sweep:
-			vic_char.fall(1.2)
-			res.tripped = true
+			if vic_char.knock_down(1.2, false, by_giant) or not by_giant:
+				res.tripped = true
 	var chip := {}
 	if is_weapon and not g.box.is_empty():
 		# What the blade met: armour, bone, or only flesh (soft: it hardly tires the metal).

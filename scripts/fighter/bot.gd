@@ -878,7 +878,9 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 	# held still, and swung only once there: user).
 	var step_in: bool = w != null and not big and keep_away == null and c.state == "stand" and dist < reach * (1.4 if style == "spear" else 1.7) and dist > reach * 0.9
 	var judge := reach * (1.15 + 0.35 * (1.0 - skill))   # (a novice misjudges his length and swings short)
-	var ready: bool = (dist < (judge if not big else swing_reach) or step_in or (rage and (dist < reach * 1.8 or air_t <= 0.0))) and c.stamina > (8.0 if rage else (20.0 + 15.0 * skill))
+	var reserve := c.breath_reserve()
+	var attack_breath := c.stamina >= reserve if reserve > 0.0 else c.stamina > (8.0 if rage else (20.0 + 15.0 * skill))
+	var ready: bool = (dist < (judge if not big else swing_reach) or step_in or (rage and (dist < reach * 1.8 or air_t <= 0.0))) and attack_breath
 	if colossal and not rage:
 		ready = false   # (his blows are the colossus's own, _colossus: no swing of a bare fist like a weapon's)
 	if state == "approach" or state == "guard":
@@ -1040,7 +1042,7 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			if key >= attack.size():
 				# Two blades string their blows together, hand after hand, more than one does.
 				var flurry: bool = dual() and not desperate and c.stamina > 30.0 and rng.randf() < (0.25 + 0.4 * diff) * (1.0 - wary)
-				if flurry or (rage and c.stamina > 15.0 and rng.randf() < 0.85) or (diff > 0.5 and not desperate and rng.randf() < ((diff - 0.4) * 0.7 + float(p.get("combo", 0.0))) * (1.0 - wary) and c.stamina > 50.0):
+				if flurry or (rage and c.stamina > maxf(15.0, reserve + 8.0) and rng.randf() < 0.85) or (diff > 0.5 and not desperate and rng.randf() < ((diff - 0.4) * 0.7 + float(p.get("combo", 0.0))) * (1.0 - wary) and c.stamina > 50.0):
 					attack = _giant_pick() if big else _stab_for(_pick_styled())
 					key = 0
 					feint_to = []
@@ -1058,14 +1060,14 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 					think = (1.75 - 1.25 * diff) * ((0.35 + 0.7 * rng.randf()) if brisk else (0.5 + rng.randf())) * float(p.get("think", 1.0)) * (1.0 + 0.6 * wary)
 	# Bare-handed: jab when in reach.
 	# Close in: a shove now and then, more when the other man is off balance or tired.
-	if dist < 0.9 * S + 0.4 and c.state == "stand" and state != "attack" and rng.randf() < dt * diff * float(p.get("shove", 1.0)) * (3.0 if rage else (4.0 if style == "spear" else 1.0)) * (0.25 + (0.9 if float(target.get("stagger")) > 0.4 or float(target.get("stamina")) < 35.0 else 0.0)):
+	if dist < 0.9 * S + 0.4 and c.state == "stand" and state != "attack" and (reserve <= 0.0 or c.can_spare_shove_breath()) and rng.randf() < dt * diff * float(p.get("shove", 1.0)) * (3.0 if rage else (4.0 if style == "spear" else 1.0)) * (0.25 + (0.9 if float(target.get("stagger")) > 0.4 or float(target.get("stamina")) < 35.0 else 0.0)):
 		inp.shove = true
 	# A giant with a man in against him, under the swing of his weapon, puts him off with a shove, a blow or no (a man as near as
 	# that has nothing to fear of the weapon: a Minotaur swung at a man pressed to his belly for fifteen seconds and never touched
 	# him, the owner's #137, "that they have an answer to everything").
 	# (Not the colossus: his crush, punt and stamp are his answer to a man that near, and a shove cut his fist off before it fell.)
 	var close_answers: bool = S >= GIANT_STAMP_S and not bool(c.mods.get("colossus", false))
-	if close_answers and c.state == "stand" and String(target.get("state")) == "stand" and dist < GIANT_SHOVE_IN * S and c.stamina > 40.0 \
+	if close_answers and c.state == "stand" and String(target.get("state")) == "stand" and dist < GIANT_SHOVE_IN * S and (c.can_spare_shove_breath() if reserve > 0.0 else c.stamina > 40.0) \
 			and rng.randf() < dt * GIANT_SHOVE_RATE * (0.6 + 0.6 * diff):
 		inp.shove = true
 	# (Or a kick: it shoves him off as well, and may take his legs from under him: a man down is under his foot.)
@@ -1168,12 +1170,13 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 	boulder_t -= dt
 	if cmove == "" and boulder_t <= 0.0 and dist > BOULDER_FROM * S and dist < BOULDER_RANGE and c.stamina > 30.0:
 		inp.ability = {"type": "boulder", "target": target}
-		c.stamina -= 12.0
+		c.spend_breath(12.0)
 		boulder_t = rng.randf_range(BOULDER_EVERY.x, BOULDER_EVERY.y)
 		return
 	if cmove == "":
 		cmove_t = 0.0
-		if think > 0.0 or c.stamina < 25.0:
+		var reserve := c.breath_reserve()
+		if think > 0.0 or c.stamina < (reserve if reserve > 0.0 else 25.0):
 			return
 		var opts := {}
 		if foe_down:
