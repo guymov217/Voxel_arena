@@ -1024,7 +1024,8 @@ func test_the_armour_bench_camera_is_worked_like_the_forge() -> void:
 	var a = load("res://scripts/ui/armour_forge.gd").new()
 	add_child(a)
 	a.open(Armory.design_piece("forearms", "iron", 0.0, 1.0, false, false, ""), "forearms", func(_d): pass)
-	a.vp.size = Vector2i(800, 600)   # (headless, nothing lays the bench out)
+	# With stretch enabled the container owns the viewport size, even headless.
+	(a.vp.get_parent() as SubViewportContainer).custom_minimum_size = Vector2(800, 600)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await get_tree().physics_frame

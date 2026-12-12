@@ -19,6 +19,41 @@ func _steps(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
 
+## Drive the viewport instead of calling the callback. A card can be present
+## under the right title but inaccessible from the keyboard, or charge twice.
+func _accept(c: Control, pad := false) -> void:
+	var view := c.get_viewport()
+	c.grab_focus()
+	t.check(c.has_focus(), "the chosen control takes focus: " + str(c.get_meta("key", c.name)))
+	var e: InputEvent
+	if pad:
+		var joy := InputEventJoypadButton.new()
+		joy.button_index = JOY_BUTTON_A
+		joy.pressed = true
+		e = joy
+	else:
+		var key := InputEventKey.new()
+		key.keycode = KEY_ENTER
+		key.physical_keycode = KEY_ENTER
+		key.pressed = true
+		e = key
+	t.check(e.is_action_pressed("ui_accept"), "Enter or pad A accepts in the menus")
+	view.push_input(e, true)
+	e.set("pressed", false)
+	view.push_input(e, true)
+	await _steps(5)
+
+func _key(menu: Control, key: String) -> Control:
+	for c in menu.panel.find_children("*", "Control", true, false):
+		if c.is_visible_in_tree() and c.get_meta("key", "") == key:
+			return c
+	return null
+
+func _enter(menu: Control, key: String) -> void:
+	var c := _key(menu, key)
+	if t.check(c != null and not (c is BaseButton and c.disabled), "active control: " + key):
+		await _accept(c)
+
 ## A menu with a yard in name only: what the screens ask is whether he is in it (the way out they
 ## show), and that is all.
 func _menu() -> Array:
@@ -131,8 +166,14 @@ func test_the_physician_treats_and_is_paid() -> void:
 	t.check(Body.sanitize(menu.body()).missing.has("shinR"), "and nothing is done")
 	# Paid: the peg is fitted, the purse is lighter, the table is drawn again without it.
 	Save.set_value("coins", 1000)
-	ps._treat("peg:shinR", int(peg.price))
-	await _steps(5)
+	await _enter(menu, "tab:supplies")
+	t.check(ps.stock.is_visible_in_tree() and not ps.injuries.is_visible_in_tree(), "the supplies tab is usable after an injury")
+	await _enter(menu, "tab:injuries")
+	t.check(ps.injuries.is_visible_in_tree() and not ps.stock.is_visible_in_tree(), "the injuries tab is usable again")
+	if ps.sel != "lost:shinR":
+		await _enter(menu, "row:lost:shinR")
+	t.eq(menu.coins(), 1000, "looking at the injury did not buy treatment")
+	await _enter(menu, "treatment:peg:shinR")
 	t.eq(menu.coins(), 1000 - int(peg.price), "the peg leg is paid for")
 	var b := Body.sanitize(menu.body())
 	t.check(b.prosthetics.get("shinR", "") == "peg" and not b.missing.has("shinR"), "and fitted")
@@ -141,8 +182,7 @@ func test_the_physician_treats_and_is_paid() -> void:
 	# The one button sees to what is left of the bones and the wounds.
 	var all: Dictionary = Body.offers(menu.body(), 4).filter(func(o): return String(o.id) == "heal:all")[0]
 	var coins1: int = menu.coins()
-	ps._treat("heal:all", int(all.price))
-	await _steps(5)
+	await _enter(menu, "treatment:heal:all")
 	t.eq(menu.coins(), coins1 - int(all.price), "treating everything is paid for once")
 	b = Body.sanitize(menu.body())
 	t.check(b.fractures.is_empty() and b.fresh.is_empty(), "every bone set and every fresh wound stitched")
@@ -237,13 +277,13 @@ func test_the_trainer_teaches_a_session_for_its_price() -> void:
 	var ts: TrainerScreen = _screen(menu, TrainerScreen)
 	t.check(ts != null, "the trainer's table is there")
 	var price := Training.price({}, "vis")
-	var train: Button = null
-	for b in menu.find_children("*", "Button", true, false):
-		if String(b.text) == Loc.t("Train · %d denarii") % price and train == null:
-			train = b
-	t.check(train != null and not train.disabled, "a session of strength is on offer at %d" % price)
-	if train:
-		train.pressed.emit()
+	for id in Training.ORDER:
+		await _enter(menu, "ability:" + id)
+		var session := _key(menu, "train:" + id) as Button
+		t.check(session != null and not session.disabled and session.text == Loc.t("Train · %d denarii") % Training.price({}, id), "price and action for " + id)
+		t.eq(menu.coins(), 1000, "inspecting " + id + " costs nothing")
+	await _enter(menu, "ability:vis")
+	await _enter(menu, "train:vis")
 	await _steps(3)
 	t.eq(menu.coins(), 1000 - price, "paid for once")
 	t.eq(int(menu.training_stats().get("vis", 0)), Training.step("vis"), "and taught: strength up one session")
@@ -270,7 +310,10 @@ func test_the_smith_mends_a_weapon_and_the_armour_rack_sells_and_takes_back() ->
 			mend = c
 	t.check(mend != null and bool(mend.get_meta("ok")), "the smith offers to mend it")
 	if mend:
-		mend.get_meta("cb").call()
+		await _accept(mend)
+		t.eq(menu.coins(), 1000, "previewing a job is free")
+		t.eq(Arms.repair_cost(menu.arms(), "R"), rc, "preview leaves the sword untouched")
+		await _enter(menu, "smith_commit")
 		var sm: SmithScreen = _screen(menu, SmithScreen)
 		var guard := 0
 		while sm != null and is_instance_valid(sm) and sm.busy and guard < 600:
@@ -667,19 +710,14 @@ func test_a_ware_is_picked_with_enter_and_the_focus_stays_with_it() -> void:
 	await _steps(30)
 	var ms: MarketScreen = _screen(menu, MarketScreen)
 	var tile: Control = null
-	for n in ms.find_children("*", "PanelContainer", true, false):
+	for n in ms.find_children("*", "Control", true, false):
 		if n.has_meta("key") and String(n.get_meta("key")).begins_with("tile:") and String(n.get_meta("key")) != "tile:" + ms.sel:
 			tile = n
 			break
 	t.check(tile != null, "there is another ware to pick")
 	if tile != null:
 		var id := String(tile.get_meta("key")).substr(5)
-		tile.grab_focus()
-		t.check(tile.has_focus(), "the card takes the focus")
-		var ev := InputEventKey.new()
-		ev.keycode = KEY_ENTER
-		ev.pressed = true
-		tile.gui_input.emit(ev)
+		await _accept(tile)
 		await _steps(8)
 		t.eq(ms.sel, id, "Enter picks the ware")
 		var f := menu.get_viewport().gui_get_focus_owner()
@@ -702,8 +740,15 @@ func test_buying_with_the_keys_keeps_the_focus() -> void:
 	var ms: MarketScreen = _screen(menu, MarketScreen)
 	t.check(ms.buy_btn != null and not ms.buy_btn.disabled, "there is a ware to buy")
 	if ms.buy_btn != null:
-		ms.buy_btn.grab_focus()
-		ms.buy_btn.pressed.emit()
+		var id := ms.sel
+		var price := ms._cost(id)
+		await _enter(menu, "plus")
+		t.eq(ms.qty, 2, "increase the quantity")
+		await _enter(menu, "minus")
+		t.eq(ms.qty, 1, "decrease the quantity")
+		await _accept(ms.buy_btn)
+		t.eq(menu.coins(), 900 - price, "Enter buys the selected item once")
+		t.eq(int(menu.kit().get(id, 0)), 1, "one item reaches the bag")
 		await _steps(10)
 		var f := menu.get_viewport().gui_get_focus_owner()
 		t.check(f != null and ms.is_ancestor_of(f), "after the purchase the keys are still in the stall (%s)" % [f])
@@ -755,18 +800,14 @@ func test_the_pads_a_picks_a_card_and_presses_a_button() -> void:
 	await _steps(30)
 	var ms: MarketScreen = _screen(menu, MarketScreen)
 	var tile: Control = null
-	for n in ms.find_children("*", "PanelContainer", true, false):
+	for n in ms.find_children("*", "Control", true, false):
 		if n.has_meta("key") and String(n.get_meta("key")).begins_with("tile:") and String(n.get_meta("key")) != "tile:" + ms.sel:
 			tile = n
 			break
-	var a := InputEventJoypadButton.new()
-	a.button_index = JOY_BUTTON_A
-	a.pressed = true
-	t.check(a.is_action_pressed("ui_accept"), "the pad's A is an accept in the menus")
+	t.check(tile != null, "the pad can reach another ware")
 	if tile != null:
 		var id := String(tile.get_meta("key")).substr(5)
-		tile.grab_focus()
-		tile.gui_input.emit(a)
+		await _accept(tile, true)
 		await _steps(8)
 		t.eq(ms.sel, id, "A picks the ware")
 	StationKit.keys_on = false

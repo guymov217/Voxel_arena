@@ -22,6 +22,7 @@ var tool := "build"
 var hand_pick := ""         # Move hand: "main"/"off" picked with its button (a click puts it there)
 var mirror := true          # left and right alike (across the blade's flat)
 var mirror_z := false        # front and back alike (across its edge)
+var material_list_open := false
 const ERASE_EVERY := 0.18    # a held right button takes a block off no faster than this (s)
 var mode := "cards"
 var base_key := ""
@@ -210,12 +211,8 @@ func _build_ui() -> void:
 	layout.build(self)
 	tool_bar = PanelContainer.new()
 	tool_bar.theme = _compact_theme()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color("140e0bec")
-	st.border_color = Color(UIStyle.GOLD, 0.46)
-	st.border_width_bottom = 1
-	st.set_content_margin_all(6.0)
-	tool_bar.add_theme_stylebox_override("panel", st)
+	tool_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tool_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(tool_bar)
 	# Flow containers report their wrapped height only after sorting.
 	tool_bar.minimum_size_changed.connect(layout.reflow)
@@ -517,6 +514,8 @@ static func room_side_hidden(side: String, lp: Vector3) -> bool:
 	return false
 
 func _show_mode(m: String) -> void:
+	if library != null:
+		library.leave()
 	if mode != m:
 		layout.scroll.scroll_vertical = 0
 		_twists_open = false
@@ -545,6 +544,8 @@ func _show_mode(m: String) -> void:
 		_toolbar_ui()
 	layout.refresh()
 	_update_texts()
+	if m == "gallery" and library != null:
+		library.enter()
 
 ## The guided lesson (ForgeLesson): its card over the foot of the view, one thing to do at a
 ## time, Next on a page to read, and a way out of it.
@@ -588,15 +589,18 @@ func start_lesson() -> void:
 	row.add_child(lesson_bits.skip)
 	row.add_child(lesson_bits.next)
 	v.add_child(row)
-	lesson_card.minimum_size_changed.connect(layout.place_lesson)
+	lesson_card.minimum_size_changed.connect(layout.reflow)
 	_lesson_show()
-	layout.place_lesson()
+	layout.reflow()
 
 func _end_lesson() -> void:
 	if lesson_card:
 		lesson_card.queue_free()
 	lesson_card = null
 	lesson = null
+	lesson_key = ""
+	layout.reflow()
+	_show_marks()
 
 func _lesson_show() -> void:
 	if lesson == null or lesson_card == null:
@@ -606,6 +610,11 @@ func _lesson_show() -> void:
 	if key == lesson_key:
 		return
 	lesson_key = key
+	if lesson.step().get("id") == "swing" and not lv.ok:
+		layout.show_details(true)
+		layout.info.ensure_control_visible.call_deferred(layout.details.get_node("ForgeSwing"))
+	elif lesson.step().get("id") == "save" and not lv.ok:
+		layout.show_details(false)
 	lesson_bits.step.text = Loc.t("FORGE LESSON · STEP %d OF %d") % [mini(int(lv.step) + 1, int(lv.total)), int(lv.total)]
 	lesson_bits.title.text = Loc.t(String(lv.title))
 	lesson_bits.title.add_theme_color_override("font_color", Color(0.6, 0.95, 0.5) if lv.ok else UIStyle.GOLD_LIGHT)
@@ -645,8 +654,8 @@ func _try_row() -> VBoxContainer:
 	fb.button_pressed = dummy_fights
 	fb.toggled.connect(func(x): dummy_fights = x)
 	row.add_child(fb)
-	row.add_child(UIStyle.button("Try it in the arena", func():
-		var d := _design_now()
+	row.add_child(UIStyle.button("Try in the arena", func():
+		var d := _preview_design()
 		if not ForgeLib.compute_stats(d).hasGrip:
 			cost_label.text = "It needs somewhere to be held: build a Grip block, or Move hand"
 			return
@@ -913,10 +922,8 @@ func _jobs_now() -> Array:
 	return cells.values().map(func(c): return String(c[1]))
 
 func _voxels_ui() -> void:
-	# 1. What the next blocks do: a big choice of four.
-	mode_box.add_child(UIStyle.label("1 · WHAT THE BLOCK DOES", 13, UIStyle.BRONZE))
-	var jr := GridContainer.new()
-	jr.columns = 2
+	mode_box.add_child(layout.heading("BLOCK FUNCTION"))
+	var jr := HFlowContainer.new()
 	jr.add_theme_constant_override("h_separation", 6)
 	for jp in JOB_PICK:
 		var key: String = jp[0]
@@ -929,19 +936,97 @@ func _voxels_ui() -> void:
 			if tool == "erase":
 				tool = "build"
 			_show_mode("voxels"))
-		b.icon = _job_icon(key)
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.expand_icon = false
-		b.tooltip_text = JOB_USE[key]
+		b.tooltip_text = "%s   [%d]" % [Loc.t(JOB_USE[key]), JOBS.find(key) + 1]
+		layout.choice(b)
 		b.toggle_mode = true
 		b.button_pressed = job == key
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.custom_minimum_size.y = 42
 		jr.add_child(b)
 	mode_box.add_child(jr)
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = float(design.get("sharpness", 0.8))
+	sl.custom_minimum_size = Vector2(120, 18)
+	var sr := VBoxContainer.new()
+	var line := HBoxContainer.new()
+	sr.add_child(line)
+	# Not wrapped: in a row a wrapping label is squeezed to one letter a line.
+	var sl_l := UIStyle.label("Sharpness", 14, UIStyle.MUTED)
+	sl_l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sl_l.custom_minimum_size = Vector2(90, 0)
+	sl_l.add_theme_font_size_override("font_size", 22)
+	line.add_child(sl_l)
+	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sr.add_child(sl)
+	# What the honing costs, by the block, at the sharpness set (Cut and Stab blocks only).
+	var sl_v := UIStyle.label(_sharp_note(sl.value), 13, UIStyle.GOLD)
+	sl_v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sl_v.add_theme_font_size_override("font_size", 21 if free_build else 15)
+	sl_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sl_v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	line.add_child(sl_v)
+	line.name = "SharpLine"
+	sl_v.name = "SharpNote"
+	var tip := Loc.t("Sharpness: how easily the Cut and Stab blocks get into flesh and how deep they wound. Crush and Hold blocks have no edge: it does nothing for them and they cost no honing.\nHoning each Cut or Stab block costs, by the sharpness set:\n%s") % "\n".join([0.25, 0.5, 0.75, 1.0].map(func(k): return Loc.t("  %d%%: %.1f denarii a block") % [roundi(k * 100.0), Arms.sharp_cost("edge", k)]))
+	for c in [sl_l, sl, sl_v]:
+		c.tooltip_text = tip
+		c.mouse_filter = Control.MOUSE_FILTER_STOP
+	sl.value_changed.connect(func(x):
+		design.sharpness = x
+		_update_texts())
+	sr.set_meta("sharp_row", true)
+	mode_box.add_child(sr)
+	# With nothing on it to hone, the slider has nothing to do: a note says so instead.
+	var no_edge := UIStyle.label("Sharpness: only for Cut and Stab blocks (none on it yet)", 13, UIStyle.MUTED)
+	no_edge.set_meta("sharp_none", true)
+	mode_box.add_child(no_edge)
+	# How it is held, and where: one hand or two, and each hand put on its block with a click
+	# (the gold ring is the main hand, the bronze one the other).
+	var held := HFlowContainer.new()
+	held.add_theme_constant_override("separation", 4)
+	mode_box.add_child(layout.heading("HANDLING"))
+	var two_now: bool = design.get("twoHanded", false)
+	for hk in [[false, "One hand"], [true, "Two hands"]]:
+		var want: bool = hk[0]
+		var hb := UIStyle.button(hk[1], func():
+			if bool(design.get("twoHanded", false)) == want:
+				return
+			if want:
+				var two_d := _design_now()
+				two_d.twoHanded = true
+				if ForgeLib.two_hand_points(two_d) == null:
+					cost_label.text = "The grip is too short for two hands: two fists need a grip of 5 blocks or more"
+					return
+			design.twoHanded = want
+			hand_pick = "main" if not want and hand_pick == "off" else hand_pick
+			_rebuild()
+			_update_texts()
+			_show_mode("voxels"))
+		layout.choice(hb)
+		hb.toggle_mode = true
+		hb.button_pressed = two_now == want
+		hb.tooltip_text = "Swung in both hands: slower to start, much more behind each blow" if want else "In one hand: quick, the other hand free for a shield"
+		held.add_child(hb)
+	mode_box.add_child(held)
+	var opts := HBoxContainer.new()
+	var thr := CheckBox.new()
+	thr.text = "Throwable"
+	thr.add_theme_font_size_override("font_size", 22)
+	thr.button_pressed = design.get("throwable", false)
+	thr.toggled.connect(func(x):
+		design.throwable = x
+		_update_texts())
+	opts.add_child(thr)
+	mode_box.add_child(opts)
+	mode_box.add_child(HSeparator.new())
 	# 2. What they are made of: swatches by kind, the price on each.
-	mode_box.add_child(UIStyle.label("2 · MATERIAL", 13, UIStyle.BRONZE))
+	var list_button := layout._link("All materials", func(): pass, "chev")
+	list_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	list_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	list_button.toggle_mode = true
+	list_button.button_pressed = material_list_open
+	mode_box.add_child(list_button)
 	var mg := GridContainer.new()
 	mg.columns = 2
 	mg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -984,80 +1069,18 @@ func _voxels_ui() -> void:
 	md.tooltip_text = material_text(mat)
 	md.mouse_filter = Control.MOUSE_FILTER_PASS
 	mode_box.add_child(md)
-	# How it is held, and where: one hand or two, and each hand put on its block with a click
-	# (the gold ring is the main hand, the bronze one the other).
-	var held := HFlowContainer.new()
-	held.add_theme_constant_override("separation", 4)
-	var hl := UIStyle.label("Held in", 14, UIStyle.MUTED)
-	hl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	held.add_child(hl)
-	var two_now: bool = design.get("twoHanded", false)
-	for hk in [[false, "One hand"], [true, "Two hands"]]:
-		var want: bool = hk[0]
-		var hb := UIStyle.button(hk[1], func():
-			if bool(design.get("twoHanded", false)) == want:
-				return
-			if want:
-				var two_d := _design_now()
-				two_d.twoHanded = true
-				if ForgeLib.two_hand_points(two_d) == null:
-					cost_label.text = "The grip is too short for two hands: two fists need a grip of 5 blocks or more"
-					return
-			design.twoHanded = want
-			hand_pick = "main" if not want and hand_pick == "off" else hand_pick
-			_rebuild()
-			_update_texts()
-			_show_mode("voxels"))
-		hb.toggle_mode = true
-		hb.button_pressed = two_now == want
-		hb.tooltip_text = "Swung in both hands: slower to start, much more behind each blow" if want else "In one hand: quick, the other hand free for a shield"
-		held.add_child(hb)
-	mode_box.add_child(held)
-	var opts := HBoxContainer.new()
-	var thr := CheckBox.new()
-	thr.text = "Throwable"
-	thr.button_pressed = design.get("throwable", false)
-	thr.toggled.connect(func(x):
-		design.throwable = x
-		_update_texts())
-	opts.add_child(thr)
-	mode_box.add_child(opts)
-	var sl := HSlider.new()
-	sl.min_value = 0.0
-	sl.max_value = 1.0
-	sl.step = 0.05
-	sl.value = float(design.get("sharpness", 0.8))
-	sl.custom_minimum_size = Vector2(120, 18)
-	var sr := VBoxContainer.new()
-	# Not wrapped: in a row a wrapping label is squeezed to one letter a line.
-	var sl_l := UIStyle.label("Sharpness", 14, UIStyle.MUTED)
-	sl_l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	sl_l.custom_minimum_size = Vector2(90, 0)
-	sr.add_child(sl_l)
-	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sr.add_child(sl)
-	# What the honing costs, by the block, at the sharpness set (Cut and Stab blocks only).
-	var sl_v := UIStyle.label(_sharp_note(sl.value), 13, UIStyle.GOLD)
-	sl_v.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sr.add_child(sl_v)
-	var tip := Loc.t("Sharpness: how easily the Cut and Stab blocks get into flesh and how deep they wound. Crush and Hold blocks have no edge: it does nothing for them and they cost no honing.\nHoning each Cut or Stab block costs, by the sharpness set:\n%s") % "\n".join([0.25, 0.5, 0.75, 1.0].map(func(k): return Loc.t("  %d%%: %.1f denarii a block") % [roundi(k * 100.0), Arms.sharp_cost("edge", k)]))
-	for c in [sl_l, sl, sl_v]:
-		c.tooltip_text = tip
-		c.mouse_filter = Control.MOUSE_FILTER_STOP
-	sl.value_changed.connect(func(x):
-		design.sharpness = x
-		_update_texts())
-	sr.set_meta("sharp_row", true)
-	sl_v.set_meta("sharp_note", true)
-	mode_box.add_child(sr)
-	# With nothing on it to hone, the slider has nothing to do: a note says so instead.
-	var no_edge := UIStyle.label("Sharpness: only for Cut and Stab blocks (none on it yet)", 13, UIStyle.MUTED)
-	no_edge.set_meta("sharp_none", true)
-	mode_box.add_child(no_edge)
 	var cl := UIStyle.label("", 13, UIStyle.MUTED)
 	cl.set_meta("checklist", true)
 	cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mode_box.add_child(cl)
+	# The entire palette is already visible below the model. Open the
+	# named groups and the detailed material values only on request.
+	for part in [mg, md, cl]:
+		part.visible = material_list_open
+	list_button.toggled.connect(func(opened: bool):
+		material_list_open = opened
+		for part in [mg, md, cl]:
+			part.visible = opened)
 
 ## The tools over the view (shaping by hand only): what a click does, Mirror, and the fix-ups.
 func _toolbar_ui() -> void:
@@ -1067,14 +1090,15 @@ func _toolbar_ui() -> void:
 	tool_bar.visible = mode == "voxels"
 	if mode != "voxels":
 		return
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 4)
+	# Keep history, the tool palette and contextual commands under one
+	# controller so a tool change replaces the whole set atomically.
+	var rows := Control.new()
+	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tool_bar.add_child(rows)
-	# One row: the tools, the mirror, the way back and what is asked for seldom (user: far too many buttons). What belongs to one tool only,
-	# the pick's or the two hands', comes in a row of its own under it while that tool is in hand, and not before.
-	var trow := HFlowContainer.new()
-	trow.alignment = FlowContainer.ALIGNMENT_CENTER
-	trow.add_theme_constant_override("separation", 4)
+	var main := Control.new()
+	main.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_child(main)
+	var grid: GridContainer = layout.palette(main)
 	for td in TOOLS:
 		var key: String = td[0]
 		var b := UIStyle.button(td[1], func():
@@ -1087,24 +1111,15 @@ func _toolbar_ui() -> void:
 		b.toggle_mode = true
 		b.button_pressed = tool == key
 		b.tooltip_text = td[2]
-		trow.add_child(b)
-	trow.add_child(VSeparator.new())
-	trow.add_child(_mirror_menu())
-	trow.add_child(VSeparator.new())
-	# (Two drawn arrows, not the words: the words are long in some languages, and every editor's Undo and Redo are these.)
-	undo_button = _icon_button("undo", _undo)
-	undo_button.tooltip_text = "Take back the last change  [Ctrl+Z]"
-	redo_button = _icon_button("redo", _redo)
-	redo_button.tooltip_text = "Put back what was taken back  [Ctrl+Y]"
-	trow.add_child(undo_button)
-	trow.add_child(redo_button)
+		layout.add_tool(grid, b, ["B", "X", "L", "H", "V"][TOOLS.find(td)])
+	layout.add_tool(grid, _more_menu(), "+")
+	layout.history(main, _mirror_menu())
 	_history_buttons()
-	trow.add_child(_more_menu())
-	rows.add_child(trow)
 	var under := _tool_row()
 	if under != null:
 		rows.add_child(under)
 	layout.reflow()
+	_show_marks()
 
 ## Both mirrors in one pull-down (they were two boxes): off, left and right alike, front and back alike, both. M and Shift+M turn them one at a time.
 const MIRRORS := [["Mirror: off", false, false], ["Mirror ⟷", true, false], ["Mirror ⇅", false, true], ["Mirror ⟷ ⇅", true, true]]
@@ -1113,8 +1128,8 @@ func _mirror_index() -> int:
 
 func _mirror_menu() -> OptionButton:
 	var ob := OptionButton.new()
-	for m in MIRRORS:
-		ob.add_item(m[0])
+	for caption in ["Off", "Left and right", "Front and back", "Both directions"]:
+		ob.add_item(caption)
 	ob.select(_mirror_index())
 	ob.focus_mode = Control.FOCUS_NONE
 	ob.tooltip_text = "A block built on one side goes on the other side too: left and right (⟷), front and back (⇅), or both  [M, Shift+M]"
@@ -1203,6 +1218,7 @@ func _hands_row() -> Control:
 # ---------- My designs: weapons saved as templates ----------
 
 const GALLERY_MAX := 24
+var library
 
 ## The designs this player saved (newest first), each a weapon design as the forge makes it.
 static func gallery() -> Array:
@@ -1230,53 +1246,9 @@ func _save_design() -> void:
 		_show_mode("gallery")
 
 func _gallery_ui() -> void:
-	var g := gallery()
-	if g.is_empty():
-		mode_box.add_child(UIStyle.label("Nothing saved yet", 14, UIStyle.MUTED))
-		return
-	var grid := GridContainer.new()
-	grid.columns = 1
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	mode_box.add_child(grid)
-	for i in g.size():
-		var d: Dictionary = g[i]
-		var idx := i
-		var card := VBoxContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var tex := TextureRect.new()
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex.custom_minimum_size = Vector2(0, 110)
-		card.add_child(tex)
-		var nm := UIStyle.label(str(d.get("name", "?")), 20, UIStyle.TEXT)
-		nm.add_theme_font_override("font", UIStyle.serif(0))
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		card.add_child(nm)
-		var row := HFlowContainer.new()
-		row.alignment = FlowContainer.ALIGNMENT_CENTER
-		row.add_child(UIStyle.button("Load", func(): _load_design(d)))
-		var pin_b := UIStyle.button("Pin", func(): _pin(d))
-		pin_b.tooltip_text = "Pin this design: the bars show how the weapon on the anvil compares with it"
-		row.add_child(pin_b)
-		if scratch:
-			# At the smith: have it made as it is, for what it is worth.
-			var price := Arms.design_price(d)
-			var buy := UIStyle.button(Loc.t("Buy · %d") % price, func():
-				_load_design(d)
-				_take())
-			buy.disabled = price > purse
-			row.add_child(buy)
-		row.add_child(UIStyle.button("Delete", func():
-			var all := gallery()
-			all.remove_at(idx)
-			Save.set_value("forge_gallery", all)
-			_show_mode("gallery")))
-		UIStyle.push_down(card)
-		card.add_child(row)
-		card.add_child(HSeparator.new())
-		grid.add_child(card)
-		Thumbs.weapon(tex, d, "gallery:%d" % d.hash())
+	if library == null:
+		library = preload("res://scripts/ui/forge_library.gd").new()
+	library.build(self)
 
 func _load_design(d: Dictionary) -> void:
 	_push_undo()
@@ -1362,9 +1334,16 @@ func _draw_bars() -> void:
 		var dk := float(stat_now.get("mass", 0.0)) - float(pv.now.get("mass", 0.0))
 		var delta := Loc.t("%+.2f kg") % dk
 		var pw := font.get_string_size(delta, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x
-		layout.caption(bars, Loc.t("Pinned: %s") % str(pinned.name), 0, y, width - pw - 9, fs - 2, UIStyle.GOLD)
-		layout.caption(bars, delta, width - pw, y, pw, fs - 2, UIStyle.MUTED)
-		y += line
+		if bars.size.y >= 340:
+			bars.draw_line(Vector2(0, y + 9), Vector2(width, y + 9), layout.HAIR)
+			bars.draw_texture(UIStyle.glyph("pin", 24), Vector2(0, y + 25))
+			layout.caption(bars, Loc.t("Compared with") + "   " + str(pinned.name), 35, y + 25, width - 35, fs, UIStyle.TEXT)
+			bars.draw_line(Vector2(0, y + 65), Vector2(width, y + 65), layout.HAIR)
+			y += 86
+		else:
+			layout.caption(bars, Loc.t("Pinned: %s") % str(pinned.name), 0, y, width - pw - 9, fs - 2, UIStyle.GOLD)
+			layout.caption(bars, delta, width - pw, y, pw, fs - 2, UIStyle.MUTED)
+			y += line
 	var step := (bars.size.y - y) / bar_rows.size()
 	for r in bar_rows:
 		var k: String = r[0]
@@ -1418,8 +1397,13 @@ func _pin(d: Dictionary, label := "") -> void:
 	_pin_refresh()
 	cost_label.text = Loc.t("Pinned: %s") % str(pinned.name)
 
+func _preview_design() -> Dictionary:
+	if mode == "gallery" and library != null and library.has_selection():
+		return library.selected_design()
+	return _design_now()
+
 func _pin_now() -> void:
-	var d := _design_now()
+	var d := _preview_design()
 	if (d.voxels as Array).is_empty():
 		return
 	_pin(d)
@@ -1487,7 +1471,7 @@ func _place_balance(st: Dictionary) -> void:
 ## The editor and the detailed readout show the weight and hand guides.
 ## The stock and gallery previews leave the model unobstructed.
 func _show_marks() -> void:
-	var guides := mode == "voxels" or layout.details.visible
+	var guides := tool == "hand" and mode == "voxels" or layout.details.visible or lesson != null
 	if com_mark:
 		com_mark.visible = guides and not cells.is_empty() and weight_feel != ""
 	for piece in ring_nodes:
@@ -1532,9 +1516,7 @@ func _update_texts() -> void:
 	for c in mode_box.get_children():
 		if c.has_meta("sharp_row"):
 			c.visible = sharp
-			for k in c.get_children():
-				if k.has_meta("sharp_note"):
-					k.text = _sharp_note(float(design.get("sharpness", 0.8)))
+			c.get_node("SharpLine/SharpNote").text = _sharp_note(float(design.get("sharpness", 0.8)))
 		elif c.has_meta("sharp_none"):
 			c.visible = not sharp
 	_price_badge()
@@ -1811,9 +1793,9 @@ func _frame() -> void:
 func _view_limits(top: float, bottom: float) -> void:
 	if size.y < 1:
 		return
-	var room := maxf(0.30, (bottom - top) / size.y)
+	var room := maxf(0.12 if lesson_card else 0.30, (bottom - top) / size.y)
 	var scale_ := maxf(1.02, 0.74 / room)
-	var lift := maxf(0.0, (top + bottom) / size.y - 1.0) * tan(deg_to_rad(cam.fov * 0.5))
+	var lift := ((top + bottom) / size.y - 1.0 if mode == "voxels" or lesson_card else 0.0) * tan(deg_to_rad(cam.fov * 0.5))
 	if is_equal_approx(camera_scale, scale_) and is_equal_approx(camera_lift, lift):
 		return
 	camera_scale = scale_
@@ -1899,7 +1881,7 @@ func _process(dt: float) -> void:
 	if swing_t >= 0.0:
 		# (What the weapon is, read once at the start of the swing, not every frame of it.)
 		if swing_t == 0.0 or swing_st.is_empty():
-			var d := _design_now()
+			var d := _preview_design()
 			var g0 = ForgeLib.grip_points(d)
 			swing_st = {"speed": float(ForgeLib.compute_stats(d).swingSpeed), "pivot": (g0.main if g0 != null else Vector3.ZERO) * Data.weapon_voxel}
 		var dur := clampf(6.0 / maxf(1.0, float(swing_st.speed)), 0.25, 1.6)
@@ -2635,6 +2617,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			turn_face(a.hit)
 	elif e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_A and viewport and mode == "voxels" and tool == "select":
 		_sel_all()
+	elif mode == "gallery" and library != null:
+		return
 	elif e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_Y:
 		_redo()
 	elif e is InputEventKey and e.pressed and e.ctrl_pressed and e.keycode == KEY_Z:
@@ -2652,6 +2636,11 @@ static func _is_key(k: InputEventKey, code: Key) -> bool:
 ## material and job): true if it did something.
 func _shortcut(k: InputEventKey) -> bool:
 	var code := k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+	if code == KEY_KP_ADD or k.keycode == KEY_PLUS or code == KEY_EQUAL and k.shift_pressed:
+		if layout.more is MenuButton:
+			layout.more.show_popup()
+			return true
+		return false
 	if TOOL_KEYS.has(code):
 		tool = TOOL_KEYS[code]
 		hand_pick = ""

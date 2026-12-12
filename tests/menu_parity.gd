@@ -26,12 +26,16 @@ func _ready() -> void:
 	menu.backdrop_off = true
 	vp.add_child(menu)
 	await _settle()
-	await _home()
-	await _training()
+	var shops_only := OS.get_environment("MENU_STORES") == "1"
+	if not shops_only:
+		await _home()
+		await _training()
 	await _forge()
-	await _reports()
-	await _coach()
-	await _general()
+	if not shops_only:
+		await _reports()
+		await _coach()
+		await _general()
+	await _stores()
 	var baseline := OS.get_environment("MENU_BASELINE")
 	if not baseline.is_empty():
 		var reference = JSON.parse_string(FileAccess.get_file_as_string(baseline))
@@ -142,6 +146,12 @@ func _visit(key: String, parent: Node, compare := false) -> void:
 		elif label.is_empty():
 			var labels := _controls(b, "Label")
 			label = labels[0].text if labels else b.tooltip_text
+		# Keep action identity through the icon-to-caption change. Check the
+		# mirror values sent by each option separately in _forge().
+		if key.begins_with("forge/"):
+			label = {"take back the last change [ctrl+z]":"Undo", "put back what was taken back [ctrl+y]":"Redo"}.get(_normal(label), label)
+			if b is OptionButton and _items(b) in [["mirror: off", "mirror ⟷", "mirror ⇅", "mirror ⟷ ⇅"], ["off", "left and right", "front and back", "both directions"]]:
+				label = "mirror off / x / z / both"
 		controls.append(b.get_class() + " " + _normal(label) + (" [disabled]" if b.disabled else ""))
 	for slider in _controls(parent, "Slider"):
 		controls.append("Slider %s..%s/%s" % [slider.min_value, slider.max_value, slider.step])
@@ -317,6 +327,7 @@ func _bag() -> void:
 	choices["training/bag"] = ids
 
 func _forge() -> void:
+	Save.data.forge_gallery = [Data.preset("gladius").duplicate(true)]
 	menu.show_screen("main")
 	await _settle()
 	await _click(menu.panel, "The forge")
@@ -361,7 +372,14 @@ func _forge() -> void:
 				targets[f.dummy_pick] = opt.get_item_text(i)
 			_check(targets.size() == opt.item_count, "each arena trial option selects a different target")
 			choices["forge/opponents"] = targets
-	_check(choices.has("forge/opponents") and _find(f, "Try it in the arena") != null, "forge trial available")
+	var trial = _find(f, "Try it in the arena")
+	if not trial:
+		trial = _find(f, "Try in the arena")
+	_check(choices.has("forge/opponents") and trial != null and not trial.disabled, "forge trial available")
+	await _click(f, "Swing it")
+	_check(f.swing_t >= 0.0, "swing preview starts")
+	if f.has_method("_toggle_details") and _find(f, "Details"):
+		await _click(f, "Details")
 	for mode in ["gallery", "voxels"]:
 		var tabs := _controls(f, "Button").filter(func(b): return b.get_meta("mode", "") == mode)
 		if _check(tabs.size() == 1, "forge tab " + mode):
@@ -369,6 +387,26 @@ func _forge() -> void:
 			await _settle()
 			_check(f.mode == mode, "opened " + mode)
 			_visit("forge/" + mode, f)
+			if mode == "gallery":
+				for action in ["Load", "Pin", "Delete", "Save design"]:
+					var alternate: String = {"Delete":"Delete…", "Save design":"Save current design"}.get(action, action)
+					var b = _find(f, action)
+					if b == null:
+						b = _find(f, alternate)
+					_check(b != null and not b.disabled, "gallery action " + action)
+				if _find(f, "LibraryRename"):
+					for action in ["LibraryRename", "LibraryDuplicate", "LibraryDelete", "LibraryLoad", "LibrarySave", "LibraryFilter"]:
+						var b = _find(f, action)
+						_check(b != null and not b.disabled, "usable " + action)
+					_check(f.library.has_selection() and not f.library.selected_design().is_empty(), "library starts with a real selection")
+	var mirrors := _controls(f.tool_bar, "OptionButton")
+	if _check(mirrors.size() == 1 and mirrors[0].item_count == 4, "all four mirror options"):
+		var pick: OptionButton = mirrors[0]
+		var orig := pick.selected
+		for i in [0, 1, 2, 3, orig]:
+			pick.select(i)
+			pick.item_selected.emit(i)
+			_check(f.mirror == bool(i & 1) and f.mirror_z == bool(i & 2), "mirror axes " + str(i))
 	for tool in f.TOOLS:
 		if await _click(f, tool[1]):
 			_check(f.tool == tool[0], "activate " + tool[0])
@@ -496,6 +534,10 @@ func _general() -> void:
 		menu.show_screen(screen)
 		await _settle()
 		_visit(screen, menu.panel, true)
+		if screen == "trainer":
+			await _locked_sessions()
+		elif screen == "yard":
+			await _starter_smith()
 	for tab in Menu.OPTION_TABS:
 		menu.options_tab = tab[0]
 		menu.show_screen("options")
@@ -508,3 +550,149 @@ func _general() -> void:
 				menu.show_screen("fight_setup")
 				await _settle()
 				_visit("fight/" + mode, menu.panel, true)
+
+# The early trainer shows a disabled quote for each ability, either on
+# individual cards or in the shared footer. Record each result exactly once.
+func _locked_sessions() -> void:
+	var states := {}
+	for id in Training.ORDER + ["virtus"]:
+		if _find(menu, "ability:" + id):
+			await _click(menu, "ability:" + id)
+		var action = _find(menu, "train:" + id)
+		var reason := ""
+		if id == "virtus" and not action:
+			var sessions = _find(menu, "tab:sessions")
+			var hint := Loc.t("Only for the Unbroken (Ironman)")
+			if _check(not _find(menu, "tab:virtus") and sessions and hint in sessions.tooltip_text, "locked Virtus explained"):
+				reason = hint
+		elif _check(action != null and action.disabled, "locked at first bout " + id):
+			reason = action.text
+		states[id] = reason
+	_check(_find(menu, "Back") != null, "return from trainer")
+	choices["trainer"] = states
+
+# Subtitle counts were replaced by a separate catalogue. Verify exact stock
+# identities and counts for each tab, including the empty starter library.
+func _starter_smith() -> void:
+	var actions: Array = visits.yard.duplicate()
+	var sell = _find(menu, "Sell")
+	if sell and sell.disabled:
+		actions.erase("Button sell [disabled]")
+		actions.append("Button " + _normal(sell.tooltip_text) + " [disabled]")
+	for group in SmithScreen.GROUPS:
+		var id: String = group[0]
+		var title := "Button " + _normal(group[1])
+		await _tab(id)
+		_check(menu.smith_group == id, "opened starter " + id)
+		var key := "starter/" + id
+		_stock(key, ["row:", "tile:"], id == "designs")
+		var counted := title + " " + str(choices[key].size())
+		if actions.has(title):
+			actions.erase(title)
+			actions.append(counted)
+		_check(actions.has(counted), "starter tab count reflects stock " + id)
+		if id == "sale":
+			var make := "Forge a new weapon from nothing"
+			var create = _find(menu, make)
+			if _check(create != null and not create.disabled, "new weapon from sale") and not actions.has("Button " + _normal(make)):
+				actions.append("Button " + _normal(make))
+	choices["yard"] = actions
+
+# Compare stock by identity across reorganized columns and tabbed views.
+func _stock(key: String, prefixes: Array, empty := false) -> void:
+	_visit(key, menu.panel)
+	var items := []
+	for c in _controls(menu.panel, "Control"):
+		var action := String(c.get_meta("key", ""))
+		for prefix in prefixes:
+			if action.begins_with(prefix):
+				items.append(action.trim_prefix(prefix))
+				_check(c.focus_mode == Control.FOCUS_ALL, "keyboard access " + action)
+	items.sort()
+	choices[key] = items
+	_check(items.is_empty() == empty, "stock on " + key)
+
+func _tab(id: String) -> void:
+	await _click(menu, ("tab:" if _find(menu, "tab:" + id) else "pill:") + id)
+
+func _stores() -> void:
+	Save.reset()
+	Save.data.merge({"coins":9999, "stage":41, "evolution":true, "evolution_run":17, "ironman_won":true,
+		"arms":{"main":Data.preset("gladius").duplicate(true), "off":Data.preset("dagger").duplicate(true),
+			"rack":[Data.preset("axe").duplicate(true)], "wear":{"R":range(10, 25), "L":[]}},
+		"forge_gallery":[Data.preset("warhammer").duplicate(true), Data.preset("axe").duplicate(true)]}, true)
+	var yard := Match.new()
+	yard.mode = "yard"
+	menu.match_ = yard
+	menu.show_screen("market")
+	await _settle()
+	if _find(menu, "market:road"):
+		var market = _find(menu, "market:road").get_parent()
+		while market != null and not market is MarketScreen:
+			market = market.get_parent()
+		await _click(menu, "market:road")
+		_check(market.road_host.is_visible_in_tree() and not market.bag_host.is_visible_in_tree(), "inspect trader progression")
+		await _click(menu, "market:road")
+		_check(not market.road_host.is_visible_in_tree() and market.bag_host.is_visible_in_tree(), "return to bag")
+	for tab in Market.TABS:
+		await _tab(tab[0])
+		_check(menu.market_tab == tab[0], "opened " + tab[0])
+		var key: String = "market/" + tab[0]
+		_stock(key, ["tile:"])
+		_check(choices[key].size() == tab[2].size(), "full " + key)
+	menu.show_screen("yard")
+	await _settle()
+	for group in ["arms", "sale", "works", "designs"]:
+		await _tab(group)
+		_check(menu.smith_group == group, "opened smith " + group)
+		_stock("smith/" + group, ["row:", "tile:"])
+	for tab in ["armour", "bench", "weapons"]:
+		await _tab(tab)
+		_check(menu.smith_tab == tab, "opened smith " + tab)
+		_visit("smith/" + tab, menu.panel)
+	menu.show_screen("trainer")
+	await _settle()
+	_visit("trainer/open", menu.panel)
+	var prices := {}
+	for id in Training.ORDER + ["virtus"]:
+		if id == "virtus" and _find(menu, "tab:virtus"):
+			await _tab("virtus")
+		if _find(menu, "ability:" + id):
+			await _click(menu, "ability:" + id)
+		var action = _find(menu, "train:" + id)
+		if _check(action != null and not action.disabled, "available training " + id):
+			var amount := Training.price({}, id)
+			_check(action.text == Loc.t("Train · %d denarii") % amount, "correct session price " + id)
+			prices[id] = str(amount)
+	choices["trainer/sessions"] = prices
+	if _find(menu, "tab:skills"):
+		await _tab("skills")
+	else:
+		await _click(menu, "Combat skills")
+	_check(menu.screen == "evo_skills", "trainer opens the coach")
+	var body := Body.empty()
+	body.missing = ["shinR"]
+	body.eyes = {"L":"lost"}
+	body.fractures = {"forearmL":2, "ribs":4}
+	body.fresh = {"torso":range(0, 25)}
+	menu.set_body(Body.sanitize(body))
+	menu.show_screen("physician")
+	await _settle()
+	_visit("physician/injuries", menu.panel)
+	var health := []
+	for c in _controls(menu.panel, "Control"):
+		if c is PhysicianScreen:
+			for g in c.groups:
+				for offer in g.offers:
+					health.append(str(offer.id) + "/" + str(offer.price))
+	_check(not health.is_empty(), "physician offers treatments")
+	health.sort()
+	choices["physician/treatments"] = health
+	if _find(menu, "tab:supplies"):
+		await _tab("supplies")
+	_visit("physician/supplies", menu.panel)
+	var supplies: Array = visits["physician/supplies"].filter(func(c): return c.begins_with("Button buy · "))
+	_check(not supplies.is_empty(), "supplies available")
+	choices["physician/stock"] = supplies
+	menu.match_ = null
+	yard.free()

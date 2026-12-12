@@ -1,10 +1,8 @@
 class_name MarketScreen
 extends VBoxContainer
-## The trader's table (Mercator) in the showcase layout: the ware on a stand that turns, what it
-## does and its price with a Buy under it; the wares in tabs on the right, each tab's lit or
-## dim by what the bosses have brought; the trader's road, a new ware after every boss; the bag
-## along the foot. Drawing and asking only: what a ware costs and what the bag holds are Market's
-## and Throwables', and what is bought goes through Menu as it always did.
+## The six categories share one live, draggable 3D view. Product rows only
+## use the cached thumbnails. Quantity changes update the quote in place
+## without replacing the model, the camera angle or the list position.
 
 var menu: Control
 var tab := "fire"
@@ -16,8 +14,10 @@ var table: Dictionary = {}
 var kit: Dictionary = {}
 var inner := Vector2(1392, 768)
 var compact := false
-var left_w := 520.0
-var right_w := 800.0
+var foot: VBoxContainer
+var road_button: Button
+var shelf: ScrollContainer
+var shelf_rows: VBoxContainer
 var purse: StationKit.Purse
 var stage: Stage3D
 var frame: Control
@@ -43,13 +43,11 @@ static func build(m: Control, v: VBoxContainer) -> MarketScreen:
 	return s
 
 func setup(leave: Button) -> void:
-	var vp: Vector2 = menu.get_viewport_rect().size
-	menu.panel.custom_minimum_size = Vector2(maxf(640.0, vp.x - 144.0), maxf(420.0, minf(vp.y - 80.0, vp.x * 0.62)))
-	inner = menu.panel.custom_minimum_size - Vector2(64.0, 52.0)
-	compact = inner.y < 640.0
+	inner = StationKit.shop_size(menu.panel, menu.get_viewport_rect().size)
+	compact = inner.y < 640.0 or inner.x < 1140.0
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 6 if compact else 10)
+	add_theme_constant_override("separation", 5 if compact else 12)
 	table = Data.shop.get("throwables", {})
 	at = menu._market_at()
 	open = Market.opened(Net.active(), at.x, at.y)
@@ -60,60 +58,65 @@ func setup(leave: Button) -> void:
 	sel = menu.market_sel
 	if sel == "" or not Market.wares(tab).has(sel) or not table.has(sel):
 		sel = _first_of(tab)
-	# The head: the name of the stall, the purse, the way out.
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	add_child(head)
-	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", 0)
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	names.add_child(UIStyle.label("THE LUDUS YARD", 13, UIStyle.BRONZE))
-	names.add_child(UIStyle.title("The market", 28 if compact else 36))
-	head.add_child(names)
-	purse = StationKit.Purse.new(menu.coins(), 24)
-	purse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(purse)
-	if leave != null:
-		leave.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		head.add_child(leave)
-	# The body: the stage and what it shows on the left, the table on the right.
+	purse = StationKit.shop_head(self, menu, "The market", "coin", leave, compact)
+	pills_host = VBoxContainer.new()
+	add_child(pills_host)
+	_pills()
+	add_child(HSeparator.new())
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 18)
+	body.add_theme_constant_override("separation", 14 if compact else 36)
 	add_child(body)
-	left_w = clampf(inner.x * 0.37, 300.0, 560.0)
-	right_w = inner.x - left_w - 18.0
 	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = left_w
-	left.add_theme_constant_override("separation", 8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.28
+	left.add_theme_constant_override("separation", 7 if compact else 14)
 	body.add_child(left)
-	stage = Stage3D.new()
-	frame = StationKit.stage_frame(stage, _tab_name(tab), "Drag to turn it")
-	frame.size_flags_stretch_ratio = 3.0
-	frame.custom_minimum_size.y = 120.0 if compact else 190.0
-	left.add_child(frame)
-	detail_card = StationKit.card(UIStyle.BRONZE_DARK, 1, 12, 8)
-	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_card.size_flags_stretch_ratio = 2.0
-	detail_card.custom_minimum_size.y = 150.0
-	left.add_child(detail_card)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
-	body.add_child(right)
-	pills_host = VBoxContainer.new()
-	right.add_child(pills_host)
 	grid_host = VBoxContainer.new()
 	grid_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(grid_host)
-	road_host = VBoxContainer.new()
-	right.add_child(road_host)
-	# The foot: the bag.
+	left.add_child(grid_host)
+	shelf = ScrollContainer.new()
+	shelf.name = "Wares"
+	shelf.follow_focus = true
+	shelf.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	shelf.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	grid_host.add_child(shelf)
+	shelf_rows = VBoxContainer.new()
+	shelf_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shelf_rows.add_theme_constant_override("separation", 4 if compact else 7)
+	shelf.add_child(shelf_rows)
 	bag_host = VBoxContainer.new()
-	add_child(bag_host)
-	_pills()
+	left.add_child(bag_host)
+	road_host = VBoxContainer.new()
+	road_host.hide()
+	left.add_child(road_host)
+	road_button = UIStyle.quiet(StationKit.button("The trader's road · a new ware after every boss", _toggle_road))
+	road_button.icon = UIStyle.glyph("chev", 18)
+	road_button.add_theme_font_override("font", UIStyle.body("medium"))
+	StationKit.shrink(road_button, 15 if compact else 18, 6, 3)
+	road_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	road_button.set_meta("key", "market:road")
+	road_button.name = "TraderRoad"
+	left.add_child(road_button)
+	body.add_child(VSeparator.new())
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 5 if compact else 13)
+	body.add_child(right)
+	stage = Stage3D.new()
+	frame = StationKit.stage_frame(stage, "", "Drag to turn it")
+	frame.size_flags_stretch_ratio = 1.55
+	frame.custom_minimum_size = Vector2(145, 86 if compact else 164)
+	frame.add_theme_stylebox_override("panel", StationKit.plate(Color.TRANSPARENT, 0, 0, 2, Color("100c0966")))
+	right.add_child(frame)
+	detail_card = StationKit.card(Color.TRANSPARENT, 0, 0, 0, Color.TRANSPARENT)
+	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	detail_card.custom_minimum_size.y = 108 if compact else 190
+	right.add_child(detail_card)
+	foot = VBoxContainer.new()
+	foot.add_theme_constant_override("separation", 5 if compact else 13)
+	add_child(foot)
 	_grid()
-	_road()
 	_bag()
 	_show_ware()
 	var note: Dictionary = menu.station_note
@@ -153,101 +156,83 @@ func _pills() -> void:
 		var list: Array = (t[2] as Array).filter(func(i): return table.has(i))
 		var here: int = list.filter(func(i): return Market.is_open(i, open)).size()
 		items.append([t[0], t[1], "%d/%d" % [here, list.size()]])
-	pills_host.add_child(StationKit.pills(items, tab, func(id: String):
+	pills_host.add_child(StationKit.shop_tabs(items, tab, func(id: String):
 		tab = id
 		menu.market_tab = id
 		sel = _first_of(id)
 		menu.market_sel = sel
 		qty = 1
 		_pills()
+		shelf.scroll_vertical = 0
 		_grid()
 		_show_ware(), compact))
 
 # ---------- The wares ----------
 
 func _grid() -> void:
-	_empty(grid_host)
-	var scroll := ScrollContainer.new()
-	scroll.follow_focus = true
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y = 110.0
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	grid_host.add_child(scroll)
-	var grid := GridContainer.new()
-	grid.columns = clampi(int(right_w / (150.0 if compact else 176.0)), 2, 5)
-	var rows := ceili(float(Market.wares(tab).size()) / float(grid.columns))
-	# (What height the table has, less the tabs and the road, shared by its rows.)
-	var avail := inner.y - 66.0 - (46.0 if compact else 70.0) - 2.0 * (6.0 if compact else 10.0) - (40.0 if compact else 46.0) * 2.0 - (100.0 if compact else 150.0) - 16.0
-	var tile_h := clampf((avail - 10.0 * float(rows - 1)) / float(rows), 118.0 if compact else 168.0, 250.0)
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	scroll.add_child(grid)
+	var pos := shelf.scroll_vertical
+	_empty(shelf_rows)
 	var newest := String(Market.AFTER_BOSS[open - 1]) if open > 0 else ""
 	for id in Market.wares(tab):
 		if table.has(id):
-			grid.add_child(_tile(id, tile_h, id == newest))
+			shelf_rows.add_child(_tile(id, id == newest))
+	shelf.scroll_vertical = pos
 
-func _tile(id: String, h: float, fresh: bool) -> Control:
+func _tile(id: String, fresh: bool) -> Control:
 	var it: Dictionary = table[id]
-	var have := int(kit.get(id, 0))
+	var carry := StationKit.carry_of(kit, id)
 	var after := _after(id)
 	var on := id == sel
-	var t := StationKit.card(UIStyle.GOLD if on else (UIStyle.BRONZE if have > 0 else UIStyle.BRONZE_DARK), 2 if on else 1, 8, 8)
-	t.custom_minimum_size = Vector2(0, h)
+	var border := UIStyle.GOLD if on else Color(UIStyle.BRONZE_DARK, 0.44)
+	var t := StationKit.card(border, 1, 6 if compact else 11, 3, Color("46321dd6") if on else Color("1b161287"))
+	(t.get_theme_stylebox("panel") as StyleBoxFlat).border_width_left = 4 if on else 1
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.mouse_filter = Control.MOUSE_FILTER_STOP
 	t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 2)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(col)
-	var pic := Control.new()
-	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	pic.custom_minimum_size.y = 40.0 if compact else 70.0
-	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(pic)
+	t.tooltip_text = Loc.t(String(it.name)) + "\n" + (StationKit.carry_line(carry) if after <= 0 else Loc.t("After the boss of bout %d") % after)
+	t.accessibility_name = t.tooltip_text
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8 if compact else 18)
+	t.add_child(row)
 	var tex := TextureRect.new()
 	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tex.custom_minimum_size = Vector2.ONE * (39 if compact else 61)
 	if after > 0:
-		tex.modulate = Color(0.45, 0.4, 0.38, 0.8)
-	pic.add_child(tex)
+		tex.modulate = Color(0.56, 0.51, 0.45, 0.8)
+	row.add_child(tex)
 	tex.tree_entered.connect(func(): Thumbs.item(tex, id), CONNECT_ONE_SHOT)
-	var carry := StationKit.carry_of(kit, id)
-	if after <= 0 or have > 0:
-		# (What he carries of it, of the most he can hold: red when no more fits.)
-		var badge_col: Color = StationKit.BAD if String(carry.why) != "" else (UIStyle.GOLD if have > 0 else UIStyle.MUTED)
-		StationKit.corner(pic, UIStyle.label("%d/%d" % [have, int(carry.max)], 13, badge_col), "tl", 2.0, 40.0, 18.0)
-	if after <= 0:
-		t.tooltip_text = StationKit.carry_line(carry)
-	if after > 0 or fresh:
-		var tag := UIStyle.label("LOCKED" if after > 0 else "NEW", 12, UIStyle.INK if after <= 0 else UIStyle.MUTED)
-		tag.autowrap_mode = TextServer.AUTOWRAP_OFF
-		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var tp := PanelContainer.new()
-		tp.add_theme_stylebox_override("panel", StationKit.plate(UIStyle.GOLD if after <= 0 else UIStyle.BRONZE_DARK, 1, 3, 3, UIStyle.GOLD if after <= 0 else Color(0.05, 0.04, 0.03, 0.85)))
-		tp.add_child(tag)
-		StationKit.corner(pic, tp, "tr", 0.0, 58.0, 20.0)
-	var nm := UIStyle.label(Loc.t(String(it.name)), 14 if not compact else 13, UIStyle.TEXT if after <= 0 else UIStyle.MUTED)
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(nm)
-	var cost := _cost(id)
-	var sub: Label
+	var copy := VBoxContainer.new()
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.add_theme_constant_override("separation", 2)
+	row.add_child(copy)
+	var nm := StationKit.heading(String(it.name), 16 if compact else 21)
+	nm.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT if on else (UIStyle.MUTED if after > 0 else UIStyle.TEXT))
+	copy.add_child(nm)
+	if not compact:
+		var blurb := UIStyle.label(String(it.get("desc", "")), 17, UIStyle.MUTED)
+		blurb.max_lines_visible = 1
+		blurb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		copy.add_child(blurb)
 	if after > 0:
-		sub = UIStyle.label(Loc.t("after bout %d") % after, 12, UIStyle.MUTED)
+		var lock := UIStyle.label(Loc.t("after bout %d") % after, 15 if compact else 19, UIStyle.MUTED)
+		lock.autowrap_mode = TextServer.AUTOWRAP_OFF
+		row.add_child(lock)
 	else:
-		sub = StationKit.price(cost, cost <= menu.coins(), 14)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_OFF
-	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(sub)
+		if fresh:
+			row.add_child(StationKit.kicker("NEW", UIStyle.GOLD))
+		var badge := UIStyle.label("%d/%d" % [carry.have, carry.max], 15 if compact else 18, StationKit.BAD if carry.why != "" else UIStyle.MUTED)
+		badge.autowrap_mode = TextServer.AUTOWRAP_OFF
+		row.add_child(badge)
+		row.add_child(StationKit.Coin.new(16 if compact else 20))
+		var cost := _cost(id)
+		var price := UIStyle.label(str(cost), 18 if compact else 24, UIStyle.GOLD if cost <= menu.coins() else StationKit.BAD)
+		price.autowrap_mode = TextServer.AUTOWRAP_OFF
+		price.custom_minimum_size.x = 45 if compact else 66
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(price)
+	for n: Control in t.find_children("*", "Control", true, false):
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	StationKit.pickable(t, func(): _pick(id), "tile:" + id)
 	if on:
 		t.set_meta("start", true)
@@ -266,84 +251,68 @@ func _pick(id: String) -> void:
 # ---------- The ware on the stage ----------
 
 func _show_ware() -> void:
-	var it: Dictionary = table[sel]
 	var type = Thumbs.item_type(sel)
 	var g: Node3D = Items.visual(type) if type != null else null
 	if g != null:
 		Thumbs.lay_across(g)
-		stage.show_model(g, {"stand": "plinth", "yaw": 0.5, "pitch": 0.3})
-	if frame.has_meta("tag"):
-		(frame.get_meta("tag") as Label).text = Loc.t(_tab_name(tab)).to_upper()
+		stage.show_model(g, {"stand": "plinth", "yaw": 0.5, "pitch": 0.26, "spin": 0.33})
+	else:
+		stage.clear()
 	_detail()
 
 func _detail() -> void:
 	_empty(detail_card)
+	_empty(foot)
 	var it: Dictionary = table[sel]
 	var after := _after(sel)
-	var have := int(kit.get(sel, 0))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 4 if compact else 9)
 	detail_card.add_child(col)
-	col.add_child(StationKit.kicker(_tab_name(tab)))
-	col.add_child(StationKit.heading(Loc.t(String(it.name)), 22 if compact else 26))
-	var sc := ScrollContainer.new()
-	sc.follow_focus = true
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size.y = 36.0
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(sc)
-	var tv := VBoxContainer.new()
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_theme_constant_override("separation", 4)
-	sc.add_child(tv)
-	var d := UIStyle.label(String(it.get("desc", "")), 14, UIStyle.TEXT)
-	d.custom_minimum_size.x = left_w - 50.0
-	tv.add_child(d)
-	var use := UIStyle.label(menu.MARKET_USE[menu.kit_use(sel)], 12, UIStyle.BRONZE)
-	use.custom_minimum_size.x = left_w - 50.0
-	tv.add_child(use)
+	var title := StationKit.heading(String(it.name), 21 if compact else 32)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	var tv := preload("res://scripts/ui/menu_page.gd").scroll(col, "ItemDescription")
+	tv.add_theme_constant_override("separation", 2 if compact else 6)
+	var lines := [[it.get("desc", ""), UIStyle.TEXT], [menu.MARKET_USE[menu.kit_use(sel)], UIStyle.MUTED]]
 	if menu.FRIENDLY_FIRE.has(sel):
-		tv.add_child(UIStyle.label("Hurts friends too", 12, StationKit.BAD))
-	if sel == "telekinesis":
-		var hj := UIStyle.label("Its price follows the purses: nine tenths of the best a bout has paid by now.", 12, UIStyle.MUTED)
-		hj.custom_minimum_size.x = left_w - 50.0
-		tv.add_child(hj)
-	# How many he carries of it and how many more fit (or why none): not in the scroll, always in view.
+		lines.append(["Hurts friends too", StationKit.BAD])
+	for line in lines:
+		var lab := UIStyle.label(String(line[0]), 15 if compact else 19, line[1])
+		lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tv.add_child(lab)
+	buy_btn = null
+	if after > 0:
+		var later := StationKit.button(Loc.t("After the boss of bout %d") % after, func(): pass)
+		later.disabled = true
+		later.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		StationKit.shrink(later, 14 if compact else 17)
+		col.add_child(later)
+		foot.add_child(HSeparator.new())
+		foot.add_child(UIStyle.label(Loc.t("Next: %s after the boss of bout %d.") % [Loc.t(String(table[Market.AFTER_BOSS[open]].name)), Market.comes_after(Market.AFTER_BOSS[open])], 16 if compact else 20, UIStyle.MUTED))
+		return
 	var carry := StationKit.carry_of(kit, sel)
-	if after <= 0:
-		var cl := UIStyle.label(StationKit.carry_line(carry), 13, StationKit.BAD if String(carry.why) != "" else UIStyle.TEXT)
-		cl.custom_minimum_size.x = left_w - 50.0
-		col.add_child(cl)
-	# The buy row.
+	var most := mini(int(carry.more), 9)
+	qty = clampi(qty, 1, maxi(1, most))
+	var total := _cost(sel) * qty
+	var can_pay: bool = total <= int(menu.coins())
+	col.add_child(HSeparator.new())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
-	buy_btn = null
-	if after > 0:
-		row.add_child(StationKit.spacer())
-		var later := StationKit.button(Loc.t("After the boss of bout %d") % after, func(): pass)
-		later.disabled = true
-		row.add_child(later)
-		return
-	var unit := _cost(sel)
-	var most := mini(int(carry.more), 9)
-	qty = clampi(qty, 1, maxi(1, most))
+	var cl := UIStyle.label(StationKit.carry_line(carry), 15 if compact else 19, StationKit.BAD if carry.why != "" else UIStyle.TEXT)
+	cl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(cl)
 	if most > 1:
 		row.add_child(_stepper(most))
-	var total := unit * qty
-	var can_pay: bool = total <= int(menu.coins())
-	row.add_child(StationKit.price(total, can_pay, 22))
-	row.add_child(StationKit.spacer())
-	var label := Loc.t("Buy · %d denarii") % total
-	if most <= 0:
-		label = StationKit.carry_short(carry)
-	buy_btn = StationKit.button(label, _buy, can_pay and most > 0)
+	var caption := Loc.t("Buy · %d denarii") % total if most > 0 else StationKit.carry_short(carry)
+	buy_btn = StationKit.button(caption, _buy, can_pay and most > 0)
 	buy_btn.set_meta("key", "buy")
 	buy_btn.disabled = not can_pay or most <= 0
+	buy_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if most <= 0:
 		buy_btn.tooltip_text = StationKit.carry_line(carry)
-	buy_btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-	row.add_child(buy_btn)
+	StationKit.shop_footer(foot, menu.coins(), total if most > 0 else 0, buy_btn, compact)
 
 func _stepper(most: int) -> Control:
 	var row := HBoxContainer.new()
@@ -370,6 +339,8 @@ func _stepper(most: int) -> Control:
 ## Buys what is asked: one after another while he can pay and the bag has room, as the old card
 ## did one at a time.
 func _buy() -> void:
+	if not table.has(sel) or _after(sel) > 0:
+		return
 	var from := buy_btn.get_global_rect() if buy_btn != null else Rect2()
 	var id := sel
 	var unit := _cost(id)
@@ -400,11 +371,15 @@ func _buy() -> void:
 	qty = 1
 	_grid()
 	_detail()
+	if road_host.visible:
+		_toggle_road()
 	_bag()
 	if why != "":
 		StationKit.warn(menu, purse, why)
 	var tex: Texture2D = Thumbs.cache.get("item:" + id)
 	await get_tree().process_frame
+	if not is_inside_tree() or not is_instance_valid(bag_host):
+		return
 	var bar: Array = bag_host.get_child(0).get_meta("order", []) if bag_host.get_child_count() > 0 else []
 	var slots: Array = bag_host.get_child(0).get_meta("slots", []) if bag_host.get_child_count() > 0 else []
 	var k := bar.find(id)
@@ -416,6 +391,13 @@ func _buy() -> void:
 		StationKit.fly(menu, tex, from, slot.get_global_rect(), func(): StationKit.pulse(sref.get_ref()))
 
 # ---------- The trader's road ----------
+
+func _toggle_road() -> void:
+	road_host.visible = not road_host.visible
+	bag_host.visible = not road_host.visible
+	road_button.text = "Your bag" if road_host.visible else "The trader's road · a new ware after every boss"
+	if road_host.visible:
+		_road()
 
 func _road() -> void:
 	_empty(road_host)
@@ -487,7 +469,11 @@ func _road_tile(r: Dictionary, px: float) -> Control:
 
 func _bag() -> void:
 	_empty(bag_host)
-	bag_host.add_child(StationKit.bag_strip(kit, 40 if compact else 54))
+	var strip := StationKit.bag_strip(kit, 35 if compact else 49)
+	var hint := strip.get_child(-1) as Label
+	strip.tooltip_text = hint.text
+	hint.visible = false
+	bag_host.add_child(strip)
 
 func _empty(c: Node) -> void:
 	StationKit.keep_focus(c)

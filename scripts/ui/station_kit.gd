@@ -154,6 +154,91 @@ static func pills(items: Array, current: String, cb: Callable, small := false) -
 		row.add_child(b)
 	return row
 
+## Every yard counter keeps the same title, purse and exit in sight. The size
+## returned here excludes Menu's panel padding. The pause visit uses it too.
+static func shop_size(panel: Control, vp: Vector2) -> Vector2:
+	panel.custom_minimum_size = Vector2(maxf(640.0, vp.x - 144.0), maxf(420.0, minf(vp.y - 80.0, vp.x * 0.62)))
+	return panel.custom_minimum_size - Vector2(64, 52)
+
+static func shop_head(parent: Control, menu: Control, title: String, mark: String, leave: Button, compact: bool) -> Purse:
+	var head := HBoxContainer.new()
+	head.name = "ShopHeading"
+	head.add_theme_constant_override("separation", 10 if compact else 20)
+	parent.add_child(head)
+	var icon := TextureRect.new()
+	icon.texture = UIStyle.glyph(mark, 28 if compact else 40)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(icon)
+	var name_ := heading(title, 25 if compact else 41)
+	name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(name_)
+	if not compact:
+		var who := UIStyle.label("", 19, UIStyle.MUTED)
+		who.text = String(Save.get_value("name", "")) + "   ·   " + Loc.t("Bout %d") % menu._market_at().x
+		who.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		who.autowrap_mode = TextServer.AUTOWRAP_OFF
+		who.custom_minimum_size.x = 210
+		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		who.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		head.add_child(who)
+		head.add_child(VSeparator.new())
+	var purse := Purse.new(menu.coins(), 20 if compact else 26)
+	purse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(purse)
+	if leave:
+		leave.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		leave.add_theme_font_override("font", UIStyle.body("medium"))
+		shrink(leave, 15 if compact else 19, 8, 5)
+		head.add_child(leave)
+	return purse
+
+static func shop_tabs(items: Array, current: String, cb: Callable, compact := false) -> HFlowContainer:
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6 if compact else 17)
+	row.add_theme_constant_override("v_separation", 2)
+	for b: Button in pill_buttons(items, current, cb, compact):
+		var on: bool = b.get_meta("key") == "tab:" + current
+		UIStyle.quiet(b)
+		b.add_theme_font_override("font", UIStyle.body("bold" if on else "medium"))
+		shrink(b, 16 if compact else 22, 6 if compact else 9, 4 if compact else 8)
+		b.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT if on else UIStyle.MUTED)
+		var bar := plate(UIStyle.GOLD if on else Color(UIStyle.BRONZE_DARK, 0.55), 0, 0, 0, Color.TRANSPARENT)
+		bar.border_width_bottom = 3 if on else 1
+		bar.content_margin_left = 6 if compact else 9
+		bar.content_margin_right = bar.content_margin_left
+		bar.content_margin_top = 4 if compact else 8
+		bar.content_margin_bottom = bar.content_margin_top
+		b.add_theme_stylebox_override("normal", bar)
+		row.add_child(b)
+	return row
+
+static func shop_footer(parent: Control, balance: int, cost: int, action: Button, compact: bool) -> HBoxContainer:
+	parent.add_child(HSeparator.new())
+	var row := HBoxContainer.new()
+	row.name = "ShopFooter"
+	row.add_theme_constant_override("separation", 12 if compact else 20)
+	parent.add_child(row)
+	row.add_child(Coin.new(18 if compact else 23))
+	var unlimited := balance >= Save.UNLIMITED
+	var need := cost - balance
+	var text := Loc.t("Balance after · %s denarii") % coin_text(balance if unlimited else -need)
+	if not unlimited and need > 0:
+		text = Loc.t("You have %d · this costs %d (%d more needed)") % [balance, cost, need]
+	var note := UIStyle.label(text, 16 if compact else 21, BAD if need > 0 and not unlimited else UIStyle.MUTED)
+	note.name = "ProjectedBalance"
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(note)
+	action.custom_minimum_size = Vector2(200, 38) if compact else Vector2(310, 55)
+	shrink(action, 15 if compact else 20, 12 if compact else 24, 5 if compact else 10)
+	if not action.disabled and action.icon == null:
+		action.icon = UIStyle.glyph("check", 19 if compact else 24)
+		action.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(action)
+	return row
+
 ## A coin: a gold disc with a rim, as the small purse sign.
 class Coin extends Control:
 	func _init(px := 20) -> void:
@@ -301,6 +386,8 @@ static func rise(host: Control, at: Vector2, text: String, colour := UIStyle.GOL
 ## end of the frame): after them every control is where the player sees it.
 static func _laid_out(host: Control) -> void:
 	for i in 2:
+		if not is_instance_valid(host) or not host.is_inside_tree():
+			return
 		await host.get_tree().process_frame
 
 ## A text that rises from under a control (the purse), once the screen has been laid out.
@@ -452,11 +539,12 @@ static func carry_short(c: Dictionary) -> String:
 ## The strip of the bag: nine slots in the order the keys take them in a fight, what is in each
 ## and how many (Throwables.hotbar_of). `kit` is {id: count}. The slots are in the strip's meta
 ## "slots" (by key order), for a ware to fly into.
-static func bag_strip(kit: Dictionary, size := 54) -> HBoxContainer:
+static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var head := kicker("Your bag", UIStyle.BRONZE, 12)
 	head.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.visible = show_labels
 	row.add_child(head)
 	var bar := Throwables.hotbar_of(kit)
 	var slots: Array = []
@@ -485,6 +573,7 @@ static func bag_strip(kit: Dictionary, size := 54) -> HBoxContainer:
 	var note := UIStyle.label("Keys 1 to 9 take a ware in hand in the fight.", 12, UIStyle.MUTED)
 	note.custom_minimum_size.x = 150
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.visible = show_labels
 	row.add_child(note)
 	row.set_meta("slots", slots)
 	row.set_meta("order", bar)

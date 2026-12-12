@@ -10591,5 +10591,186 @@
 ],
 "Estimated balance": [
 "scripts/ui/bout_summary.gd:135"
+],
+"Balance after · %s denarii": [
+"scripts/ui/station_kit.gd:226"
+],
+"Injuries": [
+"scripts/ui/physician_screen.gd:147",
+"scripts/ui/physician_screen.gd:180"
+],
+"Supplies": [
+"scripts/ui/physician_screen.gd:147"
+],
+"Choose a number to see treatment options.": [
+"scripts/ui/physician_screen.gd:183"
+],
+"Fresh wounds": [
+"scripts/ui/physician_screen.gd:295"
+],
+"Treat · %d": [
+"scripts/ui/physician_screen.gd:409"
+],
+"Full care · %d denarii": [
+"scripts/ui/physician_screen.gd:216"
+],
+"Separate treatments cost %d denarii.": [
+"scripts/ui/physician_screen.gd:204"
+],
+"Save %d with full care": [
+"scripts/ui/physician_screen.gd:205"
+],
+"Full care covers fractures, fresh wounds and stone limbs.": [
+"scripts/ui/physician_screen.gd:213"
+],
+"Use the limb again in the next bout.": [
+"scripts/ui/physician_screen.gd:365"
+],
+"Breathe freely in the next bout.": [
+"scripts/ui/physician_screen.gd:361"
+],
+"Close fresh wounds before they scar.": [
+"scripts/ui/physician_screen.gd:363"
+],
+"CHOOSE A BASE": [
+"scripts/ui/forge_layout.gd:178",
+"scripts/ui/forge_layout.gd:372"
+],
+"All bases": [
+"scripts/ui/forge_layout.gd:192",
+"scripts/ui/forge_layout.gd:355"
+],
+"Preview up to two changes at once.": [
+"scripts/ui/forge_layout.gd:213"
+],
+"TOOLS": [
+"scripts/ui/forge_layout.gd:624"
+],
+"BLOCK FUNCTION": [
+"scripts/ui/forge.gd:924"
+],
+"HANDLING": [
+"scripts/ui/forge.gd:987"
+],
+"Compared with": [
+"scripts/ui/forge.gd:1339"
+],
+"Left and right": [
+"scripts/ui/forge.gd:1130"
+],
+"Front and back": [
+"scripts/ui/forge.gd:1130"
+],
+"Both directions": [
+"scripts/ui/forge.gd:1130"
+],
+"Pick from model": [
+"scripts/ui/forge_layout.gd:751"
+],
+"Click a face to add a block": [
+"scripts/ui/forge_layout.gd:692"
+],
+"Try in the arena": [
+"scripts/ui/forge.gd:656"
+],
+"All materials": [
+"scripts/ui/forge.gd:1023"
+],
+"Redo": [
+"scripts/ui/forge_layout.gd:664"
+],
+"All types": [
+"scripts/ui/forge_library.gd:48",
+"scripts/ui/training_designs.gd:75"
+],
+"Blade": [
+"scripts/ui/forge_library.gd:48"
+],
+"Blunt": [
+"scripts/ui/forge_library.gd:48"
+],
+"Chain": [
+"scripts/ui/forge_library.gd:48"
+],
+"Other": [
+"scripts/ui/forge_library.gd:48"
+],
+"PREVIEW": [
+"scripts/ui/forge_library.gd:140"
+],
+"Save current design": [
+"scripts/ui/forge_library.gd:159"
+],
+"Select a design to compare it before loading.": [
+"scripts/ui/forge_library.gd:168"
+],
+"Rename": [
+"scripts/ui/forge_library.gd:171",
+"scripts/ui/forge_library.gd:313"
+],
+"Duplicate": [
+"scripts/ui/forge_library.gd:172"
+],
+"My designs is full.": [
+"scripts/ui/forge_library.gd:174",
+"scripts/ui/forge_library.gd:266"
+],
+"Delete…": [
+"scripts/ui/forge_library.gd:175"
+],
+"Delete “%s” from My designs?": [
+"scripts/ui/forge_library.gd:334"
+],
+"Restore the %d missing voxels.": [
+"scripts/ui/smith_screen.gd:702"
+],
+"After repair": [
+"scripts/ui/smith_screen.gd:702"
+],
+"After honing": [
+"scripts/ui/smith_screen.gd:712"
+],
+"After tempering": [
+"scripts/ui/smith_screen.gd:717"
+],
+"Raise sharpness from %d%% to %d%%.": [
+"scripts/ui/smith_screen.gd:715"
+],
+"Replace iron and bronze with harder steel.": [
+"scripts/ui/smith_screen.gd:731"
+],
+"Replace iron with harder steel.": [
+"scripts/ui/smith_screen.gd:731"
+],
+"Replace bronze with harder steel.": [
+"scripts/ui/smith_screen.gd:731"
+],
+"Steel voxels": [
+"scripts/ui/smith_screen.gd:561"
+],
+"Condition": [
+"scripts/ui/smith_screen.gd:564",
+"scripts/ui/smith_screen.gd:616"
+],
+"Voxels": [
+"scripts/ui/smith_screen.gd:566"
+],
+"Mass": [
+"scripts/ui/smith_screen.gd:567"
+],
+"Sell": [
+"scripts/ui/smith_screen.gd:832"
+],
+"Ability": [
+"scripts/ui/trainer_screen.gd:252"
+],
+"Training sessions": [
+"scripts/ui/trainer_screen.gd:232"
+],
+"Bout %d · current limit +%d%%": [
+"scripts/ui/trainer_screen.gd:412"
+],
+"Next session · %s": [
+"scripts/ui/trainer_screen.gd:413"
 ]
 }

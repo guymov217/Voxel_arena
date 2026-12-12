@@ -33,6 +33,7 @@ var settings_page: PanelContainer
 var gear_page: PanelContainer
 var arena_pick: OptionButton
 var bag: VBoxContainer
+var previews := {}
 var current_button: Button
 
 func build(host) -> void:
@@ -348,6 +349,10 @@ func _panel(key: String, words: String, width: int) -> PanelContainer:
 	frame.grow_vertical = GROW_DIRECTION_BOTH
 	var column := _column(frame, 20)
 	var row := _row(column, 16)
+	var icon := TextureRect.new()
+	icon.texture = UIStyle.glyph("shield" if key == "equipment" else "settings", 35)
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	row.add_child(icon)
 	row.add_child(_text(Label.new(), words, UIStyle.serif(1), 34))
 	row.add_child(StationKit.spacer())
 	var close := UIStyle.button("Done", _close, true)
@@ -378,11 +383,47 @@ func _check(column: Control, key: String, words: String) -> void:
 	option.add_theme_font_size_override("font_size", 23)
 	column.add_child(option)
 
+func _hand(parent: Control, key: String) -> VBoxContainer:
+	var frame := StationKit.card(Color("#796040"), 1, 14, 4, Color("#211a14"))
+	parent.add_child(frame)
+	var row := _row(frame, 14)
+	var stage := StationKit.card(Color("#523f2d"), 1, 0, 3, Color("#120e0b"))
+	stage.custom_minimum_size = Vector2(114, 114)
+	row.add_child(stage)
+	previews[key] = stage
+	var body := _column(row, 8)
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
+	return body
+
+func _preview(key: String) -> void:
+	# A delayed thumbnail from the previous selection must never replace a newer one.
+	var frame: PanelContainer = previews[key]
+	var item = menu._training_loadout()[key]
+	var design: Dictionary = item if item is Dictionary else (Data.preset(item) if item else {})
+	var stamp := design.hash()
+	if frame.get_meta("stamp", -1) == stamp:
+		return
+	frame.set_meta("stamp", stamp)
+	for child in frame.get_children():
+		frame.remove_child(child)
+		child.queue_free()
+	var pic := TextureRect.new()
+	pic.name = "Preview_" + key
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	frame.add_child(pic)
+	if not design.get("voxels", []).is_empty():
+		Thumbs.weapon(pic, design, "loadout:%d" % stamp)
+	else:
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		pic.texture = UIStyle.glyph("shield" if design.get("kind") == "shield" else "gladius", 42)
+		pic.modulate.a = 0.23 if design.is_empty() else 0.9
+
 func _gear() -> void:
-	gear_page = _panel("equipment", "Equipment", 1380)
+	gear_page = _panel("equipment", "Equipment", 1420)
 	var columns := _row(gear_page.get_child(0), 25)
 	var left := _column(columns, 14)
-	left.custom_minimum_size.x = 495
+	left.custom_minimum_size.x = 544
 	columns.add_child(VSeparator.new())
 	bag = _column(columns, 14)
 	bag.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -398,28 +439,34 @@ func _gear() -> void:
 	# Show what the fighter will actually hold when no custom design exists.
 	if built.is_empty() and training.my_main == "built":
 		training.my_main = "gladius"
-	var main := _pick(left, "Main hand", "my_main", mains, main_names)
+	var primary := _hand(left, "main")
+	var main := _pick(primary, "Main hand", "my_main", mains, main_names)
 	main.set_item_disabled(mains.find("built"), built.is_empty())
 	var built_off: Dictionary = Save.get_value("training_off_weapon", {})
 	if built_off.is_empty() and training.my_off == "built":
 		training.my_off = "none"
-	var off := _pick(left, "Off hand", "my_off", ["none", "roundShield", "scutum", "dagger", "gladius", "axe", "mace", "spear", "longsword", "campaign", "built"],
+	var secondary := _hand(left, "off")
+	var off := _pick(secondary, "Off hand", "my_off", ["none", "roundShield", "scutum", "dagger", "gladius", "axe", "mace", "spear", "longsword", "campaign", "built"],
 		["Nothing", "Round shield", "Scutum", "Dagger", "Gladius", "Axe", "Mace", "Spear", "Longsword", "Your campaign arms", Loc.t("Design: %s") % (String(built_off.name) if built_off.has("name") else Loc.t("none yet"))])
 	off.set_item_disabled(off.item_count - 1, built_off.is_empty())
-	left.add_child(UIStyle.button("Weapons from My designs", func(): menu.show_screen("training_designs")))
-	var fm := UIStyle.button("Forge main hand", menu._training_forge)
+	main.item_selected.connect(func(_i): _preview("main"))
+	off.item_selected.connect(func(_i): _preview("off"))
+	var fm := _link("Forge main hand", menu._training_forge, "forge")
 	fm.tooltip_text = "Build a weapon for the main hand: free in training"
-	left.add_child(fm)
-	var fo := UIStyle.button("Forge off hand", func(): menu._training_forge("L"))
+	primary.add_child(fm)
+	var fo := _link("Forge off hand", func(): menu._training_forge("L"), "forge")
 	fo.tooltip_text = "Build a weapon for the off hand: free in training"
-	left.add_child(fo)
+	secondary.add_child(fo)
+	for button in [fm, fo]:
+		button.add_theme_font_size_override("font_size", 20)
+	left.add_child(_link("Weapons from My designs", func(): menu.show_screen("training_designs"), "save"))
 	left.add_child(HSeparator.new())
 	var armour := Armory.sanitize(training.get("armor", []))
 	var mass := 0.0
 	for id in armour:
 		mass += Armory.kg(id)
 	left.add_child(UIStyle.label((Loc.t("Armour: %d pieces · %.1f kg") % [armour.size(), mass]) if not armour.is_empty() else "Armour: none", 21))
-	left.add_child(UIStyle.button("Armour (free in training)", func(): menu.show_screen("training_armour")))
+	left.add_child(_link("Armour (free in training)", func(): menu.show_screen("training_armour"), "shield"))
 	training.bag = menu._bag_clean(training.get("bag", {}))
 	_summary()
 
@@ -441,6 +488,8 @@ func _summary() -> void:
 func _show_gear() -> void:
 	# The 3D item previews are an expense only when the bag is actually opened.
 	if bag.get_child_count() == 0:
+		_preview("main")
+		_preview("off")
 		menu._training_bag(bag)
 	_open(gear_page, equipment, "Pick_my_main")
 

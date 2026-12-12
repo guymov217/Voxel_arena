@@ -496,13 +496,21 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 		menu_side.add_theme_constant_override("margin_left", int(inset))
 		panel.custom_minimum_size = (pages[id] as Vector2).min(vp - Vector2(inset * 2.0, 80.0))
 	var plate: StyleBox = StyleBoxEmpty.new() if open or coach else (_lobby_style() if id == "room" else panel_style)
+	var counter := id in ["market", "yard", "trainer", "physician", "training_designs", "training_armour"]
+	if counter:
+		# Retain the insets, but let the dimmed yard extend to all four edges.
+		var glass := panel_style.duplicate() as StyleBoxFlat
+		glass.bg_color = Color.TRANSPARENT
+		glass.shadow_size = 0
+		glass.set_border_width_all(0)
+		plate = glass
 	panel.add_theme_stylebox_override("panel", plate)
 	v.size_flags_vertical = panel.size_flags_vertical
 	v.size_flags_horizontal = panel.size_flags_horizontal
 	version_caption.visible = id == "main"
 	shade.visible = not coach
-	report_dim.visible = coach or id == "report"
-	report_dim.color = Color(0.045, 0.032, 0.025, 0.84 if coach else 0.24)
+	report_dim.visible = coach or counter or id == "report"
+	report_dim.color = Color(0.045, 0.032, 0.025, 0.84 if coach or counter else 0.24)
 
 func show_screen(s: String, msg := "") -> void:
 	_stop_evo_lesson()
@@ -1315,7 +1323,24 @@ func _bag_clean(raw) -> Dictionary:
 	return Throwables.bag_clamp(out)
 
 func _training_bag(v: VBoxContainer) -> void:
-	_bag_picker(v, training, func(): Save.set_value("training", training), "YOUR BAG · free in training · keys 1 to 9 · %d of %d kinds", 470.0)
+	var belt := VBoxContainer.new()
+	belt.name = "TrainingBelt"
+	var show_belt := func():
+		for child in belt.get_children():
+			belt.remove_child(child)
+			child.queue_free()
+		# The heading already explains the numbered keys.
+		var strip := StationKit.bag_strip(training.bag, 54, false)
+		strip.alignment = BoxContainer.ALIGNMENT_CENTER
+		strip.add_theme_constant_override("separation", 16)
+		belt.add_child(strip)
+	var keep := func():
+		Save.set_value("training", training)
+		show_belt.call()
+	_bag_picker(v, training, keep, "YOUR BAG · free in training · keys 1 to 9 · %d of %d kinds", 420.0)
+	v.add_child(HSeparator.new())
+	v.add_child(belt)
+	show_belt.call()
 	var heading := v.get_child(0) as Label
 	heading.add_theme_font_size_override("font_size", 19)
 	heading.add_theme_color_override("font_color", UIStyle.GOLD)
@@ -1549,85 +1574,9 @@ func back_to_forge() -> void:
 ## Training: My designs as the forge shows them, a card for each saved weapon (its picture, its
 ## weight and reach) to take into the main or the off hand; the ones in hand are marked.
 func _training_designs(v: VBoxContainer) -> void:
-	var vp := get_viewport_rect().size
-	panel.custom_minimum_size = Vector2(minf(1100.0, maxf(640.0, vp.x - 144.0)), maxf(420.0, vp.y - 80.0))
-	var head := HBoxContainer.new()
-	head.add_child(UIStyle.title("My designs", 34))
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
-	head.add_child(UIStyle.button("Forge a new one", _training_forge))
-	head.add_child(UIStyle.button("Forge one for the off hand", func(): _training_forge("L")))
-	head.add_child(UIStyle.button("Back", func(): show_screen("training")))
-	v.add_child(head)
-	var note := UIStyle.label("Pick a weapon you saved in the forge for either hand", 15, UIStyle.MUTED)
-	note.custom_minimum_size.x = panel.custom_minimum_size.x - 64.0
-	v.add_child(note)
-	var g: Array = load("res://scripts/ui/forge.gd").gallery()
-	if g.is_empty():
-		var empty := UIStyle.label("Nothing saved yet: save a design in the forge first", 15, UIStyle.MUTED)
-		empty.custom_minimum_size.x = note.custom_minimum_size.x
-		v.add_child(empty)
-		return
-	var main_d: Dictionary = Save.get_value("training_weapon", {}) if training.my_main == "built" else {}
-	var off_d: Dictionary = Save.get_value("training_off_weapon", {}) if training.my_off == "built" else {}
-	var scroll := _smith_scroll(v)
-	scroll.follow_focus = true
-	var grid := GridContainer.new()
-	grid.columns = maxi(2, int((panel.custom_minimum_size.x - 60.0) / 250.0))
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	scroll.add_child(grid)
-	for d in g:
-		var dd: Dictionary = d
-		var in_main := not main_d.is_empty() and main_d.hash() == dd.hash()
-		var in_off := not off_d.is_empty() and off_d.hash() == dd.hash()
-		var card := PanelContainer.new()
-		var sb := UIStyle._plate(UIStyle.PANEL, UIStyle.BRONZE if in_main or in_off else UIStyle.BRONZE_DARK, 2 if in_main or in_off else 1)
-		sb.content_margin_left = 10; sb.content_margin_right = 10; sb.content_margin_top = 8; sb.content_margin_bottom = 8
-		card.add_theme_stylebox_override("panel", sb)
-		card.custom_minimum_size = Vector2(230, 0)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var col := VBoxContainer.new()
-		card.add_child(col)
-		var tex := TextureRect.new()
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tex.custom_minimum_size = Vector2(0, 120)
-		col.add_child(tex)
-		var nm := UIStyle.label(str(dd.get("name", "?")), 16, UIStyle.TEXT)
-		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nm.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nm.custom_minimum_size = Vector2(200, 0)
-		col.add_child(nm)
-		var st := ForgeLib.compute_stats(dd)
-		var info := UIStyle.label(Loc.t("%.1f kg · reach %.1f m%s") % [float(st.mass), float(st.reach), Loc.t(" · two hands") if dd.get("twoHanded", false) else ""], 13, UIStyle.MUTED)
-		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(info)
-		UIStyle.push_down(col)
-		# (a line kept in every card, so the buttons of one in hand line up with the rest)
-		var mark := UIStyle.label((Loc.t("In your %s") % Loc.t("main hand" if in_main else "off hand") if not (in_main and in_off) else "In both hands") if in_main or in_off else " ", 13, UIStyle.BRONZE)
-		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(mark)
-		var row := HFlowContainer.new()
-		row.alignment = FlowContainer.ALIGNMENT_CENTER
-		var main := UIStyle.button("Main hand", func():
-			Save.set_value("training_weapon", dd)
-			training.my_main = "built"
-			show_screen("training"))
-		var off := UIStyle.button("Off hand", func():
-			Save.set_value("training_off_weapon", dd)
-			training.my_off = "built"
-			show_screen("training"))
-		for action in [main, off]:
-			StationKit.shrink(action, 16, 9.0, 6.0)
-			row.add_child(action)
-		col.add_child(row)
-		grid.add_child(card)
-		Thumbs.weapon(tex, dd, "tdesign:%d" % dd.hash())
+	preload("res://scripts/ui/training_designs.gd").build(self, v)
 
-## `hand`: "L" builds the off hand's (kept as "your forged off-hand weapon", whatever it is).
+## Choose which hand the saved result will occupy.
 func _training_forge(hand := "R") -> void:
 	var f = load("res://scripts/ui/forge.gd").new()
 	add_child(f)
@@ -2265,65 +2214,7 @@ func _armour_worn_column(worn: Array, take_off: Callable, empty_text: String) ->
 ## sections by the part of the body, worn or taken off with a click (a piece replaces what it
 ## clashes with); what is worn stands on the left; or a new one made at the bench.
 func _training_armour(v: VBoxContainer) -> void:
-	var vp := get_viewport_rect().size
-	panel.custom_minimum_size = Vector2(minf(1180.0, maxf(760.0, vp.x - 144.0)), maxf(480.0, vp.y - 80.0))
-	var worn := Armory.sanitize(training.get("armor", []))
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	var tt := UIStyle.title("Armour for training", 34)
-	tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(tt)
-	if Armory.plate_bench_open:
-		head.add_child(UIStyle.button("Make a piece at the bench (free)", func():
-			bench_mode = "training"
-			_plate_bench(Armory.design_piece(bench.region, bench.mat, bench.y0, bench.y1, bench.front, bench.cap, ""), _bench_worn_kg())))
-	head.add_child(UIStyle.button("Back", func(): show_screen("training")))
-	v.add_child(head)
-	var note := UIStyle.label("Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.", 13, UIStyle.MUTED)
-	note.custom_minimum_size.x = panel.custom_minimum_size.x - 64.0
-	v.add_child(note)
-	var set_worn := func(now: Array) -> void:
-		training.armor = now
-		Save.set_value("training", training)
-		show_screen("training_armour")
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 24)
-	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(cols)
-	var left := _armour_worn_column(worn, func(id: String): set_worn.call(Armory.sanitize(training.get("armor", [])).filter(func(o): return o != id)), "You wear no armour in training. Put on what you like from the right.")
-	# Keep the reset action reachable even with every slot occupied.
-	var sidebar := VBoxContainer.new()
-	sidebar.custom_minimum_size.x = 330
-	cols.add_child(sidebar)
-	var worn_scroll := _smith_scroll(sidebar)
-	worn_scroll.follow_focus = true
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	worn_scroll.add_child(left)
-	if not worn.is_empty():
-		sidebar.add_child(UIStyle.button("Take it all off", func(): set_worn.call([])))
-	var scroll := _smith_scroll(cols)
-	scroll.follow_focus = true
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 10)
-	scroll.add_child(right)
-	var designs: Dictionary = Save.get_value("armor_designs", {})
-	var ids: Array = designs.keys().filter(func(i): return Armory.custom(String(i))) + Armory.SHOP.map(func(r): return r[0])
-	_armour_sections(right, ids, worn, func(col: VBoxContainer, id: String, on: bool):
-		var row := HFlowContainer.new()
-		row.add_theme_constant_override("h_separation", 8)
-		row.add_child(UIStyle.button("Take off" if on else "Wear", func():
-			var now := Armory.sanitize(training.get("armor", []))
-			set_worn.call(now.filter(func(o): return o != id) if on else Armory.buy(now, id).worn), not on))
-		if designs.has(id):
-			var bin := UIStyle.button("Delete the design", func():
-				var ds: Dictionary = Save.get_value("armor_designs", {})
-				ds.erase(id)
-				Save.set_value("armor_designs", ds)
-				set_worn.call(Armory.sanitize(training.get("armor", [])).filter(func(o): return o != id)))
-			row.add_child(bin)
-		col.add_child(row))
+	preload("res://scripts/ui/training_armour.gd").build(self, v)
 
 # ---------- The armourer's bench ----------
 
@@ -2985,8 +2876,6 @@ func _stop_evo_lesson() -> void:
 		evo_yard_lesson = null
 
 func _trainer(v: VBoxContainer) -> void:
-	if evo_skill_session.active() and in_yard():
-		v.add_child(UIStyle.button("Combat skills", _open_evo_coach, true))
 	TrainerScreen.build(self, v)
 
 ## Between rounds: a player who lost a limb or an eye is taken to the physician (an overlay on

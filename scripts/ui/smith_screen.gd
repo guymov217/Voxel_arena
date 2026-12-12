@@ -1,12 +1,11 @@
 class_name SmithScreen
 extends VBoxContainer
-## Vulcanus's smithy: the weapon on his anvil, turning in the light, the hammer over it (mend,
-## hone, temper are struck out); his rack of wares, his masterworks of the bout and what the
-## player's own designs would cost, as tiles to pick. The armour (bought, or made at the bench)
-## is the next two tabs. Drawing and asking only: what is mended, bought or sold is Arms' and
-## Menu's, as it was.
+## A service selection is a quote. Only the footer sends work to the anvil.
+## The smith's catalogue, armour rack and design bench keep their own transactions.
 
-const GROUPS := [["arms", "Your arms"], ["sale", "For sale"], ["works", "Masterworks"], ["designs", "Your designs"]]
+const GROUPS := [["arms", "Your arms", ""], ["sale", "For sale", ""], ["works", "Masterworks", ""], ["designs", "Your designs", ""]]
+const TABS := [["weapons", "Weapons", ""], ["armour", "Armour", ""], ["bench", "Design armour", ""]]
+const HAIR := Color("645133")
 
 var menu: Control
 var tab := "weapons"
@@ -18,14 +17,19 @@ var left_w := 520.0
 var right_w := 800.0
 var purse: StationKit.Purse
 var stage: Stage3D
-var frame: Control
-var detail_card: PanelContainer
 var pills_host: VBoxContainer
 var list_host: VBoxContainer
-var stats_host: VBoxContainer
-var hammer: Node3D = null
+var detail_card: VBoxContainer
+var stats_host: HBoxContainer
+var footer: VBoxContainer
+var caption: Label
+var hammer: Node3D
 var busy := false
 var a: Dictionary = {}
+var service := ""
+var quote: Dictionary = {}
+var commit: Button
+var smithy: Node3D
 
 static func build(m: Control, v: VBoxContainer) -> SmithScreen:
 	var s := SmithScreen.new()
@@ -40,93 +44,21 @@ static func build(m: Control, v: VBoxContainer) -> SmithScreen:
 	s.setup(leave)
 	return s
 
+
 func setup(leave: Button) -> void:
-	var vp: Vector2 = menu.get_viewport_rect().size
-	menu.panel.custom_minimum_size = Vector2(maxf(640.0, vp.x - 144.0), maxf(420.0, minf(vp.y - 80.0, vp.x * 0.62)))
-	inner = menu.panel.custom_minimum_size - Vector2(64.0, 52.0)
-	compact = inner.y < 640.0
+	inner = StationKit.shop_size(menu.panel, menu.get_viewport_rect().size)
+	compact = inner.y < 640 or inner.x < 1140
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 6 if compact else 10)
+	add_theme_constant_override("separation", 8 if compact else 14)
 	a = menu.arms()
 	tab = menu.smith_tab
-	_header(leave)
-	if tab == "armour":
-		ArmourShop.build(menu, self)
-		return
-	if tab == "bench":
-		ArmourBench.build(menu, self)
-		return
-	group = menu.smith_group
-	sel = menu.smith_sel
-	if not _valid(sel):
-		sel = {"kind": "arm", "side": "R"}
-		menu.smith_sel = sel
-	left_w = clampf(inner.x * 0.4, 300.0, 600.0)
-	right_w = inner.x - left_w - 18.0
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 18)
-	add_child(body)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = left_w
-	left.add_theme_constant_override("separation", 8)
-	body.add_child(left)
-	stage = Stage3D.new()
-	stage.spin = 0.25
-	frame = StationKit.stage_frame(stage, "", "Drag to turn the anvil")
-	frame.size_flags_stretch_ratio = 5.0
-	frame.custom_minimum_size.y = 120.0 if compact else 200.0
-	left.add_child(frame)
-	detail_card = StationKit.card(UIStyle.BRONZE_DARK, 1, 12, 8)
-	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_card.size_flags_stretch_ratio = 6.0
-	detail_card.custom_minimum_size.y = 170.0
-	left.add_child(detail_card)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 8)
-	body.add_child(right)
-	pills_host = VBoxContainer.new()
-	right.add_child(pills_host)
-	list_host = VBoxContainer.new()
-	list_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(list_host)
-	stats_host = VBoxContainer.new()
-	right.add_child(stats_host)
-	_pills()
-	_list()
-	_show()
-	var note: Dictionary = menu.station_note
-	menu.station_note = {}
-	StationKit.show_note(menu, purse, note)
-
-# ---------- The head and the tabs ----------
-
-func _header(leave: Button) -> void:
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	add_child(head)
-	var names := VBoxContainer.new()
-	names.add_theme_constant_override("separation", 0)
-	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	names.add_child(UIStyle.label("THE LUDUS YARD", 13, UIStyle.BRONZE))
-	names.add_child(UIStyle.title("The smith", 28 if compact else 36))
-	head.add_child(names)
-	var right := HFlowContainer.new()
-	right.alignment = FlowContainer.ALIGNMENT_END
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_stretch_ratio = 2.5
-	right.add_theme_constant_override("h_separation", 12)
-	right.add_theme_constant_override("v_separation", 6)
-	head.add_child(right)
-	var tabs: Array = []
-	for t in [["weapons", "Weapons"], ["armour", "Armour"], ["bench", "Design armour"]]:
-		tabs.append([t[0], t[1], ""])
-	for b in StationKit.pill_buttons(tabs, tab, func(id: String):
-		menu.smith_tab = id
-		menu.show_screen("yard"), compact):
-		right.add_child(b)
+	purse = StationKit.shop_head(self, menu, "The smith", "forge", leave, compact)
+	var tabs := HBoxContainer.new()
+	add_child(tabs)
+	var nav := StationKit.shop_tabs(TABS, tab, _switch_tab, compact)
+	nav.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.add_child(nav)
 	var all_: Dictionary = Armory.mend_all(menu.armor_wear(), menu.worn_armor())
 	if int(all_.cost) > 0:
 		var mend_all := StationKit.button(Loc.t("Mend all armour · %d denarii") % int(all_.cost), menu._mend_all_armour, true)
@@ -135,13 +67,8 @@ func _header(leave: Button) -> void:
 		mend_all.tooltip_text = Loc.t("The armourer puts back every plate your armour has lost.") + (Loc.t(" Purse after: %d") % (menu.coins() - int(all_.cost)) if int(all_.cost) <= menu.coins() else Loc.t(" %d more needed") % (int(all_.cost) - menu.coins()))
 		if compact:
 			StationKit.shrink(mend_all, 13, 10.0, 4.0)
-		right.add_child(mend_all)
-	purse = StationKit.Purse.new(menu.coins(), 24)
-	purse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	right.add_child(purse)
-	if leave != null:
-		leave.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		right.add_child(leave)
+		tabs.add_child(mend_all)
+
 	if not menu.last_result.is_empty():
 		var l := UIStyle.label(String(menu.last_result.get("text", "")), 14, UIStyle.MUTED)
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -150,40 +77,89 @@ func _header(leave: Button) -> void:
 		l.tooltip_text = l.text
 		add_child(l)
 
+
+	if tab == "armour":
+		ArmourShop.build(menu, self)
+		return
+	if tab == "bench":
+		ArmourBench.build(menu, self)
+		return
+	group = menu.smith_group
+	sel = menu.smith_sel
+	_sync_selection()
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var gap := roundi(inner.x * 0.032)
+	body.add_theme_constant_override("separation", gap)
+	add_child(body)
+	left_w = floorf(inner.x * 0.532)
+	right_w = inner.x - left_w - 2 * gap - 1
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = left_w
+	left.add_theme_constant_override("separation", 11 if compact else 19)
+	body.add_child(left)
+	pills_host = VBoxContainer.new()
+	left.add_child(pills_host)
+	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 11 if compact else 21)
+	scroll.add_child(content)
+	list_host = VBoxContainer.new()
+	content.add_child(list_host)
+	detail_card = VBoxContainer.new()
+	detail_card.add_theme_constant_override("separation", 0)
+	content.add_child(detail_card)
+	var rule := ColorRect.new()
+	rule.color = HAIR
+	rule.custom_minimum_size.x = 1
+	body.add_child(rule)
+	_preview_frame(body)
+	footer = VBoxContainer.new()
+	add_child(footer)
+	_pills()
+	_list()
+	_show()
+	var note: Dictionary = menu.station_note
+	menu.station_note = {}
+	StationKit.show_note(menu, purse, note)
+
+func _switch_tab(id: String) -> void:
+	if not busy:
+		menu.smith_tab = id
+		menu.show_screen("yard")
+
+func _sync_selection() -> void:
+	var kinds := {"arms": ["arm", "rack", "pro"], "sale": ["base"], "works": ["odd"], "designs": ["design"]}
+	if not kinds.has(group):
+		group = "arms"
+	if not kinds[group].has(sel.get("kind")) or not _valid(sel):
+		match group:
+			"sale": sel = {"kind": "base", "key": Arms.bases()[0].key}
+			"works": sel = {"kind": "odd", "i": 0} if not Arms.oddities(menu.run_seed(), _stage()).is_empty() else {"kind": "empty"}
+			"designs":
+				var designs := _design_rows()
+				sel = designs[0] if not designs.is_empty() else {"kind": "empty"}
+			_: sel = {"kind": "arm", "side": "R"}
+		menu.smith_sel = sel
+
 func _pills() -> void:
 	_empty(pills_host)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	pills_host.add_child(row)
-	var items: Array = []
-	for g in GROUPS:
-		items.append([g[0], g[1], str(_count(g[0]))])
-	var pills := StationKit.pills(items, group, func(id: String):
-		group = id
-		menu.smith_group = id
-		_pills()
-		_list(), compact)
-	pills.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var forge := StationKit.button("Forge a new weapon from nothing", func(): menu._scratch_forge(), true)
-	forge.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if compact:
-		StationKit.shrink(forge, 13, 10.0, 4.0)
-	forge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	if compact:
-		# (Room is short: the pills take the width, and the forge button goes on after them.)
-		pills.add_child(forge)
-		row.add_child(pills)
-	else:
-		row.add_child(pills)
-		row.add_child(forge)
+	pills_host.add_child(StationKit.shop_tabs(GROUPS, group, _switch_group, compact))
 
-func _count(g: String) -> int:
-	match g:
-		"arms": return _arm_rows().size()
-		"sale": return Arms.bases().size()
-		"works": return Arms.oddities(menu.run_seed(), _stage()).size()
-		"designs": return _design_rows().size()
-	return 0
+func _switch_group(id: String) -> void:
+	if busy or group == id:
+		return
+	group = id
+	menu.smith_group = id
+	_sync_selection()
+	_pills()
+	_list()
+	_show()
 
 func _stage() -> int:
 	return int(Save.get_value("coop_stage" if Net.active() else "stage", 1))
@@ -237,24 +213,26 @@ func _pick(s: Dictionary) -> void:
 	_list()
 	_show()
 
-# ---------- The list on the right ----------
-
 func _list() -> void:
 	_empty(list_host)
+	var box := list_host
+	if group == "arms":
+		var hands := _grid()
+		hands.columns = 2
+		box.add_child(hands)
+		for r in _arm_rows():
+			hands.add_child(_hand(r) if r.kind == "arm" else _row(r))
+		return
+	# Keep the selected ware and its actions above a long catalogue.
 	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = clampf(inner.y * 0.34, 126, 335)
 	scroll.follow_focus = true
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size.y = 110.0
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_host.add_child(scroll)
-	var box := VBoxContainer.new()
+	box = VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.add_theme_constant_override("separation", 8)
 	scroll.add_child(box)
 	match group:
-		"arms":
-			for r in _arm_rows():
-				box.add_child(_row(r))
 		"sale":
 			var grid := _grid()
 			box.add_child(grid)
@@ -273,18 +251,83 @@ func _list() -> void:
 			var rows := _design_rows()
 			if rows.is_empty():
 				var none := UIStyle.label("You have made no designs yet: draw one at the forge and the smith will make it to order.", 14, UIStyle.MUTED)
-				none.custom_minimum_size.x = right_w - 40.0
+				none.custom_minimum_size.x = left_w - 40.0
 				box.add_child(none)
 			box.add_child(StationKit.kicker("Your designs · made to order", UIStyle.BRONZE, 12, true))
 			var grid := _grid()
 			box.add_child(grid)
 			for r in rows:
 				grid.add_child(_design_tile(r))
-	_stats()
+
+	box.add_child(_link("Forge a new weapon from nothing", "forge", func(): menu._scratch_forge()))
+
+func _link(title: String, glyph: String, action: Callable) -> Button:
+	var b := StationKit.button(title, func():
+		if not busy:
+			action.call())
+	UIStyle.quiet(b)
+	b.add_theme_font_override("font", UIStyle.body("medium"))
+	b.icon = UIStyle.glyph(glyph, 19 if compact else 26)
+	b.custom_minimum_size.y = 34 if compact else 48
+	b.add_theme_font_size_override("font_size", 16 if compact else 21)
+	b.add_theme_constant_override("h_separation", 8)
+	return b
+
+func _hand(r: Dictionary) -> PanelContainer:
+	var on := r == sel
+	var d = _weapon_of(r)
+	var card := StationKit.card(UIStyle.GOLD if on else HAIR, 1, 0, 0, Color("261b10bd") if on else Color("110d097d"))
+	card.custom_minimum_size.y = 57 if compact else 80
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 10 if compact else 18)
+	card.add_child(row)
+	var gap := Control.new()
+	gap.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(gap)
+	var pic := TextureRect.new()
+	pic.mouse_filter = MOUSE_FILTER_IGNORE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	pic.texture = UIStyle.glyph("shield" if d and d.get("kind") == "shield" else "gladius", 28 if compact else 40)
+	row.add_child(pic)
+	var col := VBoxContainer.new()
+	col.size_flags_vertical = SIZE_SHRINK_CENTER
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 0)
+	row.add_child(col)
+	col.add_child(_small("Main hand" if r.side == "R" else "Off hand"))
+	var title := _roman(String(d.get("name", "?")) if d else "Empty", 18 if compact else 25)
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	col.add_child(title)
+	card.tooltip_text = title.text
+	if d:
+		card.tooltip_text += " · " + (Loc.t("condition %d%%") % roundi(Arms.condition(a, r.side) * 100))
+		var coat: String = Arms.COATING_NAMES.get(d.get("imbue", ""), "")
+		card.tooltip_text += " · " + Loc.t("%s%d voxels") % [(Loc.t(coat) + " · ") if coat != "" else "", d.voxels.size()]
+	StationKit.pickable(card, func(): _pick(r), "row:" + _key_of(r))
+	if on:
+		card.set_meta("start", true)
+	return card
+
+func _small(text_: String) -> Label:
+	var l := StationKit.kicker(text_, UIStyle.MUTED, 12 if compact else 16, true)
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("font", UIStyle.body("bold"))
+	return l
+
+func _roman(text_: String, px: int, color := UIStyle.TEXT) -> Label:
+	var l := UIStyle.label(Loc.t(text_), px, color)
+	l.mouse_filter = MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("font", UIStyle.serif(0, 600))
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
 
 func _grid() -> GridContainer:
 	var g := GridContainer.new()
-	g.columns = clampi(int(right_w / (150.0 if compact else 170.0)), 2, 5)
+	g.columns = clampi(int(left_w / (150.0 if compact else 170.0)), 2, 5)
 	g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 10)
@@ -324,16 +367,6 @@ func _row(r: Dictionary) -> Control:
 	var sub := ""
 	var cond := -1.0
 	match kind:
-		"arm":
-			title = "Main hand" if String(r.side) == "R" else "Off hand"
-			if d == null:
-				name_ = Loc.t("Empty")
-				sub = Loc.t("Nothing in this hand")
-			else:
-				name_ = str(d.get("name", "?"))
-				cond = Arms.condition(a, String(r.side))
-				sub = Loc.t("%d voxels") % (d.voxels as Array).size()
-				tex.tree_entered.connect(func(): Thumbs.weapon(tex, d, "arm:%s:%s" % [r.side, str(d.hash())]), CONNECT_ONE_SHOT)
 		"rack":
 			title = "Kept for you"
 			name_ = str(d.get("name", "?"))
@@ -450,59 +483,148 @@ func _design_tile(r: Dictionary) -> Control:
 	_tile_body(t, d, "gallery:%d" % d.hash(), str(d.get("name", "?")), "%d %s" % [Arms.design_price(d), Loc.t("denarii")], UIStyle.GOLD)
 	return t
 
-# ---------- What it does ----------
+func _preview_frame(parent: Control) -> void:
+	var shell := StationKit.card(HAIR, 1, 1, 0, Color("120d0ad9"))
+	shell.size_flags_horizontal = SIZE_EXPAND_FILL
+	parent.add_child(shell)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 0)
+	shell.add_child(stack)
+	var frame := Control.new()
+	frame.size_flags_vertical = SIZE_EXPAND_FILL
+	frame.clip_contents = true
+	stack.add_child(frame)
+	stage = Stage3D.new()
+	frame.add_child(stage)
+	stage.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	stage.tooltip_text = Loc.t("Drag to turn the anvil")
+	UIStyle.gradient(frame, [Color("110c0999"), Color.TRANSPARENT, Color.TRANSPARENT, Color("110c09bb")], [0.0, 0.22, 0.79, 1.0], true)
+	caption = _small("")
+	frame.add_child(caption)
+	caption.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+	caption.offset_left = 14 if compact else 22
+	caption.offset_top = 12 if compact else 18
+	caption.offset_right = -caption.offset_left
+	caption.offset_bottom = caption.offset_top + 26
+	caption.add_theme_color_override("font_color", UIStyle.GOLD)
+	var rule := ColorRect.new()
+	rule.custom_minimum_size.y = 1
+	rule.color = HAIR
+	stack.add_child(rule)
+	stats_host = HBoxContainer.new()
+	stats_host.custom_minimum_size.y = 65 if compact else 98
+	stack.add_child(stats_host)
+	_scenery()
 
-func _stats() -> void:
-	_empty(stats_host)
-	var d: Variant = _weapon_of(sel) if String(sel.kind) != "pro" else null
-	if d == null or not (d is Dictionary) or (d.get("voxels", []) as Array).is_empty() or compact:
+## Only the north wall and hearth are visible. Keep them outside the moving pivot,
+## dimmed on a separate light layer so the weapon's colour stays true.
+func _scenery() -> void:
+	if DisplayServer.get_name() == "headless":
 		return
-	var card := StationKit.card(UIStyle.BRONZE_DARK, 1, 10, 8)
-	stats_host.add_child(card)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 5)
-	card.add_child(col)
-	col.add_child(StationKit.kicker("What it does"))
-	var bars: Dictionary = ForgeLib.five_bars(d)
-	for r in ForgeLib.bar_rows(d):
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		var l := UIStyle.label(r[1], 13, UIStyle.MUTED)
-		l.custom_minimum_size.x = 96.0
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.add_child(l)
-		var colr: Color = Color(0.85, 0.32, 0.2) if r[0] == "damage" else (UIStyle.BRONZE if r[0] == "armour" else (Color(0.56, 0.7, 0.8) if r[0] == "durability" else UIStyle.GOLD))
-		var bar := StationKit.Bar.new(9.0, colr)
-		bar.value = float(bars.get(r[0], 0.0))
-		row.add_child(bar)
-		var v := UIStyle.label("%d" % int(round(float(bars.get(r[0], 0.0)) * 100.0)), 13, UIStyle.TEXT)
-		v.custom_minimum_size.x = 30.0
-		v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		v.autowrap_mode = TextServer.AUTOWRAP_OFF
-		row.add_child(v)
-		col.add_child(row)
+	smithy = Node3D.new()
+	stage.vp.add_child(smithy)
+	VoxelArt.place(smithy, "forge_room", Vector3.ZERO, 0)
+	VoxelArt.place(smithy, "forge_hearth", Vector3(-2.4, 0, -3.8), 0)
+	for mi in smithy.find_children("*", "MeshInstance3D", true, false):
+		mi.layers = 2
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for light in stage.vp.find_children("*", "DirectionalLight3D", true, false):
+		light.light_cull_mask = 1
+	var fire := OmniLight3D.new()
+	smithy.add_child(fire)
+	fire.position = Vector3(-2.4, 1.36, -2.7)
+	fire.light_cull_mask = 2
+	fire.light_color = Color("ff782d")
+	fire.light_energy = 3.6
+	fire.omni_range = 6
+	smithy.rotation.y = -0.32
 
-# ---------- The anvil ----------
+func _figure(label: String, value: String, changed := false) -> void:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.size_flags_vertical = SIZE_SHRINK_CENTER
+	col.size_flags_stretch_ratio = 1.44 if changed else 1.0
+	stats_host.add_child(col)
+	var key := _small(label)
+	key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(key)
+	var amount := _roman(value, 19 if compact else 27, UIStyle.GOLD_LIGHT if changed else UIStyle.TEXT)
+	amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	amount.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(amount)
+
+func _stats(d: Dictionary) -> void:
+	var stats := ForgeLib.compute_stats(d)
+	if service == "whetstone":
+		_figure("Sharpness", "%d%% → %d%%" % [quote.before, quote.after], true)
+	elif service == "temper":
+		_figure("Steel voxels", "%d → %d" % [quote.before, quote.after], true)
+	elif sel.kind == "arm":
+		var pct := roundi(Arms.condition(a, sel.side) * 100)
+		_figure("Condition", "%d%% → 100%%" % pct if service == "repair" else "%d%%" % pct, service == "repair")
+	else:
+		_figure("Voxels", str(stats.voxelCount))
+	_figure("Mass", "%.2f kg" % stats.mass)
+	_figure("Reach", "%d cm" % roundi(stats.reach * 100))
+	var tips := PackedStringArray()
+	var bars := ForgeLib.five_bars(d)
+	for r in ForgeLib.bar_rows(d):
+		tips.append("%s   %d" % [Loc.t(r[1]), roundi(100 * bars[r[0]])])
+	stage.tooltip_text = Loc.t("Drag to turn the anvil") + "\n" + "\n".join(tips)
 
 func _show() -> void:
-	var kind := String(sel.kind)
-	var d: Variant = _weapon_of(sel)
-	var root: Node3D
-	# (Standing still, seen from the side and above: its length across the picture.)
-	var opts := {"stand": "anvil", "yaw": 0.3, "pitch": 0.42, "spin": 0.0, "exact": true, "k": 1.12}
-	if kind == "pro":
+	service = ""
+	quote = {}
+	_empty(footer)
+	commit = null
+	_detail()
+	_model()
+
+## Derive the preview from the actual proposed loadout. Upgrades leave chips
+## in place. Remove only those cells on a copy, never on the saved design.
+func _model(working := false) -> void:
+	_empty(stats_host)
+	var d = _weapon_of(sel)
+	var root := Node3D.new()
+	caption.text = Loc.t("Your arms").to_upper() if group == "arms" else ""
+	var opts := {"stand": "plinth", "yaw": 0.32, "pitch": 0.13, "spin": 0.0, "exact": true, "k": 1.15, "lift": 0.0}
+	if sel.kind == "pro":
 		var part := String(sel.part)
 		var pk: String = Body.smith_prosthetics(menu.body())[part]
-		root = Thumbs.prosthetic_model(pk, part, Body.pro_level(menu.body(), part))
+		root.add_child(Thumbs.prosthetic_model(pk, part, Body.pro_level(menu.body(), part)))
+		_figure(Body.label(part), Loc.t(Body.PROSTHETICS[pk].name))
 	elif d is Dictionary and not (d.get("voxels", []) as Array).is_empty():
-		root = Thumbs.model(d)
-		Stage3D.lay_flat(root)
+		if sel.kind == "arm":
+			var view: Dictionary = quote.get("arms", a)
+			d = (view.main if sel.side == "R" else view.off).duplicate()
+			var missing: Array = view.wear[sel.side]
+			if not missing.is_empty():
+				d.voxels = d.voxels.duplicate()
+				var indices := missing.duplicate()
+				indices.sort()
+				indices.reverse()
+				for i in indices:
+					d.voxels.remove_at(i)
+			if service != "":
+				caption.text = Loc.t(quote.caption).to_upper()
+		_stats(d)
+		if not d.voxels.is_empty():
+			root.free()
+			root = Thumbs.model(d)
 	else:
-		root = Node3D.new()
-		opts["box"] = AABB(Vector3(-0.5, -0.04, -0.06), Vector3(1.0, 0.08, 0.12))
+		caption.text = Loc.t("Empty").to_upper()
+		_figure("Condition", "—")
+	if working:
+		if sel.kind != "pro" and root.get_child_count() > 0:
+			Stage3D.lay_flat(root)
+		opts.merge({"stand": "anvil", "pitch": 0.42, "k": 1.12}, true)
 	stage.show_model(root, opts)
-	_hammer()
-	_detail()
+	if smithy:
+		var unit := maxf(0.6, stage.whole.size.length())
+		smithy.scale = Vector3.ONE * unit
+		smithy.position.y = stage.whole.position.y - 0.75 * unit
+	if working:
+		_hammer()
 
 const HAMMER_UP := 1.3      # the hammer raised: the head out to the side and back
 const HAMMER_HIT := 2.4     # and struck: the head down on the blade
@@ -526,6 +648,9 @@ func _work(then: Callable, strikes := 3, cost := 0) -> void:
 	if busy:
 		return
 	busy = true
+	_model(true)
+	if commit:
+		commit.disabled = true
 	var aim := _aim()
 	var tw := create_tween()
 	for i in strikes:
@@ -542,20 +667,10 @@ func _work(then: Callable, strikes := 3, cost := 0) -> void:
 		menu.station_note = {"rise": ("−%d" % cost) if cost > 0 else ""}
 		then.call())
 
-# ---------- The detail ----------
-
 func _detail() -> void:
 	_empty(detail_card)
-	var sc := ScrollContainer.new()
-	sc.follow_focus = true
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.custom_minimum_size.y = 60.0
-	detail_card.add_child(sc)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 6)
-	sc.add_child(col)
+	var col := detail_card
+	col.add_theme_constant_override("separation", 0 if sel.kind == "arm" else 6)
 	match String(sel.kind):
 		"arm": _detail_arm(col)
 		"rack": _detail_rack(col)
@@ -572,113 +687,152 @@ func _head(col: VBoxContainer, kicker: String, name_: String, sub: String) -> vo
 		l.custom_minimum_size.x = left_w - 50.0
 		col.add_child(l)
 
-func _wide(c: Control) -> Control:
-	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return c
-
 func _flow() -> HFlowContainer:
 	var f := HFlowContainer.new()
 	f.add_theme_constant_override("h_separation", 8)
 	f.add_theme_constant_override("v_separation", 8)
 	return f
 
-## A job of the smith as a card to press: the hammer works, then it is done and paid.
-func _job(title: String, desc: String, price: String, ok: bool, why: String, cb: Callable) -> Control:
-	if compact:
-		# (Room is short: a button, what it is for in its tip.)
-		var b := StationKit.button(Loc.t(title) + "  ·  " + (price.get_slice(" ", 0) if ok else Loc.t(why)), cb, ok)
-		b.disabled = not ok
-		b.autowrap_mode = TextServer.AUTOWRAP_OFF
-		b.tooltip_text = Loc.t(desc)
-		StationKit.shrink(b, 13, 10.0, 5.0)
-		b.set_meta("job", title)
-		b.set_meta("ok", ok)
-		b.set_meta("cb", cb)
-		return b
-	var card := StationKit.card(UIStyle.BRONZE if ok else Color(UIStyle.BRONZE_DARK, 0.6), 1, 8, 6, Color(0.14, 0.1, 0.07, 0.97) if ok else Color(0.07, 0.055, 0.04, 0.9))
-	card.custom_minimum_size = Vector2(120.0 if compact else 150.0, 0)
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(v)
-	var t := UIStyle.label(Loc.t(title).to_upper(), 12, UIStyle.GOLD if ok else UIStyle.MUTED)
-	t.autowrap_mode = TextServer.AUTOWRAP_OFF
-	t.add_theme_font_override("font", UIStyle.serif(1, 700))
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(t)
-	if not compact:
-		var d := UIStyle.label(Loc.t(desc), 12, UIStyle.MUTED if ok else Color(UIStyle.MUTED, 0.75))
-		d.custom_minimum_size.x = 120.0
-		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(d)
-	var p := UIStyle.label(price if ok else Loc.t(why), 14, UIStyle.GOLD if ok else Color(UIStyle.MUTED, 0.75))
-	p.autowrap_mode = TextServer.AUTOWRAP_OFF
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(p)
-	card.set_meta("job", title)
+## Arms.upgrade may write to the supplied design. A quote must own that copy.
+static func service_quote(arms: Dictionary, side: String, id: String) -> Dictionary:
+	var d: Dictionary = arms.main if side == "R" else arms.off
+	if id == "repair":
+		var result := Arms.repair(arms, side)
+		var count: int = arms.wear[side].size()
+		result.merge({"title": "Mend", "caption": "After repair", "desc": Loc.t("Restore the %d missing voxels.") % count,
+			"why": "Sound" if count == 0 else "", "before": roundi(100 * Arms.condition(arms, side)), "after": 100})
+		return result
+	var why := Arms.upgrade_why_not(id, d)
+	var q := {"title": Arms.UPGRADES[id].label, "why": why, "cost": 0, "desc": ""}
+	if why != "":
+		return q
+	q.merge(Arms.upgrade(arms.duplicate(true), side, id), true)
+	var next: Dictionary = q.arms.main if side == "R" else q.arms.off
+	if id == "whetstone":
+		q.caption = "After honing"
+		q.before = roundi(100 * float(d.get("sharpness", 0.0)))
+		q.after = roundi(100 * float(next.sharpness))
+		q.desc = Loc.t("Raise sharpness from %d%% to %d%%.") % [q.before, q.after]
+	else:
+		q.caption = "After tempering"
+		q.before = 0
+		q.after = 0
+		var iron := false
+		var bronze := false
+		for i in d.voxels.size():
+			var old: String = d.voxels[i][3]
+			var metal: String = next.voxels[i][3]
+			if old == "steel":
+				q.before += 1
+			if metal == "steel":
+				q.after += 1
+				iron = iron or old == "iron"
+				bronze = bronze or old == "bronze"
+		q.desc = Loc.t("Replace iron and bronze with harder steel." if iron and bronze else ("Replace iron with harder steel." if iron else "Replace bronze with harder steel."))
+	return q
+
+func _select_service(id: String) -> void:
+	if busy or id == service:
+		return
+	StationKit.tick()
+	service = id
+	_empty(footer)
+	_detail()
+	_model()
+
+func _job(id: String, q: Dictionary, cb: Callable) -> Control:
+	var available: bool = q.why == ""
+	var ok: bool = available and q.cost <= menu.coins()
+	var active := service == id
+	var card := PanelContainer.new()
+	var st := StationKit.plate(HAIR, 0, 0, 0, Color("241b107f") if active else Color.TRANSPARENT)
+	st.border_width_bottom = 1
+	st.border_width_left = 3 if active else 0
+	st.border_color = UIStyle.GOLD if active else HAIR
+	st.content_margin_left = 16 if compact else 24
+	st.content_margin_right = 14 if compact else 20
+	st.content_margin_top = 4
+	st.content_margin_bottom = 4
+	card.add_theme_stylebox_override("panel", st)
+	card.custom_minimum_size.y = 62 if compact else 86
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 9)
+	card.add_child(row)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
+	col.size_flags_vertical = SIZE_SHRINK_CENTER
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 1)
+	row.add_child(col)
+	var title := _roman(q.title, 18 if compact else 25, UIStyle.GOLD_LIGHT if active else UIStyle.TEXT)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(title)
+	var desc := UIStyle.label(q.desc if available else Loc.t(q.why), 16 if compact else 21, UIStyle.MUTED)
+	desc.mouse_filter = MOUSE_FILTER_IGNORE
+	col.add_child(desc)
+	if available:
+		if active:
+			UIStyle.gradient(card, [Color("a06e2b30"), Color.TRANSPARENT], [0.0, 1.0])
+		var coin := TextureRect.new()
+		coin.texture = UIStyle.glyph("coin", 18 if compact else 25)
+		coin.mouse_filter = MOUSE_FILTER_IGNORE
+		coin.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(coin)
+		var cost := _roman(str(q.cost), 19 if compact else 26, StationKit.BAD if not ok else UIStyle.TEXT)
+		cost.size_flags_vertical = SIZE_SHRINK_CENTER
+		row.add_child(cost)
+		StationKit.pickable(card, func(): _select_service(id), "job:" + q.title)
+	else:
+		card.modulate = Color(1, 1, 1, 0.73)
+	card.set_meta("job", q.title)
 	card.set_meta("ok", ok)
 	card.set_meta("cb", cb)
-	if ok:
-		StationKit.pickable(card, cb, "job:" + title)
+	if active:
+		quote = q
+		commit = StationKit.button(Loc.t(q.title) + " · " + Loc.t("%d denarii") % q.cost, cb, true)
+		commit.disabled = not ok
+		commit.set_meta("key", "smith_commit")
+		StationKit.shop_footer(footer, menu.coins(), q.cost, commit, compact)
 	return card
+
+func _commit(id: String, side: String, price: int) -> void:
+	if busy or price > menu.coins() or price <= 0 or service != id:
+		return
+	_work(func():
+		var current: Dictionary = menu.arms()
+		menu._pay(Arms.repair(current, side) if id == "repair" else Arms.upgrade(current.duplicate(true), side, id)), 3, price)
 
 func _detail_arm(col: VBoxContainer) -> void:
 	var side := String(sel.side)
 	var d = a.main if side == "R" else a.off
-	var kicker := "Main hand" if side == "R" else "Off hand"
 	if d == null:
-		_head(col, kicker, Loc.t("Empty"), "")
-		var e := UIStyle.label("Empty: buy a shield or a dagger from the rack, or have one made", 14, UIStyle.MUTED)
-		e.custom_minimum_size.x = left_w - 50.0
-		col.add_child(e)
-		var mk := StationKit.button("Forge a weapon for the off hand", func(): menu._scratch_forge("L"))
-		mk.tooltip_text = "Built block by block at the anvil, paid for at what it is worth"
-		col.add_child(mk)
+		col.add_child(UIStyle.label("Empty: buy a shield or a dagger from the rack, or have one made", 17, UIStyle.MUTED))
+		col.add_child(_link("Forge a weapon for the off hand", "forge", func(): menu._scratch_forge(side)))
 		return
-	var cond := int(Arms.condition(a, side) * 100.0)
-	var coat: String = Arms.COATING_NAMES.get(d.get("imbue", ""), "")
-	_head(col, kicker, str(d.get("name", "?")), Loc.t("%s%d voxels") % [(Loc.t(coat) + " · ") if coat != "" else "", d.voxels.size()])
-	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 10)
-	var bar := StationKit.Bar.new(10.0, UIStyle.GOLD if cond >= 80 else (UIStyle.BRONZE if cond >= 40 else StationKit.BAD))
-	bar.value = float(cond) / 100.0
-	crow.add_child(bar)
-	var cl := UIStyle.label(Loc.t("condition %d%%") % cond, 13, UIStyle.TEXT)
-	cl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	crow.add_child(cl)
-	col.add_child(crow)
-	var jobs := _flow()
-	col.add_child(jobs)
-	var rc := Arms.repair_cost(a, side)
-	jobs.add_child(_job("Mend", "The smith puts back every voxel it has lost.", Loc.t("%d denarii") % rc, rc > 0 and rc <= menu.coins(), "Sound" if rc == 0 else Loc.t("%d more needed") % (rc - menu.coins()), func():
-		_work(func(): menu._pay(Arms.repair(menu.arms(), side)), 3, rc)))
-	for id in ["whetstone", "temper"]:
-		var why := Arms.upgrade_why_not(id, d)
-		var price := Arms.upgrade_price(id, d) if why == "" else 0
-		var ok: bool = why == "" and price <= menu.coins()
-		var shown_why: String = why if why != "" else Loc.t("%d more needed") % (price - menu.coins())
-		var uid: String = id
-		jobs.add_child(_job(String(Arms.UPGRADES[id].label), String(Arms.UPGRADES[id].desc), Loc.t("%d denarii") % price, ok, shown_why, func():
-			_work(func(): menu._pay(Arms.upgrade(menu.arms(), side, uid)), 3, price)))
-	# (On a small screen the jobs and the rest are one run of buttons.)
-	var more := jobs
-	if not compact:
-		more = _flow()
-		col.add_child(more)
-	var rs := StationKit.button("Reshape in the forge", func(): menu.open_forge(side))
-	StationKit.shrink(rs, 14, 12.0, 6.0)
-	more.add_child(rs)
-	var nw := StationKit.button("Forge a new one for this hand", func(): menu._scratch_forge(side))
+	var jobs := {}
+	for id in ["repair", "whetstone", "temper"]:
+		var q := service_quote(a, side, id)
+		jobs[id] = q
+		if service == "" and q.why == "" and q.cost <= menu.coins():
+			service = id
+	if service == "":
+		for id in jobs:
+			if jobs[id].why == "":
+				service = id
+				break
+	for id in jobs:
+		col.add_child(_job(id, jobs[id], _commit.bind(id, side, jobs[id].cost)))
+	var links := _flow()
+	col.add_child(links)
+	links.add_child(_link("Reshape in the forge", "forge", func(): menu.open_forge(side)))
+	var nw := _link("Forge a new one for this hand", "gladius", func(): menu._scratch_forge(side))
 	nw.tooltip_text = Loc.t("A new weapon from nothing for the %s: the one there now is traded in for half its worth") % Loc.t("main hand" if side == "R" else "off hand")
-	StationKit.shrink(nw, 14, 12.0, 6.0)
-	more.add_child(nw)
-	var got := Arms.sale_price(d)
-	var sl := StationKit.button((Loc.t("Sell · you get %d denarii") % got) if not Arms.is_stick(d) else "Sell · the stick fetches nothing", func(): menu._sell_confirm(side))
+	links.add_child(nw)
+	var sl := _link("Sell", "coin", func(): menu._sell_confirm(side))
 	sl.disabled = Arms.is_stick(d)
-	sl.tooltip_text = Loc.t("Vulcanus buys it for half its worth: the main hand is left with the training stick" if side == "R" else "Vulcanus buys it for half its worth: the off hand is left empty")
-	StationKit.shrink(sl, 14, 12.0, 6.0)
-	more.add_child(sl)
+	sl.tooltip_text = Loc.t("Sell · the stick fetches nothing") if sl.disabled else Loc.t("Sell · you get %d denarii") % Arms.sale_price(d)
+	links.add_child(sl)
 
 func _detail_rack(col: VBoxContainer) -> void:
 	var i := int(sel.i)
@@ -704,15 +858,16 @@ func _detail_pro(col: VBoxContainer) -> void:
 	var info := UIStyle.label(Loc.t("%s · works %d%% as well as a limb of your own") % [made, int(round(Body.pro_fn(kind, lv) * 100.0))], 13, UIStyle.GOLD if lv > 0 else UIStyle.MUTED)
 	info.custom_minimum_size.x = left_w - 50.0
 	col.add_child(info)
-	var jobs := _flow()
-	col.add_child(jobs)
 	if lv < Body.PRO_STEPS.size():
 		var step: Dictionary = Body.PRO_STEPS[lv]
 		var price := Body.pro_step_price(kind, lv)
-		jobs.add_child(_job(String(step.label), String(step.desc), Loc.t("%d denarii") % price, price <= menu.coins(), Loc.t("%d more needed") % (price - menu.coins()), func():
-			_work(func(): menu._pay_body(Body.upgrade_prosthetic(menu.body(), part)), 3, price)))
+		service = "prosthetic"
+		var job := {"title": step.label, "desc": Loc.t(step.desc), "why": "", "cost": price}
+		col.add_child(_job(service, job, func():
+			if price <= menu.coins():
+				_work(func(): menu._pay_body(Body.upgrade_prosthetic(menu.body(), part)), 3, price)))
 	else:
-		jobs.add_child(_job("Nothing finer can be made", "", "", false, "Nothing finer can be made", func(): pass))
+		col.add_child(UIStyle.label("Nothing finer can be made", 16, UIStyle.MUTED))
 
 ## The price he pays for a thing, and what he would have in his purse after, as lines.
 func _cost_lines(col: VBoxContainer, price: int, trade := 0, trade_what := "") -> void:

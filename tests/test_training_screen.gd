@@ -85,3 +85,40 @@ func test_a_full_bag_closes_the_other_pluses_in_place() -> void:
 	t.check(not (pluses[Throwables.BAG_KINDS] as Button).disabled, "one kind out, and the tenth can come in")
 	menu.queue_free()
 	await get_tree().process_frame
+
+func test_equipment_previews_and_hotkeys_follow_the_actual_loadout() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	menu.show_screen("training")
+	var panel: Control = menu.panel
+	t.check(panel.find_child("Preview_main", true, false) == null, "equipment pictures are lazy")
+	panel.find_child("TrainingEquipment", true, false).pressed.emit()
+	var page := panel.find_child("Panel_equipment", true, false)
+	var primary := page.find_child("Pick_my_main", true, false) as OptionButton
+	var secondary := page.find_child("Pick_my_off", true, false) as OptionButton
+	var hand := page.find_child("Preview_main", true, false)
+	# Queue multiple changes in one frame, before a thumbnail can be rendered.
+	for index in [2, 3, 4]:
+		primary.select(index)
+		primary.item_selected.emit(index)
+	t.check(not hand.is_inside_tree(), "a stale thumbnail cannot override the latest selection")
+	secondary.select(1)
+	secondary.item_selected.emit(1)
+	var gear: Dictionary = menu.training_opts().loadout_override
+	for key in ["main", "off"]:
+		var pic := page.find_child("Preview_" + key, true, false)
+		t.eq(pic.get_parent().get_meta("stamp"), Data.preset(gear[key]).hash(), "preview matches the arena loadout for " + key)
+	var belt := page.find_child("TrainingBelt", true, false)
+	var plus := []
+	_all(page, func(n): return n is Button and n.text == "+", plus)
+	for i in [3, 1, 2, 3]:
+		plus[i].pressed.emit()
+		t.eq(belt.get_child_count(), 1, "quantity changes keep a single hotbar")
+		t.eq(belt.get_child(0).get_meta("order"), Throwables.hotbar_of(menu.training_opts().inventory_override), "preview order matches the fight")
+	page.find_child("Close_equipment", true, false).pressed.emit()
+	panel.find_child("TrainingEquipment", true, false).pressed.emit()
+	t.eq(menu.training_opts().loadout_override, gear, "reopening equipment preserves both hands")
+	menu.queue_free()
+	await get_tree().process_frame

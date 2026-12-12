@@ -1,0 +1,277 @@
+extends VBoxContainer
+## Training is free. The rack and the preview use the same fitting rules as
+## the smith. A change dresses the existing stage without rebuilding the page.
+
+var menu: Control
+var compact := false
+var narrow := false
+var worn: Array
+var man_stage: ArmourStage
+var rack: ScrollContainer
+var shelves: VBoxContainer
+var fitted: ScrollContainer
+var pieces: VBoxContainer
+var slots: HBoxContainer
+var status: Label
+var weight: Label
+var effect: Label
+var clear_all: Button
+var first_by_region := {}
+var actions := {}
+var strength := 1.0
+var designs: Dictionary
+var preview_item := ""
+
+static func build(host: Control, v: VBoxContainer) -> void:
+	var page := new()
+	page.menu = host
+	page.name = "TrainingArmour"
+	v.add_child(page)
+	page._setup()
+
+func _label(text: String, px: int, tint: Color) -> Label:
+	var l := UIStyle.label(text, px, tint)
+	l.add_theme_font_override("font", UIStyle.body("medium"))
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	return l
+
+func _setup() -> void:
+	var inner := StationKit.shop_size(menu.panel, menu.get_viewport_rect().size)
+	compact = inner.y < 640 or inner.x < 1140
+	narrow = inner.x < 1050
+	size_flags_vertical = SIZE_EXPAND_FILL
+	add_theme_constant_override("separation", 6 if compact else 13)
+	worn = Armory.sanitize(menu.training.get("armor", []))
+	strength = menu.felt_strength()
+	designs = Save.get_value("armor_designs", {})
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10 if compact else 20)
+	add_child(head)
+	var icon := TextureRect.new()
+	icon.texture = UIStyle.glyph("shield", 26 if compact else 39)
+	icon.size_flags_vertical = SIZE_SHRINK_CENTER
+	head.add_child(icon)
+	var title := StationKit.heading("Armour for training", 25 if compact else 40)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	head.add_child(title)
+	if Armory.plate_bench_open:
+		var bench := menu.bench as Dictionary
+		var create := UIStyle.button("Make a piece at the bench (free)", func():
+			menu.bench_mode = "training"
+			menu._plate_bench(Armory.design_piece(bench.region, bench.mat, bench.y0, bench.y1, bench.front, bench.cap, ""), menu._bench_worn_kg()))
+		StationKit.shrink(create, 14 if compact else 17)
+		head.add_child(create)
+	else:
+		var free := _label("Free in training", 16 if compact else 21, UIStyle.GOLD_LIGHT)
+		free.size_flags_horizontal = SIZE_SHRINK_CENTER
+		free.autowrap_mode = TextServer.AUTOWRAP_OFF
+		head.add_child(free)
+	head.add_child(VSeparator.new())
+	var back := UIStyle.quiet(UIStyle.button("Back", _back))
+	back.add_theme_font_override("font", UIStyle.body("medium"))
+	back.add_theme_font_size_override("font_size", 17 if compact else 22)
+	head.add_child(back)
+	add_child(HSeparator.new())
+
+	var body := HBoxContainer.new()
+	body.size_flags_vertical = SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 12 if compact else 24)
+	add_child(body)
+	var stock := VBoxContainer.new()
+	stock.size_flags_horizontal = SIZE_EXPAND_FILL
+	stock.add_theme_constant_override("separation", 10)
+	body.add_child(stock)
+	var guide := _label("Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.", 14 if compact else 17, UIStyle.MUTED)
+	guide.custom_minimum_size.x = inner.x * 0.44
+	stock.add_child(guide)
+	slots = HBoxContainer.new()
+	slots.add_theme_constant_override("separation", 7)
+	stock.add_child(slots)
+	rack = menu._smith_scroll(stock)
+	rack.follow_focus = true
+	shelves = VBoxContainer.new()
+	shelves.size_flags_horizontal = SIZE_EXPAND_FILL
+	shelves.add_theme_constant_override("separation", 10)
+	rack.add_child(shelves)
+
+	body.add_child(VSeparator.new())
+	var view := VBoxContainer.new()
+	view.custom_minimum_size.x = maxf(295, inner.x * 0.365)
+	view.add_theme_constant_override("separation", 6 if compact else 10)
+	body.add_child(view)
+	status = StationKit.heading("You wear", 17 if compact else 24)
+	status.custom_minimum_size.x = view.custom_minimum_size.x
+	view.add_child(status)
+	man_stage = ArmourStage.make("")
+	# The close view needs less direct light than a small shop thumbnail.
+	for source in man_stage.stage.vp.get_children():
+		if source is DirectionalLight3D:
+			source.light_energy *= 0.55
+		elif source is WorldEnvironment:
+			source.environment.ambient_light_energy = 0.48
+	add_child(man_stage)
+	man_stage.frame.custom_minimum_size.y = 125 if compact else 220
+	view.add_child(man_stage.frame)
+	fitted = menu._smith_scroll(view)
+	fitted.size_flags_vertical = SIZE_FILL
+	fitted.follow_focus = true
+	pieces = VBoxContainer.new()
+	pieces.size_flags_horizontal = SIZE_EXPAND_FILL
+	fitted.add_child(pieces)
+
+	add_child(HSeparator.new())
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12 if compact else 24)
+	add_child(footer)
+	weight = _label("", 17 if compact else 22, UIStyle.GOLD_LIGHT)
+	weight.custom_minimum_size.x = inner.x * 0.2
+	weight.max_lines_visible = 2
+	weight.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	footer.add_child(weight)
+	footer.add_child(VSeparator.new())
+	effect = _label("", 16 if compact else 20, UIStyle.TEXT)
+	effect.custom_minimum_size.x = inner.x * 0.22
+	footer.add_child(effect)
+	clear_all = StationKit.button("Take it all off", _set_worn.bind([], ""))
+	StationKit.shrink(clear_all, 15 if compact else 18, 14, 7)
+	footer.add_child(clear_all)
+	_redraw_rack("")
+
+func _back() -> void:
+	menu.show_screen("training")
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_back()
+
+func _clear(parent: Control) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+
+func _redraw_rack(keep: String) -> void:
+	var y := rack.scroll_vertical
+	_clear(slots)
+	_clear(shelves)
+	_clear(pieces)
+	first_by_region.clear()
+	actions.clear()
+	var ids: Array = designs.keys().filter(func(id): return Armory.custom(id)) + Armory.SHOP.map(func(entry): return entry[0])
+	menu._armour_sections(shelves, ids, worn, _offer, 1 if narrow else 2)
+	for region in menu.ARMOUR_REGIONS:
+		var key: String = region[0]
+		var count := worn.filter(func(id): return menu._armour_region(id) == key).size()
+		var slot := StationKit.button(Loc.t(key) + (" · " + str(count) if count else ""), _jump.bind(key))
+		slot.set_meta("key", "slot:" + key)
+		slot.size_flags_horizontal = SIZE_EXPAND_FILL
+		slot.disabled = not first_by_region.has(key)
+		slot.add_theme_font_override("font", UIStyle.body("bold"))
+		StationKit.shrink(slot, 15 if compact else 19, 4, 5 if compact else 9)
+		if count:
+			slot.add_theme_stylebox_override("normal", StationKit.plate(UIStyle.GOLD, 1, 5, 4, Color("#47311c")))
+			slot.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
+		slots.add_child(slot)
+	for id in worn:
+		var row := HBoxContainer.new()
+		var item := _label(Loc.t("%s · %.1f kg") % [Loc.t(Data.armor[id].name), Armory.kg(id)], 14 if compact else 18, UIStyle.TEXT)
+		item.autowrap_mode = TextServer.AUTOWRAP_OFF
+		item.clip_text = true
+		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		item.tooltip_text = item.text
+		row.add_child(item)
+		var off := StationKit.button("Take off", _equip.bind(id))
+		StationKit.shrink(off, 13 if compact else 15, 8, 4)
+		off.tooltip_text = Loc.t("Take off the %s") % Loc.t(Data.armor[id].name)
+		off.mouse_entered.connect(_preview.bind(id))
+		off.mouse_exited.connect(_reset.bind(id))
+		off.focus_entered.connect(_preview.bind(id))
+		off.focus_exited.connect(_reset.bind(id))
+		row.add_child(off)
+		pieces.add_child(row)
+	clear_all.visible = not worn.is_empty()
+	fitted.visible = clear_all.visible
+	fitted.custom_minimum_size.y = minf((29 if compact else 37) * worn.size(), 68 if compact else 152)
+	status.text = Loc.t("You wear") + " · " + str(worn.size())
+	_preview("")
+	man_stage.dress(worn)
+	_restore.call_deferred(keep, y)
+
+func _restore(keep: String, y: int) -> void:
+	if not is_inside_tree():
+		return
+	rack.scroll_vertical = y
+	if StationKit.keys_on:
+		var next: Button = actions.get(keep)
+		if next == null:
+			next = slots.get_child(0)
+		next.grab_focus()
+
+func _jump(region: String) -> void:
+	var action: Button = first_by_region[region]
+	rack.ensure_control_visible(action.get_parent().get_parent().get_parent().get_parent())
+	if StationKit.keys_on:
+		action.grab_focus()
+
+func _offer(col: VBoxContainer, id: String, on: bool) -> void:
+	if not compact:
+		for label: Label in col.find_children("*", "Label", true, false):
+			label.add_theme_font_size_override("font_size", 19 if label.get_theme_font_size("font_size") >= 16 else 15)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 7)
+	col.add_child(row)
+	var action := StationKit.button("Take off" if on else "Wear", _equip.bind(id), not on)
+	action.set_meta("key", "equipment:" + id)
+	action.accessibility_name = Loc.t(action.text) + " " + Loc.t(Data.armor[id].name)
+	StationKit.shrink(action, 14 if compact else 16, 14, 6)
+	action.mouse_entered.connect(_preview.bind(id))
+	action.mouse_exited.connect(_reset.bind(id))
+	action.focus_entered.connect(_preview.bind(id))
+	action.focus_exited.connect(_reset.bind(id))
+	row.add_child(action)
+	actions[id] = action
+	var region: String = menu._armour_region(id)
+	if not first_by_region.has(region):
+		first_by_region[region] = action
+	if designs.has(id):
+		var remove := StationKit.button("Delete the design", _remove.bind(id))
+		StationKit.shrink(remove, 13 if compact else 14, 7, 6)
+		row.add_child(remove)
+
+func _remove(id: String) -> void:
+	designs.erase(id)
+	Save.set_value("armor_designs", designs)
+	_set_worn(worn.filter(func(o): return o != id), "")
+
+func _next(id: String) -> Array:
+	if worn.has(id):
+		return worn.filter(func(o): return o != id)
+	return Armory.sanitize(Armory.buy(worn, id).get("worn", worn))
+
+func _equip(id: String) -> void:
+	_set_worn(_next(id), id)
+
+func _set_worn(items: Array, keep: String) -> void:
+	worn = items
+	menu.training.armor = worn
+	Save.set_value("training", menu.training)
+	_redraw_rack(keep)
+
+func _reset(id: String) -> void:
+	if preview_item == id:
+		_preview("")
+
+func _preview(id: String) -> void:
+	preview_item = id
+	var next := worn if id == "" else _next(id)
+	var kg := 0.0
+	for item in next:
+		kg += Armory.kg(item)
+	var burden := Armory.burden(kg, strength)
+	weight.text = Loc.t("%d piece · %.1f kg" if next.size() == 1 else "%d pieces · %.1f kg") % [next.size(), kg]
+	if id != "":
+		weight.text = Loc.t("Take off" if worn.has(id) else "Wear") + " " + Loc.t(Data.armor[id].name) + "  →  " + (Loc.t("%.2f kg") % kg)
+	weight.tooltip_text = weight.text
+	effect.text = Loc.t("Breath ×%.2f · pace %d%%") % [float(burden.breath), roundi(float(burden.pace) * 100.0)]
