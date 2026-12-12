@@ -32,6 +32,8 @@ static func _profile(species: String, part: String, beast: bool, detail: bool) -
 				if not detail:
 					if head:
 						return "nemean_head"
+					if part == "tuft":
+						return "nemean_tuft"
 					return "nemean_chest" if part == "beastBody" else "nemean_fur"
 			"dragon":
 				if wing:
@@ -86,15 +88,24 @@ static func _paint(profile: String, q: Vector3) -> Color:
 	var side := absf(x - 0.5)
 	match profile:
 		"nemean_head":
-			if z > 0.72 and side < 0.34:
-				return Color("eee0c3") if y < 0.46 else Color("d3b27d")
-			return Color("544237").lerp(Color("967653"), y)
+			# Dark lids frame a single amber cell on each side of the muzzle.
+			if z > 0.75 and side > 0.11 and side < 0.22 and y > 0.54 and y < 0.64:
+				if y > 0.57 and y < 0.61 and side > 0.15 and side < 0.19:
+					return Color("e6af4f")
+				if y < 0.61 or side < 0.19:
+					return Color("291b14")
+			var mane := Color("3f2a1d").lerp(Color("785131"), y)
+			var face := smoothstep(0.51, 0.76, z) * (1.0 - smoothstep(0.22, 0.38, side))
+			var muzzle := 1.0 - smoothstep(0.42, 0.53, y)
+			return mane.lerp(Color("cd9c5b").lerp(Color("e8d2a5"), muzzle), face)
 		"nemean_chest":
-			if z > 0.56 and y > 0.31:
-				return Color("544237").lerp(Color("967653"), y)
-			return Color("d3b27d").lerp(Color("eee0c3"), 1.0 - smoothstep(0.0, 0.35, y))
+			var coat := Color("d9b678").lerp(Color("b58346"), smoothstep(0.0, 0.93, y))
+			var ruff := smoothstep(0.65, 0.83, z) * smoothstep(0.17, 0.32, y)
+			return coat.lerp(Color("402719").lerp(Color("745031"), y), ruff)
 		"nemean_fur":
-			return Color("d3b27d")
+			return Color("c5995d")
+		"nemean_tuft":
+			return Color("452c1e")
 		"dragon_ridge":
 			return Color("6d524a").lerp(Color("c2a58a"), clampf(y, 0.0, 1.0))
 		"dragon_jaw", "hydra_jaw":
@@ -235,14 +246,23 @@ static func classic(p, species: String, on: bool, beast: bool) -> void:
 	var profile := _profile(species, String(p.part_name), beast, false) if on else ""
 	if profile != "" and not p.missing and p.prosthetic == "":
 		var original: PackedInt32Array = p.cell_map()
+		var coat: PackedColorArray = p.get_meta("nemean_coat", PackedColorArray())
 		var grid: Vector3i = p.grid
 		var painted := {}
 		for i in p.fx.size():
-			if p.alive[i] == 0 or p.kinds[i] not in SKIN or p.scarred.has(i):
+			if p.alive[i] == 0 or p.scarred.has(i):
+				continue
+			# The old lion mesh includes plain flesh on the intact outer hull.
+			# Only the original hull can take the coat. A fresh cut stays exposed.
+			if p.kinds[i] not in SKIN and not (i < coat.size() and p.kinds[i] == 9 and p.organ[i] == 0 and p.bone[i] == 0):
 				continue
 			if saved.has(i) and p.colors[i] != saved[i][0]:
 				continue
-			if p.colors[i].r > p.colors[i].g * 2.2 and p.colors[i].r > p.colors[i].b * 2.2 and p.colors[i].g < 0.18:
+			if i < coat.size():
+				# Preserve any marks applied since spawn, even after several detail switches.
+				if p.colors[i] != coat[i]:
+					continue
+			elif p.colors[i].r > p.colors[i].g * 2.2 and p.colors[i].r > p.colors[i].b * 2.2 and p.colors[i].g < 0.18:
 				continue  # blood
 			var cell := Vector3i(p.fx[i], p.fy[i], p.fz[i])
 			var color := _paint(profile, (Vector3(cell) + Vector3.ONE * 0.5) / Vector3(grid))
@@ -250,6 +270,9 @@ static func classic(p, species: String, on: bool, beast: bool) -> void:
 				continue
 			var before: Color = p.colors[i]
 			var after := before.lerp(color, 0.65) if beast and species != "nemean" else color
+			if species == "nemean":
+				var grain: float = p.grain(i)
+				after = Color(color.r * grain, color.g * grain, color.b * grain)
 			painted[i] = [before, after]
 			p.colors[i] = after
 			changed.append(i)

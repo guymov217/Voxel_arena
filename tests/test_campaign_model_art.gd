@@ -36,6 +36,39 @@ func test_nemean_sculpt_keeps_the_same_body_and_wound_depth() -> void:
 		t.eq(head.fine.par[s], index, "the removed skin stays attached to its missing parent")
 	Save.data.settings.erase("campaignModelArt")
 
+func test_classic_nemean_mane_has_no_unpainted_red_fur() -> void:
+	var w := TestWorld.new()
+	add_child(w)
+	w.ready_arena()
+	Physique.forced = "strong"
+	Save.data.settings["campaignModelArt"] = true
+	var b := _beast(w, "nemean", 0.0)
+	var red_fur := 0
+	var exposed_after_cut := 0
+	var skipped := 0
+	for p: VoxelPart in b.parts:
+		var spawn: PackedColorArray = p.get_meta("nemean_coat", PackedColorArray())
+		var painted: Dictionary = p.get_meta("campaign_art", {})
+		for i in spawn.size():
+			var c := spawn[i]
+			if p.kinds[i] not in [8, 9] or c.r <= c.g * 2.2 or c.g >= 0.18:
+				continue
+			if p.organ[i] != 0 or p.bone[i] != 0 or not ModelArt._outside(Vector3i(p.fx[i], p.fy[i], p.fz[i]), p.grid, p.cell_map()):
+				if painted.has(i):
+					exposed_after_cut += 1
+				continue
+			# The animated jaw separately paints the inside of the mouth after setup.
+			if p == b.head and p.kinds[i] == 8 and not painted.has(i) and p.colors[i] != c:
+				continue
+			red_fur += 1
+			if not painted.has(i) or p.colors[i].r > 2.2 * p.colors[i].g:
+				skipped += 1
+	t.check(red_fur > 1200, "the test covers the intact head and back in the old palette")
+	t.eq(exposed_after_cut, 0, "no internal cells, organs or bones receive surface paint")
+	t.eq(skipped, 0, "every intact dark coat cell gets the new natural palette")
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = ""
+
 func test_nemean_classic_switch_preserves_a_later_mark() -> void:
 	var w := TestWorld.new()
 	add_child(w)

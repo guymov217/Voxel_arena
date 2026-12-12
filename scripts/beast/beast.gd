@@ -217,6 +217,9 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 			have = {"d": d, "voxels": voxels}
 			listed[str(d.name)] = have
 		p.setup(self, dd, voxels, float(d.scale) * k, m_part * MS, have)
+		if species == "nemean":
+			# Share the untouched spawn palette. Dark red-brown fur can look like a wound.
+			p.set_meta("nemean_coat", have.packed.colors)
 		if String(sp.get("bleeds", "")) == "fire":
 			p.spurt_kind = "firespurt"   # (a body of flame: what comes out of a wound is embers, VoxelPart.POURS)
 		p.linear_damp = 0.3
