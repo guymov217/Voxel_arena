@@ -27,6 +27,7 @@ const PLAYER_SNAP_EVERY := 0.0125   # the players' fighters at most this often (
 var mode := "campaign"
 var stage := 1
 ## Set once by the host when entering a campaign bout. A missing flag always means classic.
+const LavaImpact := preload("res://scripts/game/lava_impact.gd")
 const CampaignStory = preload("res://scripts/game/campaign_story.gd")
 const StoryLesson = preload("res://scripts/game/story_lesson.gd")
 var story_lesson: StoryLesson
@@ -1473,6 +1474,9 @@ func _send_world_to(id: int, resuming := false) -> void:
 			if resuming:
 				spawn["resume_status"] = e.f.status_packed()
 			Net.send_to(id, "spawn", spawn)
+			if _map_id == "lava_cave":
+				for hit in LavaImpact.replay(e.f, e.id):
+					Net.send_to(id, "vox", hit)
 	if _evolution_terrain != null:
 		Net.send_to(id, "mapb_all", _evolution_prop_snapshot())
 	elif ArenaMap.MAPS.has(_map_id):
@@ -5776,6 +5780,13 @@ func _on_voxels_lost(f: Fighter, part_index: int, indices: Array, _voxels: Array
 	var e = entity_of(f)
 	if e:
 		var msg := {"id": e.id, "part": part_index, "idx": indices}
+		if _map_id == "lava_cave" and part_index >= 0 and part_index < f.parts.size():
+			var part: VoxelPart = f.parts[part_index]
+			if part.has_meta("lava_strike"):
+				msg.lava = true
+				var patches: Array = part.get_meta("lava_patches", [])
+				patches.append(indices)
+				part.set_meta("lava_patches", patches)
 		# (A crushing blow's: the plates over the hole it made fall on the guests' screens too, Fighter.shed_unsupported.)
 		if f.crushing:
 			msg.m = true
@@ -6942,7 +6953,9 @@ func guest_vox(m: Dictionary) -> void:
 			for ci in m.idx:
 				if ci is int or ci is float:
 					p.stone_chips.append(int(ci))   # (grit: it comes back with the flesh, here as on the host)
-		p.remove_voxels(m.idx, false)
+		var pieces := p.remove_voxels(m.idx, false)
+		if m.get("lava", false) == true and _map_id == "lava_cave":
+			LavaImpact.finish(p, pieces)
 		# (A part left with almost nothing of its flesh loses its armour as it does on the host: Fighter.shed_armor.)
 		if p != e.f.torso and not p.missing and p.integrity < Fighter.SHED_BELOW:
 			e.f.shed_armor(p, Vector3.DOWN)

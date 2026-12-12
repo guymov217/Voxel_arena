@@ -103,6 +103,15 @@ func _matches(data: Dictionary) -> bool:
 		var settled: bool = last != null and last[3] and last[2].is_equal_approx(data.log_pose)
 		print("GUEST final log pose and settled flag match=", settled)
 		exact = exact and settled
+	if m._map_id == "lava_cave":
+		if m.me == null or m.me.id != data.get("actor") or not is_instance_valid(m.me.f):
+			return false
+		var holes: Dictionary = Body.snapshot(m.me.f).holes
+		var same_cells: bool = not holes.is_empty() and holes == data.get("lava_holes")
+		var same_blood := is_equal_approx(m.me.f.blood, float(data.get("blood", -1.0)))
+		print("GUEST lava start=", starts, " blood=", m.me.f.blood, " same blood=", same_blood,
+			" exact voxel indices=", same_cells, " parts=", holes.keys())
+		exact = exact and same_cells and same_blood
 	print("GUEST map ", m._map_id, " breakables ", all.size(), " loose things ", props, "; gone=", gone_ok, " hurt=", hurt_ok, " exact=", exact)
 	var cover_ok: bool = gone_ok and hurt_ok and (data.get("gone", []) as Array).size() >= 1
 	if m._map_id in ["marsh", "lava_cave", "frozen_lake"]:

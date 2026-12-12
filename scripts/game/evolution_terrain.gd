@@ -4,6 +4,7 @@ extends RefCounted
 signal forest_growl(at: Vector3)
 
 const Geometry := preload("res://scripts/game/evolution_arenas.gd")
+const LavaImpact := preload("res://scripts/game/lava_impact.gd")
 const FALL_TIME := 0.48
 const ICE_RADIUS := 1.32
 const VENT_RADIUS := Geometry.VENT_RADIUS
@@ -248,6 +249,8 @@ func _apply_court_hazard(m, landing: bool) -> void:
 			var amount := lerpf(LAVA_RIM, LAVA_CENTER, weight) if landing else LAVA_HEAT
 			_court_resolved[e.id] = true
 			_body_impact(f, amount, 0.85 if landing and weight >= 0.5 else 0.0)
+			if landing:
+				LavaImpact.land(f, event.at, weight, visuals)
 		elif p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p, event.at, event.to)) <= event.width * event.width:
 			_court_resolved[e.id] = true
 			changed = _debit(e, COURT_HIT) or changed

@@ -137,6 +137,10 @@ func show_event(event: Dictionary, left: float) -> void:
 	_bomb.visible = _warning
 	seek(left)
 
+static func offset_at_height(y: float) -> Vector3:
+	var u := sqrt(clampf((RELEASE.y - y) / (RELEASE.y - IMPACT.y), 0.0, 1.0))
+	return Vector3(lerpf(RELEASE.x, IMPACT.x, u), y, lerpf(RELEASE.z, IMPACT.z, u))
+
 func seek(left: float) -> void:
 	if left <= 0:
 		_eruption.hide()
@@ -146,8 +150,7 @@ func seek(left: float) -> void:
 	if _warning:
 		# A tumbling fragment drops from the vault. Impact is precisely phase zero.
 		var u := elapsed / PHASE_SECONDS
-		_bomb.position = RELEASE.lerp(IMPACT, u)
-		_bomb.position.y = lerpf(RELEASE.y, IMPACT.y, u * u)
+		_bomb.position = offset_at_height(lerpf(RELEASE.y, IMPACT.y, u * u))
 		_bomb.rotation = Vector3(2.4, -1.67, 1.4) * elapsed
 		_light.position = _bomb.position
 		_light.light_energy = 0.82 if _reduced else 1.2 + u

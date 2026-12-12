@@ -26,7 +26,7 @@ CHECKS = {
     "optimizer": ("map_warmup", "monster_staging", "training_staging", "training_launch",
                   "guest_staged", "start_hold", "fps_meter"),
     "tester": ("campaign_receipt_report", "map_party", "campaign_recovery", "gate_choice",
-               "court_interactions", "court_safety", "forest_fall", "tree_props", "tree_items",
+               "court_interactions", "court_safety", "lava_impact", "forest_fall", "tree_props", "tree_items",
                "timber_network", "map_spawns"),
     "playtester": ("campaign_journey", "gate_choice", "evolution_maps"),
     "reviewer": ("campaign_receipt_report", "contact_lifetime", "campaign_recovery", "lobby"),

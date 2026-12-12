@@ -65,6 +65,10 @@ static func _arena_configuration() -> Dictionary:
 		spawns[id] = ArenaMap.info(id).get("spawn", {})
 	var terrain := (ArenaMap.EvolutionTerrain as Script).get_script_constant_map()
 	terrain.erase("Geometry") # The layout's values are already included below.
+	# Hash physical values, never the script resource or visual shaders.
+	var impact := (terrain.LavaImpact as Script).get_script_constant_map()
+	impact.erase("LavaFX")
+	terrain.LavaImpact = impact
 	return {
 		"world": [Arena.RADIUS, ArenaMap.WALL_H, ArenaMap.WALL_T, ArenaMap.SPAWN_Y, ArenaMap.PIT_R, ArenaMap.PIT_BED_R, ArenaMap.PIT_BED_H],
 		"classic": ArenaMap.MAPS, "layout": (ArenaMap.Evolution as Script).get_script_constant_map(),

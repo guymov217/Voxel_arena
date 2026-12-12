@@ -13,6 +13,9 @@ func test_the_build_tag_changes_with_arena_configuration() -> void:
 	altered = configuration.duplicate(true)
 	altered.terrain.LAVA_PERIOD += 1.0
 	t.check(Net._arena_config_digest(altered) != digest, "changing a timed hazard changes the signature")
+	altered = configuration.duplicate(true)
+	altered.terrain.LavaImpact.ROCK_RADIUS += 0.1
+	t.check(Net._arena_config_digest(altered) != digest, "changing the rock contact radius changes the signature")
 
 func test_moved_temple_props_are_part_of_the_room_tag_only() -> void:
 	var cover := Net._temple_cover().duplicate(true)

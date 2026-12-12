@@ -106,16 +106,29 @@ func _ready() -> void:
 	if map == "twilight_forest":
 		answer["log_pose"] = m._timber[gone_pid].log.global_transform
 		answer["log_pid"] = gone_pid
+	var first_peer: int = peers[0].id
+	if map == "lava_cave":
+		var impact := _lava_landing(first_peer)
+		if impact.is_empty():
+			print("HOST FAIL no lava landing on the remote fighter")
+			get_tree().quit(1)
+			return
+		answer.merge(impact)
+		# Keep the measured wound unchanged while the guest reconnects.
+		# A full player snapshot, ordered before the live check, replaces
+		# any stale gate status. Rejoining must use the normal spawn replay.
+		m.process_mode = Node.PROCESS_MODE_DISABLED
+		Net.send_to(first_peer, "snap", m.snapshot(true, 1))
 	if recovering:
-		var first_peer: int = peers[0].id
 		var old_actor = _actor(first_peer)
 		if old_actor == null:
 			print("HOST FAIL no original guest body")
 			get_tree().quit(1)
 			return
 		answer["actor"] = old_actor.id
-		old_actor.f.blood = minf(old_actor.f.blood, 63.0)
-		answer["blood"] = old_actor.f.blood
+		if map != "lava_cave":
+			old_actor.f.blood = minf(old_actor.f.blood, 63.0)
+			answer["blood"] = old_actor.f.blood
 		Net.send_to(first_peer, "map_check_live", answer)
 		var until := Time.get_ticks_msec() + 14000
 		while reconnect_peer < 0 and Time.get_ticks_msec() < until:
@@ -134,6 +147,31 @@ func _ready() -> void:
 	var ok: bool = m._map_id == map and cover_ok and props.size() >= (4 if evolution_map else 5) and near_slot >= 2
 	print("HOST ", "ok" if ok else "FAIL")
 	get_tree().quit(0 if ok else 1)
+
+# Exercise the scheduled vent and its real resolution. Read the missing
+# cells from the body itself, independently of the host's replay data.
+func _lava_landing(peer: int) -> Dictionary:
+	var actor = _actor(peer)
+	if actor == null or not is_instance_valid(actor.f):
+		return {}
+	var f: Fighter = actor.f
+	var area = m._evolution_terrain
+	m.time = 12.0
+	area.advance(m, 0.0)
+	if area.event.get("kind") != "lava" or area.event.get("phase") != "warn":
+		return {}
+	var vent: Vector2 = area.event.at
+	f.teleport(Vector3(vent.x, 0, vent.y), true)
+	var before := f.blood
+	var intact: Dictionary = Body.snapshot(f).holes
+	var duration: float = area.left
+	m.time += duration
+	area.advance(m, duration)
+	var holes: Dictionary = Body.snapshot(f).holes
+	print("HOST lava landing actor=", actor.id, " blood=", before, " -> ", f.blood, " changed parts=", holes.keys())
+	if area.event.get("phase") != "active" or f.blood >= before or holes.is_empty() or holes == intact:
+		return {}
+	return {"actor": actor.id, "blood": snappedf(f.blood, 0.1), "lava_holes": holes}
 
 func _rejoin(id: int, info: Dictionary) -> void:
 	if not info.get("back", false):
