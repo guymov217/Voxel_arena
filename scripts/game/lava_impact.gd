@@ -5,6 +5,8 @@ const LavaFX := preload("res://scripts/game/lava_fx.gd")
 const NO_GRAZE := {}
 const ROCK_RADIUS := 0.49
 const KEEP := 0.55
+const ROCK_CELLS := 48
+const BLAST_CELLS := 108
 const RIM_VELOCITY := Vector2(2.35, 0.95)
 const MID_VELOCITY := Vector2(3.025, 1.3)
 const CENTRE_VELOCITY := Vector2(4.9, 2.25)
@@ -74,13 +76,18 @@ static func land(f: Fighter, vent: Vector2, weight: float, draw: bool, graze := 
 	var contacts := _contacts(f, origin) if graze.is_empty() else graze
 	var coverage := float(graze.get("coverage", 1.0))
 	if contacts.rock != null:
-		_chip(f, contacts.rock, contacts.top, Vector3.DOWN, 3.65, draw)
+		_chip(f, contacts.rock, contacts.top, Vector3.DOWN, 3.65, 1.65, ROCK_CELLS, draw)
 	# On a large creature both contacts can be on the same trunk.
 	var blast: VoxelPart = contacts.blast
 	if blast != null and (blast != contacts.rock or contacts.face.distance_to(contacts.top) > 7.0 * blast.vf * blast.part_scale):
 		var away := blast.to_global(contacts.face) - origin
-		var width := maxf(2.4, 1.7 + 1.45 * weight) * lerpf(0.68, 1.0, coverage)
-		_chip(f, blast, contacts.face, away.normalized(), width, draw)
+		# Carve one wider patch into the exposed side of the part. Both
+		# radius and depth are in cells. A sliver inside the warning gets
+		# a small nick, even if it lies on a large, flat surface.
+		var exposed := sqrt(coverage)
+		var width := lerpf(1.25, 3.6 + 1.15 * weight, exposed)
+		var depth := lerpf(1.0, 2.6 + 0.4 * weight, exposed)
+		_chip(f, blast, contacts.face, away.normalized(), width, depth, ceili(BLAST_CELLS * coverage), draw)
 	# Apply a single shock across the connected body, so it moves together
 	# rather than stretching the torso joint. Larger bodies move less.
 	var push := RIM_VELOCITY.lerp(MID_VELOCITY, weight * 2.0)
@@ -180,8 +187,8 @@ static func _contacts(f: Fighter, origin: Vector3) -> Dictionary:
 			reach *= 2.0
 	return hits
 
-static func _chip(f: Fighter, p: VoxelPart, lp: Vector3, dir: Vector3, width: float, draw: bool) -> void:
-	var budget := mini(48, p.alive_count - ceili(p.fx.size() * KEEP))
+static func _chip(f: Fighter, p: VoxelPart, lp: Vector3, dir: Vector3, width: float, depth: float, limit: int, draw: bool) -> void:
+	var budget := mini(limit, p.alive_count - ceili(p.fx.size() * KEEP))
 	if budget <= 0 or f.is_hard(p):
 		return
 	var cell := p.vf * p.part_scale
@@ -197,7 +204,7 @@ static func _chip(f: Fighter, p: VoxelPart, lp: Vector3, dir: Vector3, width: fl
 	for i in Fighter._ragged(p, lp, width * cell):
 		if p.bone[i] or p.organ[i] != Anatomy.NONE or p.veiled(i) or i in eyes:
 			continue
-		if (cells[i] - lp).dot(into) > 1.65 * cell or not p.drawn_at(cells[i]):
+		if (cells[i] - lp).dot(into) > depth * cell or not p.drawn_at(cells[i]):
 			continue
 		gone.append(i)
 	gone.sort_custom(func(a, b): return cells[a].distance_squared_to(lp) < cells[b].distance_squared_to(lp))

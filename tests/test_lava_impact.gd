@@ -62,6 +62,36 @@ func test_overhead_strike_and_ground_burst_leave_separate_local_patches() -> voi
 	t.eq(Body.snapshot(f).holes, holes, "neither patch repeats on the hot ground")
 	t.eq(f.torso.linear_velocity, push, "no second push")
 
+# Count just the blast patch, separate from the overhead strike. A wider
+# scorch alone or extra damage on an unrelated limb must not satisfy this.
+func test_blast_carves_into_the_contact_and_keeps_blood_on_its_own_curve() -> void:
+	for sample in [[0.0, 65, 12.0], [1.25, 48, 8.0], [1.85, 40, 6.08], [2.5, 28, 4.0]]:
+		var m := _arena()
+		var f: Fighter = m.me.f
+		_place(f, Vector3.RIGHT * float(sample[0]))
+		var source := Centre + Impact.LavaFX.IMPACT
+		var hit := Impact._contacts(f, source)
+		var part: VoxelPart = hit.blast
+		var face: Vector3 = hit.face
+		var direction := (part.to_global(face) - source).normalized()
+		var cell := part.vf * part.part_scale
+		_land(m)
+		var lost := part.dead_voxels()
+		t.check(lost.size() >= sample[1] and lost.size() <= Impact.BLAST_CELLS, "%s m shock removes a visible patch of %d cells" % [sample[0], lost.size()])
+		var depth := 0.0
+		var extent := 0.0
+		for i in lost:
+			var delta := part.global_basis * (part.local_of(i) - face) / cell
+			depth = maxf(depth, delta.dot(direction))
+			extent = maxf(extent, delta.length())
+		t.check(depth > 1.8 and depth <= 3.01 and extent <= 6.25, "compact, recessed impact near the vent-facing point")
+		if hit.rock != null:
+			t.check(hit.rock != part and hit.rock.dead_voxels().size() <= Impact.ROCK_CELLS, "upper strike retains its own cap")
+		t.check(is_equal_approx(100.0 - f.blood, float(sample[2])), "blood unaffected by the number of cells")
+		_check_skin(f)
+		m.queue_free()
+		await get_tree().process_frame
+
 func test_explosion_hits_the_near_side_and_pushes_away_on_either_side() -> void:
 	for sign_x in [-1.0, 1.0]:
 		var m := _arena()
@@ -124,6 +154,24 @@ func test_headgear_chips_only_over_the_contact() -> void:
 	var before: int = plates[0].alive
 	_land(m)
 	t.check(plates[0].alive > 0 and plates[0].alive < before, "helmet loses local plates")
+	_check_skin(f)
+
+func test_blast_chips_the_facing_vambrace_and_leaves_the_other_one_intact() -> void:
+	var m := _arena("local", ["vambraces"])
+	var f: Fighter = m.me.f
+	_place(f, Vector3.FORWARD * 1.85)
+	var hit := Impact._contacts(f, Centre + Impact.LavaFX.IMPACT)
+	var right: VoxelPart = f.by_name.forearmR
+	var left: VoxelPart = f.by_name.forearmL
+	t.check(hit.blast == right and hit.rock == null, "forearm nearest the burst, no direct strike")
+	var near: Dictionary = right.get_meta("armor")[0]
+	var far: Dictionary = left.get_meta("armor")[0]
+	var previous: int = near.alive
+	var other: int = far.alive
+	_land(m)
+	t.check(near.alive > 0 and near.alive < previous, "only some plates over the patch are gone")
+	t.eq(far.alive, other, "opposite arm keeps all its plates")
+	t.check(right.dead_voxels().size() >= 20 and left.dead_voxels().is_empty(), "only one arm is chipped")
 	_check_skin(f)
 
 func test_real_solver_moves_the_fighter_and_lets_them_get_up() -> void:
@@ -211,7 +259,7 @@ func test_warning_edge_matches_the_whole_ground_burst() -> void:
 			var loss := 100.0 - f.blood
 			if extra == 0.0:
 				t.check(is_equal_approx(loss, 4.0), "full rim damage at %d degrees" % angle)
-				t.check(removed >= 10, "the shock leaves a visible mark at %d degrees" % angle)
+				t.check(removed >= 20, "the shock leaves a visible mark at %d degrees" % angle)
 			else:
 				t.check(loss > 0.0 and loss < 4.0, "partial contact at %d degrees" % angle)
 				t.check(removed > 0, "grazing the rim chips the touching limb")
@@ -281,6 +329,10 @@ func test_one_centimetre_either_side_of_the_last_attached_cell() -> void:
 		if margin < 0.0:
 			t.check(f.blood < 100.0 and f.blood > 99.0, "a sliver of exposed skin receives only a glancing hit")
 			t.check(f.torso.linear_velocity.x > 0.0 and not Body.snapshot(f).holes.is_empty(), "grazing hit still has feedback")
+			var removed := 0
+			for part: VoxelPart in f.parts:
+				removed += part.dead_voxels().size()
+			t.check(removed <= 12, "only a small chip when the very last centimetre touches")
 		else:
 			t.eq(f.blood, 100.0, "a full escape is safe")
 			t.eq(Body.snapshot(f).holes, {}, "no scorch past the last cell")
