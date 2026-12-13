@@ -70,6 +70,12 @@ func test_preview_and_selection_for_every_ware_including_locks() -> void:
 		for id in tab[2]:
 			await _press("tile:" + id)
 			t.eq(market.sel, id, "the selected product drives the details")
+			var listing := _control("tile:" + id)
+			var preview := listing.find_child("ModelPreview", true, false) as TextureRect
+			if t.check(preview != null, "listing shows the model for " + id):
+				t.eq(preview.get_meta("preview_key"), "item:" + id, "model matches listing")
+				t.eq(preview.mouse_filter, Control.MOUSE_FILTER_IGNORE, "model cannot intercept selection")
+				t.check(listing.get_global_rect().encloses(preview.get_global_rect()), "model fits its listing")
 			t.check(not seen.has(id), "one listing per product")
 			seen[id] = true
 			t.check(market.stage == stage and stage.model != null and stage.box.has_volume(), "one shared stage and a nonempty model for " + id)
@@ -83,6 +89,9 @@ func test_preview_and_selection_for_every_ware_including_locks() -> void:
 				var needed := Loc.t("After the boss of bout %d") % Market.comes_after(id)
 				var locks := market.detail_card.find_children("*", "Button", true, false)
 				t.check(locks.any(func(b): return b.disabled and b.text == needed), "exact unlock condition for " + id)
+				var coming := market.foot.find_child("ModelPreview", true, false)
+				if t.check(coming != null, "locked details show the upcoming product"):
+					t.eq(coming.get_meta("preview_key"), "item:" + Market.AFTER_BOSS[market.open], "next unlock has its own model")
 				market._buy()
 	t.eq(seen.size(), Market.BASIC.size() + Market.AFTER_BOSS.size(), "all products previewed")
 	t.eq(menu.coins(), 1000, "inspecting wares and attempting locked purchases is free")
@@ -113,6 +122,9 @@ func test_quantity_quote_preserves_preview_and_scroll_then_fills_stack() -> void
 	var unlocks := []
 	for slot in market.road_host.find_children("*", "PanelContainer", true, false):
 		if not slot.tooltip_text.is_empty():
+			var preview := slot.find_child("ModelPreview", true, false)
+			if t.check(preview != null, "upcoming product model"):
+				t.eq(preview.get_meta("preview_key"), "item:" + Market.AFTER_BOSS[unlocks.size()], "model in the right road slot")
 			unlocks.append(slot.tooltip_text)
 	var expected := []
 	for id in Market.AFTER_BOSS:
@@ -145,3 +157,50 @@ func test_affordability_and_the_hand_of_jupiter() -> void:
 	await _press("tile:smoke")
 	t.check(market.buy_btn.disabled, "insufficient funds disable the next purchase")
 	await _close()
+
+# At the smallest supported canvas the illustration must not push the last
+# listing underneath the bag or leave half the next product on the road.
+func test_models_fit_a_full_bag_and_the_next_unlock() -> void:
+	Save.reset()
+	Save.set_value("stage", 13)
+	var bag := {}
+	for id in Market.BASIC.slice(0, Throwables.BAG_KINDS):
+		bag[id] = 1
+	Save.set_value("kit", bag)
+	var viewport := SubViewport.new()
+	viewport.disable_3d = true
+	add_child(viewport)
+	menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	viewport.add_child(menu)
+	var yard := Match.new()
+	yard.mode = "yard"
+	add_child(yard)
+	menu.match_ = yard
+	for size_ in [Vector2i(1067, 600), Vector2i(1600, 900)]:
+		viewport.size = size_
+		await _settle()
+		menu.show_screen("market")
+		await _settle()
+		for c in menu.panel.find_children("*", "VBoxContainer", true, false):
+			if c is MarketScreen:
+				market = c
+				break
+		t.eq(market.shelf_rows.get_child_count(), 5, "Fire and blast shelf at %s" % size_)
+		for mode in ["bag", "road"]:
+			if mode == "road":
+				market._toggle_road()
+				await _settle()
+				var strip: ScrollContainer = market.road_host.find_children("*", "ScrollContainer", true, false)[0]
+				var visible_models := []
+				for pic in strip.find_children("ModelPreview", "TextureRect", true, false):
+					if strip.get_global_rect().intersects(pic.get_global_rect()):
+						visible_models.append(pic.get_meta("preview_key"))
+						t.check(strip.get_global_rect().grow(1).encloses(pic.get_global_rect()), "complete model at %s" % size_)
+				t.eq(visible_models.size(), 3, "three complete products on the road at %s" % size_)
+				t.check("item:" + Market.AFTER_BOSS[market.open] in visible_models, "next unlock in view")
+			t.check(market.shelf_rows.size.y <= market.shelf.size.y, "all five listings with %s at %s, need %d have %d" % [mode, size_, market.shelf_rows.size.y, market.shelf.size.y])
+	menu.match_ = null
+	yard.queue_free()
+	viewport.queue_free()
+	await _settle()

@@ -84,7 +84,7 @@ func setup(leave: Button) -> void:
 	grid_host.add_child(shelf)
 	shelf_rows = VBoxContainer.new()
 	shelf_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	shelf_rows.add_theme_constant_override("separation", 4 if compact else 6)
+	shelf_rows.add_theme_constant_override("separation", 2 if compact else 4)
 	shelf.add_child(shelf_rows)
 	var rule := ColorRect.new()
 	rule.color = UIStyle.BRONZE_DARK
@@ -109,7 +109,7 @@ func setup(leave: Button) -> void:
 	body.add_child(right)
 	stage = Stage3D.new()
 	frame = StationKit.stage_frame(stage, "", "Drag to turn it")
-	frame.size_flags_stretch_ratio = 1.55
+	frame.size_flags_stretch_ratio = 1.24 if compact else 1.55
 	frame.custom_minimum_size = Vector2(145, 86 if compact else 164)
 	frame.add_theme_stylebox_override("panel", StationKit.plate(Color.TRANSPARENT, 0, 0, 2, Color("100c0966")))
 	right.add_child(frame)
@@ -192,9 +192,9 @@ func _tile(id: String, fresh: bool) -> Control:
 	var line := t.get_theme_stylebox("panel") as StyleBoxFlat
 	line.border_width_left = 3 if on else 0
 	line.border_width_bottom = 1
-	line.content_margin_top = 8
-	line.content_margin_bottom = 8
-	t.custom_minimum_size.y = 44 if compact else 68
+	line.content_margin_top = 1 if compact else 2
+	line.content_margin_bottom = line.content_margin_top
+	t.custom_minimum_size.y = 34 if compact else 64
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	t.tooltip_text = Loc.t(String(it.name)) + "\n" + (StationKit.carry_line(carry) if after <= 0 else Loc.t("After the boss of bout %d") % after)
@@ -202,6 +202,7 @@ func _tile(id: String, fresh: bool) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8 if compact else 18)
 	t.add_child(row)
+	Thumbs.preview_item(row, id, 32 if compact else 60)
 	var copy := VBoxContainer.new()
 	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -288,7 +289,15 @@ func _detail() -> void:
 		StationKit.shrink(later, 14 if compact else 17)
 		col.add_child(later)
 		foot.add_child(HSeparator.new())
-		foot.add_child(UIStyle.label(Loc.t("Next: %s after the boss of bout %d.") % [Loc.t(String(table[Market.AFTER_BOSS[open]].name)), Market.comes_after(Market.AFTER_BOSS[open])], 16 if compact else 20, UIStyle.MUTED))
+		var next_id := String(Market.AFTER_BOSS[open])
+		var coming := HBoxContainer.new()
+		coming.name = "NextWare"
+		foot.add_child(coming)
+		Thumbs.preview_item(coming, next_id, 30 if compact else 42)
+		var notice := UIStyle.label(Loc.t("Next: %s after the boss of bout %d.") % [Loc.t(String(table[next_id].name)), Market.comes_after(next_id)], 16 if compact else 20, UIStyle.MUTED)
+		notice.size_flags_horizontal = SIZE_EXPAND_FILL
+		notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		coming.add_child(notice)
 		return
 	var carry := StationKit.carry_of(kit, sel)
 	var most := mini(int(carry.more), 9)
@@ -404,10 +413,10 @@ func _toggle_road() -> void:
 
 func _road() -> void:
 	_empty(road_host)
-	var card := StationKit.card(UIStyle.BRONZE_DARK, 1, 10, 8)
+	var card := StationKit.card(UIStyle.BRONZE_DARK, 1, 3, 4)
 	road_host.add_child(card)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 3)
 	card.add_child(col)
 	var road: Array = Market.road(open)
 	var head := HBoxContainer.new()
@@ -438,14 +447,16 @@ func _road() -> void:
 			nxt = Loc.t("Next: %s after the boss of bout %d.") % [Loc.t(String(table.get(r.id, {}).get("name", r.id))), int(r.bout)]
 	if nxt != "" and not compact:
 		col.add_child(UIStyle.label(nxt, 17, UIStyle.TEXT))
-	if next_tile != null:
-		_show_in(scroll, next_tile)
-
-## A strip scrolled so that `c` is in it (after the frame that lays it out).
-func _show_in(scroll: ScrollContainer, c: Control) -> void:
-	await get_tree().process_frame
-	if is_instance_valid(scroll) and is_instance_valid(c):
-		scroll.ensure_control_visible(c)
+	# Show three complete entries. Keep the next reward between the last
+	# unlock and the following one whenever both exist.
+	scroll.resized.connect(func():
+		var gap := strip.get_theme_constant("separation")
+		var width := floorf((scroll.size.x - 2 * gap) / 3.0)
+		for box: Control in strip.get_children():
+			box.custom_minimum_size.x = width
+		if is_instance_valid(next_tile):
+			var start := maxi(0, next_tile.get_index() - 1)
+			scroll.set_deferred("scroll_horizontal", int(width + gap) * start))
 
 func _road_tile(r: Dictionary, px: float) -> Control:
 	var id := String(r.id)
@@ -454,9 +465,9 @@ func _road_tile(r: Dictionary, px: float) -> Control:
 	box.add_theme_constant_override("separation", 0)
 	var title := Loc.t(String(table.get(id, {}).get("name", id)))
 	var active := bool(r.next)
-	var slot := StationKit.card(UIStyle.GOLD if active else UIStyle.BRONZE_DARK, 0, 5, 0, Color("33261190") if active else Color.TRANSPARENT)
+	var slot := StationKit.card(UIStyle.GOLD if active else UIStyle.BRONZE_DARK, 0, 0, 0, Color("33261190") if active else Color.TRANSPARENT)
 	(slot.get_theme_stylebox("panel") as StyleBoxFlat).border_width_bottom = 2 if active else 1
-	slot.custom_minimum_size = Vector2(px * 4, px)
+	slot.custom_minimum_size.y = px
 	slot.tooltip_text = title + ("" if brought else " · " + Loc.t("after bout %d") % int(r.bout))
 	slot.accessibility_name = slot.tooltip_text
 	var nm := UIStyle.label(title, 15 if compact else 18, UIStyle.GOLD_LIGHT if active else (UIStyle.TEXT if brought else UIStyle.MUTED))
@@ -464,8 +475,13 @@ func _road_tile(r: Dictionary, px: float) -> Control:
 	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
 	nm.clip_text = true
 	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	slot.add_child(nm)
+	nm.size_flags_horizontal = SIZE_EXPAND_FILL
+	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var line := HBoxContainer.new()
+	line.mouse_filter = MOUSE_FILTER_IGNORE
+	slot.add_child(line)
+	Thumbs.preview_item(line, id, int(px))
+	line.add_child(nm)
 	box.add_child(slot)
 	var n := UIStyle.label(Loc.t("Bout %d") % int(r.bout), 14 if compact else 17, UIStyle.GOLD if active else UIStyle.MUTED)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

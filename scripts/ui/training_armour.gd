@@ -181,6 +181,7 @@ func _redraw_rack(keep: String) -> void:
 	for id in worn:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8 if compact else 15)
+		Stats.preview(row, id, 22 if compact else 28)
 		var item := _label(Loc.t(Data.armor[id].name), 15 if compact else 19, UIStyle.TEXT)
 		item.autowrap_mode = TextServer.AUTOWRAP_OFF
 		item.clip_text = true
@@ -237,13 +238,13 @@ func _offer(col: VBoxContainer, id: String, on: bool) -> void:
 	row.add_theme_constant_override("h_separation", 7)
 	if col.get_parent() is HBoxContainer and not designs.has(id):
 		row.size_flags_vertical = SIZE_SHRINK_CENTER
-		row.custom_minimum_size.x = 88 if compact else 116
+		row.custom_minimum_size.x = 88 if compact else 98
 		col.get_parent().add_child(row)
 	else:
 		col.add_child(row)
 	var action := StationKit.button("Take off" if on else "Wear", _equip.bind(id))
 	action.add_theme_font_override("font", UIStyle.body("bold"))
-	action.custom_minimum_size.x = 82 if compact else 114
+	action.custom_minimum_size.x = 82 if compact else 96
 	action.set_meta("key", "equipment:" + id)
 	action.accessibility_name = Loc.t(action.text) + " " + Loc.t(Data.armor[id].name)
 	StationKit.shrink(action, 15 if compact else 18, 14, 5)

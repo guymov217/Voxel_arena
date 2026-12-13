@@ -224,6 +224,7 @@ func test_save_rename_and_confirmed_delete() -> void:
 	dialog.field.text = "aurora"
 	dialog.field.text_changed.emit(dialog.field.text)
 	t.check(dialog.accept.disabled, "duplicate rejected ignoring case")
+	t.check(dialog.find_child("CurrentModel", true, false).has_node("ModelPreview"), "rename shows its target")
 	dialog.field.text = "Dawn"
 	dialog.field.text_changed.emit(dialog.field.text)
 	dialog.accept.pressed.emit()
@@ -233,6 +234,8 @@ func test_save_rename_and_confirmed_delete() -> void:
 	await _settle()
 	dialog = f.prompt
 	t.check(f.get_global_rect().encloses(dialog.get_node("Frame/Card").get_global_rect()), "compact delete dialog fits")
+	var doomed: TextureRect = dialog.find_child("CurrentModel", true, false).get_node("ModelPreview")
+	t.eq(doomed.get_meta("preview_key"), "weapon:" + str(f.library.selected_design().hash()), "delete shows the selected template")
 	_key(KEY_ESCAPE)
 	await _settle()
 	t.check(f.prompt == null and f.gallery().size() == 2, "escape cancels the deletion in place")
@@ -253,4 +256,57 @@ func test_opponents_and_last_trial_fit_above_the_estimate() -> void:
 	t.check(picker.item_count > 0 and named, "all available opponents use text labels")
 	t.check(f.try_result.is_visible_in_tree() and f.try_result.text.contains("42"), "latest result is immediately available")
 	t.check(f.layout.info.get_global_rect().grow(1).encloses(f.try_result.get_global_rect()), "compact screen keeps the entire result visible")
+	f.get_parent().free()
+
+func test_actual_bases_and_pinned_model_fit_in_both_list_sizes() -> void:
+	var old_pin := Forge.pinned
+	var f = _open(Data.preset("axe"))
+	f._show_mode("cards")
+	f._pin(Data.preset("axe"))
+	for dim in [Vector2(1600, 900), Vector2(1067, 600)]:
+		f.get_parent().size = dim
+		for expanded in [false, true]:
+			f.layout.expanded = expanded
+			f.layout.refresh()
+			await _settle()
+			var wares: VBoxContainer = f.mode_box.get_node("Wares")
+			for row: Button in wares.get_children():
+				if row == wares.get_child(-1):
+					t.check(not row.has_node("ModelPreview"), "random base has no fixed design")
+					continue
+				var preview := row.get_node_or_null("ModelPreview") as TextureRect
+				if not t.check(preview != null, "stock model " + row.text):
+					continue
+				t.check(row.get_global_rect().grow(1).encloses(preview.get_global_rect()), "stock model fits " + row.text)
+				t.check(row.get_theme_stylebox("normal").content_margin_left > preview.get_rect().end.x, "picture clears the name " + row.text)
+				t.eq(preview.mouse_filter, Control.MOUSE_FILTER_IGNORE, "click through to choose base")
+			t.eq(wares.get_child(0).get_node("ModelPreview").get_meta("preview_key"), "weapon:" + str(Data.preset("gladius").hash()), "first row is the actual stock Gladius")
+			t.check(f.bars.get_global_rect().encloses(f.pin_preview.get_global_rect()), "comparison thumbnail fits the chart")
+			t.eq(f.pin_preview.get_meta("preview_key"), "weapon:" + str(Forge.pinned.design.hash()), "comparison uses pinned snapshot")
+	f._unpin()
+	t.check(not f.bars.has_node("ModelPreview"), "unpin removes the comparison picture")
+	f.get_parent().free()
+	Forge.pinned = old_pin
+
+func test_overwrite_preview_tracks_matching_name_and_preserves_current_model() -> void:
+	var f = _open(Data.preset("gladius"))
+	var designs := [Data.preset("axe"), Data.preset("mace")]
+	Save.set_value("forge_gallery", designs)
+	f.get_parent().size = Vector2(1067, 600)
+	f._ask_save()
+	var dialog = f.prompt
+	var live: TextureRect = dialog.find_child("CurrentModel", true, false).get_node("ModelPreview")
+	t.eq(live.get_meta("preview_key"), "weapon:" + str(f._design_now().hash()), "preview the actual working model")
+	for d in designs:
+		dialog.field.text = d.name.to_upper()
+		dialog.field.text_changed.emit(dialog.field.text)
+		await _settle()
+		var old: TextureRect = dialog.overwrite.get_node("ModelPreview")
+		t.eq(old.get_meta("preview_key"), "weapon:" + str(d.hash()), "replace the matching design only")
+		t.check(old.is_visible_in_tree() and not old.get_global_rect().intersects(live.get_global_rect()), "saved and current models side by side")
+		t.check(f.get_global_rect().encloses(dialog.get_node("Frame/Card").get_global_rect()), "compact comparison fits")
+	dialog.field.text = "A new design"
+	dialog.field.text_changed.emit(dialog.field.text)
+	t.check(not dialog.overwrite.visible and not dialog.overwrite.has_node("ModelPreview"), "new name clears stale preview")
+	dialog.canceled.emit()
 	f.get_parent().free()

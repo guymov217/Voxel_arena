@@ -487,8 +487,8 @@ static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxC
 	var list := GridContainer.new()
 	list.columns = clampi(bar.size(), 1, 3)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("h_separation", 17 if compact else 32)
-	list.add_theme_constant_override("v_separation", 3 if compact else 5)
+	list.add_theme_constant_override("h_separation", 10 if compact else 22)
+	list.add_theme_constant_override("v_separation", 1 if compact else 3)
 	col.add_child(list)
 	for i in bar.size():
 		var id := String(bar[i])
@@ -497,14 +497,18 @@ static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxC
 		var slot := HBoxContainer.new()
 		slot.name = "BagSlot%d" % (i + 1)
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.add_theme_constant_override("separation", 5 if compact else 9)
+		slot.add_theme_constant_override("separation", 3 if compact else 6)
 		slot.tooltip_text = "%d   %s   ×%d" % [i + 1, item, quantity]
 		slot.accessibility_name = slot.tooltip_text
 		list.add_child(slot)
 		slots.append(slot)
-		for value in [str(i + 1), item, "×%d" % quantity]:
-			var idx := slot.get_child_count()
-			var label := UIStyle.label(value, 15 if compact else 19, [UIStyle.GOLD, UIStyle.TEXT, UIStyle.MUTED][idx])
+		var fields := [str(i + 1), item, "×%d" % quantity]
+		for idx in fields.size():
+			if idx == 1:
+				Thumbs.preview_item(slot, id, 22 if compact else 26)
+			var label := UIStyle.label(fields[idx], 14 if compact else 19, [UIStyle.GOLD, UIStyle.TEXT, UIStyle.MUTED][idx])
+			label.name = ["Hotkey", "ItemName", "Quantity"][idx]
+			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 			label.autowrap_mode = TextServer.AUTOWRAP_OFF
 			label.mouse_filter = Control.MOUSE_FILTER_IGNORE

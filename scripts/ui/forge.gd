@@ -47,6 +47,7 @@ var line_from = null       # the first cell of a line or a box being drawn
 ## The weapon pinned for comparison (kept while the game runs, so the forge's next opening shows it too): {name, design, vals}. The bars show the weapon on the anvil against it.
 static var pinned := {}
 var pin_button: Button
+var pin_preview: TextureRect
 var undo_button: Button
 var redo_button: Button
 var sel := {}                          # the Select tool's pick: Vector3i -> true (what Move, Turn, Flip and Make work on)
@@ -705,7 +706,7 @@ func _cards_ui() -> void:
 			var key: String = ForgeLib.WARE_PREFIX + String(w.key)
 			var b := UIStyle.button(Loc.t(String(w.name)), func(): _pick_base(key))
 			b.tooltip_text = Loc.t("The smith's own, as he makes it: put a twist on it, or shape it by hand.")
-			layout.add_ware(list, b, key == chosen)
+			layout.add_ware(list, b, key == chosen, Data.preset(w.key))
 		var silly: Dictionary = ForgeLib.BASES.silly
 		var sb := UIStyle.button(silly.label, func(): _pick_base("silly"))
 		sb.tooltip_text = silly.blurb
@@ -1264,12 +1265,22 @@ static func material_text(m: String) -> String:
 	var w := clampi(int(round(log(maxf(0.0008, float(d.get("mass", 0.02))) / 0.0008) / log(0.22 / 0.0008) * 5.0)), 0, 5)
 	return Loc.t("%s: %s  Hardness %s  Weight %s") % [Loc.t(str(d.get("name", m))).get_slice(" (", 0).get_slice("（", 0), Loc.t(MAT_USE.get(m, "")), "%d/5" % h, "%d/5" % w]
 
+func _bar_font_size() -> int:
+	return 14 if bars.size.y < 205 else clampi(int(bars.size.x / 16.0), 16, 22)
+
+func _fit_pin_preview() -> void:
+	if not is_instance_valid(pin_preview):
+		return
+	var fs := _bar_font_size()
+	var tall := bars.size.y >= 340
+	var px := 52 if tall else fs + 10
+	pin_preview.size = Vector2(px, px)
+	pin_preview.position = Vector2(0, fs + 17 + (11 if tall else -2))
+
 func _draw_bars() -> void:
 	var font := UIStyle.body("medium")
 	var pv: Dictionary = pinned.get("vals", {})
-	var fs := clampi(int(bars.size.x / 16.0), 16, 22)
-	if bars.size.y < 205:
-		fs = 14
+	var fs := _bar_font_size()
 	var width := bars.size.x
 	# A pin supplies a stable baseline. Never print the same percentage
 	# twice when the starting design for a change is also the pinned one.
@@ -1292,13 +1303,14 @@ func _draw_bars() -> void:
 		var dk := float(stat_now.get("mass", 0.0)) - float(pv.now.get("mass", 0.0))
 		var delta := Loc.t("%+.2f kg") % dk
 		var pw := font.get_string_size(delta, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x
+		var inset := pin_preview.size.x + 6.0 if is_instance_valid(pin_preview) else 0.0
 		if bars.size.y >= 340:
 			bars.draw_line(Vector2(0, y + 9), Vector2(width, y + 9), layout.HAIR)
-			layout.caption(bars, Loc.t("Compared with") + "   " + str(pinned.name), 0, y + 25, width, fs, UIStyle.TEXT)
+			layout.caption(bars, Loc.t("Compared with") + "   " + str(pinned.name), inset, y + 25, width - inset, fs, UIStyle.TEXT)
 			bars.draw_line(Vector2(0, y + 65), Vector2(width, y + 65), layout.HAIR)
 			y += 86
 		else:
-			layout.caption(bars, Loc.t("Pinned: %s") % str(pinned.name), 0, y, width - pw - 9, fs - 2, UIStyle.GOLD)
+			layout.caption(bars, Loc.t("Pinned: %s") % str(pinned.name), inset, y, width - pw - 9 - inset, fs - 2, UIStyle.GOLD)
 			layout.caption(bars, delta, width - pw, y, pw, fs - 2, UIStyle.MUTED)
 			y += line
 	var step := (bars.size.y - y) / bar_rows.size()
@@ -1385,6 +1397,11 @@ func _pin_refresh() -> void:
 		pin_button.text = ("Pin for comparison" if workshop else "Pin it") if pinned.is_empty() else "Unpin"
 		pin_button.tooltip_text = Loc.t(PIN_TIP).replace("▲", "+").replace("▼", "−") if pinned.is_empty() else UNPIN_TIP
 	if bars and is_instance_valid(bars):
+		if is_instance_valid(pin_preview):
+			bars.remove_child(pin_preview)
+			pin_preview.queue_free()
+		pin_preview = Thumbs.preview_weapon(bars, pinned.get("design", {}), 20)
+		_fit_pin_preview()
 		bars.custom_minimum_size.y = 122.0 + (PIN_LINE if not pinned.is_empty() else 0.0)
 		bars.queue_redraw()
 		layout.reflow()

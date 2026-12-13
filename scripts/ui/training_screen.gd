@@ -29,6 +29,7 @@ var hint := Label.new()
 var cards: Array[Button] = []
 var equipment := Button.new()
 var summary := Label.new()
+var summary_models := HBoxContainer.new()
 var options: Button
 var overlay := ColorRect.new()
 var settings_page: PanelContainer
@@ -265,7 +266,19 @@ func _pick(parent: Control, label: String, key: String, keys: Array, names: Arra
 		pick.add_theme_stylebox_override(state, StationKit.plate(Color("#8f734c") if state == "normal" else GOLD, 1, 11, 2, Color("#1d1814")))
 	for i in names.size():
 		pick.add_item(Loc.t(String(names[i])))
-	pick.get_popup().add_theme_constant_override("v_separation", 11)
+	if key in ["my_main", "my_off"]:
+		var main := key == "my_main"
+		var campaign = Arms.loadout(menu.arms()).get("main" if main else "off")
+		var built: Dictionary = Save.get_value("training_weapon" if main else "training_off_weapon", {})
+		var choices := []
+		for value in keys:
+			match value:
+				"campaign": choices.append(campaign if campaign != null else {})
+				"built": choices.append(built)
+				"fists", "none": choices.append({})
+				_: choices.append(value)
+		Thumbs.weapon_choices(pick, choices)
+	pick.get_popup().add_theme_constant_override("v_separation", 8 if key in ["my_main", "my_off"] else 11)
 	# Numeric counts arrive as floats from JSON.
 	var at := keys.find(training.get(key))
 	if at < 0 and training.get(key) is float:
@@ -304,15 +317,26 @@ func _toolbar(column: Control) -> void:
 	equipment.name = "TrainingEquipment"
 	equipment.accessibility_name = Loc.t("Equipment")
 	equipment.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	equipment.custom_minimum_size = Vector2(245, 62)
+	equipment.custom_minimum_size = Vector2(280, 62)
+	equipment.size_flags_horizontal = SIZE_EXPAND_FILL
+	equipment.size_flags_stretch_ratio = 4.0
 	equipment.size_flags_vertical = SIZE_SHRINK_CENTER
 	equipment.add_theme_stylebox_override("normal", StationKit.plate(GOLD, 1, 12, 2, Color("#251d13")))
 	equipment.pressed.connect(_show_gear)
 	row.add_child(equipment)
+	var content := HBoxContainer.new()
+	_fill(equipment, content)
+	content.offset_left = 12
+	content.offset_right = -8
+	content.add_theme_constant_override("separation", 4)
+	summary_models.name = "TrainingHands"
+	summary_models.mouse_filter = MOUSE_FILTER_IGNORE
+	summary_models.add_theme_constant_override("separation", 0)
+	content.add_child(summary_models)
 	var lines := VBoxContainer.new()
-	_fill(equipment, lines)
-	lines.offset_left = 17
-	lines.offset_right = -8
+	lines.size_flags_horizontal = SIZE_EXPAND_FILL
+	lines.mouse_filter = MOUSE_FILTER_IGNORE
+	content.add_child(lines)
 	lines.alignment = BoxContainer.ALIGNMENT_CENTER
 	lines.add_theme_constant_override("separation", 0)
 	lines.add_child(_text(Label.new(), "Equipment", UIStyle.body("bold"), 23, IVORY))
@@ -439,6 +463,7 @@ func _gear() -> void:
 
 func _summary() -> void:
 	var lo: Dictionary = menu._training_loadout()
+	Page.hand_pair(summary_models, [lo.main, lo.off], 43)
 	var names := PackedStringArray()
 	for key in ["main", "off"]:
 		var item = lo[key]

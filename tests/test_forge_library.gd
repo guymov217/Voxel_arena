@@ -33,6 +33,8 @@ func test_gallery_preview_filter_try_and_load() -> void:
 	t.eq(f.library.grid.get_child_count(), 4, "all saved designs shown")
 	var previous: Dictionary = Forge.pinned
 	var card: Button = f.library.grid.get_child(1)
+	var picture := card.find_child("ModelPreview", true, false) as TextureRect
+	t.check(picture != null and picture.get_meta("preview_key") == "weapon:" + str(f.gallery()[1].hash()), "thumbnail comes from the exact saved design")
 	var pin: Button = card.get_node("Pin")
 	pin.pressed.emit()
 	t.check(pin.icon == null and pin.text == "Unpin", "the pinned state has a text action")
@@ -81,4 +83,8 @@ func test_full_gallery_cannot_evict_a_design_by_copying() -> void:
 	t.eq(f.gallery(), before, "preserve all templates when full")
 	t.check(f.find_child("LibraryDuplicate", true, false).disabled, "full capacity is visible")
 	t.eq(f.library.grid.columns, 1, "readable single column on narrow screens")
+	var first: Button = f.library.grid.get_child(0)
+	var preview := first.find_child("ModelPreview", true, false) as TextureRect
+	t.check(preview.size.y >= 60 and first.get_global_rect().encloses(preview.get_global_rect()), "compact model stays inside its card")
+	t.check(f.layout.scroll.get_global_rect().grow(1).encloses(first.get_global_rect()), "first design in reach")
 	t.check(f.get_global_rect().grow(1).encloses(f.layout.bottom.get_global_rect()), "footer fits at the largest UI scale")

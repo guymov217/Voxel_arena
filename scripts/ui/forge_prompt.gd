@@ -17,6 +17,8 @@ var action: String
 var selected: int
 var bench
 var total: Label
+var overwrite: VBoxContainer
+var overwrite_index := -1
 
 func open(f, kind: String, d: Dictionary, i := -1) -> void:
 	bench = f
@@ -51,20 +53,32 @@ func open(f, kind: String, d: Dictionary, i := -1) -> void:
 	body = VBoxContainer.new()
 	body.add_theme_constant_override("separation", 10 if compact else 15)
 	inset.add_child(body)
-	var crumb := HBoxContainer.new()
-	crumb.add_theme_constant_override("separation", 15)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 18)
+	body.add_child(header)
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", 10 if compact else 15)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_child(titles)
 	var trail := _label((Loc.t("The forge") + "    /    " + Loc.t("My designs")).to_upper(), 15 if compact else 19, UIStyle.GOLD)
 	trail.add_theme_font_override("font", UIStyle.body("bold"))
-	crumb.add_child(trail)
-	body.add_child(crumb)
+	titles.add_child(trail)
 	var heading := _label({"save":"Save design", "rename":"Rename design", "trash":"Delete design"}[kind], 33 if compact else 46, UIStyle.GOLD_LIGHT)
 	heading.add_theme_font_override("font", UIStyle.serif(0))
-	body.add_child(heading)
+	titles.add_child(heading)
 	var rule := ColorRect.new()
 	rule.color = UIStyle.GOLD
 	rule.custom_minimum_size = Vector2(188, 2)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	body.add_child(rule)
+	titles.add_child(rule)
+	if action == "save":
+		overwrite = _model_column(header, Loc.t("Saved template"))
+		overwrite.name = "SavedModel"
+		overwrite.hide()
+	var preview := _model_column(header, Loc.t("ON THE ANVIL") if action == "save" else "")
+	preview.name = "CurrentModel"
+	Thumbs.preview_weapon(preview, d, 78 if compact else 112)
 	hint = _label("", 17 if compact else 22, UIStyle.TEXT)
 	hint.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	body.add_child(hint)
@@ -127,6 +141,17 @@ func open(f, kind: String, d: Dictionary, i := -1) -> void:
 	else:
 		cancel.grab_focus()
 
+func _model_column(header: HBoxContainer, caption: String) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = 126 if compact else 168
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_child(col)
+	if not caption.is_empty():
+		var label := _label(caption.to_upper(), 14 if compact else 17, UIStyle.GOLD)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(label)
+	return col
+
 func _label(words: String, px: int, tint: Color) -> Label:
 	var l := UIStyle.label(words, px, tint)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -175,6 +200,17 @@ func _validate(value: String) -> void:
 	hint.text = Loc.t(reason if accept.disabled else ("Saving with the same name updates that design." if action == "save" else "New name"))
 	hint.add_theme_color_override("font_color", Color("f49c82") if accept.disabled else UIStyle.TEXT)
 	if action == "save":
+		# When a name already exists, show the model that would be replaced
+		# beside the current shape. Typing a different name cancels this.
+		if match_index != overwrite_index:
+			overwrite_index = match_index
+			var old := overwrite.get_node_or_null("ModelPreview")
+			if old:
+				overwrite.remove_child(old)
+				old.queue_free()
+			overwrite.visible = match_index >= 0
+			if overwrite.visible:
+				Thumbs.preview_weapon(overwrite, entries[match_index], 78 if compact else 112)
 		total.text = "%d / %d" % [entries.size() + int(match_index < 0 and not accept.disabled), bench.GALLERY_MAX]
 
 func _submit() -> void:

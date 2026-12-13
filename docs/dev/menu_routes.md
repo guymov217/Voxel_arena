@@ -9,6 +9,18 @@ for what players are choosing, such as arena views, their actual designs
 or the fitted fighter. Keep control affordances such as keyboard hints,
 material samples, sliders and checkboxes. The HUD and intro are separate.
 
+Use `Thumbs.preview_weapon`, `preview_item` or `preview_prosthetic` beside
+a concrete item. Pass the actual design, including current wear when selling
+a held item. Names are not unique. The shared studio queues requests when
+rows enter the scene tree, caches the results and drops stale requests.
+Use `Thumbs.weapon_choices` for native hand selectors. Leave empty hands
+and services without a picture.
+
+`preview` in `armour_stats.gd` uses stock meshes rendered for the current build.
+Use the live fitting for damaged or custom pieces. When the stock or body
+meshes change, regenerate the sheets using `tests/armour_catalogue.gd`
+and reimport them. The catalogue keys must match the armour IDs.
+
 | Entry points | Shared view and state |
 | --- | --- |
 | Home, continue, new save | `home_screen.gd` uses one campaign action. The caller resolves the first choice, unread report or yard. |

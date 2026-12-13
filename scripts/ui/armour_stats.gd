@@ -2,6 +2,11 @@ extends RefCounted
 ## Menus use the same rules as a fighter. Protection is for one intact plate at
 ## the spot struck. There is no blanket damage reduction over uncovered skin.
 
+const Catalogue = preload("res://scripts/ui/armour_preview.gd")
+
+static func preview(parent: Control, id: String, px: int, wear := {}) -> TextureRect:
+	return Catalogue.preview(parent, id, px, wear)
+
 ## Use the same lighting and the real remaining plates for each fitting.
 static func fitting(wear: Dictionary = {}) -> ArmourStage:
 	var stage := ArmourStage.make("")

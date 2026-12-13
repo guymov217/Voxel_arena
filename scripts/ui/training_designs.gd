@@ -34,7 +34,7 @@ static func build(menu, v: VBoxContainer) -> void:
 	library.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("v_separation", 14)
+	grid.add_theme_constant_override("v_separation", 10)
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.columns = 2
 	scroll.add_child(grid)
@@ -79,16 +79,26 @@ static func build(menu, v: VBoxContainer) -> void:
 	side.add_theme_constant_override("separation", 14)
 	columns.add_child(side)
 	var rail := Page.scroll(side, "CurrentTrainingGear")
+	rail.add_theme_constant_override("separation", 7 if small else 14)
 	var stats := preload("res://scripts/ui/armour_stats.gd")
 	rail.add_child(StationKit.heading("Equipment", 21 if small else 26))
 	for key in ["main", "off"]:
 		var item = gear[key]
 		var d: Dictionary = item if item is Dictionary else (Data.preset(item) if item else {})
-		rail.add_child(UIStyle.label("Main hand" if key == "main" else "Off hand", 17, UIStyle.GOLD))
+		var slot := HBoxContainer.new()
+		slot.name = "Equipped_" + key
+		slot.add_theme_constant_override("separation", 10)
+		rail.add_child(slot)
+		Thumbs.preview_weapon(slot, d, 56 if small else 72)
+		var copy := VBoxContainer.new()
+		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		copy.alignment = BoxContainer.ALIGNMENT_CENTER
+		slot.add_child(copy)
+		copy.add_child(UIStyle.label("Main hand" if key == "main" else "Off hand", 17, UIStyle.GOLD))
 		var title := UIStyle.label(str(d.get("name", "Bare hands" if key == "main" else "Nothing")), 20)
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		rail.add_child(title)
+		if item is Dictionary:
+			title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		copy.add_child(title)
 		rail.add_child(HSeparator.new())
 	rail.add_child(UIStyle.label("Free in training", 18, UIStyle.GOLD))
 	var ids: Array = gear.armor
@@ -106,24 +116,32 @@ static func build(menu, v: VBoxContainer) -> void:
 static func _card(menu, d: Dictionary, gear: Dictionary, small: bool) -> PanelContainer:
 	var main: bool = gear.main is Dictionary and gear.main == d
 	var off: bool = gear.off is Dictionary and gear.off == d
-	var card := StationKit.card(UIStyle.GOLD if main or off else UIStyle.BRONZE_DARK, 0, 14, 0, Color("362717bd" if main or off else "1c161170"))
+	var card := StationKit.card(UIStyle.GOLD if main or off else UIStyle.BRONZE_DARK, 0, 10, 0, Color("362717bd" if main or off else "1c161170"))
 	var rule := card.get_theme_stylebox("panel") as StyleBoxFlat
 	rule.border_width_top = 2 if main or off else 1
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 5)
+	col.add_theme_constant_override("separation", 3)
 	card.add_child(col)
+	var summary := HBoxContainer.new()
+	summary.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	summary.add_theme_constant_override("separation", 10)
+	col.add_child(summary)
+	Thumbs.preview_weapon(summary, d, 72 if small else 82)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	summary.add_child(copy)
 	var title := UIStyle.label(str(d.get("name", "?")), 20 if small else 24, UIStyle.GOLD_LIGHT if main or off else UIStyle.TEXT)
 	title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title.add_theme_font_override("font", UIStyle.serif(0))
-	col.add_child(title)
+	copy.add_child(title)
 	var st := ForgeLib.compute_stats(d)
 	var info := UIStyle.label(Loc.t("%.1f kg · reach %.1f m%s") % [float(st.mass), float(st.reach), Loc.t(" · two hands") if d.get("twoHanded", false) else ""], 17, UIStyle.MUTED)
-	col.add_child(info)
-	UIStyle.push_down(col)
+	copy.add_child(info)
 	if main or off:
 		var mark := UIStyle.label(Loc.t("In both hands") if main and off else Loc.t("In your %s") % Loc.t("main hand" if main else "off hand"), 16, UIStyle.GOLD)
-		col.add_child(mark)
+		copy.add_child(mark)
 	col.add_child(HSeparator.new())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)

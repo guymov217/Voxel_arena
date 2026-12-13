@@ -76,3 +76,93 @@ func test_keyboard_selection_previews_only_and_double_confirmation_pays_once() -
 	t.check(sm.service != "whetstone", "selection did not carry over to the shield")
 	menu.queue_free()
 	await get_tree().process_frame
+
+func test_hand_picture_uses_damage_and_repair_without_editing_the_owned_design() -> void:
+	var arms := _arms()
+	var original := arms.duplicate(true)
+	var now := SmithScreen.hand_design(arms, "R")
+	var cells: Array = original.main.voxels
+	t.eq(now.voxels, cells.slice(0, 10) + cells.slice(22), "only missing cells are excluded")
+	t.eq(SmithScreen.hand_design(arms, "L"), original.off, "the other hand is unchanged")
+	var repaired: Dictionary = SmithScreen.service_quote(arms, "R", "repair").arms
+	t.eq(SmithScreen.hand_design(repaired, "R"), original.main, "repair preview restores every cell")
+	t.eq(arms, original, "preview leaves the owned design intact")
+	arms.off = null
+	t.eq(SmithScreen.hand_design(arms, "L"), {}, "no model for an empty hand")
+
+func _check_models(sm: SmithScreen, expected: Dictionary) -> void:
+	var seen := []
+	for card in sm.list_host.find_children("*", "PanelContainer", true, false):
+		var key: String = card.get_meta("key", "")
+		if not expected.has(key):
+			continue
+		seen.append(key)
+		var picture := card.find_child("ModelPreview", true, false) as TextureRect
+		if not t.check(picture != null, key + " has a picture"):
+			continue
+		t.eq(picture.get_meta("preview_key", ""), expected[key], key + " uses its own model")
+		t.eq(picture.mouse_filter, Control.MOUSE_FILTER_IGNORE, key + " stays clickable")
+		t.check(picture.size.x >= 40 and card.get_global_rect().grow(1).encloses(picture.get_global_rect()), key + " picture fits")
+		if sm.compact and sm.catalogue_scroll:
+			var shelf := sm.catalogue_scroll.get_global_rect().grow(1)
+			if shelf.intersects(picture.get_global_rect()):
+				t.check(shelf.encloses(picture.get_global_rect()), key + " thumbnail is fully visible when opening a tab")
+		for label in card.find_children("*", "Label", true, false):
+			t.check(label.size.x >= 64 and not picture.get_global_rect().intersects(label.get_global_rect()), key + " still has room for the label")
+	t.eq(seen.size(), expected.size(), "all expected items on " + sm.group)
+	t.eq(sm.list_host.find_children("ModelPreview", "TextureRect", true, false).size(), expected.size(), "no duplicate pictures")
+
+func test_smith_cards_show_actual_models_at_two_sizes() -> void:
+	var arms := _arms()
+	arms.rack = [Data.preset("axe")]
+	Save.set_value("arms", arms)
+	Save.set_value("stage", 13)
+	Save.set_value("body", Body.sanitize({"missing": ["shinR"], "prosthetics": {"shinR": "peg"}, "pro_up": {"shinR": 1}}))
+	var custom: Dictionary = arms.main.duplicate(true)
+	custom.voxels[0][3] = "gold"
+	Save.set_value("forge_gallery", [arms.main, custom])
+	var vp := SubViewport.new()
+	vp.disable_3d = true
+	add_child(vp)
+	var menu := preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	for extent in [Vector2i(1067, 600), Vector2i(1600, 900)]:
+		vp.size = extent
+		menu.smith_group = "arms"
+		menu.show_screen("yard")
+		var sm := _screen(menu)
+		var catalogue := {
+			"arms": {"row:arm:R": "weapon:%d" % SmithScreen.hand_design(arms, "R").hash(),
+				"row:arm:L": "weapon:%d" % arms.off.hash(), "row:rack:0": "weapon:%d" % arms.rack[0].hash(),
+				"row:pro:shinR": "pro:peg:shinR:1"},
+			"designs": {"tile:design:0": "weapon:%d" % arms.main.hash(), "tile:design:1": "weapon:%d" % custom.hash()},
+			"sale": {}, "works": {}}
+		for base in Arms.bases():
+			catalogue.sale["tile:base:" + base.key] = "weapon:%d" % Data.preset(base.key).hash()
+		var works := Arms.oddities(menu.run_seed(), 13)
+		for i in works.size():
+			catalogue.works["tile:odd:%d" % i] = "weapon:%d" % works[i].hash()
+		for group in catalogue:
+			sm._switch_group(group)
+			for i in 8:
+				await get_tree().process_frame
+			_check_models(sm, catalogue[group])
+			if group == "sale":
+				var shelf := sm.catalogue_scroll
+				var key: String = "tile:base:" + Arms.bases()[5].key
+				var tile: Control
+				for card in shelf.find_children("*", "PanelContainer", true, false):
+					if card.get_meta("key", "") == key:
+						tile = card
+				tile.grab_focus()
+				sm.catalogue_scroll.scroll_vertical = 120
+				var offset := sm.catalogue_scroll.scroll_vertical
+				t.check(offset > 0, "catalogue is scrollable")
+				sm._pick({"kind": "base", "key": Arms.bases()[5].key})
+				for i in 8:
+					await get_tree().process_frame
+				t.eq(sm.catalogue_scroll.scroll_vertical, offset, "picking a model keeps the same shelf visible")
+				t.check(sm.catalogue_scroll == shelf and is_instance_valid(tile) and tile.has_focus() and tile.has_meta("start"), "highlight changes on the existing focused tile")
+	vp.queue_free()
+	await get_tree().process_frame

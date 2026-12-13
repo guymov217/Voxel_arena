@@ -14,7 +14,7 @@ func test_full_bag_keys_names_quantities_and_width() -> void:
 		for frame in 5:
 			await get_tree().process_frame
 		t.eq(strip.get_meta("order"), order, "same order as the fight")
-		t.check(strip.find_children("*", "TextureRect", true, false).is_empty(), "no image placeholders")
+		t.eq(strip.find_children("*", "TextureRect", true, false).size(), order.size(), "one model per occupied slot")
 		t.check(strip.size.x <= width + 1, "the bag fits its column")
 		var slots: Array = strip.get_meta("slots")
 		t.eq(slots.size(), Throwables.BAG_KINDS, "all keys visible")
@@ -22,10 +22,14 @@ func test_full_bag_keys_names_quantities_and_width() -> void:
 			var slot: Control = slots[i]
 			var title := Loc.t(String(Data.shop.throwables[order[i]].name))
 			t.check(strip.get_global_rect().grow(1).encloses(slot.get_global_rect()), "inside the bag")
-			t.eq(slot.get_child(0).text, str(i + 1), "key")
-			t.eq(slot.get_child(1).text, title, "name")
-			t.eq(slot.get_child(2).text, "×%d" % kit[order[i]], "count")
-			t.check(slot.get_child(1).size.x >= 40 and slot.accessibility_name.contains(title), "legible with the full name available")
+			t.eq(slot.get_node("Hotkey").text, str(i + 1), "key")
+			t.eq(slot.get_node("ItemName").text, title, "name")
+			t.eq(slot.get_node("Quantity").text, "×%d" % kit[order[i]], "count")
+			var model := slot.get_node_or_null("ModelPreview") as TextureRect
+			if t.check(model != null, "slot has an item model"):
+				t.eq(model.get_meta("preview_key"), "item:" + order[i], "model corresponds to the hotkey")
+				t.check(slot.get_global_rect().encloses(model.get_global_rect()), "model does not overflow")
+			t.check(slot.get_node("ItemName").size.x >= 40 and slot.accessibility_name.contains(title), "legible with the full name available")
 			for j in i:
 				t.check(not slot.get_global_rect().intersects(slots[j].get_global_rect()), "separate slots")
 		strip.queue_free()

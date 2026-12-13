@@ -51,7 +51,9 @@ func test_a_ware_bought_twice_while_the_first_slot_animates() -> void:
 	var bag := ms.bag_host.get_child(0)
 	var idx: int = bag.get_meta("order").find("thunderPot")
 	if t.check(idx >= 0, "thunder pots have a numbered slot"):
-		t.eq(bag.get_meta("slots")[idx].get_child(2).text, "×2", "the second redraw shows both pots")
+		var slot: Control = bag.get_meta("slots")[idx]
+		t.eq(slot.get_node("Quantity").text, "×2", "the second redraw shows both pots")
+		t.eq(slot.get_node("ModelPreview").get_meta("preview_key"), "item:thunderPot", "the new slot still depicts the thunder pot")
 	menu.match_ = null
 	fake.queue_free()
 	menu.queue_free()

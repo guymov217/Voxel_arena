@@ -7,26 +7,126 @@ extends Node
 const SIZE := 160
 const FILL := 1.6           # of the frame's 2 (-1 to 1) the thing may span: a margin all round
 const LAMP := 0.9           # the lamp held to a weapon for its picture (a light's energy)
+# At most 16 MiB of 160×160 RGBA pictures. Active views retain their own
+# references even when a rare or edited design leaves the shared cache.
+const CACHE_LIMIT := 160
 static var cache := {}
 static var _studio: Thumbs = null
 
 var vp: SubViewport
 var cam: Camera3D
 var queue: Array = []        # [{key, build: Callable, rects: [TextureRect]}]
+var rendering := {}
 var busy := false
 var warm := false
+
+## Rows are often assembled before the menu is attached. Defer the
+## request until the target enters the tree, never the layout itself.
+static func _slot(parent: Control, px: int) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.name = "ModelPreview"
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rect.custom_minimum_size = Vector2(px, px)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(rect)
+	return rect
+
+static func preview_weapon(parent: Control, d: Dictionary, px: int) -> TextureRect:
+	if not d.get("voxels") is Array or d.voxels.is_empty():
+		return null
+	var rect := _slot(parent, px)
+	weapon(rect, d, str(d.hash()))
+	return rect
+
+static func preview_item(parent: Control, id: String, px: int) -> TextureRect:
+	if item_type(id) == null:
+		return null
+	var rect := _slot(parent, px)
+	item(rect, id)
+	return rect
+
+static func preview_prosthetic(parent: Control, kind: String, part: String, level: int, px: int) -> TextureRect:
+	var rect := _slot(parent, px)
+	prosthetic(rect, kind, part, level)
+	return rect
+
+static func _current(rect, key: String) -> bool:
+	return is_instance_valid(rect) and rect.is_inside_tree() and not rect.is_queued_for_deletion() and rect.get_meta("preview_key", "") == key
+
+static func _on_enter(rect: TextureRect, key: String, build: Callable) -> void:
+	if _current(rect, key):
+		put(rect, key, build)
+
+# Use the same studio in the native hand selectors. Only the open list
+# needs row images. The closed control has a larger fitted preview beside it.
+class ChoicePicture extends TextureRect:
+	var index: int
+	var popup: PopupMenu
+
+static func _display(rect: TextureRect, texture: Texture2D) -> void:
+	rect.texture = texture
+	if rect is ChoicePicture:
+		if is_instance_valid(rect.popup):
+			rect.popup.set_item_icon(rect.index, texture)
+
+static func weapon_choices(button: OptionButton, choices: Array) -> void:
+	var popup := button.get_popup()
+	var slots := Node.new()
+	slots.name = "ChoiceModels"
+	button.add_child(slots)
+	popup.about_to_popup.connect(func():
+		if slots.get_child_count() > 0:
+			return
+		# Reserve a fixed square while the batch is being rendered. The list
+		# must not jump beneath the pointer as each new texture arrives.
+		var blank := ImageTexture.create_from_image(Image.create_empty(36, 36, false, Image.FORMAT_RGBA8))
+		for i in choices.size():
+			var design: Dictionary = choices[i] if choices[i] is Dictionary else Data.preset(choices[i])
+			if design.get("voxels", []).is_empty():
+				continue
+			var pic := ChoicePicture.new()
+			pic.index = i
+			pic.popup = popup
+			pic.visible = false
+			slots.add_child(pic)
+			popup.set_item_icon_max_width(i, 36)
+			popup.set_item_icon(i, blank)
+			weapon(pic, design, str(design.hash())))
+	popup.popup_hide.connect(func():
+		for pic in slots.get_children():
+			popup.set_item_icon(pic.index, null)
+			slots.remove_child(pic)
+			pic.queue_free()
+		button.icon = null)
+	button.item_selected.connect(func(_i): button.icon = null)
 
 ## Puts the picture for `key` on `rect` (now if it is made, else when it is). `build` returns
 ## a Node3D with the model. Nothing is drawn without a renderer (headless).
 static func put(rect: TextureRect, key: String, build: Callable) -> void:
+	if rect.get_meta("preview_key", "") != key:
+		rect.texture = null
+	rect.set_meta("preview_key", key)
 	if cache.has(key):
-		rect.texture = cache[key]
+		_display(rect, cache[key])
 		return
-	if DisplayServer.get_name() == "headless" or not rect.is_inside_tree():
+	if not rect.is_inside_tree():
+		# A drawer may change its selection twice during construction. Godot
+		# compares bound callables by method when connecting the signal.
+		var job := _on_enter.bind(rect, key, build)
+		if rect.tree_entered.is_connected(job):
+			rect.tree_entered.disconnect(job)
+		rect.tree_entered.connect(job, CONNECT_ONE_SHOT)
+		return
+	if DisplayServer.get_name() == "headless":
 		return
 	if _studio == null or not is_instance_valid(_studio):
 		_studio = Thumbs.new()
 		rect.get_tree().root.add_child.call_deferred(_studio)
+	if _studio.rendering.get("key") == key:
+		_studio.rendering.rects.append(rect)
+		return
 	for q in _studio.queue:
 		if q.key == key:
 			q.rects.append(rect)
@@ -37,6 +137,8 @@ static func put(rect: TextureRect, key: String, build: Callable) -> void:
 static func item(rect: TextureRect, id: String) -> void:
 	var type = item_type(id)
 	if type == null:
+		rect.texture = null
+		rect.set_meta("preview_key", "")
 		return
 	put(rect, "item:" + id, func():
 		var g := Items.visual(type)
@@ -181,7 +283,9 @@ static func item_type(id: String) -> Variant:
 		return Throwables.POTS[id]
 	if Throwables.ARROWS.has(id):
 		return Throwables.ARROWS[id]
-	return {"darts": "pot_dart", "torch": "torch", "bananas": "banana", "cheese": "cheese", "bread": "bread", "wine": "wine", "waterSkin": "waterskin", "bandage": "bandage", "telekinesis": "gauntlet"}.get(id)
+	if Throwables.HELD.has(id):
+		return Throwables.HELD[id]
+	return {"bananas": "banana", "cheese": "cheese", "bread": "bread", "wine": "wine", "waterSkin": "waterskin", "bandage": "bandage", "telekinesis": "gauntlet"}.get(id)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # the pictures come in behind a paused game too
@@ -222,7 +326,12 @@ func _ready() -> void:
 func _process(_dt: float) -> void:
 	if busy or queue.is_empty():
 		return
-	_make(queue.pop_front())
+	while not queue.is_empty():
+		var next: Dictionary = queue.pop_front()
+		if next.rects.any(func(rect): return _current(rect, next.key)):
+			rendering = next
+			_make(next)
+			return
 
 func _make(q: Dictionary) -> void:
 	busy = true
@@ -293,10 +402,13 @@ func _make(q: Dictionary) -> void:
 		cam.position = c + dir * dist
 		cam.look_at(c, Vector3.UP)
 	var tex := ImageTexture.create_from_image(img)
+	if cache.size() >= CACHE_LIMIT:
+		cache.erase(cache.keys()[0])
 	cache[q.key] = tex
 	for rect in q.rects:
-		if is_instance_valid(rect):
-			rect.texture = tex
+		if _current(rect, q.key):
+			_display(rect, tex)
+	rendering = {}
 	obj.queue_free()
 	busy = false
 

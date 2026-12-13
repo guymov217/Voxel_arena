@@ -1,6 +1,6 @@
 extends Node
-## All item information lives in the labels and 3D fitting, never in a
-## symbol. Check the fighter after a change as well as the transaction.
+## Stock thumbnails use actual equipped geometry. Actual wear and custom
+## pieces stay on the fitting, with their mass and coverage in the labels.
 const Stats = preload("res://scripts/ui/armour_stats.gd")
 var t
 
@@ -32,6 +32,8 @@ func test_compact_fit() -> void:
 				return
 			t.check(area.encloses(page.clear_all.get_global_rect()),"clear visible")
 			t.eq(page.actions.size(), Armory.SHOP.size(), "every item available")
+			t.eq(page.shelves.find_children("ModelPreview", "TextureRect", true, false).size(), Armory.SHOP.size(), "every stock card has a fitted photo")
+			t.eq(page.pieces.find_children("ModelPreview", "TextureRect", true, false).size(), menu.training.armor.size(), "worn rows show their models")
 			_plain_controls(page)
 			_fitted(page.man_stage, menu.training.armor)
 			for region in ["Head","Body","Arms","Legs"]:
@@ -60,7 +62,10 @@ func _plain_controls(root: Control) -> void:
 		if not image.get_parent().get_children().has(image):
 			continue
 		# The stage's soft pool of light sits behind the live fighter.
-		t.check(image.texture is GradientTexture2D, "no inventory thumbnail: " + str(image.name))
+		if image.texture is GradientTexture2D:
+			continue
+		t.check(image.texture is AtlasTexture and str(image.get_meta("preview_key", "")).begins_with("armour:"), "only fitted piece photos")
+		t.check(image.mouse_filter == Control.MOUSE_FILTER_IGNORE, "preview never covers a click")
 
 func _fitted(stage: ArmourStage, expected: Array, wear: Dictionary = {}) -> void:
 	if not t.check(is_instance_valid(stage.man), "the 3D fighter is ready"):
@@ -194,6 +199,8 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 		_plain_controls(shop)
 		shop._filter("Body")
 		var tile: Control = shop.tiles.steelLorica
+		var photo := tile.find_child("ModelPreview", true, false)
+		t.check(photo != null and str(photo.get_meta("preview_key", "")).ends_with(":steelLorica"), "shop row shows the actual offered piece")
 		tile.grab_focus()
 		shop._pick("steelLorica")
 		await frames()
@@ -204,6 +211,7 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 		var price: Label = tile.find_child("PriceOrCondition", true, false)
 		t.check(title.text == Loc.t(Data.armor.steelLorica.name) and title.get_theme_font_size("font_size") > price.get_theme_font_size("font_size"), "the item name leads the card")
 		shop._filter("worn")
+		t.check(shop.tiles.helmet.find_child("ModelPreview", true, false) == null, "damaged stock appears on the live fitting only")
 		await frames()
 		_fitted(shop.stage, shop.worn, shop.wear)
 		t.eq(shop.tiles.size(), 2, "the worn tab shows only owned pieces")
@@ -211,3 +219,47 @@ func test_bench_previews_the_replacement_and_updates_from_keys() -> void:
 	menu.match_ = null
 	vp.queue_free()
 	await frames(2)
+
+
+func test_stock_photos_follow_the_fitted_body_and_reject_wrong_state() -> void:
+	var old_style := Physique.forced
+	var old_look = Save.data.get("look")
+	var host := HBoxContainer.new()
+	add_child(host)
+	var sheets := {}
+	var first_us := 0
+	var warm_us := 0
+	for body in FineBody.BUILDS + ["strong"]:
+		Physique.forced = "strong" if body == "strong" else "human"
+		Save.data.look = {"build": maxi(0, FineBody.BUILDS.find(body))}
+		var regions := {}
+		for row in Armory.SHOP:
+			var id: String = row[0]
+			var before := Time.get_ticks_usec()
+			var photo := Stats.preview(host, id, 42)
+			var elapsed := Time.get_ticks_usec() - before
+			if regions.is_empty():
+				first_us += elapsed
+			else:
+				warm_us += elapsed
+			if not t.check(photo != null and photo.texture is AtlasTexture, "stock photo " + id):
+				continue
+			var tile := photo.texture as AtlasTexture
+			t.eq(photo.get_meta("preview_key"), "armour:" + body + ":" + id, "body and id")
+			t.check(not regions.has(tile.region) and Rect2(Vector2.ZERO, tile.atlas.get_size()).encloses(tile.region), "separate tile within its sheet")
+			regions[tile.region] = true
+			if sheets.has(body):
+				t.eq(tile.atlas, sheets[body], "rows share one sheet")
+			sheets[body] = tile.atlas
+		t.eq(regions.size(), Armory.SHOP.size(), "one photo per piece")
+	print("Armour catalogue ", host.get_child_count(), " slots, ", sheets.size(), " textures, first rows ", first_us, " us, remaining rows ", warm_us, " us")
+	t.eq(sheets.size(), FineBody.BUILDS.size() + 1, "all physique variants")
+	t.check(Stats.preview(host, "custom_unknown", 40) == null, "custom design cannot borrow a stock photo")
+	t.check(Stats.preview(host, "helmet", 40, {"helmet":{"head":[1]}}) == null, "damaged helmet never shown as intact")
+	t.check(host.find_children("*", "SubViewport", true, false).is_empty(), "no per-piece live viewport")
+	Physique.forced = old_style
+	if old_look != null:
+		Save.data.look = old_look
+	else:
+		Save.data.erase("look")
+	host.free()

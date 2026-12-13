@@ -73,8 +73,35 @@ func test_injuries_prices_pins_supplies_and_resize() -> void:
 		var pay := ps.find_child("Treat_heal_all", true, false) as Button
 		t.check(pay.disabled and rect.encloses(pay.get_global_rect()), "insufficient funds disables full care")
 		t.eq(ps.separate_price, Body.set_price("pelvis", 1, 13) + Body.set_price("ribs", 2, 13), "price comparison excludes the peg and elixir")
+		var fitting := ps.list_col.find_child("ModelPreview", true, false)
+		if t.check(fitting != null, "the physician shows the fitted peg"):
+			t.eq(fitting.get_meta("preview_key"), "pro:peg:shinL:0", "correct side and initial tier")
 		ps._tab("supplies")
 		await _frames()
+		for buy in ps.stock.find_children("*", "Button", true, false):
+			var id := String(buy.get_meta("key", "")).trim_prefix("supply:")
+			var preview := buy.get_parent().get_parent().find_child("ModelPreview", true, false) as TextureRect
+			if t.check(preview != null, "physician supplies model for " + id):
+				t.eq(preview.get_meta("preview_key"), "item:" + id, "supply model matches purchase")
+				t.check(menu.panel.get_global_rect().encloses(preview.get_global_rect()), "model fits at %s" % size_)
 		t.check(menu.panel.get_viewport_rect().grow(1).encloses(menu.panel.get_global_rect()), "supplies fit %s" % size_)
 	viewport.queue_free()
+	await _frames(2)
+
+func test_immediate_supply_tab_does_not_start_a_hidden_fitting() -> void:
+	Save.reset()
+	Save.set_value("body", Body.sanitize({"missing": ["forearmR"]}))
+	var menu := Menu.new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await _frames()
+	menu.show_screen("physician")
+	var ps := _view(menu)
+	ps._tab("supplies")
+	await _frames()
+	t.check(ps.man_stage.man == null and not ps.man_stage._busy, "no hidden build behind the supplies")
+	ps._tab("injuries")
+	await _frames(8)
+	t.check(is_instance_valid(ps.man_stage.man) and not ps.pins.is_empty(), "returning to injuries builds the model and pins")
+	menu.queue_free()
 	await _frames(2)

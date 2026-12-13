@@ -274,6 +274,7 @@ func _stats() -> void:
 	f.bars = Control.new()
 	f.bars.custom_minimum_size.y = 122
 	f.bars.draw.connect(f._draw_bars)
+	f.bars.resized.connect(f._fit_pin_preview)
 	f.bars.tooltip_text = "Speed: how fast it swings and comes back. Damage: how hard a blow lands on bare skin. Reach: how far it hits from the hand. Vs armour: how hard it still lands through an iron plate (an edge skids off unless the blade is heavy; a point finds the joins; a heavy head carries through). The dot on the weapon is its balance point."
 	chart = MarginContainer.new()
 	chart.add_child(f.bars)
@@ -449,9 +450,19 @@ func place_lesson() -> void:
 func _size_wares() -> void:
 	var list := f.mode_box.get_node_or_null("Wares") as VBoxContainer
 	if list:
-		for row in list.get_children():
-			row.custom_minimum_size.y = 45 if expanded else maxf(42, floorf(scroll.size.y / 5))
+		var height := 45.0 if expanded else maxf(42, floorf(scroll.size.y / 5))
+		var px := clampf(height - 4.0, 36, 70)
+		for row: Button in list.get_children():
+			row.custom_minimum_size.y = height
 			row.add_theme_font_size_override("font_size", clampi(int(scroll.size.x / 14.0), 17, 25))
+			var picture := row.get_node_or_null("ModelPreview") as TextureRect
+			if picture:
+				picture.size = Vector2(px, px)
+				picture.position = Vector2(8, (row.size.y - px) * 0.5)
+				for state in ["normal", "hover", "pressed", "hover_pressed"]:
+					var box := row.get_theme_stylebox(state) as StyleBoxFlat
+					if box.content_margin_left != px + 16:
+						box.content_margin_left = px + 16
 
 func reflow() -> void:
 	if not is_instance_valid(f.tool_bar):
@@ -507,6 +518,7 @@ func reflow() -> void:
 		left_width = roundf(sz.x * 0.297)
 	elif not small:
 		left_width = roundf(sz.x * (0.239 if editing else 0.234))
+	section.add_theme_font_size_override("font_size", 16 if small and f.mode == "gallery" else 18)
 	var end := rule.position.y - 12
 	var left_top := top
 	var view_top := 0.0
@@ -603,7 +615,7 @@ func add_twist(cards: VBoxContainer, b: Button, effects: Array, selected: bool) 
 	summary.offset_top = -25
 	summary.offset_bottom = -4
 
-func add_ware(list: VBoxContainer, b: Button, selected: bool) -> void:
+func add_ware(list: VBoxContainer, b: Button, selected: bool, design := {}) -> void:
 	b.toggle_mode = true
 	b.button_pressed = selected
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -612,10 +624,13 @@ func add_ware(list: VBoxContainer, b: Button, selected: bool) -> void:
 	b.add_theme_constant_override("outline_size", 0)
 	b.add_theme_color_override("font_color", IVORY)
 	b.add_theme_color_override("font_pressed_color", UIStyle.GOLD_LIGHT)
+	var picture := Thumbs.preview_weapon(b, design, 36)
+	if picture:
+		picture.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var st := StyleBoxFlat.new()
-		st.content_margin_left = 20
-		st.content_margin_right = 20
+		st.content_margin_left = 60 if picture else 20
+		st.content_margin_right = 10
 		st.content_margin_top = 6
 		st.content_margin_bottom = 6
 		st.bg_color = Color("bb833310") if state == "hover" else Color.TRANSPARENT

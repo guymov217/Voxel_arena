@@ -120,4 +120,16 @@ static func show_hand(frame: Control, item, side: String, px := 0) -> void:
 	pic.custom_minimum_size = Vector2(px, px)
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	frame.add_child(pic)
-	Thumbs.weapon(pic, design, "loadout:%d" % stamp)
+	Thumbs.weapon(pic, design, str(stamp))
+
+
+# Compact summary next to the gear label. Named designs are dictionaries,
+# never looked up by display name, which can be shared by two different saves.
+static func hand_pair(parent: Control, hands: Array, px: int) -> void:
+	for child in parent.get_children():
+		parent.remove_child(child)
+		child.queue_free()
+	for item in hands:
+		var d: Dictionary = item if item is Dictionary else (Data.preset(item) if Data.presets.has(item) else {})
+		Thumbs.preview_weapon(parent, d, px)
+	parent.visible = parent.get_child_count() > 0

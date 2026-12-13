@@ -53,3 +53,38 @@ func test_training_equipment_subpages_after_redraw() -> void:
 	t.eq(buttons, 8, "four designs for either hand")
 	await _press(menu, "Off hand")
 	t.check(menu.training_opts().loadout_override.off is Dictionary, "a custom design in the off hand")
+
+func test_saved_designs_use_exact_models_in_cards_and_gear() -> void:
+	var first := Data.preset("axe").duplicate(true)
+	var second := first.duplicate(true)
+	second.voxels[0][3] = "gold"
+	Save.set_value("forge_gallery", [first, second])
+	Save.set_value("training_weapon", second)
+	var viewport := SubViewport.new()
+	viewport.disable_3d = true
+	add_child(viewport)
+	var menu := preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	viewport.add_child(menu)
+	await get_tree().process_frame
+	menu.training.my_main = "built"
+	menu.training.my_off = "none"
+	for dim in [Vector2i(1600, 900), Vector2i(1067, 600)]:
+		viewport.size = dim
+		menu.show_screen("training_designs")
+		for i in 6:
+			await get_tree().process_frame
+		var scroll := menu.panel.find_child("TrainingDesigns", true, false) as ScrollContainer
+		var previews := scroll.find_children("ModelPreview", "TextureRect", true, false)
+		t.eq(previews.size(), 2, "two distinct saved models even with the same name")
+		for i in previews.size():
+			var preview: TextureRect = previews[i]
+			t.eq(preview.get_meta("preview_key"), "weapon:" + str([first, second][i].hash()), "uses the saved voxels")
+			t.eq(preview.mouse_filter, Control.MOUSE_FILTER_IGNORE, "preview permits normal scrolling")
+			t.check(preview.get_global_rect().end.x <= scroll.get_global_rect().end.x, "saved preview fits on rail")
+		var main := menu.panel.find_child("Equipped_main", true, false)
+		var off := menu.panel.find_child("Equipped_off", true, false)
+		var equipped := main.get_node_or_null("ModelPreview")
+		t.check(equipped != null and equipped.get_meta("preview_key") == "weapon:" + str(second.hash()), "gear uses the selected design")
+		t.check(not off.has_node("ModelPreview"), "empty slot has no dummy weapon")
+	viewport.free()

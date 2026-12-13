@@ -1401,8 +1401,9 @@ func _bag_picker(v: VBoxContainer, holder: Dictionary, keep: Callable, head_fmt:
 		tile.add_theme_stylebox_override("panel", st)
 		tile.tooltip_text = str(table[id].get("desc", ""))
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 5)
 		tile.add_child(row)
+		Thumbs.preview_item(row, item_id, 36)
 		var nm := UIStyle.label(str(table[id].get("name", id)), 15, UIStyle.MUTED)
 		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1845,7 +1846,7 @@ func _close_sale() -> bool:
 	sale_opener = null
 	return true
 
-func _sale_sheet(question: String) -> VBoxContainer:
+func _sale_sheet(question: String, design: Dictionary = {}) -> VBoxContainer:
 	_close_sale()
 	sale_opener = get_viewport().gui_get_focus_owner()
 	panel.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
@@ -1865,7 +1866,14 @@ func _sale_sheet(question: String) -> VBoxContainer:
 	frame.add_child(col)
 	Page.heading(col, "The smith", 30)
 	col.add_child(HSeparator.new())
-	col.add_child(UIStyle.label(question, 21, UIStyle.TEXT))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	col.add_child(row)
+	Thumbs.preview_weapon(row, design, 86)
+	var description := UIStyle.label(question, 21, UIStyle.TEXT)
+	description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(description)
 	return col
 
 func _keep_sale(col: VBoxContainer, caption: String) -> void:
@@ -1873,8 +1881,8 @@ func _keep_sale(col: VBoxContainer, caption: String) -> void:
 	col.add_child(keep)
 	keep.grab_focus()
 
-func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable()) -> void:
-	var v := _sale_sheet(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm))
+func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable(), design: Dictionary = {}) -> void:
+	var v := _sale_sheet(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm), design)
 	var dialog := sale_dialog
 	for sd in sides:
 		var side: String = sd
@@ -1890,7 +1898,12 @@ func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable())
 		b.disabled = r.has("error") or int(r.get("cost", 0)) > coins()
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		StationKit.shrink(b, 19, 15, 12)
-		v.add_child(b)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		v.add_child(row)
+		Thumbs.preview_weapon(row, SmithScreen.hand_design(arms(), side), 58)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(b)
 	_keep_sale(v, "Keep both")
 
 func _sell_confirm(side: String) -> void:
@@ -1898,7 +1911,7 @@ func _sell_confirm(side: String) -> void:
 	if not (d is Dictionary) or Arms.is_stick(d):
 		return
 	var got := Arms.sale_price(d)
-	var v := _sale_sheet(Loc.t("Sell the %s to Vulcanus? It is gone for good.") % Loc.t(str(d.get("name", "it"))))
+	var v := _sale_sheet(Loc.t("Sell the %s to Vulcanus? It is gone for good.") % Loc.t(str(d.get("name", "it"))), SmithScreen.hand_design(arms(), side))
 	var dialog := sale_dialog
 	v.add_child(UIStyle.label(Loc.t("You get %d denarii · you will have %d") % [got, coins() + got], 20, UIStyle.GOLD))
 	var sell := UIStyle.button("Sell it", func():
@@ -1993,8 +2006,9 @@ func _armour_card(id: String, worn: Array, act: Callable) -> PanelContainer:
 	var card := StationKit.card(UIStyle.GOLD if on else UIStyle.BRONZE_DARK, 2 if on else 1, 10)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
+	Stats.preview(row, id, clampi(roundi(get_viewport_rect().size.x / 28.0), 40, 56))
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 4)
@@ -2007,7 +2021,7 @@ func _armour_card(id: String, worn: Array, act: Callable) -> PanelContainer:
 	col.add_child(UIStyle.label(Stats.protection(id), 14, UIStyle.TEXT))
 	var swapped := Stats.replacement(worn, id)
 	if not swapped.is_empty():
-		col.add_child(UIStyle.label(swapped, 13, UIStyle.MUTED))
+		col.add_child(UIStyle.label(swapped.replace(" kg", "\u00a0kg"), 13, UIStyle.MUTED))
 	act.call(col, id, on)
 	return card
 
@@ -2435,6 +2449,7 @@ func _circus_market(v: VBoxContainer) -> void:
 		b.disabled = none
 		b.tooltip_text = StationKit.carry_line(carry)
 		var row := HBoxContainer.new()
+		Thumbs.preview_item(row, id, 38)
 		row.add_child(lbl)
 		row.add_child(b)
 		grid.add_child(row)
@@ -2665,7 +2680,7 @@ func _scratch_forge(hand := "") -> void:
 			return
 		var r := Arms.buy_design(arms(), design, "", -1, hand)
 		if r.has("choose"):
-			_sell_choice(str(design.get("name", "it")), func(sd): return Arms.buy_design(arms(), design, sd, -1, hand), r.choose)
+			_sell_choice(str(design.get("name", "it")), func(sd): return Arms.buy_design(arms(), design, sd, -1, hand), r.choose, Callable(), design)
 		else:
 			_pay(r))
 	f._show_mode("voxels")
@@ -5632,7 +5647,13 @@ func _campaign_end(v: VBoxContainer) -> void:
 		_grant_rudis()
 		var gift := UIStyle.label("The Emperor's gilded rudis hangs on the smith's rack, yours to fight with, and the freedman's cap is yours to wear (Your gladiator: Hat).", 15, UIStyle.GOLD)
 		gift.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		body.add_child(gift)
+		var gift_row := HBoxContainer.new()
+		gift_row.add_theme_constant_override("separation", 16)
+		body.add_child(gift_row)
+		Thumbs.preview_weapon(gift_row, Data.preset("rudis"), 72)
+		gift.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gift.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		gift_row.add_child(gift)
 	if not Net.active() and not run_shown.is_empty():
 		body.add_child(UIStyle.label("THE SCROLL OF THE GAMES", 20, UIStyle.BRONZE))
 		_run_scroll_rows(body, run_shown)

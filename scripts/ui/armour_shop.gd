@@ -168,7 +168,12 @@ func _tile(id: String) -> Control:
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.add_theme_constant_override("separation", 2 if compact else 6)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.add_child(col)
+	var row := HBoxContainer.new()
+	row.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6 if compact else 12)
+	t.add_child(row)
+	Stats.preview(row, id, 42 if compact else 64, wear)
+	row.add_child(col)
 	var title := Loc.t(String(Data.armor[id].name))
 	var nm := UIStyle.label(title, 18 if compact else 23, UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
 	nm.name = "PieceName"

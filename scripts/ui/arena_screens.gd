@@ -344,7 +344,17 @@ static func setup(m, v: VBoxContainer) -> void:
 		_option(m, rules, k, mine, key)
 	if not Net.active():
 		var gear := section(rules, 12)
-		gear.add_child(UIStyle.label(Loc.t("Your gear") + ":  " + m._kit_summary(), 18))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		gear.add_child(row)
+		var pair := HBoxContainer.new()
+		pair.name = "ArenaHands"
+		row.add_child(pair)
+		Page.hand_pair(pair, [m._endless_arm("R"), m._endless_arm("L")], 54)
+		var summary := UIStyle.label(Loc.t("Your gear") + ":  " + m._kit_summary(), 18)
+		summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(summary)
 		var change := Page.link("Choose your gear", func():
 			m.kit_for = k
 			m.endless_back = "fight_setup"

@@ -64,6 +64,8 @@ func _attach(parent: Node, child: Control, at := -1) -> void:
 func _columns() -> void:
 	if is_instance_valid(grid):
 		grid.columns = 2 if grid.size.x >= 355 or f.layout.left.size.x >= 390 else 1
+		for card in grid.get_children():
+			card.custom_minimum_size.y = 136 if grid.columns == 1 else 181
 
 func _card(d: Dictionary, i: int, family: String) -> void:
 	var card := Button.new()
@@ -71,7 +73,6 @@ func _card(d: Dictionary, i: int, family: String) -> void:
 	card.set_meta("family", family)
 	card.tooltip_text = str(d.get("name", "?"))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 181
 	card.pressed.connect(select.bind(i))
 	grid.add_child(card)
 	var col := VBoxContainer.new()
@@ -79,14 +80,9 @@ func _card(d: Dictionary, i: int, family: String) -> void:
 	col.add_theme_constant_override("separation", 0)
 	card.add_child(col)
 	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 10)
-	var picture := TextureRect.new()
-	picture.name = "Thumbnail"
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var picture := Thumbs.preview_weapon(col, d, 64)
+	picture.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(picture)
-	Thumbs.weapon(picture, d, "gallery:%d" % d.hash())
 	var title := _text(card.tooltip_text, 18, UIStyle.TEXT)
 	title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	title.add_theme_font_override("font", UIStyle.serif(0))
@@ -147,7 +143,7 @@ func enter() -> void:
 	active = true
 	var layout = f.layout
 	layout.show_details(false)
-	layout.section.text += "  ·  %d" % entries.size()
+	layout.section.text += " · %d" % entries.size()
 	old_heading = layout.anvil.text
 	layout.anvil.text = Loc.t("PREVIEW")
 	_hide(f.name_edit)

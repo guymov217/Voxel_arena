@@ -3,6 +3,7 @@ extends RefCounted
 ## kit, bag limits and forge callbacks. The preview follows the actual slot.
 const ArenaPage := preload("res://scripts/ui/arena_screens.gd")
 const Page := preload("res://scripts/ui/menu_page.gd")
+const Stats := preload("res://scripts/ui/armour_stats.gd")
 
 static func _hand(m, left: Control, k: Dictionary, main: bool) -> void:
 	var key := "main" if main else "off"
@@ -19,14 +20,20 @@ static func _hand(m, left: Control, k: Dictionary, main: bool) -> void:
 	o.fit_to_longest_item = false
 	o.accessibility_name = Loc.t(title.text)
 	o.add_theme_font_size_override("font_size", 19)
+	var choices := []
 	for id in keys:
 		match String(id):
 			"built":
 				var d: Dictionary = Save.get_value("endless_weapon" if main else "endless_off_weapon", {})
+				choices.append(d)
 				o.add_item(Loc.t("Forged: %s") % String(d.get("name", Loc.t("none yet"))))
-			"fists": o.add_item(Loc.t("Bare hands"))
-			"none": o.add_item(Loc.t("Nothing"))
-			_: o.add_item(Loc.t(String(Data.preset(id).get("name", id))))
+			"fists", "none":
+				choices.append({})
+				o.add_item(Loc.t("Bare hands" if id == "fists" else "Nothing"))
+			_:
+				choices.append(id)
+				o.add_item(Loc.t(String(Data.preset(id).get("name", id))))
+	Thumbs.weapon_choices(o, choices)
 	var selected := maxi(0, keys.find(k.get(key)))
 	k[key] = keys[selected]
 	o.select(selected)
@@ -150,7 +157,18 @@ static func reward(row: HBoxContainer, rw: Dictionary, i: int, take: Callable) -
 	b.add_child(col)
 	var shortcut := StationKit.heading(str(i + 1), 30)
 	shortcut.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
-	ArenaPage._center(col, shortcut)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 8)
+	col.add_child(top)
+	shortcut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	shortcut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(shortcut)
+	match rw.get("id", ""):
+		"blade": Thumbs.preview_weapon(top, Data.preset(rw.arg), 74)
+		"pot": Thumbs.preview_item(top, rw.arg, 74)
+		"armour": Stats.preview(top, rw.arg, 74)
 	var line := HSeparator.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(line)
@@ -246,6 +264,7 @@ static func forge_contest(m, v: VBoxContainer) -> void:
 			for id in worn:
 				var row := HBoxContainer.new()
 				ArenaPage.section(body, 10).add_child(row)
+				Stats.preview(row, id, 46)
 				var nm := UIStyle.label(Loc.t("%s · %.1f kg") % [Loc.t(String(Data.armor[id].get("name", id))), Armory.kg(id)], 20)
 				nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

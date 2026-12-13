@@ -20,6 +20,8 @@ var purse: StationKit.Purse
 var stage: Stage3D
 var pills_host: VBoxContainer
 var list_host: VBoxContainer
+var catalogue_scroll: ScrollContainer
+var _catalogue_marks := {}
 var detail_card: VBoxContainer
 var stats_host: HBoxContainer
 var footer: VBoxContainer
@@ -195,6 +197,26 @@ func _valid(s: Dictionary) -> bool:
 		"pro": return Body.smith_prosthetics(menu.body()).has(String(s.get("part", "")))
 	return false
 
+## The row always shows the item in hand. The anvil and confirmation can
+## use the same view of a quote, which may have repaired or changed it.
+static func hand_design(arms: Dictionary, side: String) -> Dictionary:
+	var held = arms.get("main" if side == "R" else "off")
+	if not held is Dictionary or not held.get("voxels") is Array:
+		return {}
+	var missing: Array = arms.get("wear", {}).get(side, [])
+	if missing.is_empty():
+		return held
+	var design: Dictionary = held.duplicate()
+	var chips := {}
+	for i in missing:
+		chips[int(i)] = true
+	var intact := []
+	for i in held.voxels.size():
+		if not chips.has(i):
+			intact.append(held.voxels[i])
+	design.voxels = intact
+	return design
+
 ## The weapon a pick stands for (null: an empty hand, or a prosthetic).
 func _weapon_of(s: Dictionary) -> Variant:
 	match String(s.kind):
@@ -209,13 +231,24 @@ func _pick(s: Dictionary) -> void:
 	if busy or s == sel:
 		return
 	StationKit.tick()
+	var previous := sel
 	sel = s
 	menu.smith_sel = s
-	_list()
+	# Keep the actual cards in place. Replacing the scroll container can
+	# reset the shelf when focus is restored after the layout pass.
+	if catalogue_scroll:
+		for item in [previous, s]:
+			var key := _key_of(item)
+			if _catalogue_marks.has(key):
+				_catalogue_marks[key].call(item == s)
+	else:
+		_list()
 	_show()
 
 func _list() -> void:
+	_catalogue_marks.clear()
 	_empty(list_host)
+	catalogue_scroll = null
 	var box := list_host
 	if group == "arms":
 		var hands := _grid()
@@ -226,10 +259,19 @@ func _list() -> void:
 		return
 	# Keep the selected ware and its actions above a long catalogue.
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = clampf(inner.y * 0.34, 126, 335)
+	# At large UI scales show two complete shelves, plus the heading
+	# where present and the link beneath the three masterworks.
+	if compact:
+		var shelves := 2 * 58 + 10
+		var heading := 0 if group == "sale" else 22
+		var link := 40 if group == "works" else 0
+		scroll.custom_minimum_size.y = shelves + heading + link
+	else:
+		scroll.custom_minimum_size.y = clampf(inner.y * 0.34, 126, 335)
 	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	list_host.add_child(scroll)
+	catalogue_scroll = scroll
 	box = VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(box)
@@ -275,7 +317,7 @@ func _link(title: String, action: Callable) -> Button:
 
 func _hand(r: Dictionary) -> PanelContainer:
 	var on := r == sel
-	var d = _weapon_of(r)
+	var d := hand_design(a, r.side)
 	var card := StationKit.card(UIStyle.GOLD if on else HAIR, 1, 0, 0, Color("261b10bd") if on else Color("110d097d"))
 	card.custom_minimum_size.y = 57 if compact else 80
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -283,9 +325,10 @@ func _hand(r: Dictionary) -> PanelContainer:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 10 if compact else 18)
 	card.add_child(row)
-	var gap := Control.new()
-	gap.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_child(gap)
+	if not Thumbs.preview_weapon(row, d, 53 if compact else 74):
+		var gap := Control.new()
+		gap.mouse_filter = MOUSE_FILTER_IGNORE
+		row.add_child(gap)
 	var col := VBoxContainer.new()
 	col.size_flags_vertical = SIZE_SHRINK_CENTER
 	col.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -332,7 +375,7 @@ func _grid() -> GridContainer:
 func _key_of(r: Dictionary) -> String:
 	return "%s:%s" % [r.get("kind", ""), r.get("key", r.get("i", r.get("side", r.get("part", ""))))]
 
-## The rack and prosthetics share one text row, with the actual item on the stage.
+## A rack entry or a fitted prosthetic, at its current upgrade level.
 func _row(r: Dictionary) -> Control:
 	var on := r == sel
 	var d: Variant = _weapon_of(r)
@@ -349,12 +392,14 @@ func _row(r: Dictionary) -> Control:
 	col.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	col.add_theme_constant_override("separation", 2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(col)
+	var px := 46 if compact else 58
 	var title := ""
 	var name_ := ""
 	var sub := ""
+	var full := ""
 	match kind:
 		"rack":
+			Thumbs.preview_weapon(row, d, px)
 			title = "Kept for you"
 			name_ = str(d.get("name", "?"))
 			sub = Loc.t("%d voxels") % (d.voxels as Array).size()
@@ -362,9 +407,14 @@ func _row(r: Dictionary) -> Control:
 			var part := String(r.part)
 			var pk: String = Body.smith_prosthetics(menu.body())[part]
 			var lv := Body.pro_level(menu.body(), part)
+			Thumbs.preview_prosthetic(row, pk, part, lv, px)
 			title = Body.label(part)
 			name_ = Loc.t(String(Body.PROSTHETICS[pk].name))
-			sub = Loc.t("%s · works %d%% as well as a limb of your own") % [Loc.t(String(Body.PRO_STEPS[lv - 1].label)) if lv > 0 else Loc.t("As the physician made it"), int(round(Body.pro_fn(pk, lv) * 100.0))]
+			var step := Loc.t(String(Body.PRO_STEPS[lv - 1].label)) if lv > 0 else Loc.t("As the physician made it")
+			var pct := roundi(Body.pro_fn(pk, lv) * 100.0)
+			full = Loc.t("%s · works %d%% as well as a limb of your own") % [step, pct]
+			sub = "%d%% · %s" % [pct, step] if compact else full
+	row.add_child(col)
 	col.add_child(StationKit.kicker(title, UIStyle.BRONZE, 12, true))
 	var n := UIStyle.label(name_, 16 if compact else 18, UIStyle.TEXT)
 	n.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -376,33 +426,51 @@ func _row(r: Dictionary) -> Control:
 	sl.clip_text = true
 	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(sl)
+	card.tooltip_text = n.text + " · " + (full if full != "" else sl.text)
+	card.accessibility_name = card.tooltip_text
 	StationKit.pickable(card, func(): _pick(r), "row:" + _key_of(r))
 	if on:
 		card.set_meta("start", true)
 	return card
 
 func _tile_frame(r: Dictionary, border: Color, width := 1) -> PanelContainer:
-	var on := r == sel
-	var t := StationKit.card(UIStyle.GOLD if on else border, 0, 9 if compact else 13, 0, Color("302211cf") if on else Color("170f0d70"))
+	var t := StationKit.card(border, 0, 9 if compact else 13, 0, Color("170f0d70"))
 	var rule := t.get_theme_stylebox("panel") as StyleBoxFlat
-	rule.border_width_left = 3 if on else (width if width > 1 else 0)
 	rule.border_width_bottom = 1
+	rule.content_margin_top = 5 if compact else 7
+	rule.content_margin_bottom = rule.content_margin_top
 	t.custom_minimum_size.y = 56 if compact else 76
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.mouse_filter = Control.MOUSE_FILTER_STOP
-	t.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	StationKit.pickable(t, func(): _pick(r), "tile:" + _key_of(r))
-	if on:
-		t.set_meta("start", true)
+	var key := _key_of(r)
+	StationKit.pickable(t, func(): _pick(r), "tile:" + key)
+	_catalogue_marks[key] = func(on: bool):
+		rule.border_color = UIStyle.GOLD if on else border
+		rule.bg_color = Color("302211cf") if on else Color("170f0d70")
+		rule.border_width_left = 3 if on else (width if width > 1 else 0)
+		if on:
+			t.set_meta("start", true)
+		elif t.has_meta("start"):
+			t.remove_meta("start")
+		var title := t.find_child("StockTitle", true, false)
+		if title:
+			title.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT if on else UIStyle.TEXT)
+		StationKit._ring(t)
+	_catalogue_marks[key].call(r == sel)
 	return t
 
-func _tile_body(t: PanelContainer, name_: String, sub: String, sub_color: Color) -> void:
+func _tile_body(t: PanelContainer, d: Dictionary, name_: String, sub: String, sub_color: Color) -> void:
+	var row := HBoxContainer.new()
+	row.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	row.add_theme_constant_override("separation", 7 if compact else 12)
+	t.add_child(row)
+	Thumbs.preview_weapon(row, d, 44 if compact else 60)
 	var col := VBoxContainer.new()
+	col.size_flags_horizontal = SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 2 if compact else 4)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-	t.add_child(col)
+	row.add_child(col)
 	var title := UIStyle.label(name_, 17 if compact else 21, UIStyle.GOLD_LIGHT if t.has_meta("start") else UIStyle.TEXT)
+	title.name = "StockTitle"
 	title.add_theme_font_override("font", UIStyle.body("bold"))
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(title)
@@ -415,7 +483,7 @@ func _sale_tile(b: Dictionary) -> Control:
 	var r := {"kind": "base", "key": key}
 	var cost := _base_cost(key)
 	var t := _tile_frame(r, UIStyle.BRONZE_DARK)
-	_tile_body(t, str(b.name), "%d %s" % [Arms.base_price(b), Loc.t("denarii")], UIStyle.GOLD if cost.afford else StationKit.BAD)
+	_tile_body(t, Data.preset(key), str(b.name), "%d %s" % [Arms.base_price(b), Loc.t("denarii")], UIStyle.GOLD if cost.afford else StationKit.BAD)
 	return t
 
 ## What a base costs him now: whether he can pay, the trade-in on what he hands over.
@@ -437,7 +505,7 @@ func _odd_tile(d: Dictionary, i: int, sold: bool) -> Control:
 	var t := _tile_frame(r, Masterworks.colour(tier), 2 if tier < 4 else 3)
 	var price := Arms.oddity_price(d)
 	var sub := Loc.t("Sold") if sold else "%d %s" % [price, Loc.t("denarii")]
-	_tile_body(t, str(d.get("name", "?")), sub, UIStyle.MUTED if sold else UIStyle.GOLD)
+	_tile_body(t, d, str(d.get("name", "?")), sub, UIStyle.MUTED if sold else UIStyle.GOLD)
 	if sold:
 		t.modulate = Color(1, 1, 1, 0.55)
 	return t
@@ -445,7 +513,7 @@ func _odd_tile(d: Dictionary, i: int, sold: bool) -> Control:
 func _design_tile(r: Dictionary) -> Control:
 	var d: Dictionary = (load("res://scripts/ui/forge.gd").gallery() as Array)[int(r.i)]
 	var t := _tile_frame(r, UIStyle.BRONZE_DARK)
-	_tile_body(t, str(d.get("name", "?")), "%d %s" % [Arms.design_price(d), Loc.t("denarii")], UIStyle.GOLD)
+	_tile_body(t, d, str(d.get("name", "?")), "%d %s" % [Arms.design_price(d), Loc.t("denarii")], UIStyle.GOLD)
 	return t
 
 func _preview_frame(parent: Control) -> void:
@@ -560,16 +628,7 @@ func _model(working := false) -> void:
 		_figure(Body.label(part), Loc.t(Body.PROSTHETICS[pk].name))
 	elif d is Dictionary and not (d.get("voxels", []) as Array).is_empty():
 		if sel.kind == "arm":
-			var view: Dictionary = quote.get("arms", a)
-			d = (view.main if sel.side == "R" else view.off).duplicate()
-			var missing: Array = view.wear[sel.side]
-			if not missing.is_empty():
-				d.voxels = d.voxels.duplicate()
-				var indices := missing.duplicate()
-				indices.sort()
-				indices.reverse()
-				for i in indices:
-					d.voxels.remove_at(i)
+			d = hand_design(quote.get("arms", a), sel.side)
 			if service != "":
 				caption.text = Loc.t(quote.caption).to_upper()
 		_stats(d)
@@ -855,7 +914,7 @@ func _detail_base(col: VBoxContainer) -> void:
 	var buy := StationKit.button("Buy", func():
 		var r := Arms.buy(menu.arms(), key)
 		if r.has("choose"):
-			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd), r.choose)
+			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd), r.choose, Callable(), Data.preset(key))
 		else:
 			menu._pay(r), bool(c.afford))
 	buy.disabled = not bool(c.afford)
@@ -903,7 +962,7 @@ func _detail_odd(col: VBoxContainer) -> void:
 		var buy := StationKit.button("Buy", func():
 			var r := Arms.buy_design(menu.arms(), d, "", price)
 			if r.has("choose"):
-				menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, price), r.choose, mark_sold)
+				menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, price), r.choose, mark_sold, d)
 			else:
 				if not (r.has("error") or int(r.get("cost", 0)) > menu.coins()):
 					mark_sold.call()
@@ -930,7 +989,7 @@ func _detail_design(col: VBoxContainer) -> void:
 	var buy := StationKit.button("Have it made", func():
 		var r := Arms.buy_design(menu.arms(), d)
 		if r.has("choose"):
-			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd), r.choose)
+			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd), r.choose, Callable(), d)
 		else:
 			menu._pay(r), true)
 	buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2

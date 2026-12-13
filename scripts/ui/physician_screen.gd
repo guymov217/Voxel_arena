@@ -54,6 +54,7 @@ var k := 1.0                # the writing a little larger where there is room
 var groups: Array = []      # what can be done, by the part of him it is for: {key, part, title, offers}
 var sel := ""
 var man_stage: ArmourStage
+var _fit_pending := false
 var pins: Dictionary = {}
 var list_col: VBoxContainer
 var list_scroll: ScrollContainer
@@ -256,7 +257,9 @@ func _clinic() -> void:
 		summary.mouse_filter = MOUSE_FILTER_PASS
 		right.add_child(summary)
 	man_stage.built.connect(_pins_on, CONNECT_ONE_SHOT)
-	man_stage.dress([])
+	# The visitor can switch straight to Supplies. Avoid starting an
+	# asynchronous build for a character that will never be shown.
+	_fit_pending = true
 
 func _empty(c: Node) -> void:
 	StationKit.keep_focus(c)
@@ -394,13 +397,27 @@ func _group_row(i: int) -> Control:
 	col.add_child(heading)
 	for o in g.offers:
 		var action_name := Loc.t(o.name)
+		var copy := col
+		var kind := String(o.id).get_slice(":", 0)
+		if Body.PROSTHETIC_FN.has(kind):
+			# A newly fitted limb is level zero. The smith's upgrades come later.
+			var fitting := HBoxContainer.new()
+			fitting.mouse_filter = MOUSE_FILTER_IGNORE
+			fitting.add_theme_constant_override("separation", 8 if compact else 12)
+			col.add_child(fitting)
+			Thumbs.preview_prosthetic(fitting, kind, g.part, 0, 52 if compact else 80)
+			copy = VBoxContainer.new()
+			copy.mouse_filter = MOUSE_FILTER_IGNORE
+			copy.size_flags_horizontal = SIZE_EXPAND_FILL
+			copy.alignment = BoxContainer.ALIGNMENT_CENTER
+			fitting.add_child(copy)
 		if action_name.to_lower() != String(g.title).to_lower():
-			col.add_child(_text(action_name, 18, GOLD))
+			copy.add_child(_text(action_name, 18, GOLD))
 		var detail := _text(_effect(o), 19, MUTED)
 		if not active:
 			detail.max_lines_visible = 1
 			detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		col.add_child(detail)
+		copy.add_child(detail)
 		if active and g.offers.size() > 1:
 			col.add_child(_pay_button(o, Loc.t("%s · %d denarii") % [action_name, o.price]))
 		if not active:
@@ -500,13 +517,18 @@ func _supplies() -> Control:
 		card.size_flags_horizontal = SIZE_EXPAND_FILL
 		card.size_flags_vertical = SIZE_EXPAND_FILL
 		grid.add_child(card)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10 if compact else 20)
+		card.add_child(row)
+		var px := 72 if compact else 120
+		Thumbs.preview_item(row, id, px)
 		var col := VBoxContainer.new()
 		col.size_flags_horizontal = SIZE_EXPAND_FILL
 		col.alignment = BoxContainer.ALIGNMENT_CENTER
 		col.add_theme_constant_override("separation", 3 if compact else 10)
-		card.add_child(col)
+		row.add_child(col)
 		var nm := _text(Loc.t(String(it.name)), 26, IVORY, true)
-		nm.custom_minimum_size.x = maxf(120.0, inner.x * 0.47 - 85.0)
+		nm.custom_minimum_size.x = maxf(120.0, inner.x * 0.47 - 85.0 - px)
 		col.add_child(nm)
 		col.add_child(_text(String(it.get("desc", "")), 20, MUTED))
 		col.add_child(_text(StationKit.carry_line(carry), 18, StationKit.BAD if none else GOLD))
@@ -591,7 +613,12 @@ func _pins_on() -> void:
 	_place_pins()
 
 func _process(_dt: float) -> void:
-	if pins.is_empty() or not injuries.is_visible_in_tree():
+	if not injuries.is_visible_in_tree():
+		return
+	if _fit_pending:
+		_fit_pending = false
+		man_stage.dress([])
+	if pins.is_empty():
 		return
 	if _last_angle != man_stage.stage.yaw or _last_size != _layer.size:
 		_place_pins()
