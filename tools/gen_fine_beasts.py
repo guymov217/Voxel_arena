@@ -401,6 +401,10 @@ JOINT_OVERLAP = 3    # fine cells a part's skin reaches on past where its neighb
 # joint's; every joint of it reaches further than most, and its necks' roots (and the necks beside
 # each other) further still: (every joint, the necks').
 NECKS_SIDE_BY_SIDE = {"hydra": (6, 10)}
+# A beast whose limbs fold far (the gorilla's elbows and knees, bent past a right angle as it walks on its knuckles and strikes): its skins reach further into each other at a joint,
+# or the outside of the bend opens a window the sand is seen through (the owner: "transparent spots at the knees").
+JOINT_OVERLAP_OF = {"gorilla": 8}
+JOINT_OVERLAP_UP_OF = {"gorilla": 5}   # (and the part that hangs there into the one it hangs from: further, its strands stood out of a bent elbow)
 
 
 # What is left of a part's skin in pieces of its own, of fewer cells than this (26 neighbours), apart from the biggest, is not drawn (the strands the gorilla's hind legs' joint
@@ -775,10 +779,10 @@ def main(out_dir, only):
             fan = NECKS_SIDE_BY_SIDE.get(name)
             kin = {}
             if p.get("parent") in names:
-                kin[names.index(p["parent"])] = fan[0] if fan else JOINT_OVERLAP
+                kin[names.index(p["parent"])] = fan[0] if fan else JOINT_OVERLAP_UP_OF.get(name, JOINT_OVERLAP)
             for qi, q in enumerate(sp["parts"]):
                 if q.get("parent") == p["name"]:
-                    kin[qi] = fan[0] if fan else JOINT_OVERLAP
+                    kin[qi] = fan[0] if fan else JOINT_OVERLAP_OF.get(name, JOINT_OVERLAP)
             if fan:
                 for qi, q in enumerate(sp["parts"]):
                     if not q["name"].startswith("neck"):
