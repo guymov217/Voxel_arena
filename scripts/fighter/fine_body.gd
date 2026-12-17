@@ -1989,6 +1989,11 @@ const INNER_FLESH := 0.7
 static func inner_flesh_on(p: VoxelPart) -> void:
 	if p.fine.is_empty() or p.fine.get("inner_on", false):
 		return
+	# (Not a beast's: its hide folds over at every hip, knee and shoulder as it rears and strikes, and once it had a wound anywhere the underside of those folds was drawn
+	# as flesh, red stripes in its pits that read as a body open under its skin: the owner, "the gorilla must not look hollow while it attacks". A beast's wound shows
+	# its flesh as its own cells, _expose, lit by bare_glow.)
+	if p.fine.get("beast", false):
+		return
 	p.fine.inner_on = true
 	# (A head's fine look: its neck where the trunk's neck stands round it, FineHead.flesh_inside.)
 	if not p.fine.has("body") and p.fine.has("mm") and p.parent_part != null:
