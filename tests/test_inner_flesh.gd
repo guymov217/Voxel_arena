@@ -93,7 +93,9 @@ func test_a_limb_cut_off_draws_its_stump_and_itself_so() -> void:
 	t.check(not _on(f.by_name["upperArmL"]), "the other arm, whole, is drawn as it was")
 	m.queue_free()
 
-func test_a_beast_wounded_draws_the_underside_of_its_hide_as_flesh() -> void:
+## (A beast never: its hide folds at every joint as it rears and strikes, and the underside of the folds drawn as flesh was red stripes in its pits, a body open under its skin
+## while it attacked: the owner, the gorilla. Its wound shows its flesh as its own cells.)
+func test_a_beast_wounded_keeps_the_underside_of_its_hide_as_hide() -> void:
 	var m := _match()
 	m.me.f.teleport(Vector3(0, 0, -30))
 	var e = m.spawn_beast({"beast": "hyena", "team": Match.ENEMY_TEAM, "pos": Vector3(0, 0.1, 0), "yaw": 0.0, "harmless": true})
@@ -105,7 +107,8 @@ func test_a_beast_wounded_draws_the_underside_of_its_hide_as_flesh() -> void:
 	var at := _nearest(b.torso, b.torso.global_position + side * 0.4)
 	b.apply_hit(b.torso, {"impulse": 72.0, "type": "edge", "hardness": 0.9, "sharpness": 1.0, "point": at, "dir": -side, "axis": Vector3.UP, "weapon": true, "wsz": 1.0, "hand": 6.0})
 	await get_tree().physics_frame
-	t.check(_on(b.torso), "its body, cut, draws the underside of its hide as flesh")
+	t.check(not _on(b.torso), "its body, cut, keeps the underside of its hide as hide (its pits do not turn red as it bends)")
+	t.check(not (b.torso.fine.get("wound", {}) as Dictionary).is_empty(), "and the cut shows its flesh as its own cells")
 	m.queue_free()
 
 func test_the_shader_draws_the_underside_of_the_skin_as_flesh() -> void:
