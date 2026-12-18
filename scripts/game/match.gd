@@ -162,6 +162,10 @@ var guest_pending := {}     # guest: id -> the spawn of a fighter not built yet 
 var _guest_queue: Array = []   # guest: the host's spawns still to build, one at a time
 var _joining := 0           # host: players whose fighters are being built (over the frames) as they join: their places are kept
 var _guest_building := false
+# A preparation token identifies only an unregistered build. The host allocates the
+# fighter's real id at the moment he enters. Never let an abandoned hint fill the queue.
+const MAX_GUEST_PREPARES := 4
+var _guest_preparing := {}   # token -> queued, building or parked job
 var snap_t := -1.0
 var snap_gap := SNAP_EVERY / 120.0
 var guest_bot: Bot
@@ -852,6 +856,32 @@ func spawn_fighter_staged(spec: Dictionary):
 		return null
 	return _bring_in(f, spec)
 
+## A host can tell guests what to build once the gate admits a foe. The
+## authoritative spawn still owns the entity id, timing and position. Never
+## reserve a fighter id or draw a random seed just to send a hint.
+var _prepare_seq := 0
+
+func _prepare_wave_spawn(spec: Dictionary, slot := -1) -> void:
+	if role != "host" or hold or over or not Net.active() or Net.peers.is_empty():
+		return
+	if mode not in ["endless", "hunt", "coop", "campaign"] or spec.get("team") != ENEMY_TEAM:
+		return
+	if spec.get("kind") not in ["bot", "beast"] or spec.has("id") or spec.has("_training_seed"):
+		return
+	_prepare_seq += 1
+	spec["_prep"] = _prepare_seq
+	if slot >= 0:
+		spec["slot"] = slot
+	var msg := _wire_spawn_spec(spec)
+	msg.pos = [spec.pos.x, 0.0, spec.pos.z]
+	Net.send_all("prepare_spawn", msg)
+
+func _abort_wave_spawn(spec: Dictionary) -> void:
+	if role == "host" and spec.has("_prep"):
+		if Net.active() and is_inside_tree():
+			Net.send_all("cancel_spawn", spec._prep)
+		spec.erase("_prep")
+
 ## A man built over the frames that follow, out of the world (not moving, not drawn, not struck) and not yet one of the match's:
 ## `_bring_in` makes him one when it is time. Null if the match went first.
 func _build_apart(spec: Dictionary):
@@ -860,9 +890,11 @@ func _build_apart(spec: Dictionary):
 	f.process_mode = Node.PROCESS_MODE_DISABLED
 	f.visible = false
 	var opts: Dictionary = mk[1]
+	_prepare_wave_spawn(spec, opts.slot)
 	opts.staged = true
 	await f.build(spec.pos, spec.get("yaw", 0.0), _resolve_loadout(spec.loadout), opts)
 	if not is_instance_valid(f) or not is_inside_tree() or over:
+		_abort_wave_spawn(spec)
 		if is_instance_valid(f):
 			_discard_fighter(f)
 		return null
@@ -1101,9 +1133,27 @@ func hold_count(n: int) -> void:
 	if n < 0:
 		_check_assembled()
 
+## Spend the loading veil on reusable, immutable layouts only. A guest
+## prepares locally in its own display style and only after its roster exists.
+var _warming_wave := false
+var _wave_warmed := false
+
+func _warm_wave_layouts() -> void:
+	if _wave_warmed or not hold or mode != "endless" or me == null or not is_instance_valid(me.f):
+		return
+	_wave_warmed = true
+	_warming_wave = true
+	var added := await FineBody.prewarm_wave(me.f, FineBody.wave_builds(), func(): return hold and is_inside_tree() and not over)
+	_warming_wave = false
+	if added > 0:
+		FpsMeter.note("Prepared %d wave body layouts before the start" % added)
+
 ## The host: every man of the start is in. Said to the guests, who answer when they have built them too.
 func _check_assembled() -> void:
-	if not hold or _assembled or start_coming > 0 or over or not is_inside_tree():
+	if not hold or _assembled or _warming_wave or start_coming > 0 or over or not is_inside_tree():
+		return
+	await _warm_wave_layouts()
+	if not hold or over or not is_inside_tree() or start_coming > 0:
 		return
 	_assembled = true
 	_hold_waiting = {}
@@ -1141,9 +1191,12 @@ func _release(why := "") -> void:
 
 ## A guest: the host has said every man is in; when this guest has built them he says so.
 func _guest_ready_check() -> void:
-	if _guest_building or not guest_pending.is_empty():
+	if _guest_building or _warming_wave or not guest_pending.is_empty():
 		return
 	if _assembled_seen and not _ready_sent:
+		await _warm_wave_layouts()
+		if not hold or over or not is_inside_tree() or _guest_building or not guest_pending.is_empty():
+			return
 		_ready_sent = true
 		Net.send_host("ready", {})
 	if hold and _joining_yard and me != null and is_instance_valid(me.f):
@@ -1303,9 +1356,12 @@ func _build_beast_apart(b: Beast, spec: Dictionary, seed_: int = -1) -> bool:
 	b.process_mode = Node.PROCESS_MODE_DISABLED
 	b.visible = false
 	var opts := _beast_opts(spec, seed_)
+	if seed_ < 0:   # the decree lion is a speculative build, never announced here
+		_prepare_wave_spawn(spec)
 	opts.staged = true
 	await b.build_beast(spec.beast, spec.pos, spec.get("yaw", 0.0), opts)
 	if not is_instance_valid(b) or not is_inside_tree() or over or b.torso == null:
+		_abort_wave_spawn(spec)
 		if is_instance_valid(b):
 			b.queue_free()
 		return false
@@ -1463,6 +1519,7 @@ func _register(e: Dictionary) -> void:
 			Net.send_all("gutp", {"id": en.id, "g": g}))
 	if role == "host":
 		Net.send_all("spawn", _spawn_msg(e))
+		e.spec.erase("_prep")
 
 ## The chips a guest says his weapons carry (Arms wear: R and L, voxel indices), as the host takes
 ## them: whole numbers only, never more than a weapon could have. (His blade came into the yard
@@ -1616,8 +1673,26 @@ func drop_peer(id: int) -> void:
 	_send_yard_next()
 	hold_ready(id)   # (a start waiting for him waits for him no more)
 
+## A stock weapon already exists on every guest. Replace only the actual
+## catalogue entry, never a lookalike from the forge or a modified preset.
+## Strip it before the deep copy so a wave doesn't duplicate all its voxels.
+static func _wire_spawn_spec(spec: Dictionary) -> Dictionary:
+	if not (spec.get("loadout") is Dictionary):
+		return spec.duplicate(true)
+	var out := spec.duplicate()
+	var gear: Dictionary = spec.loadout.duplicate()
+	for side in ["main", "off"]:
+		var design = gear.get(side)
+		if design is Dictionary and not design.is_empty():
+			for key in Data.presets:
+				if is_same(design, Data.presets[key]):
+					gear[side] = key
+					break
+	out.loadout = gear
+	return out.duplicate(true)
+
 func _spawn_msg(e: Dictionary) -> Dictionary:
-	var s: Dictionary = e.spec.duplicate(true)
+	var s := _wire_spawn_spec(e.spec)
 	s["id"] = e.id
 	if e.f.has_meta("role_costume"):
 		s["costume"] = e.f.get_meta("role_costume")
@@ -2492,12 +2567,7 @@ func _physics_process(dt: float) -> void:
 		# A full room (many guests or many fighters): the players' fighters at the full rate, the
 		# enemies every other time, which halves what goes up the host's line.
 		var full := Net.peers.size() >= 4 or entities.size() > 10
-		var odd := (tick / SNAP_EVERY) % 2 == 1
-		for row in snapshot(false, 2 if _players_by_frame else 0):
-			if full and odd:
-				var re = entity_by_id(int(row[0]))
-				if re != null and re.kind != "remote" and re.kind != "local":
-					continue
+		for row in _step_snapshot(full):
 			Net.send_all("snap", [row], false)
 	if mode == "yard" and role != "guest":
 		# Nobody bleeds in the yard: the wounds a bout left (and a friend's blade there) are
@@ -3322,6 +3392,14 @@ func guest_end(data: Dictionary) -> void:
 const PENDING_TYPES := ["bone", "gutp", "guts", "held", "wloose", "wpick", "breath", "douse", "spot", "stone", "shatter"]
 
 func guest_message(type: String, data) -> void:
+	if type == "prepare_spawn":
+		if data is Dictionary:
+			_guest_prepare(data)
+		return
+	if type == "cancel_spawn":
+		if data is int:
+			_guest_cancel_prepare(data)
+		return
 	if not guest_pending.is_empty() and data is Dictionary and PENDING_TYPES.has(type) and _guest_keep(int(data.get("id", -1)), type, data):
 		return
 	match type:
@@ -6600,6 +6678,13 @@ static func _moved(a: PackedByteArray, b: PackedByteArray) -> bool:
 			return true
 	return false
 
+## Filter before packing. Marking an unsent row as sent could swallow a
+## boss warning, a death or a sleeping man's update.
+func _step_snapshot(full: bool) -> Array:
+	if full and (tick / SNAP_EVERY) % 2 == 1:
+		return snapshot(false, 1)
+	return snapshot(false, 2 if _players_by_frame else 0)
+
 ## Every fighter's row (`all`: none left out, for a guest who has just come in). `who`: 0 everyone, 1 the players' fighters
 ## only, 2 everyone but them.
 func snapshot(all := true, who := 0) -> Array:
@@ -6610,8 +6695,10 @@ func snapshot(all := true, who := 0) -> Array:
 			continue
 		if who != 0 and (e.kind == "local" or e.kind == "remote") != (who == 1):
 			continue
-		# A man asleep (_human_idle, _stands_idle) has not moved a hair: his row goes 8 a second, and is not made in between.
-		if not all and (e.get("hidle", false) or e.get("idle", false)) and e.has("snap_b") and f.state == "stand" and tick - int(e.get("snap_tick", -9999)) < SLEEP_EVERY:
+		var cue_changed: bool = f.boss_phase > 0 and (e.get("st_phase") != f.boss_phase or e.get("st_warn") != f.boss_warn_kind or e.get("st_open") != (f.boss_open_t > 0.0))
+		var urgent: bool = all or cue_changed or e.get("st_state") != f.state
+		# A man asleep (_human_idle, _stands_idle) has not moved a hair. Changes still go out immediately.
+		if not urgent and (e.get("hidle", false) or e.get("idle", false)) and e.has("snap_b") and f.state == "stand" and tick - int(e.get("snap_tick", -9999)) < SLEEP_EVERY:
 			continue
 		var w := []
 		var bows := []
@@ -6626,21 +6713,25 @@ func snapshot(all := true, who := 0) -> Array:
 				if str(wp.design.get("shoots", "")) == "arrow":
 					bows.append([side, snappedf(float(wp.get_meta("draw", 0.0)), 0.01), snappedf(float(wp.get_meta("hold_t", 0.0)), 0.01)])
 		var pb := pack_parts(f.parts)
-		var still: bool = not all and f.state == "dead" and e.has("snap_b") and not _moved(pb, e.snap_b) and tick - int(e.get("snap_tick", -9999)) < STILL_EVERY
+		var still: bool = not urgent and f.state == "dead" and e.has("snap_b") and not _moved(pb, e.snap_b) and tick - int(e.get("snap_tick", -9999)) < STILL_EVERY
 		if still and bows.is_empty():
 			continue
 		e.snap_b = pb
 		e.snap_tick = tick
 		var st = null
-		var cue_changed: bool = f.boss_phase > 0 and (e.get("st_phase") != f.boss_phase or e.get("st_warn") != f.boss_warn_kind or e.get("st_open") != (f.boss_open_t > 0.0))
-		if all or cue_changed or tick - int(e.get("st_tick", -9999)) >= STATUS_EVERY or String(e.get("st_state", "")) != String(f.state):
+		var age := tick - int(e.get("st_tick", -9999))
+		if urgent or age >= STATUS_EVERY:
 			st = f.status_packed()
 			if f.boss_phase > 0:
 				e.st_phase = f.boss_phase
 				e.st_warn = f.boss_warn_kind
 				e.st_open = f.boss_open_t > 0.0
-			e.st_tick = tick
-			e.st_state = String(f.state)
+			# Enemies in a full room have a slot every six ticks. Carry the
+			# three-tick overshoot forward so their status stays at 8 Hz
+			# (18, 12, 18, ...). Changes always restart the clock.
+			var carry: bool = not urgent and age == STATUS_EVERY + SNAP_EVERY and e.kind != "local" and e.kind != "remote"
+			e.st_tick = tick - SNAP_EVERY if carry else tick
+			e.st_state = f.state
 		var row := [e.id, pb, w, st, bows]
 		if e.kind == "remote":
 			# The word his guest's model of him is put to (MovePredictor.reconcile): the input he is walking by, for how many
@@ -6680,13 +6771,13 @@ func _lead_for(e: Dictionary, a: PackedByteArray, eg: float) -> Vector3:
 ## Guest: a body is moved to where the host had it over the time until the next snapshot is due,
 ## in the physics step (so the engine's own interpolation smooths every frame between): his
 ## screen moves as smoothly as the host's, a snapshot behind.
-func _puppet_to(b: Node3D, to: Transform3D, gap := -1.0, run_on := false) -> void:
+func _puppet_to(b: Node3D, to: Transform3D, gap := -1.0, run_on := false, first_pose := false) -> void:
 	if not is_instance_valid(b):
 		return
 	var from: Transform3D = b.global_transform
 	if pred_baked.has(b):
 		from.origin -= pred_baked[b]   # (his own man's: where the host's snapshots had him, without the model's lead)
-	if from.origin.distance_squared_to(to.origin) > 9.0:
+	if first_pose or from.origin.distance_squared_to(to.origin) > 9.0:
 		b.global_transform = to   # a jump (a spawn, a throw across the arena): straight there
 		b.reset_physics_interpolation()
 		puppets.erase(b)
@@ -6842,10 +6933,10 @@ func _show_own(b: Node3D, off: Vector3) -> void:
 static func _xf(a, o: int) -> Transform3D:
 	return Transform3D(Basis(Quaternion(float(a[o + 3]), float(a[o + 4]), float(a[o + 5]), float(a[o + 6])).normalized()), Vector3(float(a[o]), float(a[o + 1]), float(a[o + 2])))
 
-func apply_snapshot(s: Array) -> void:
+func apply_snapshot(s: Array, first_pose := false) -> void:
 	# How often they really come (the network decides): each move lasts until the next is due.
 	# (The fighters of one snapshot come as separate messages in the same moment.)
-	if snap_t < 0.0 or time - snap_t > 0.006:
+	if not first_pose and (snap_t < 0.0 or time - snap_t > 0.006):
 		if snap_t >= 0.0:
 			snap_gap = lerpf(snap_gap, clampf(time - snap_t, MIN_SNAP_GAP, 0.2), 0.25)
 		snap_t = time
@@ -6854,6 +6945,8 @@ func apply_snapshot(s: Array) -> void:
 			continue
 		var e = entity_by_id(int(row[0]))
 		if e == null:
+			if not guest_pending.is_empty() and guest_pending.has(int(row[0])):
+				_guest_keep_pose(guest_pending[int(row[0])], row)
 			continue
 		# Each fighter moves over the time until his own next snapshot is due (in a full room the
 		# host sends the enemies at half the rate of the players).
@@ -6873,11 +6966,11 @@ func apply_snapshot(s: Array) -> void:
 				var pxf := unpack_xf(a, i * 14)
 				if lead != Vector3.ZERO and not (bparts[i] as VoxelPart).severed:
 					pxf.origin += lead   # (a limb he lost lies where it fell)
-				_puppet_to(bparts[i], pxf, eg, alive_row)
+				_puppet_to(bparts[i], pxf, eg, alive_row, first_pose)
 		elif a is PackedFloat32Array:
 			var parts: Array = e.f.parts
 			for i in mini(a.size() / 7, parts.size()):
-				_puppet_to(parts[i], _xf(a, i * 7))
+				_puppet_to(parts[i], _xf(a, i * 7), -1.0, false, first_pose)
 		else:
 			e.f.apply_snapshot(a)
 		for w in row[2]:
@@ -6888,7 +6981,7 @@ func apply_snapshot(s: Array) -> void:
 					wp.freeze = true
 				var wxf: Transform3D = unpack_xf(w[1], 0) if w.size() == 2 and w[1] is PackedByteArray else _xf(w, 1)
 				wxf.origin += lead   # (what he holds goes on with him)
-				_puppet_to(wp, wxf, eg, alive_row)
+				_puppet_to(wp, wxf, eg, alive_row, first_pose)
 		if row[3] is Dictionary or row[3] is Array:
 			var previous_phase: int = e.f.boss_phase
 			e.f.apply_status(row[3])
@@ -6907,23 +7000,97 @@ func apply_snapshot(s: Array) -> void:
 					bwp.set_meta("hold_t", maxf(0.0, float(bw[2])))
 					throwables._show_draw(bwp, e.f, d)
 
-## A guest builds what the host spawned: his own man at once (he must be able to act), the others over the
-## frames that follow (guest_staging), what the host says of one of them meanwhile kept and said again when he is in.
-func guest_spawn(spec: Dictionary) -> void:
-	if entity_by_id(int(spec.id)) != null or guest_pending.has(int(spec.id)):
+## Incoming poses are disposable. Keep only the latest, carrying forward the latest
+## status (sent less often). Damage stays on the separate, ordered event list.
+static func _guest_keep_pose(spec: Dictionary, row: Array) -> void:
+	var a = row[1]
+	if not ((a is PackedByteArray and a.size() > 0 and a.size() % 14 == 0) or (a is PackedFloat32Array and a.size() > 0 and a.size() % 7 == 0)):
 		return
-	spec.pos = Vector3(spec.pos[0], spec.pos[1], spec.pos[2]) if spec.pos is Array else spec.pos
+	if not (row[2] is Array):
+		return
+	var pose := row.duplicate()
+	if pose[3] == null and spec.has("_pose"):
+		pose[3] = spec._pose[3]
+	spec["_pose"] = pose
+
+static func _guest_decode_spawn(spec: Dictionary) -> void:
+	if spec.pos is Array:
+		spec.pos = Vector3(spec.pos[0], spec.pos[1], spec.pos[2])
 	if spec.has("worn"):
 		spec.worn = clean_worn(spec.worn)
+
+## A reliable hint while the host is constructing a wave enemy. An older host,
+## a late joiner or a full queue works as before from the complete spawn packet.
+func _guest_prepare(data: Dictionary) -> void:
+	if not guest_staging() or hold or over or _guest_preparing.size() >= MAX_GUEST_PREPARES:
+		return
+	var token = data.get("_prep")
+	if not (token is int) or token <= 0 or _guest_preparing.has(token):
+		return
+	if data.get("kind") not in ["bot", "beast"] or data.get("team") != ENEMY_TEAM or data.has("id"):
+		return
+	if not (data.get("pos") is Array and data.pos.size() == 3):
+		return
+	if data.kind == "bot" and not (data.get("name") is String and data.get("loadout") is Dictionary):
+		return
+	if data.kind == "beast" and not Data.beasts.has(data.get("beast")):
+		return
+	var spec := data.duplicate()
+	spec.erase("_prep")
+	_guest_decode_spawn(spec)
+	var job := {"build": spec, "token": token}
+	_guest_preparing[token] = job
+	_guest_enqueue(job)
+
+func _guest_cancel_prepare(token: int) -> void:
+	var job = _guest_preparing.get(token)
+	if job == null:
+		return
+	_guest_preparing.erase(token)
+	job["cancelled"] = true
+	_guest_queue.erase(job)
+	if is_instance_valid(job.get("body")):
+		_discard_fighter(job.body)
+
+## The host sends a full authoritative spawn, even when it sent a hint. The
+## position is where the torso ended up, which can differ from the gate position.
+static func _guest_matches(build: Dictionary, spec: Dictionary) -> bool:
+	var final := spec.duplicate()
+	final.erase("id")
+	final.erase("costume")
+	final.pos = build.pos
+	return final == build
+
+func guest_spawn(spec: Dictionary) -> void:
+	var token := int(spec.get("_prep", 0))
+	spec.erase("_prep")
+	if entity_by_id(int(spec.id)) != null or guest_pending.has(int(spec.id)):
+		_guest_cancel_prepare(token)
+		return
+	_guest_decode_spawn(spec)
 	var mine: bool = spec.kind == "remote" and int(spec.get("peer", -1)) == Net.my_id()
 	if mine or not guest_staging():
+		_guest_cancel_prepare(token)
 		_guest_build(spec)
 		if _joining_yard and hold:
 			_guest_ready_check()
 		return
+	var job = _guest_preparing.get(token)
+	if job != null and not _guest_matches(job.build, spec):
+		_guest_cancel_prepare(token)
+		job = null
 	spec["_said"] = []
 	guest_pending[int(spec.id)] = spec
-	_guest_queue.append(spec)
+	if job == null:
+		_guest_enqueue({"build": spec, "spawn": spec})
+	else:
+		_guest_preparing.erase(token)
+		job["spawn"] = spec
+		if job.has("body"):
+			_guest_activate(job)
+
+func _guest_enqueue(job: Dictionary) -> void:
+	_guest_queue.append(job)
 	if not _guest_building:
 		_guest_build_queue()
 
@@ -6938,35 +7105,89 @@ func _guest_build(spec: Dictionary) -> void:
 				var ranks := preload("res://scripts/game/evolution_skills.gd").equipped(Save.get_value("evo_skills"), Save.evolution_run(true))
 				story_lesson.remember(me.spec, Net.my_kit, ranks)
 
+## Weapons and their chains are siblings of the disabled fighter. Keep them
+## invisible and outside physics too until the authoritative spawn arrives.
+static func _guest_park(job: Dictionary) -> void:
+	var parked := []
+	for w in job.body.weapons.values():
+		if is_instance_valid(w):
+			for b in w.bodies():
+				parked.append([b, b.visible, b.process_mode])
+				b.visible = false
+				b.process_mode = Node.PROCESS_MODE_DISABLED
+	job["parked"] = parked
+
 func _guest_build_queue() -> void:
 	_guest_building = true
 	while not _guest_queue.is_empty() and is_inside_tree() and not over:
-		var spec: Dictionary = _guest_queue.pop_front()
-		if spec.get("_cancelled", false):
-			continue   # (the host dropped him before his turn)
-		var e = null
+		var job: Dictionary = _guest_queue.pop_front()
+		var spec: Dictionary = job.build
+		if spec.get("_cancelled", false) or job.get("spawn", {}).get("_cancelled", false):
+			continue
+		var f = null
 		if spec.kind == "beast":
-			e = await spawn_beast_staged(spec)
+			var beast := Beast.new()
+			if await _build_beast_apart(beast, spec, 0 if job.has("token") else -1):
+				f = beast
 		else:
-			e = await spawn_fighter_staged(spec)
+			f = await _build_apart(spec)
 		if not is_inside_tree():
 			return
-		var said: Array = spec.get("_said", [])
-		spec.erase("_said")
-		if is_same(guest_pending.get(int(spec.id)), spec):
-			guest_pending.erase(int(spec.id))
-		if e == null:
+		if job.get("cancelled", false):
+			if is_instance_valid(f):
+				_discard_fighter(f)
 			continue
-		if spec.get("_cancelled", false):
-			_remove_entity(e)   # (dropped while he was being built)
-			continue
-		for h in said:
-			if h[0] == "vox":
-				guest_vox(h[1])
-			else:
-				guest_message(h[0], h[1])
+		job["body"] = f
+		if job.has("spawn"):
+			_guest_activate(job)
+		elif is_instance_valid(f):
+			_guest_park(job)
+		else:
+			_guest_preparing.erase(job.token)
 	_guest_building = false
 	_guest_ready_check()
+
+func _guest_activate(job: Dictionary) -> void:
+	var spec: Dictionary = job.spawn
+	var id := int(spec.id)
+	var f = job.body
+	var live := is_same(guest_pending.get(id), spec)
+	if live:
+		guest_pending.erase(id)
+	if not is_instance_valid(f):
+		return
+	if not live or over or spec.get("_cancelled", false):
+		_discard_fighter(f)
+		return
+	if job.has("token"):
+		var shift: Vector3 = spec.pos - job.build.pos
+		for rec in job.get("parked", []):
+			rec[0].visible = rec[1]
+			rec[0].process_mode = rec[2]
+		if shift != Vector3.ZERO:
+			for p in f.parts:
+				p.global_position += shift
+			for w in f.weapons.values():
+				if is_instance_valid(w):
+					for b in w.bodies():
+						b.global_position += shift
+		if f is Beast:
+			f.reset_brain(_spawn_seed(spec))
+	var said: Array = spec.get("_said", [])
+	var pose: Array = spec.get("_pose", [])
+	spec.erase("_said")
+	spec.erase("_pose")
+	if f is Beast:
+		_bring_beast_in(f, spec)
+	else:
+		_bring_in(f, spec)
+	if not pose.is_empty():
+		apply_snapshot([pose], true)
+	for h in said:
+		match h[0]:
+			"vox": guest_vox(h[1])
+			"wvox": guest_wvox(h[1])
+			_: guest_message(h[0], h[1])
 
 ## Said of a fighter the guest has not built yet: kept (not too many) for when he is in.
 func _guest_keep(id: int, type: String, data) -> bool:
@@ -7025,6 +7246,8 @@ static func _broken_piece_design(d: Dictionary) -> Dictionary:
 	return out
 
 func guest_wvox(m: Dictionary) -> void:
+	if not guest_pending.is_empty() and _guest_keep(int(m.get("id", -1)), "wvox", m):
+		return
 	var e = entity_by_id(int(m.id))
 	if e and e.f.weapons.get(m.side):
 		e.f.weapons[m.side].remove_voxels(m.idx)

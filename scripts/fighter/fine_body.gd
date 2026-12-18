@@ -177,7 +177,7 @@ static func _beast_tint(bn: String) -> Color:
 
 ## The same cache key for staged and direct drawing. The Nemean variant keeps
 ## the lion's physical grid while drawing its own skin.
-static func _layout_key(p: VoxelPart, d: Dictionary, bn: String, species: String, painted: bool) -> String:
+static func _layout_key(p, d: Dictionary, bn: String, species: String, painted: bool) -> String:
 	var beast := bn.begins_with("beast:")
 	var smoothable := BUILDS.has(bn) or GIANTS.has(bn) or (beast and d.has("sw") and (d.sw as PackedByteArray).size() == (d.cells as PackedInt32Array).size() / CELL * 2)
 	var key := bn + "|" + String(p.part_name) + "|" + str(snappedf(p.vf * p.part_scale, 0.00001))
@@ -188,6 +188,97 @@ static func _layout_key(p: VoxelPart, d: Dictionary, bn: String, species: String
 	if d.has("art_variant") or painted:
 		key += "|art:" + species
 	return key
+
+## Ordinary wave fighters can be heroes, champions or brutes. The two
+## larger non-giant sizes come from the campaign's brute and executioner.
+## Derive them from local content on both peers, without rolling a wave.
+static func wave_builds() -> Array:
+	var out := []
+	var sizes := [1.0]
+	for id in ["brute", "executioner"]:
+		var size := float(Data.enemy_type(id).get("mods", {}).get("bodyScale", 1.0))
+		if not sizes.has(size):
+			sizes.append(size)
+	for size in sizes:
+		for bn in BUILDS:
+			out.append({"bn": bn, "scale": size})
+	return out
+
+## A worker sees only the undeformed lattice of a standard body, with the
+## requested scale and joint positions. cell_map includes even missing voxels.
+## Never transfer a player's colours, visible cells, damage or physics objects.
+static func _wave_parts(f: Fighter, bn: String, size: float) -> Array:
+	var parts := []
+	var by_name := {}
+	var missing := false
+	for p: VoxelPart in f.parts:
+		if p.part_name == "head":
+			continue
+		var d := part_data(bn, p.part_name)
+		if d.is_empty() or d.sub.size() != p.grid.x * p.grid.y * p.grid.z:
+			return []
+		var row := {"part_name":p.part_name, "grid":p.grid, "vf":p.vf, "part_scale":size,
+			"fx":p.fx, "fy":p.fy, "fz":p.fz, "kinds":p.kinds, "cellmap":p.cell_map(), "d":d,
+			"pa":p.pa * size, "ca":p.ca * size, "half_ext":Vector3(p.dims) * Data.body_voxel * size * 0.5 * 0.95,
+			"parent_part":by_name.get(p.def.get("parent"))}
+		row.key = _layout_key(row, d, bn, "", false)
+		row.needed = not _layouts.has(row.key)
+		if row.needed:
+			missing = true
+			row.lps = p.local_positions()
+		by_name[p.part_name] = row
+		parts.append(row)
+	return parts if missing else []
+
+static func _prepare_men(groups: Array) -> void:
+	var solids := {}
+	for parts in groups:
+		for row in parts:
+			if not row.needed:
+				continue
+			if row.part_scale != 1.0:
+				var nc = Greedy.core()
+				var lp := PackedVector3Array()
+				if nc != null and nc.has_method("local_all"):
+					lp = nc.local_all(row.fx, row.fy, row.fz, row.grid, row.vf, row.part_scale)
+				if lp.size() != row.fx.size():
+					lp = row.lps.duplicate()
+					for i in lp.size():
+						lp[i] *= row.part_scale
+				row.lps = lp
+			row.layout = _layout_data(row, row.d, row.key, false, parts, solids)
+
+## Start while the room is loading. Only immutable drawings are shared.
+## If the match closes, or a faster spawn has filled a slot, discard the spare.
+static func prewarm_wave(f: Fighter, builds: Array, keep_loading := Callable()) -> int:
+	if Physique.current() != "human" or not is_instance_valid(f) or not f.is_inside_tree() or f is Beast or f.parts.size() != Data.body_parts.size():
+		return 0
+	for p: VoxelPart in f.parts:
+		if p.part_scale != 1.0 or p.prosthetic != "" or p.missing:
+			return 0
+	var groups := []
+	var seen := []
+	for style in builds:
+		var bn := String(style.bn)
+		var size := float(style.scale)
+		if not BUILDS.has(bn) or not is_finite(size) or size <= 0.0 or seen.has(style):
+			continue
+		seen.append(style)
+		var rows := _wave_parts(f, bn, size)
+		if not rows.is_empty():
+			groups.append(rows)
+	if groups.is_empty():
+		return 0
+	await run_cpu(f.get_tree(), _prepare_men.bind(groups))
+	var count := 0
+	for parts in groups:
+		if not is_instance_valid(f) or not f.is_inside_tree() or f.is_queued_for_deletion() or (not keep_loading.is_null() and (not keep_loading.is_valid() or not keep_loading.call())):
+			break
+		for row in parts:
+			if row.needed and not _layouts.has(row.key):
+				_finish_layout(f.by_name[row.part_name], row.key, row.layout)
+				count += 1
+	return count
 
 ## The expensive first drawing of a species is pure geometry and paint except
 ## for the final shader upload. Send only immutable packed data to the worker.
@@ -299,13 +390,13 @@ static func _keep_in_memory(mm: MultiMesh) -> void:
 
 ## The map's factor at a point of the part's box (part-local): bilinear in the fine row (by its
 ## height) and the way round the part's line, as tools/gen_fine_body.py _k_at.
-static func k_at(p: VoxelPart, d: Dictionary, q: Vector3) -> float:
+static func k_at(p, d: Dictionary, q: Vector3) -> float:
 	if not d.has("k"):
 		return 1.0   # (a beast's: drawn where its voxels are)
 	var kt: PackedFloat32Array = d.k
 	var rows: int = d.rows
 	var na: int = d.na
-	var vox := p.vf * p.part_scale
+	var vox: float = p.vf * p.part_scale
 	var fsz := vox / float(int(template().get("res", 2)))
 	var ylo := -float(p.grid.y) * vox * 0.5 - float(int(template().get("margin", 10))) * fsz
 	var fr := clampf((q.y - ylo) / fsz - 0.5, 0.0, float(rows - 1))
@@ -322,7 +413,7 @@ static func k_at(p: VoxelPart, d: Dictionary, q: Vector3) -> float:
 	return k0 * (1.0 - wr) + k1 * wr
 
 ## Where a box `size` big at `q` of the part's box (part-local) is drawn on him.
-static func mapped(p: VoxelPart, d: Dictionary, q: Vector3, size := 1.0) -> Transform3D:
+static func mapped(p, d: Dictionary, q: Vector3, size := 1.0) -> Transform3D:
 	var k := k_at(p, d, q)
 	return Transform3D(Basis.from_scale(Vector3(k, 1.0, k) * size), Vector3(q.x * k, q.y, q.z * k))
 
@@ -1324,8 +1415,8 @@ static func _finish_layout(p: VoxelPart, key: String, layout: Dictionary) -> Dic
 	return layout
 
 ## p is a VoxelPart on the main thread, or a snapshot of its packed arrays
-## for a staged beast. Only men's builds require the part-specific k_at map.
-static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictionary:
+## for a staged beast or a preloaded man. Workers keep joint data private.
+static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := [], solids := {}) -> Dictionary:
 	var g: Vector3i = p.grid
 	var sub: PackedInt32Array = d.sub
 	var res := 2
@@ -1432,7 +1523,6 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictiona
 	# joint taken to run on: an upper arm's and a thigh's low end, the trunk's (the hips), a
 	# forearm's, a shin's and a thigh's high one.
 	var na := PackedFloat32Array()
-	var skin: ShaderMaterial = null
 	var corners := PackedFloat32Array()
 	if smooth and beast:
 		var made := _beast_smooth(d, cells, n, skinned)
@@ -1459,8 +1549,9 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictiona
 					var grain := 1.0 + (float(absi(hash(Vector3i(cells[s * CELL], cells[s * CELL + 1], cells[s * CELL + 2]))) % 1000) / 1000.0 - 0.5) * 0.05 * grain_k
 					shade[s] = maxf(0.3, 1.0 + (float(lines[li + 1]) / 200.0 - 1.0) * FineSmooth.LINES) * grain
 		var bn := key.get_slice("|", 0)
-		var own := _smooth_solid(p, d, bn, vox)
-		var sol := _smooth_joined(p, d, bn, vox)
+		var cache := _solids if parts.is_empty() else solids
+		var own := _smooth_solid(p, d, bn, vox, cache)
+		var sol := _smooth_joined(p, d, bn, vox, parts, cache)
 		var reach := FineSmooth.REACH_TRUNK if String(p.part_name) == "torso" else FineSmooth.REACH
 		var light := FineSmooth.blurred(sol, reach)
 		# (The part's own ends, under the parts beside it, by its own shape: FineSmooth.corners.)
@@ -1469,8 +1560,8 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictiona
 		na = FineSmooth.ways(at, light, sol, own_light)
 		if skinned:
 			var shape := FineSmooth.blurred(sol, FineSmooth.GEO_REACH)
-			skin = FineSmooth.skin(FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light), FineHead.material())
-	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": skin, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
+			corners = FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light)
+	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": null, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
 	if not corners.is_empty():
 		L.corners = corners
 	return L
@@ -1552,11 +1643,11 @@ static func _fine_at(cells: PackedInt32Array) -> PackedInt32Array:
 ## beside it, by the joint (its thighs' tops under the trunk, the trunk over a thigh: FineSmooth.
 ## joined), each where it hangs at rest.
 static var _solids := {}
-static func _smooth_solid(p: VoxelPart, d: Dictionary, bn: String, vox: float) -> Dictionary:
+static func _smooth_solid(p, d: Dictionary, bn: String, vox: float, cache: Dictionary) -> Dictionary:
 	var key := "%s|%s|%s" % [bn, p.part_name, snappedf(vox, 0.00001)]
-	if _solids.has(key):
-		return _solids[key]
-	var g := p.grid
+	if cache.has(key):
+		return cache[key]
+	var g: Vector3i = p.grid
 	var sub: PackedInt32Array = d.sub
 	var inner := PackedInt32Array()
 	for i in p.fx.size():
@@ -1566,35 +1657,35 @@ static func _smooth_solid(p: VoxelPart, d: Dictionary, bn: String, vox: float) -
 			inner.append(p.fz[i])
 	var pn := String(p.part_name)
 	var sol := FineSmooth.solid(_fine_at(d.cells), inner, 2, pn.begins_with("upperArm") or pn.begins_with("thigh") or pn == "torso", pn.begins_with("forearm") or pn.begins_with("shin") or pn.begins_with("thigh"))
-	_solids[key] = sol
+	cache[key] = sol
 	return sol
 
-static func _smooth_joined(p: VoxelPart, d: Dictionary, bn: String, vox: float) -> Dictionary:
-	var own := _smooth_solid(p, d, bn, vox)
-	var f = p.fighter
-	if f == null or not ("parts" in f):
+static func _smooth_joined(p, d: Dictionary, bn: String, vox: float, parts: Array, cache: Dictionary) -> Dictionary:
+	var own := _smooth_solid(p, d, bn, vox, cache)
+	var prepared := not parts.is_empty()
+	if not prepared and (p.fighter == null or not ("parts" in p.fighter)):
 		return own
 	var fsz := vox / 2.0
 	var lo_p := -Vector3(p.grid) * vox * 0.5
 	var beside := []
-	for q: VoxelPart in f.parts:
-		if q == p or String(q.part_name) == "head":
+	for q in (parts if prepared else p.fighter.parts):
+		if is_same(q, p) or String(q.part_name) == "head":
 			continue
-		var child := q.parent_part == p
-		if not child and p.parent_part != q:
+		var child := is_same(q.parent_part, p)
+		if not child and not is_same(p.parent_part, q):
 			continue
 		if not is_equal_approx(q.vf * q.part_scale, vox):
 			continue
-		var qd := part_data(bn, String(q.part_name))
+		var qd: Dictionary = q.d if prepared else part_data(bn, String(q.part_name))
 		if qd.is_empty() or (qd.sub as PackedInt32Array).size() != q.grid.x * q.grid.y * q.grid.z:
 			continue
 		# (Where the other's own frame lies in this part's, at rest: its joint's two points one.)
 		var off: Vector3 = (q.pa - q.ca) if child else (p.ca - p.pa)
 		var joint: Vector3 = q.pa if child else p.ca
 		var sh: Vector3 = (-Vector3(q.grid) * vox * 0.5 + off - lo_p) / fsz
-		var limb: VoxelPart = q if child else p
+		var limb = q if child else p
 		var r := maxf(limb.half_ext.x, limb.half_ext.z) / fsz * 1.3 + 3.0
-		beside.append([_smooth_solid(q, qd, bn, vox), Vector3i(roundi(sh.x), roundi(sh.y), roundi(sh.z)), (joint - lo_p) / fsz, r])
+		beside.append([_smooth_solid(q, qd, bn, vox, cache), Vector3i(roundi(sh.x), roundi(sh.y), roundi(sh.z)), (joint - lo_p) / fsz, r])
 	return FineSmooth.joined(own, beside)
 
 ## A biting head's lower jaw (VoxelPart.build_jaw): the fine voxels over its voxels drawn with it,

@@ -1012,6 +1012,12 @@ var alive_count := 0:
 var live_cell := PackedInt32Array()
 var live_coarse := PackedInt32Array()
 var total_coarse := PackedInt32Array()
+# The coarse fit can survive another cut. A fresh index, a different sculpt or
+# a cell falling below the solid threshold requires the full fit.
+var _fit_valid := false
+var _fitted_tight := false
+var _fitted_mask := PackedByteArray()
+var _fitted_slabs := []
 
 var hp := 100.0:
 	set(v):
@@ -2933,7 +2939,10 @@ func remove_voxels(indices: Array, smear := true, notify := true) -> Array:
 	if smear:
 		centre /= out.size()
 		wound(centre, vf * part_scale * (2.2 + pow(out.size(), 1.0 / 3.0) * 0.8), "blood")
-	fit_collider()
+	# Keep the existing shapes only if the inputs to the box merge stayed
+	# identical. A severed limb also has its mass properties refreshed by it.
+	if not _fit_valid or severed or tight != _fitted_tight or fit_mask != _fitted_mask or fit_slabs != _fitted_slabs:
+		fit_collider()
 	# A wound wakes the part: it was the new shapes that did it, once, and a wound inside (a torn heart) leaves the cover as it was (a creature that stands idle, Match._stands_idle, goes
 	# on bleeding and dying, as it did).
 	if sleeping:
@@ -3637,6 +3646,7 @@ func set_look(v: PackedByteArray, bevel_on: bool) -> void:
 
 ## live_cell, live_coarse, total_coarse and the dead from the voxels as they are.
 func _index_cells() -> void:
+	_fit_valid = false
 	_air_n = -1
 	# (In the C++ core where there is one: every voxel of a part gone over here, as it is made,
 	# was a part of the stop a man or a beast coming into a fight was, user: the frame rate drops.)
@@ -3700,6 +3710,7 @@ func dead_voxels() -> PackedInt32Array:
 
 func _cell_out(i: int) -> void:
 	if live_cell.size() != grid.x * grid.y * grid.z:
+		_fit_valid = false
 		return   # (worked out from the voxels when first wanted)
 	_dead.append(i)
 	var c := _cell_of(i)
@@ -3708,6 +3719,13 @@ func _cell_out(i: int) -> void:
 	var k := _coarse_of(i)
 	if k >= 0 and k < live_coarse.size():
 		live_coarse[k] -= 1
+		# Removal only decreases the count. At or above a quarter this cell
+		# stayed solid. Below it, even the last voxel may matter to the
+		# all-cells-below-threshold fallback in fit_collider.
+		if _fit_valid and live_coarse[k] * 4 < total_coarse[k]:
+			_fit_valid = false
+	else:
+		_fit_valid = false
 
 func _cell_in(i: int) -> void:
 	if live_cell.size() != grid.x * grid.y * grid.z:
@@ -3737,6 +3755,13 @@ func fit_collider() -> void:
 	var n := w * h * d
 	if live_coarse.size() != n or live_cell.size() != grid.x * grid.y * grid.z:
 		_index_cells()
+	_fit_valid = true
+	_fitted_tight = tight
+	# Masks and slabs can also change in place. Save a copy only on change.
+	if fit_mask != _fitted_mask:
+		_fitted_mask = fit_mask.duplicate()
+	if fit_slabs != _fitted_slabs:
+		_fitted_slabs = fit_slabs.duplicate()
 	var total := total_coarse
 	var live := live_coarse
 	var solid := PackedByteArray(); solid.resize(n)

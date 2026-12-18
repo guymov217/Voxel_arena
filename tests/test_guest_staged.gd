@@ -102,3 +102,114 @@ func test_players_who_join_together_get_places_of_their_own() -> void:
 	t.eq(m._joining, 0, "and no place is still kept")
 	m.queue_free()
 	await get_tree().process_frame
+
+func _hint(token: int, beast := false) -> Dictionary:
+	var hint := _man(token)
+	hint.erase("id")
+	hint.slot = 8
+	hint["_prep"] = token
+	if beast:
+		hint.kind = "beast"
+		hint.beast = "wolf"
+		hint.erase("loadout")
+	return hint
+
+func _commit(hint: Dictionary, id: int) -> Dictionary:
+	var spec := hint.duplicate(true)
+	spec.id = id
+	return spec
+
+func test_prepared_foes_have_no_body_in_play_until_the_host_commits() -> void:
+	var m := _guest()
+	for beast in [false, true]:
+		var token := 3 if beast else 2
+		var hint := _hint(token, beast)
+		var before := m.rng.state
+		var id := m.next_id
+		m.guest_message("prepare_spawn", hint)
+		m.guest_message("prepare_spawn", hint)
+		t.eq(m._guest_preparing.size(), 1, "duplicate hint ignored")
+		t.check(await _until(m, 0), "the preview finished")
+		t.check(m.entities.is_empty() and m.combat.fighters.is_empty() and m.guest_pending.is_empty(), "not a target")
+		t.eq(m.next_id, id, "no id allocated from a hint")
+		t.eq(m.rng.state, before, "no match seed spent for a hint")
+		var f: Fighter = m._guest_preparing[token].body
+		t.check(not f.visible and not f.can_process(), "parked")
+		for part in f.parts:
+			t.check(not part.can_process() and not part.is_visible_in_tree(), "no active body parts")
+			t.check(not PhysicsServer3D.body_get_space(part.get_rid()).is_valid(), "no colliders on the sand")
+		if not beast:
+			var w: Weapon = f.weapons.R
+			t.check(not w.can_process() and not w.visible, "weapon parked too")
+			t.check(not PhysicsServer3D.body_get_space(w.get_rid()).is_valid(), "no unclaimed sword collider")
+		var spec := _commit(hint, 100 + token)
+		spec.pos[0] += 0.5
+		var prior := f.torso.global_position
+		m.guest_spawn(spec.duplicate(true))
+		m.guest_spawn(spec.duplicate(true))
+		if t.eq(m.entities.size(), 1, "already prepared, appears immediately once"):
+			t.check(m.entities[0].f == f and f.visible and f.can_process() and f.torso.freeze, "same body becomes a puppet")
+			t.check(PhysicsServer3D.body_get_space(f.torso.get_rid()).is_valid(), "puppet has a collider on entry")
+			t.check(f.torso.global_position.is_equal_approx(prior + Vector3.RIGHT * 0.5), "final host position")
+			if not beast:
+				t.check(f.weapons.R.is_visible_in_tree() and f.weapons.R.freeze, "weapon reappears")
+		t.check(m._guest_preparing.is_empty() and m.guest_pending.is_empty(), "released once")
+		m.guest_despawn(100 + token)
+		await get_tree().process_frame
+	m.queue_free()
+	await get_tree().process_frame
+
+func test_under_construction_foe_uses_latest_pose_status_and_ordered_damage() -> void:
+	var m := _guest()
+	var hint := _hint(4)
+	m.guest_message("prepare_spawn", hint)
+	await get_tree().process_frame
+	m.guest_spawn(_commit(hint, 28))
+	var old := PackedByteArray()
+	old.resize(14)
+	var fresh := old.duplicate()
+	Match.pack_xf(old, 0, Transform3D(Basis(), Vector3(3.75, 1.0, 4.0)))
+	var target := Vector3(3.5, 1.0, 4.0)
+	Match.pack_xf(fresh, 0, Transform3D(Basis(), target))
+	m.apply_snapshot([[28, old, [], {"blood": 63.0}]])
+	m.guest_vox({"id": 28, "part": 0, "idx": [1]})
+	m.guest_wvox({"id": 28, "side": "R", "idx": [1]})
+	m.apply_snapshot([[28, fresh, [], null]])
+	m.guest_vox({"id": 28, "part": 0, "idx": [2]})
+	var pending: Dictionary = m.guest_pending[28]
+	t.eq(pending._said.size(), 3, "only damage goes in the ordered queue")
+	if t.check(await _until(m, 1), "spawned"):
+		var f: Fighter = m.entity_by_id(28).f
+		t.check(f.torso.global_position.is_equal_approx(target), "already in the latest pose without interpolating from spawn")
+		t.eq(f.blood, 63.0, "sparse status from older snapshot kept")
+		t.check(not f.torso.alive[1] and not f.torso.alive[2] and not f.weapons.R.alive[1], "all body and weapon damage applied")
+		t.check(not pending.has("_pose") and not pending.has("_said"), "no stale pose or damage")
+	m.queue_free()
+	await get_tree().process_frame
+
+func test_prepared_foes_cancel_safely_and_mismatch_uses_host_kit() -> void:
+	var m := _guest()
+	m.guest_message("prepare_spawn", _hint(1))
+	m.guest_message("prepare_spawn", _hint(2))
+	await get_tree().process_frame
+	m.guest_message("cancel_spawn", 1)
+	m.guest_message("cancel_spawn", 2)
+	t.check(await _until(m, 0), "mid-build and queued cancellation")
+	var hint := _hint(3)
+	m.guest_message("prepare_spawn", hint)
+	t.check(await _until(m, 0), "parked cancellation")
+	var f: Fighter = m._guest_preparing[3].body
+	var sword: Weapon = f.weapons.R
+	m.guest_message("cancel_spawn", 3)
+	await get_tree().process_frame
+	t.check(not is_instance_valid(f) and not is_instance_valid(sword), "no abandoned man or weapon")
+	t.check(m.entities.is_empty() and m._guest_preparing.is_empty(), "all hints removed")
+	m.guest_message("prepare_spawn", hint)
+	var final := _commit(hint, 29)
+	final.loadout.main = "axe"
+	m.guest_spawn(final)
+	if t.check(await _until(m, 1), "mismatched hint fell back"):
+		t.eq(m.entity_by_id(29).spec.loadout.main, "axe", "actual weapon wins")
+		t.check(m._guest_preparing.is_empty() and m.guest_pending.is_empty(), "no duplicate")
+	m.queue_free()
+	await get_tree().process_frame

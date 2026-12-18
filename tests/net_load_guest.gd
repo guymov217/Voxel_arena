@@ -48,6 +48,10 @@ func _on(type: String, data, _from: int) -> void:
 			last_snap = Time.get_ticks_msec()
 			c0 = load("res://tests/net_load_host.gd").cpu_seconds()
 			w0 = Time.get_ticks_usec()
+		"prepare_spawn", "cancel_spawn":
+			var t_us := Time.get_ticks_usec()
+			if m: m.guest_message(type, data)
+			_took(type, t_us)
 		"spawn":
 			var t_us := Time.get_ticks_usec()
 			if m: m.guest_spawn(data)

@@ -69,7 +69,7 @@ func _on(type: String, data, _from: int) -> void:
 		"banner":
 			if m:
 				m.banner.emit(data.text, data.sub)
-		"isnap", "zone", "spot", "feed", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "bone", "held", "fstat":
+		"prepare_spawn", "cancel_spawn", "isnap", "zone", "spot", "feed", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "bone", "held", "fstat":
 			if m:
 				if type == "feed":
 					_fed += 1

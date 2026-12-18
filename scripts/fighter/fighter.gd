@@ -3663,10 +3663,23 @@ func leg_broken(side: String) -> bool:
 	var s: VoxelPart = by_name.get("shin" + side)
 	return (t != null and t.fractured) or (s != null and s.fractured)
 
+# As with leg_func, damage, severance, healing and prosthetics advance fn_ver.
+# Only a connected, unbroken arm without frost gets a cache entry. Spine,
+# grip, load, flinch and release stay live even on two otherwise identical steps.
+var _drive_l_at := -1
+var _drive_r_at := -1
+var _drive_l_fn := 0.0
+var _drive_r_fn := 0.0
+
 ## How much of its strength the arm has, 0..1: what is left of its two parts (VoxelPart.function),
 ## on a curve that keeps a hurt arm of use (one fair blow cost an arm three quarters of its
 ## strength and it was no use: user); a ruined or broken one is still none.
 func arm_func(side: String) -> float:
+	if side == "L":
+		if _drive_l_at == fn_ver:
+			return _drive_l_fn * cord_arms
+	elif _drive_r_at == fn_ver:
+		return _drive_r_fn * cord_arms
 	var a: Dictionary = arm[side]
 	if a.upper.severed or a.fore.severed:
 		return 0.0
@@ -4108,16 +4121,17 @@ func _no_fling() -> void:
 	# giant's weapon bearing down on his drives him by it: the same.
 	_touch_w.clear()
 	_touch_frame = Engine.get_physics_frames()
-	for w in weapons.values():
+	for side in weapons:
+		var w = weapons[side]
 		if w and is_instance_valid(w) and w.contact_monitor:
 			var touched: Array = w.get_colliding_bodies()
 			_touch_w[w] = touched
 			for b in touched:
 				if is_giant_over(b, self) or (b is Weapon and b.holder != null and b.holder != self and "S" in b.holder and float(b.holder.S) > S * GIANT_OVER):
-					struck_frame = Engine.get_physics_frames()
+					struck_frame = _touch_frame
 					break
 	var tv: Vector3 = torso.linear_velocity
-	var now := Engine.get_physics_frames()
+	var now := _touch_frame
 	var by_weapon: bool = now - struck_frame <= STRUCK_FRAMES
 	var by_beast: bool = now - beast_frame <= STRUCK_FRAMES and not has_meta("beast_hold")
 	# (A beast's own lunges and rolls are its own, and a man in a hold goes where he is dragged.)
@@ -4173,6 +4187,8 @@ static var arm_lod_on := true     # (tests that hold two builds to the bit: off)
 var arm_lod_ok := false
 var arm_skips := 0                # (the steps the arms were not seen to: what a test counts)
 var _arm_quiet := 0               # steps in a row the arms have been at rest
+const _RIGHT_FIRST := ["R", "L"]
+const _LEFT_FIRST := ["L", "R"]
 var _arm_wait_drive := {"R": 0.0, "L": 0.0}   # the time since each arm was driven
 var _arm_wait_keep := {"R": 0.0, "L": 0.0}    # and since it was kept out of the body
 var _arm_turn := 0                # (which of two steps this man's arms are seen to on: not all on the same)
@@ -5473,11 +5489,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			arm_skips += 1
 	else:
 		_arm_quiet = 0
-	for side in [two_side, two_off()]:
-		var weapon_arm: bool = weapons[side] != null and not weapons[side].is_shield
+	for side in (_RIGHT_FIRST if two_side == "R" else _LEFT_FIRST):
 		_arm_wait_drive[side] += dt
 		_arm_wait_keep[side] += dt
-		if not rest or weapon_arm:
+		if not rest or (weapons[side] != null and not weapons[side].is_shield):
 			var dd: float = _arm_wait_drive[side]
 			_arm_wait_drive[side] = 0.0
 			_arm_kept = false
@@ -6722,7 +6737,7 @@ var _arm_f := PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 var _arm_k := PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # the step's scalars for VoxelCore.arm_plain, arm_elbow and arm_blade, in the order they read them
 var _off_k := PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # the step's scalars for VoxelCore.arm_off_two
 ## The step's scalars for VoxelCore.arm_free and arm_armed, in the order they read them (extension/src/arm_drive.cpp), and the fields they keep.
-func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore: VoxelPart, af: float, af_now: float, power: bool, stam_f: float, blood_f: float, dt: float, on_f: bool, rec_f: Array, b_f: Array, keep_dt: float) -> void:
+func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore: VoxelPart, af: float, af_now: float, power: bool, stam_f: float, blood_f: float, dt: float, on_f: bool, rec_f: Array, b_f: Array, keep_dt: float, arm_carry: float) -> void:
 	if _arm_refs.is_empty():
 		_arm_refs = [jab_t, jab_next, fist_home, throwing, thrust_amt, throw_pose, throw_hold, throw_loose, hand_input, swing_reach, mark_was, fist_swing, wedged, thrust_aim, thrust_ext,
 			thrust_line, hand_lead, lead_vel, handling, target_vel, prev_target, mark_eased, arm_strain, swing_hold,
@@ -6736,7 +6751,9 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 	_arm_f[6] = dt
 	_arm_f[7] = gravity
 	_arm_f[8] = body_mass
-	_arm_f[9] = arm_str(w)
+	# A normal native drive uses the item already weighed by _drive_arm. A direct
+	# call from a drive probe supplies no share and does the same calculation here.
+	_arm_f[9] = float(mods.get("strength", 1.0)) * arm_carry if arm_carry >= 0.0 else arm_str(w)
 	_arm_f[10] = 1.0 if side == "L" else 0.0
 	_arm_f[11] = 1.0 if power else 0.0
 	_arm_f[12] = 1.0 if enraged else 0.0
@@ -6803,7 +6820,7 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 ## drive from the forearm on), to the bit what _drive_arm's own lines do for such a step; what is left here is the little that is a field of his own
 ## (low_hand, a thrust's lean, the off hand's place, the haft's memory) and _free_wedged. False, having changed nothing, where the step is not a plain one: _drive_arm's own
 ## lines go on then. (What _drive_arm has seen to before it asks is where it asks; tests/test_native.gd holds the two ways to the same bits.)
-func _drive_blade_plain(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore: VoxelPart, e_was, af: float, af_now: float, power: bool, stam_f: float, blood_f: float, t_pos: Vector3, t_rot: Quaternion, yaw_q: Quaternion, dt: float, keep_dt := -1.0) -> bool:
+func _drive_blade_plain(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore: VoxelPart, e_was, af: float, af_now: float, power: bool, stam_f: float, blood_f: float, t_pos: Vector3, t_rot: Quaternion, yaw_q: Quaternion, dt: float, keep_dt := -1.0, arm_carry := -1.0) -> bool:
 	var wj = weapon_joints[side]
 	if wj == null or not is_instance_valid(wj) or (wj as Node).has_meta("grip_now") or float(throw_hold[side]) > 0.0 or throw_loose[side]:
 		return false
@@ -6818,7 +6835,7 @@ func _drive_blade_plain(side: String, inp: Dictionary, w: Weapon, upper: VoxelPa
 	var sc = _trunk_sculpt(side)
 	var on: bool = sc != null
 	var rec: Array = _arm_rec(side) if on else _NO_REC
-	_arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on, rec, _plate_band_now() if on else _NO_BAND, keep_dt)
+	_arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on, rec, _plate_band_now() if on else _NO_BAND, keep_dt, arm_carry)
 	var spear := is_spear(w)
 	_arm_f[46] = 1.0 if spear else 0.0
 	_arm_f[47] = 0.0
@@ -6908,7 +6925,9 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	var e_was = elbow_prev[side]   # last step's elbow line, only while a weapon arm drives on
 	elbow_prev[side] = null
 	fist_swing[side] = maxf(0.0, float(fist_swing[side]) - dt)
-	if upper.severed or fore.severed or upper.hanging or fore.hanging or not live:
+	var left := side == "L"
+	var cached := (_drive_l_at if left else _drive_r_at) == fn_ver
+	if not live or (not cached and (upper.severed or fore.severed or upper.hanging or fore.hanging)):
 		if not live and fore.has_meta("elbow_set"):
 			_hold_elbow(side, 0.0, false, dt)
 		# A stump is held in to the side, weakly: left to itself it flapped about with every
@@ -6919,7 +6938,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	# A bone of the arm broken through: nothing drives it, the muscle only holds it loosely to
 	# him (the upper arm in to his side while it is whole, the forearm hanging from the elbow as
 	# it will): it flops as he moves, and still knocks against him rather than through him.
-	if upper.fractured or fore.fractured:
+	if not cached and (upper.fractured or fore.fractured):
 		if fore.has_meta("elbow_set"):
 			_hold_elbow(side, 0.0, false, dt)
 		if not upper.fractured:
@@ -6929,16 +6948,27 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 		if not fore.fractured:
 			motor_rel(fore, upper, Quaternion.IDENTITY, 2.0, 8.0 * MS * S, dt, 0.5)
 		return
-	var af := pow(minf(upper.function(), fore.function()), 0.6) * cord_arms   # (arm_func(side): neither part is off him here)
+	var muscle := _drive_l_fn if left else _drive_r_fn
+	if not cached:
+		muscle = pow(minf(upper.function(), fore.function()), 0.6)
+		cached = upper.frozen_until <= 0.0 and fore.frozen_until <= 0.0
+		if cached:
+			if left:
+				_drive_l_fn = muscle
+				_drive_l_at = fn_ver
+			else:
+				_drive_r_fn = muscle
+				_drive_r_at = fn_ver
+	var af := muscle * cord_arms
 	# An arm that carries more than it can works as a weaker one: what the weapon asks of it over what it carries (CARRY_MOMENT) takes from its function, and from the strength it is told.
-	var arm_carry := arm_burden(side)
+	var driven_item: Weapon = weapons[two_side if two_handed else side]
+	var arm_carry := carry_share(driven_item)
 	af *= arm_carry
 	# The arm's function, again below, is the same this step (unless a frost on it is thawing:
 	# that is read off the clock).
-	var af_now := af if upper.frozen_until <= 0.0 and fore.frozen_until <= 0.0 else -1.0
+	var af_now := af if cached else -1.0
 	# Relax the drive of both hands after a large blunt impact. The head
 	# stays solid, but the arm stops trying to push it through a lighter body.
-	var driven_item: Weapon = weapons[two_side if two_handed else side]
 	if driven_item != null and driven_item.impact_release_until > time:
 		af *= lerpf(0.08, 1.0, smoothstep(0.0, 0.11, time - driven_item.impact_release_until + 0.11))
 	if fore.flinch_t > 0.0 or upper.flinch_t > 0.0:
@@ -6946,7 +6976,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	# Caught by that arm: it cannot swing until it is wrenched free.
 	if pinned_arm == side and is_instance_valid(grabbed_by):
 		af *= 0.12
-	if side == two_off() and two_handed and not (off_goal != null and is_bow(weapons[two_side])):
+	if two_handed and side == two_off() and not (off_goal != null and is_bow(weapons[two_side])):
 		# (The hand on the haft below the guard hand, in one call of the C++ core, to the bit what follows here: VoxelCore.arm_off_two, docs/PERF_RESEARCH.md section 29.)
 		var nc_off := Greedy.nc
 		if nc_off != null and Greedy.arm_drive_ok and Greedy.two_ok:
@@ -7071,7 +7101,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	if Greedy.arm_drive_ok and not crawling and held_item == null and throw_anim == null and shove_t <= 0.0 and not inp.has("clinchAt") \
 			and reach[side] == null and off_goal == null and grip_wait <= 0.0:
 		if w != null and not w.is_shield:
-			if (not two_handed or (side == two_side and Greedy.two_ok)) and _drive_blade_plain(side, inp, w, upper, fore, e_was, af, af_now, power, stam_f, blood_f, t_pos, t_rot, yaw_q, dt, keep_dt):
+			if (not two_handed or (side == two_side and Greedy.two_ok)) and _drive_blade_plain(side, inp, w, upper, fore, e_was, af, af_now, power, stam_f, blood_f, t_pos, t_rot, yaw_q, dt, keep_dt, arm_carry):
 				return
 		elif not two_handed and (w != null or state != "stand" or not ((inp.get("jabAt") is Vector3) or (inp.get("grabAt") is Vector3 and inp.get("grab", false)))):
 			var nc_f := Greedy.nc
@@ -7079,7 +7109,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 				var sc_f = _trunk_sculpt(side)
 				var on_f: bool = sc_f != null
 				var rec_f: Array = _arm_rec(side) if on_f else _NO_REC
-				_arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on_f, rec_f, _plate_band_now() if on_f else _NO_BAND, keep_dt)
+				_arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on_f, rec_f, _plate_band_now() if on_f else _NO_BAND, keep_dt, arm_carry)
 				if nc_f.arm_free(upper, fore, torso, head, w, inp.get("main" if side == two_side else "off", {"x": 0.1 if side == "R" else -0.35, "y": 0.1}), t_pos, t_rot, yaw_q, shoulder[side], hand_point, torso.half_ext, head.half_ext,
 						sc_f if on_f else _NO_SCULPT, rec_f[0], rec_f[2], _arm_refs, side, upper.half_ext, upper.pa, upper.ca, fore.pa, fore.ca, _arm_f):
 					_arm_kept = keep_dt >= 0.0
