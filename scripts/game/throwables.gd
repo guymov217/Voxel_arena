@@ -141,6 +141,7 @@ func _hit(c, part: VoxelPart, J: float, type: String, point: Vector3, dir: Vecto
 		h.blast_r = extra.blast_r
 		h.blast_power = extra.get("blast_power", J)
 		h.blast_radius = extra.get("blast_radius", 3.0)
+	h.by_giant = c.giant_hit_from(owner_)
 	var res: Dictionary = c.apply_hit(part, h)
 	if owner_ and owner_ != c:
 		c.last_attacker = owner_
@@ -958,7 +959,7 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 			if hit_char and hit_part:
 				_hit(hit_char, hit_part, BOULDER_J * arm_blow(owner_), "blunt", p, dir if dir != null else Vector3.DOWN, owner_, {"hardness": 0.8})
 				if hit_char.state == "stand" and float(hit_char.get("S")) < 1.5 and randf() < BOULDER_FELL:
-					hit_char.fall(1.2)
+					hit_char.knock_down(1.2, false, hit_char.giant_hit_from(owner_))
 
 ## The hail of a nail pot: every nail a real little iron body (user: the nail is a physical
 ## body, flying through the air), let go from all round the burst, every way, up, down and all
@@ -2540,7 +2541,7 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 		draw = minf(1.0, draw + dt / draw_time)
 		hold_t += dt
 		if draw >= 1.0:
-			c.stamina = maxf(0.0, c.stamina - 12.0 * float(bow.breath) * dt)
+			c.spend_breath(12.0 * float(bow.breath) * dt)
 		w.set_meta("draw", draw)
 		w.set_meta("hold_t", hold_t)
 		_show_draw(w, c, draw)
@@ -2607,7 +2608,7 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	it.power = draw * float(bow.power_k)   # (the harm goes with the bow: a stiff, long one strikes harder, a short, light one softer)
 	m.sfx("twang", from)
 	m.sfx("whoosh", from, 0.6)
-	c.stamina = maxf(0.0, c.stamina - 9.0 * float(bow.breath))
+	c.spend_breath(9.0 * float(bow.breath))
 
 ## Where a bot's arrow or bolt is aimed: a man's shot, not a machine's. He picks a mark on the man
 ## (the chest most often, the belly, now and then the head or a thigh), anywhere on it, leads him
@@ -2863,7 +2864,7 @@ func _crossbow(e: Dictionary, w: Weapon, thrust: float, dt: float, inp := {}) ->
 	var bolt: Dictionary = m.items.throw_flat("pot_bolt", start, aim, c, BOLT_SPEED)
 	bolt.power = 1.0
 	m.sfx("clang", td[0], 0.4)
-	c.stamina = maxf(0.0, c.stamina - 8.0)
+	c.spend_breath(8.0)
 
 func _flame(e: Dictionary, w: Weapon, thrust: float, dt: float) -> void:
 	var c = e.f

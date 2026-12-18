@@ -556,19 +556,20 @@ func slam_person(e: Dictionary) -> bool:
 		p.linear_velocity = Vector3(v.x * 0.1, -6.0, v.z * 0.1)
 		p.angular_velocity = Vector3.ZERO
 	t.torso.continuous_cd = true
-	t.fall(3.5)
+	var by_giant := t.giant_hit_from(c)
+	t.knock_down(3.5, false, by_giant)
 	var was_alive := t.alive
 	for pk in [[t.torso, 1.0], [t.head, 0.4]]:
 		var part: VoxelPart = pk[0]
 		if part == null or part.severed:
 			continue
 		var point := landing_point(part, Vector3.DOWN) if slam_face_on else part.global_position
-		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": Vector3.DOWN})
+		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": Vector3.DOWN, "by_giant": by_giant})
 		m.report_hit({"kind": "hit", "p": point, "dir": Vector3.DOWN, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": c, "res": res, "killed": was_alive and not t.alive})
 	t.last_attacker = c
 	t.concussion = minf(1.0, t.concussion + 0.3)
-	t.stamina = maxf(0.0, t.stamina - 30.0)
-	c.stamina = maxf(0.0, c.stamina - 20.0)
+	t.spend_breath(30.0)
+	c.spend_breath(20.0)
 	m.feed.emit(Loc.t("%s SLAMS %s into the sand!") % [c.display_name, t.display_name])
 	m.sfx("thud", t.torso.global_position)
 	return true
@@ -613,7 +614,7 @@ func throw_person(e: Dictionary, inp: Dictionary) -> bool:
 	if ratio < 0.5:
 		c.stagger = minf(1.0, c.stagger + 0.5)
 		m.feed.emit(Loc.t("%s strains against %s's weight") % [c.display_name, t.display_name])
-	t.fall(2.5 if strong else 1.2 + minf(1.5, ratio * 0.4), true)
+	t.knock_down(2.5 if strong else 1.2 + minf(1.5, ratio * 0.4), true, t.giant_hit_from(c))
 	t.torso.apply_central_impulse(Vector3(aim.x * power, power * (0.75 if strong else 0.35 + maxf(0.0, aim.y)), aim.z * power))
 	for p in live:
 		if p != t.torso:
@@ -621,7 +622,7 @@ func throw_person(e: Dictionary, inp: Dictionary) -> bool:
 	t.thrown_by = c
 	t.thrown_t = 1.5
 	flights[t] = {"peak": 0.0, "v": Vector3.ZERO}   # (followed to where he lands: flying_hits)
-	c.stamina = maxf(0.0, c.stamina - 25.0)
+	c.spend_breath(25.0)
 	m.feed.emit((Loc.t("%s CATAPULTED %s!") % [c.display_name, t.display_name]) if strong else (Loc.t("%s tossed %s") % [c.display_name, t.display_name]))
 	m.sfx("whoosh" if strong else "thud", t.torso.global_position)
 	m.say(c, "grunt", 0.9, "effort")
@@ -664,12 +665,13 @@ func flying_hits(dt: float) -> void:
 			var dir := vel.normalized()
 			var p: Vector3 = o.f.torso.global_position
 			var was_alive: bool = o.f.alive
-			var res: Dictionary = o.f.apply_hit(o.f.torso, {"impulse": J, "type": "blunt", "hardness": 0.5, "sharpness": 0.0, "point": p, "dir": dir})
 			var by = c.thrown_by if c.thrown_by and is_instance_valid(c.thrown_by) else c
+			var by_giant: bool = o.f.giant_hit_from(by)
+			var res: Dictionary = o.f.apply_hit(o.f.torso, {"impulse": J, "type": "blunt", "hardness": 0.5, "sharpness": 0.0, "point": p, "dir": dir, "by_giant": by_giant})
 			o.f.last_attacker = by
 			o.f.torso.apply_central_impulse(Vector3(dir.x * 150.0, 40.0, dir.z * 150.0))
 			if o.f.state == "stand":
-				o.f.fall(1.5, true)
+				o.f.knock_down(1.5, true, by_giant)
 			m.report_hit({"kind": "hit", "p": p, "dir": dir, "J": J, "type": "blunt", "char": o.f, "part": o.f.torso, "attacker": by, "res": res, "killed": was_alive and not o.f.alive})
 			m.feed.emit(Loc.t("%s landed on %s!") % [c.display_name, o.f.display_name])
 			m.crowd_add(by, 8, "human cannonball")
@@ -694,6 +696,7 @@ static func landing_point(part: VoxelPart, dir: Vector3) -> Vector3:
 ## stopped (as the Hand of Jupiter's, _mind_land), charged to whoever threw him.
 func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
 	var by = t.thrown_by if t.thrown_by != null and is_instance_valid(t.thrown_by) else null
+	var by_giant := t.giant_hit_from(by)
 	var J := landing_blow(drop)
 	var dir: Vector3 = -pv.normalized() if pv.length_squared() > 1e-4 else Vector3.DOWN
 	var was_alive := t.alive
@@ -702,12 +705,12 @@ func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
 		if part == null or part.severed or not t.alive:
 			continue
 		var point := landing_point(part, dir)
-		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": dir})
+		var res: Dictionary = t.apply_hit(part, {"impulse": J * pk[1], "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": point, "dir": dir, "by_giant": by_giant})
 		m.report_hit({"kind": "hit", "p": point, "dir": dir, "J": J * pk[1], "type": "blunt", "char": t, "part": part, "attacker": by, "res": res, "killed": was_alive and not t.alive, "landing": true})
 	if by != null:
 		t.last_attacker = by
 	t.concussion = minf(1.0, t.concussion + 0.25 * J / 52.0)
-	t.stamina = maxf(0.0, t.stamina - J * 0.5)
+	t.spend_breath(J * 0.5)
 	if J > 20.0:
 		m.feed.emit(Loc.t("%s lands hard!") % t.display_name)
 	m.sfx("thud", t.torso.global_position, clampf(J / 40.0, 0.4, 1.0))
@@ -716,7 +719,7 @@ func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
 ## off balance, winded or still getting up goes down.
 func shove(e: Dictionary) -> bool:
 	var c: Fighter = e.f
-	if not c.alive or c.state != "stand" or c.stamina < 10.0 or c.shove_cool > m.time:
+	if not c.alive or c.state != "stand" or not c.can_spare_shove_breath() or c.shove_cool > m.time:
 		return false
 	var fwd := Vector3(sin(c.yaw), 0, cos(c.yaw))
 	var best = null
@@ -733,7 +736,7 @@ func shove(e: Dictionary) -> bool:
 			best = o
 	c.shove_cool = m.time + 0.8
 	c.shove_t = 0.3
-	c.stamina = maxf(0.0, c.stamina - 10.0)
+	c.spend_breath(c.shove_breath_cost())
 	if best == null:
 		return true
 	var t: Fighter = best.f
@@ -752,12 +755,13 @@ func shove(e: Dictionary) -> bool:
 		if t.feet[side]:
 			t.feet[side].swing = true
 	t.stagger = minf(1.0, t.stagger + 0.3 * minf(1.5, ratio) + (0.25 if t.stamina < 30.0 else 0.0))
-	t.jolt_t = t.time
+	var by_giant := t.giant_hit_from(c)
+	t.note_jolt(by_giant)
 	t.last_attacker = c
 	var goes_down: bool = t.state == "rising" or t.stagger > 0.75 or t.stamina < 20.0
 	if goes_down and t.state != "down" and ratio > 0.5:
-		t.fall(1.1)
-		m.feed.emit(Loc.t("%s shoved %s to the sand") % [c.display_name, t.display_name])
+		if t.knock_down(1.1, false, by_giant) or not by_giant:
+			m.feed.emit(Loc.t("%s shoved %s to the sand") % [c.display_name, t.display_name])
 	m.sfx("slap", t.torso.global_position)
 	return true
 
@@ -1083,7 +1087,7 @@ func _holding(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 			if jump and not te.get("struggle_jump", false):
 				var grip := pow(clampf(_ratio(c, t) / float(t.mods.strength), 0.6, 2.2), 0.2) * (1.6 if h.extra != null else 1.0)
 				te.struggle += 0.36 * (0.4 + 0.6 * t.stamina / 100.0) / grip
-				t.stamina = maxf(0.0, t.stamina - 2.0)
+				t.spend_breath(2.0)
 				c.stagger = minf(1.0, c.stagger + 0.04)
 			te.struggle_jump = jump
 			if te.struggle >= 1.0:
@@ -1154,8 +1158,8 @@ func _holding(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 		m.feed.emit(Loc.t("%s let go") % c.display_name)
 	elif h.limb == null and h.target.team != e.team and t.alive:
 		# Wrestling: the grabbed enemy struggles and both tire.
-		c.stamina = maxf(0.0, c.stamina - dt * 6.0)
-		t.stamina = maxf(0.0, t.stamina - dt * 8.0)
+		c.spend_breath(dt * 6.0)
+		t.spend_breath(dt * 8.0)
 		var odds: float = 0.25 * (pow(t.S, 2.5) * float(t.mods.strength)) / (pow(c.S, 2.5) * float(c.mods.strength)) * (0.4 + 0.8 * t.stamina / 100.0) / (0.4 + 0.8 * c.stamina / 100.0) / (1.8 if h.extra != null else 1.0)
 		if h.target.kind != "local" and h.target.kind != "remote" and randf() < dt * minf(2.0, odds):
 			let_go(c)

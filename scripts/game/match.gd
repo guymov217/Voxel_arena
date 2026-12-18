@@ -4498,14 +4498,14 @@ func _coating(h: Dictionary) -> void:
 			part.bleed += 0.6
 			c.slow(3.5, 0.75)
 			c.pain = minf(1.0, c.pain + 0.12)
-			c.stamina = maxf(0.0, c.stamina - 6.0)
+			c.spend_breath(6.0)
 			if fx:
 				fx.burst("venom", p, 14, h.get("dir", Vector3.UP), 1.5)
 			if say:
 				feed.emit(Loc.t("%s is poisoned!") % c.display_name)
 		"frost":
 			c.slow(3.0, 0.5)
-			c.stamina = maxf(0.0, c.stamina - 10.0)
+			c.spend_breath(10.0)
 			if fx:
 				fx.burst("frost", p, 22, Vector3.UP, 1.5)
 			if say:
@@ -4551,7 +4551,7 @@ func _gems(h: Dictionary) -> void:
 				part.frozen_until = VoxelPart.clock() + 2.5 * k
 				add_spot(c, part, "frost", 4.0 * k, h.get("attacker"), p)
 				c.slow(2.5 * k, maxf(0.15, 0.45 - 0.08 * k))
-				c.stamina = maxf(0.0, c.stamina - 10.0 * k)
+				c.spend_breath(10.0 * k)
 				c.stagger = minf(1.0, c.stagger + 0.25 * k)
 				if fx:
 					fx.burst("frost", p, 30, Vector3.UP, 1.8)
@@ -4561,7 +4561,7 @@ func _gems(h: Dictionary) -> void:
 				part.bleed += 0.5 * k
 				c.slow(4.0 * k, 0.7)
 				c.pain = minf(1.0, c.pain + 0.15 * k)
-				c.stamina = maxf(0.0, c.stamina - 8.0 * k)
+				c.spend_breath(8.0 * k)
 				add_spot(c, part, "acid", 2.5 * k, h.get("attacker"), p)
 				if fx:
 					fx.burst("venom", p, 18, h.get("dir", Vector3.UP), 1.5)
@@ -4638,12 +4638,12 @@ func _materials(h: Dictionary) -> void:
 			feed.emit(Loc.t("Stuck! The glue holds %s fast.") % c.display_name)
 	if Data.material(mat).get("chill", false) and J >= 4.0 and c.alive:
 		c.slow(1.5, 0.7)
-		c.stamina = maxf(0.0, c.stamina - 5.0)
+		c.spend_breath(5.0)
 		if fx:
 			fx.burst("frost", p, 12, Vector3.UP, 1.2)
 	if Data.material(mat).get("tickle", false) and c.alive and c.kind != "beast":
 		# He laughs: out of breath, off balance, the guard down a moment.
-		c.stamina = maxf(0.0, c.stamina - 6.0)
+		c.spend_breath(6.0)
 		c.stagger = minf(1.0, c.stagger + 0.2)
 		c.slow(1.0, 0.8)
 		if time - float(c.get_meta("tickle_say", -9.0)) > 5.0:
