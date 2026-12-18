@@ -827,6 +827,8 @@ func _blow(g: Dictionary) -> Dictionary:
 	var p: Vector3 = g.p
 	var att = g.att
 	var is_weapon: bool = att is Weapon
+	if is_weapon and att.stuck != null and att.stuck.has("wedge"):
+		return {}   # the remaining contacts in this batch are the same bite
 	var flying_gear: bool = is_weapon and att.holder == null and att.thrown_t > 0.0 and not att.is_hazard and not att.design.has("prop")
 	# A large backswing can cross a nearby player's head while the gauge
 	# still promises time to react. Preserve physical contact and parries,
@@ -1184,20 +1186,13 @@ func _blow(g: Dictionary) -> Dictionary:
 	# a cleaver in a thigh (not every time: the harder it lands and the more weight out at its
 	# head, the likelier, more where it met bone). It has to be wrenched out of him, dragging him
 	# with it, or let go of.
+	var axe_cut := false
 	if is_weapon and att.holder and not thrown and not vic.severed and res.get("severed", []).is_empty() and not res.has("glance") and not res.get("slid", false) and not res.get("blocked", false) and not res.get("stopped", false):
 		var lk := lodge_chance(att, typ, J, thrust_k, res)
-		if lk > 0.0 and randf() < lk and att.lodge_in(vic_char, vic, p, 0.6 + clampf((J - 20.0) / 50.0, 0.0, 0.6) + (0.35 if res.get("bone", false) else 0.0)):
+		if lk > 0.0 and att.holder is Fighter and att.holder.S >= 1.5:
+			axe_cut = true
+		elif lk > 0.0 and randf() < lk and att.lodge_in(vic_char, vic, p, 0.6 + clampf((J - 20.0) / 50.0, 0.0, 0.6) + (0.35 if res.get("bone", false) else 0.0)):
 			res.lodged = true
-	if is_weapon and att.holder and not thrown and J > 10.0 and not res.get("lodged", false) and vic_char is Fighter and not (vic_char is Beast) and "S" in att.holder and float(att.holder.S) > float(vic_char.S) * Fighter.GIANT_OVER:
-		if not att.is_shield and att.crusher():
-			cool[blow_key].append(time + 0.3)
-			att.impact_release_until = att.holder.time + 0.18
-			# Discard residual swing speed into the victim, never a rebound.
-			if att.linear_velocity.dot(dir) > 0.0:
-				att.linear_velocity -= dir * (0.72 * att.linear_velocity.dot(dir))
-			att.angular_velocity *= 0.42
-		else:
-			att.pass_through(vic_char, 0.3)
 	if punch and not vic.severed:
 		vic.bleed += J * (0.05 if vic == vic_char.head else 0.015)
 		if vic == vic_char.head:
@@ -1275,20 +1270,35 @@ func _blow(g: Dictionary) -> Dictionary:
 		var k: Dictionary = att.knock(idx, Weapon.chip_score(J * maxf(0.25, brittle) * chip_mult, mat_h, vh))
 		if not k.is_empty():
 			chip = {"indices": k.indices, "voxels": k.voxels, "broke": k.broke}
+	# Settle the bit *after* chipping. The cutting cell that first
+	# touched him can have broken off against bone on this very blow.
+	if axe_cut and att.wedge_axe(vic_char, vic, p, dir, res.removed):
+		res.lodged = true
+		cool[blow_key].append(time + Weapon.GIANT_LODGE_HOLD + 0.14)
+	if is_weapon and att.holder and not thrown and J > 10.0 and not res.get("lodged", false) and vic_char is Fighter and not (vic_char is Beast) and "S" in att.holder and float(att.holder.S) > float(vic_char.S) * Fighter.GIANT_OVER:
+		if not att.is_shield and (att.crusher() or att.heavy_axe()):
+			cool[blow_key].append(time + 0.3)
+			att.impact_release_until = att.holder.time + 0.18
+			# Discard residual swing speed into the victim, never a rebound.
+			if att.linear_velocity.dot(dir) > 0.0:
+				att.linear_velocity -= dir * (0.72 * att.linear_velocity.dot(dir))
+			att.angular_velocity *= 0.42
+		else:
+			att.pass_through(vic_char, 0.3)
 	return {"kind": "hit", "att_part": att if not is_weapon else null, "p": p, "dir": dir, "J": J, "hand": hand_v, "type": typ, "mat": g.mat, "punch": punch, "kick": kick, "push": kpush, "bite": bite and not tusk, "weapon": att if is_weapon else null, "char": vic_char, "part": vic, "attacker": attacker, "res": res, "killed": was_alive and not vic_char.alive, "chip": chip, "thrown": thrown, "evo_direct": direct_melee and prior <= 0.0}
 
 ## How likely a held weapon's blow is to stay in the wound: a weapon heavy at the head (an axe,
 ## a trident: the weight out at the blade drives it in and wedges it), or a long heavy blade
 ## into bone now and then, the harder the blow the likelier; a sword's or a dagger's cut slides
 ## out of the wound it made.
-const GIANT_LODGE_K := 0.6   # the most often a giant's axe stays in the man it lands on hard (from J 30 to 90)
+const GIANT_AXE_BITE := 30.0
 static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Dictionary) -> float:
 	if float(w.design.get("sharpness", 0.0)) < 0.3 or w.design.get("chain") != null or w.is_shield or w.design.has("shoots"):
 		return 0.0
-	# A giant's blade bites into a man too, and stays a moment (the owner: "the Minotaur's axe does not stick in the player, it goes
-	# through him"): his arm tears it out again after Weapon.GIANT_LODGE_HOLD, dragging the man with it (held for good, as it once
-	# was, it pinned the man where he stood). Only a blade with weight out at its head: a giant's axe or cleaver, not his spear.
-	var giant: bool = w.holder != null and float(w.holder.S) >= 1.5
+	# A solid cut from a giant's axe catches if the edge can seat in a
+	# fresh wound. The flat, the haft and protected surfaces stay solid.
+	if w.holder is Fighter and w.holder.S >= 1.5:
+		return 1.0 if LODGE_K > 0.0 and typ == "edge" and J >= GIANT_AXE_BITE and w.heavy_axe() else 0.0
 	var head: float = (w.center_of_mass - w.grip_main).length() / maxf(0.01, float(w.reach))
 	var heft := maxf(clampf((head - 0.5) / 0.15, 0.0, 1.0), 0.3 * clampf((w.mass - 2.5) / 2.0, 0.0, 1.0) * (1.0 if res.get("bone", false) else 0.0))
 	var k := 0.0
@@ -1298,10 +1308,6 @@ static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Diction
 		k = clampf((J - 30.0) / 40.0, 0.0, 0.4) * heft
 	if res.get("bone", false):
 		k *= 1.6
-	if giant:
-		if typ != "edge" or head < 0.55:
-			return 0.0
-		k = clampf((J - 30.0) / 60.0, 0.0, 1.0) * GIANT_LODGE_K
 	return minf(0.7 if LODGE_K <= 1.0 else 1.0, k * LODGE_K)
 
 static func _is_club(p) -> bool:
