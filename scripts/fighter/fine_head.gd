@@ -89,6 +89,12 @@ static var _mat: ShaderMaterial
 static func material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = VoxelPart.body_material().duplicate()
+		# FineBody, FineSmooth, FineArmor and their detached cells all inherit
+		# this shader. Only the separate coarse body and weapon meshes encode
+		# bevels or blade edges in their instance data.
+		var sh := Shader.new()
+		sh.code = _mat.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FINE_CELLS")
+		_mat.shader = sh
 		_mat.set_shader_parameter("edge_dark", EDGE_DARK)
 		# (Nor the rim of light round every small box: it drew bright lines down the face.)
 		_mat.set_shader_parameter("rim_amount", 0.03)

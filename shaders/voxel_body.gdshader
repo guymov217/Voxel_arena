@@ -118,8 +118,10 @@ varying flat float kind_f;
 varying flat float seed;
 varying flat vec2 status;   // INSTANCE_CUSTOM.g: burning, .b: poisoned (0..1)
 varying flat float ao_code; // the corner bits (an integer held exactly in a float)
+#ifndef FINE_CELLS
 varying flat float taper_code;
 varying flat float spike_code; // a point's place on a run of points (bits 0..3) and the run's length (4..7)
+#endif
 varying float inward;           // 1: a face that looks into the body (inner_flesh)
 varying flat float dust_at;
 #ifdef ARMOUR_LIGHT
@@ -196,11 +198,10 @@ void vertex() {
 	}
 #ifdef ARMOUR_LIGHT
 	way_lit = (smooth_shade > 0.0 && way_code > 1.5) ? 1.0 : 0.0;
-	// The shell builder supplies kind_data(kind, ao, 0). No weapon taper,
-	// spikes or skin bevel. All shadow cascades keep the same cube positions,
-	// normals, joint deformation and limb clipping, including distant armour.
-	taper_code = 0.0;
-	spike_code = 0.0;
+#endif
+#ifdef FINE_CELLS
+	// Fine skin, wounds and shells supply kind_data(kind, ao, 0).
+	// Keep corner displacement, shadow inset and all joint deformation.
 	kind_f = 0.0;
 	if (!IN_SHADOW_PASS) {
 		float kc = INSTANCE_CUSTOM.a > 0.5 ? floor(INSTANCE_CUSTOM.r * 16.0 + 0.5) : 8.0;
@@ -476,6 +477,7 @@ void fragment() {
 	}
 	// A sharp voxel: the honed line where its bevels meet, bright, smoother on metal and gems.
 	float hone = 0.0;
+#ifndef FINE_CELLS
 	// (A length of a spike short of its tip has no honed end: the spike runs on.)
 	bool sharp_point = ((int(taper_code) >> 9) & 1) == 1;
 	bool mid_spike = sharp_point && (int(spike_code) >> 4) > 1 && (int(spike_code) & 15) + 1 < (int(spike_code) >> 4);
@@ -503,6 +505,7 @@ void fragment() {
 		hone *= (k == 3 || k == 4 || k == 7) ? 1.0 : 0.35;
 		c = mix(c, c * 1.22 + vec3(0.025), hone * 0.6);
 	}
+#endif
 	// GDScript and the native core both encode FineBody.WET in -status.x. Fat
 	// shares kind 9 with muscle but has its own wetness (0.70 vs 0.90).
 	// Work on the final material so the same palette also follows a detached piece.

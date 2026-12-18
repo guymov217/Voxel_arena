@@ -221,7 +221,8 @@ func _struck_only(f, state: PhysicsDirectBodyState3D) -> void:
 	for i in state.get_contact_count():
 		var o = state.get_contact_collider_object(i)
 		if o is Weapon:
-			if o.holder != null and o.holder != f:
+			var holder: Node = o.holder
+			if holder != null and holder != f:
 				f.struck_frame = Engine.get_physics_frames()
 				break
 		elif o is VoxelPart and o.fighter != null and o.fighter != f:
@@ -281,7 +282,8 @@ func report(body: RigidBody3D, state: PhysicsDirectBodyState3D) -> void:
 		var of = other.fighter if op else null   # (the other part's man, read once of the five times it was)
 		if told:
 			if ow:
-				if other.holder != null and other.holder != bf:
+				var other_holder: Node = other.holder
+				if other_holder != null and other_holder != bf:
 					bf.struck_frame = Engine.get_physics_frames()
 					told = false
 			elif of != null and of != bf:
@@ -514,6 +516,14 @@ func _holds_with(af, part, held: Dictionary) -> bool:
 
 func process_contacts(_dt: float) -> Array:
 	var groups := {}
+	# A manifold often has several points on the same two bodies. Only a
+	# weapon's striking shape or a skin shell's host can change the decision
+	# between points. Keep the last decision (including rejection) until
+	# either changes. Damage and its side effects still run after grouping.
+	var previous := []
+	var check_sa := false
+	var check_sb := false
+	var previous_group = null
 	if canonical:
 		pending = _in_order(pending, func(c): return [_id(c[0]), _id(c[1]), c[2], c[3], c[4].x, c[4].y, c[4].z, c[5]])
 	for c in pending:
@@ -524,20 +534,32 @@ func process_contacts(_dt: float) -> Array:
 		var cj: float = c[5]
 		if a is Weapon and b is Weapon:
 			if (a.is_hazard and a.on_struck.is_valid()) or (b.is_hazard and b.on_struck.is_valid()):
+				previous = []   # a trap callback can change the bodies before the next point
 				_trap_struck(a, b, c[4])
 				continue
 			if cj <= 1.2:
 				continue
-			var k := "clang:%d:%d" % [a.get_instance_id(), b.get_instance_id()]
+			# A clash always has a weapon second, a blow always a body part.
+			var k := [(a as Object).get_instance_id(), (b as Object).get_instance_id()]
 			var g = groups.get(k)
 			if g == null or cj > g.J:
 				groups[k] = {"clang": true, "a": a, "b": b, "sa": c[2], "sb": c[3], "p": c[4], "J": cj}
 			continue
+		if not previous.is_empty() and previous[0] == a and previous[1] == b \
+				and (not check_sa or previous[2] == c[2]) and (not check_sb or previous[3] == c[3]):
+			if previous_group != null:
+				previous_group.J += cj   # retain the original order of the floating-point sum
+			continue
+		previous = c
+		previous_group = null
+		check_sa = false
+		check_sb = false
 		var att = null
 		var vic = null
 		var att_shape := -1
 		if a is Weapon and b is VoxelPart:
 			att = a; vic = b; att_shape = c[2]
+			check_sa = true
 		elif a is VoxelPart and b is VoxelPart and (a.severed or b.severed) and (_is_club(a) or _is_club(b)):   # (a club is cut off: two reads before the two calls)
 			# A severed limb swung or thrown like a club.
 			if _is_club(a) and not _is_club(b):
@@ -622,7 +644,12 @@ func process_contacts(_dt: float) -> Array:
 		# A shell laid over skin that no collider of his reaches (FineBody shells) is a blow on the part whose
 		# flesh that skin lies on, which is where it is cut.
 		if not vic.skin_shapes.is_empty():
-			vic = vic.host_part(int(c[3]) if vic == b else int(c[2]))   # (a part with no shells laid over it is its own host)
+			if vic == b:
+				check_sb = true
+				vic = vic.host_part(int(c[3]))
+			else:
+				check_sa = true
+				vic = vic.host_part(int(c[2]))
 		if not is_instance_valid(vic.fighter):
 			continue
 		if vic.severed and not vic.fighter.alive and att is VoxelPart:
@@ -634,19 +661,21 @@ func process_contacts(_dt: float) -> Array:
 		var rank := 0
 		var typ := "blunt"
 		var mat := ""
-		var box := {}
-		if att is Weapon:
-			box = att.box_for_shape(att_shape)
+		var armed := att is Weapon
+		var box: Dictionary = att.box_for_shape(att_shape) if armed else {}
+		if armed:
 			typ = box.get("type", "blunt")
 			mat = box.get("mat", "wood")
 			rank = TYPE_RANK.get(typ, 0)
 		var g2 = groups.get(key)
 		if g2 == null:
-			groups[key] = {"att": att, "vic": vic, "J": cj, "rank": rank, "type": typ, "mat": mat, "box": box, "p": c[4]}
+			g2 = {"att": att, "vic": vic, "J": cj, "rank": rank, "type": typ, "mat": mat, "box": box, "p": c[4]}
+			groups[key] = g2
 		else:
 			g2.J += cj
 			if rank > g2.rank:
 				g2.rank = rank; g2.type = typ; g2.mat = mat; g2.box = box; g2.p = c[4]
+		previous_group = g2
 	pending.clear()
 	var out := []
 	for g in groups.values():
@@ -1024,10 +1053,11 @@ func _blow(g: Dictionary) -> Dictionary:
 		J = minf(J, EDGE_HAND_J * pow(hand_v / EDGE_HAND_V, 2.0) * m_eff / EDGE_HAND_M * carried)
 	if J < (4.0 if is_weapon else 3.0):
 		return {}
-	var key := "%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
+	var att_id := (att as Object).get_instance_id()
+	var key := "%d:%d" % [att_id, vic.get_instance_id()]
 	if not _cooldown(key, J, 0.14):
 		return {}
-	var blow_key := "blow:%d:%d" % [att.get_instance_id(), vic_char.get_instance_id()]
+	var blow_key := "blow:%d:%d" % [att_id, (vic_char as Object).get_instance_id()]
 	var before = cool.get(blow_key)
 	# A heavy hammer can touch the arm, chest and shield during one swing.
 	# Keep solving every physical contact. Only the first solid hit scores.
@@ -1042,7 +1072,7 @@ func _blow(g: Dictionary) -> Dictionary:
 	var j_whole := J
 	if (punch or kick) and before != null and time - float(before[0]) < 0.32:
 		J -= float(before[1])
-	if bite and not _cooldown("bite:%d" % att.get_instance_id(), J, 0.45):
+	if bite and not _cooldown("bite:%d" % att_id, J, 0.45):
 		return {}
 	var typ := "blunt"
 	var hardness := 0.3
@@ -1155,17 +1185,20 @@ func _blow(g: Dictionary) -> Dictionary:
 		if on.x != INF and on.x > 0.5 * vic.vf * vic.part_scale:
 			p += dir * on.x
 	var prior := 0.0
-	var dealt_key := "dealt:%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
-	var dealt = cool.get(dealt_key)
-	if is_weapon and typ == "point" and thrust_k > 0.3 and dealt != null and time - float(dealt[0]) < 0.32:
-		prior = float(dealt[1])
+	var dealt_key := ""
+	var dealt = null
+	if is_weapon and typ == "point" and thrust_k > 0.3:
+		dealt_key = "dealt:" + key
+		dealt = cool.get(dealt_key)
+		if dealt != null and time - float(dealt[0]) < 0.32:
+			prior = float(dealt[1])
 	var by_giant: bool = vic_char.giant_hit_from(attacker)
 	var direct_melee: bool = not thrown and not bite and ((is_weapon and is_instance_valid(holder) and not att.is_shield) or (punch and jabbing) or kick)
 	var pressure := 0.0
 	if direct_melee and is_instance_valid(attacker) and attacker.evo_skills != null and attacker.team != vic_char.team:
 		pressure = attacker.evo_skills.pressure_bonus(attacker)
 	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "punch": punch, "speed": speed, "hand": hand_v, "by_giant": by_giant, "evo_pressure": pressure, "evo_source": attacker})
-	if is_weapon and typ == "point" and thrust_k > 0.3:
+	if dealt_key != "":
 		cool[dealt_key] = [float(dealt[0]) if prior > 0.0 else time, prior + float(res.get("dmg", 0.0))]
 	# Skidding off a plate: the blade goes on along it, not into it (its push into the plate
 	# is turned aside at the point it struck, so it twists off too).

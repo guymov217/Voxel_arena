@@ -1222,7 +1222,7 @@ func _holding(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 ## After everyone moved: thrown men landing on people, thrown limbs settling.
 func after(dt: float) -> void:
 	for e in m.entities:
-		for p in e.f.parts:
+		for p: VoxelPart in e.f.parts:
 			if p.thrown_t > 0.0:
 				p.thrown_t -= dt
 	flying_hits(dt)
@@ -1524,12 +1524,15 @@ func _mind_shock(at: Vector3, cap: Dictionary) -> void:
 				p.apply_central_impulse(Vector3(away.x * 4.0 * k, 1.5 * k, away.z * 4.0 * k) * p.mass)
 		f.fall(1.0 + 0.8 * k, true)
 
+static func prefers_awake(e: Dictionary) -> bool:
+	return e.kind != "local" and e.kind != "remote"
+
 ## Bots: a taunt pulls them onto the taunter; nobody bothers a man playing dead while someone
 ## else is awake.
 func target_for(e: Dictionary, candidates: Array):
 	if e.get("taunted_by") != null and e.get("taunt_t", 0.0) > 0.0 and e.taunted_by.f.alive:
 		return e.taunted_by
-	if e.kind != "local" and e.kind != "remote":
+	if prefers_awake(e):
 		var awake := []
 		for o in candidates:
 			# (A fighter's own two fields, read as fields: asked by name of each candidate for every bot every step.)

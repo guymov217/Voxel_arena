@@ -380,6 +380,7 @@ func test_a_piece_cut_off_him_is_a_piece_of_him() -> void:
 	var ch := Chunk.spawn(h, vox, Vector3.FORWARD)
 	t.check(ch != null, "cut off, it falls as a piece")
 	if ch != null and not pc.is_empty():
+		t.check(not ch.get_child(0).visible and ch.get_node("cells").visible, "only the fine cells are submitted for a detached piece")
 		t.eq(ch.boxes, 0, "none of his head's own boxes is drawn on it (the classic look's square face)")
 		t.eq(ch.cells, (pc.buf as PackedFloat32Array).size() / 20, "it is drawn of his own")
 	# A slice off his arm: his skin as it was drawn, and what the cut bares under it.
@@ -432,7 +433,7 @@ func test_a_piece_cut_off_him_is_a_piece_of_him() -> void:
 	var gvox := ga.remove_voxels(gs, false)
 	t.check(ga.piece_cells(gvox).is_empty(), "the classic look draws his own voxels")
 	var cg := Chunk.spawn(ga, gvox, Vector3.RIGHT)
-	t.check(cg != null and cg.cells == 0 and cg.boxes == gs.size(), "and a piece of him is those, as they were drawn")
+	t.check(cg != null and cg.get_child(0).visible and cg.cells == 0 and cg.boxes == gs.size(), "and a piece of him is those, as they were drawn")
 
 ## What a cut leaves of a limb on him stays only where it touches him (user: a piece hung in the
 ## air by his shoulder where his arm was cut off): the far side of the arm's top, with nothing of

@@ -104,13 +104,21 @@ var draw_with: Array = []
 var fine := {}
 var draw_scale := Vector3.ONE   # drawn this much fuller or smaller about its middle (a breath: Physique.live)
 var campaign_dust := Vector4.ZERO   # Local contact point and the amount on the fine drawing.
+# FineBody hides the coarse boxes. Keep their last drawn pose locally until
+# boxes_back(), including interpolation, drawing offsets and breath.
+var _parked_pose := Transform3D.IDENTITY
+var _pose_pending := false
 func _draw_at(t: Transform3D) -> void:
 	t = draw_turn * t
 	t.origin += draw_shift
 	if draw_scale != Vector3.ONE:
 		t.basis = t.basis * Basis.from_scale(draw_scale)
 	if mmi:
-		mmi.global_transform = t
+		_pose_pending = not mmi.visible
+		if _pose_pending:
+			_parked_pose = t
+		else:
+			mmi.global_transform = t
 	if skin:
 		skin.global_transform = t
 	if jaw_mesh and jaw_pivot:
@@ -485,6 +493,9 @@ func _dangle_boxes() -> bool:
 
 ## Its own boxes are drawn again (FineBody.clear): all that was not written to them is.
 func boxes_back() -> void:
+	if _pose_pending and mmi != null:
+		mmi.global_transform = _parked_pose
+		_pose_pending = false
 	if not _boxes_stale or mm == null:
 		return
 	_boxes_stale = false

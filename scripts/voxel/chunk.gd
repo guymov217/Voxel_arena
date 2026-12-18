@@ -113,6 +113,9 @@ static func spawn(part: Node3D, voxels: Array, dir: Vector3, hold: Node3D = null
 			mm.set_instance_custom_data(i, VoxelPart.kind_data(int(voxels[i].get("kind", 8))))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
+	# A piece drawn entirely with fine cells has only zero-scale coarse boxes.
+	# Keep their data and the collision body, skip the empty draw and its shadow.
+	mmi.visible = ch.boxes > 0
 	ch.add_child(mmi)
 	if as_cells:
 		# (The cells lie in the part's frame: drawn under the piece where the part was.)

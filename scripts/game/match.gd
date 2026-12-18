@@ -2629,6 +2629,9 @@ func _pass_lying() -> void:
 		var f = e.f
 		if is_instance_valid(f) and f is Fighter and not (f is Beast) and f.alive and f.state == "down" and float(f.S) < Fighter.LYING_GROUND_S:
 			downs.append(f)
+	# In a standing crowd there are neither pairs to add nor exceptions to clear.
+	if downs.is_empty() and _passing.is_empty():
+		return
 	for w in _passing.keys():
 		if not is_instance_valid(w):
 			_passing.erase(w)
@@ -2636,9 +2639,12 @@ func _pass_lying() -> void:
 		var w = e.f
 		if not is_instance_valid(w) or not (w is Fighter) or w is Beast:
 			continue
-		var have: Dictionary = _passing.get(w, {})
+		var have = _passing.get(w)
+		var walking: bool = w.alive and w.state == "stand" and w.kick_timer <= 0.0 and not downs.is_empty()
+		if have == null and not walking:
+			continue
 		var want := {}
-		if w.alive and w.state == "stand" and w.kick_timer <= 0.0 and not downs.is_empty():
+		if walking:
 			var wp: Vector3 = w.torso.global_position
 			for d in downs:
 				if d == w or not is_instance_valid(d.torso):
@@ -2646,12 +2652,13 @@ func _pass_lying() -> void:
 				var dp: Vector3 = d.torso.global_position
 				if Vector2(wp.x - dp.x, wp.z - dp.z).length() < PASS_NEAR * maxf(float(w.S), float(d.S)):
 					want[d] = true
-		for d in want.keys():
-			if not have.has(d):
+		for d in want:
+			if have == null or not have.has(d):
 				_pass_pair(w, d, true)
-		for d in have.keys():
-			if not want.has(d):
-				_pass_pair(w, d, false)
+		if have != null:
+			for d in have:
+				if not want.has(d):
+					_pass_pair(w, d, false)
 		if want.is_empty():
 			_passing.erase(w)
 		else:
@@ -3100,8 +3107,8 @@ func _tactical_world(e: Dictionary, coordinated := true, adjusts_injury := true)
 	return world
 
 ## Something burning or eating into one of his parts (fire, acid): Fire.tick has work there.
-static func _any_spots(f) -> bool:
-	for p in f.parts:
+static func _any_spots(f: Fighter) -> bool:
+	for p: VoxelPart in f.parts:
 		if not p.spots.is_empty():
 			return true
 	return false
@@ -3786,13 +3793,17 @@ func _roster_of(team, beast: bool) -> Array:
 	return got
 
 func nearest_enemy(e: Dictionary, blind := false, tactics: ENEMY_TACTICS = null, occupied := {}):
-	var best = null
-	var bd := INF
 	var p: Vector3 = e.f.torso.global_position
-	var cands := []
 	var team = e.team
 	var beast: bool = e.kind == "beast"
-	if _roster_live and entities.size() == _roster_n:
+	var roster := _roster_live and entities.size() == _roster_n
+	var smoke := blind and throwables != null and throwables.has_smoke()
+	# Ordinary targeting needs no copy of the team's list. Read life and feigned
+	# death on each request, since both can change during the loop over fighters.
+	if roster and not beast and not smoke and tactics == null and e.get("taunt_t", 0.0) <= 0.0:
+		return _closest_foe(_roster_of(team, false), p, social != null and Social.prefers_awake(e))
+	var cands := []
+	if roster:
 		for o in _roster_of(team, beast):
 			if o.f.alive:
 				cands.append(o)
@@ -3809,7 +3820,7 @@ func nearest_enemy(e: Dictionary, blind := false, tactics: ENEMY_TACTICS = null,
 			if o.get("harmless", false) and o.f.torso.global_position.distance_to(p) < 12.0:
 				return o
 	# A bot (or a beast) cannot pick out a man through smoke: it has lost him (a smoke pot's cloud: Throwables.smoke_blocks).
-	if blind and throwables != null and throwables.has_smoke():
+	if smoke:
 		cands = cands.filter(func(o): return not throwables.smoke_blocks(p, o.f.torso.global_position))
 	var st = social.target_for(e, cands) if social else null
 	if st is Dictionary and st.has("only"):
@@ -3818,9 +3829,27 @@ func nearest_enemy(e: Dictionary, blind := false, tactics: ENEMY_TACTICS = null,
 		return st
 	if tactics != null:
 		return tactics.target_for(e, cands) if occupied.is_empty() and tactics.order_for(e).has("target") else tactics.pick_target(e, cands, occupied)
+	return _closest_foe(cands, p)
+
+static func _closest_foe(cands: Array, p: Vector3, prefer_awake := false):
+	var best = null
+	var bd := INF
+	var found_awake := false
 	for o in cands:
+		var foe: Fighter = o.f
+		if not foe.alive:
+			continue
+		if prefer_awake:
+			# Until an awake foe appears, keep a fallback in case all are playing dead.
+			if foe.limp or foe.played_dead > 0.0:
+				if found_awake:
+					continue
+			elif not found_awake:
+				found_awake = true
+				best = null
+				bd = INF
 		# (A statue is a target that does not fight: a living man within six metres more is looked to first. Nothing else left, it is smashed.)
-		var d := p.distance_to(o.f.torso.global_position) + (6.0 if o.f.petrified else 0.0)
+		var d := p.distance_to(foe.torso.global_position) + (6.0 if foe.petrified else 0.0)
 		if d < bd:
 			bd = d
 			best = o
