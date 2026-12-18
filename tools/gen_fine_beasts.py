@@ -401,11 +401,6 @@ JOINT_OVERLAP = 3    # fine cells a part's skin reaches on past where its neighb
 # joint's; every joint of it reaches further than most, and its necks' roots (and the necks beside
 # each other) further still: (every joint, the necks').
 NECKS_SIDE_BY_SIDE = {"hydra": (6, 10)}
-# A beast whose limbs fold far (the gorilla's elbows and knees, bent past a right angle as it walks on its knuckles and strikes): its skins reach further into each other at a joint,
-# or the outside of the bend opens a window the sand is seen through (the owner: "transparent spots at the knees").
-JOINT_OVERLAP_OF = {}
-JOINT_OVERLAP_UP_OF = {}   # (and the part that hangs there into the one it hangs from: further, its strands stood out of a bent elbow)
-
 
 # What is left of a part's skin in pieces of its own, of fewer cells than this (26 neighbours), apart from the biggest, is not drawn (the strands the gorilla's hind legs' joint
 # overlap left standing on the sand near its feet where the rump they lay on was given to the body, #439). 0: all of it.
@@ -535,7 +530,30 @@ def adopt_islands(sp, g, d, own, vid, limit, to_name, far=None):
     return own, vid, moved
 
 
-def part_cells(pi, p, g, d, col, kind, own, vid, kin):
+def boundary(inside):
+    surface = np.zeros_like(inside)
+    for axis in range(3):
+        for step in (-1, 1):
+            offset = [0, 0, 0]
+            offset[axis] = step
+            surface |= ~_shift(inside, offset, False)
+    return surface & inside
+
+
+def contact_mask(p, skin, sub):
+    """FineBody._mask_for, x fastest. Only the original outer skin and
+    living tissue count. Closing the underside of a raised arm must not
+    change the grip, impact timing or the body's collision boxes."""
+    dims = np.array(p["dims"], int)
+    scale = np.array(p["grid"], int) // dims
+    mask = np.zeros(tuple(dims), np.uint8)
+    mask[tuple((np.argwhere(sub) // scale).T)] = 1
+    cells = (np.argwhere(skin) - MARGIN) // (RES * scale)
+    mask[tuple(cells[np.all((cells >= 0) & (cells < dims), axis=1)].T)] = 1
+    return base64.b64encode(mask.tobytes(order="F")).decode("ascii")
+
+
+def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None):
     """`kin`: the parts it is jointed to, each with how many fine cells its skin reaches on into
     theirs."""
     gp = np.array(p["grid"], int)
@@ -548,6 +566,7 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin):
     local = -gp * v * 0.5 + (ii - MARGIN + 0.5) * h
     w = pos + local @ R.T
     dd = sample(d, g, w).reshape(tuple(n))
+    core = dd[tuple(slice(MARGIN, MARGIN + dim * RES) for dim in gp)]
     inside = dd < 0
     ni = nearest(g, w)
     ow = own[ni[:, 0], ni[:, 1], ni[:, 2]].reshape(tuple(n))
@@ -571,15 +590,18 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin):
                 if reach == step:
                     over |= grow & (ow == k)
         over &= ~mine
-    out_n = np.zeros_like(inside)
-    for ax in range(3):
-        for dl in (-1, 1):
-            dv = [0, 0, 0]
-            dv[ax] = dl
-            out_n |= ~_shift(inside, (-dv[0], -dv[1], -dv[2]), False)
-    skin = (mine | over) & out_n
+    skin = (mine | over) & boundary(inside)
     if _drop_loose:
         skin = drop_loose(skin, _drop_loose)
+    physical_skin = skin
+    field = d
+    if shell is not None:
+        # The inner surfaces of the limbs must move with the limb itself.
+        # Clipping them to what is visible at rest opens the armpits.
+        field = shell
+        dd = sample(field, g, w).reshape(tuple(n))
+        inside = dd < 0
+        skin = boundary(inside)
     wide = _blur(inside.astype(float), 2)
     shade = np.clip(200 - (wide - 0.5) * 70, 165, 215).astype(np.int64)
     ao = np.zeros(inside.shape, np.int64)
@@ -605,12 +627,12 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin):
     for ax in range(3):
         e = np.zeros(3)
         e[ax] = h * 0.5
-        grad[:, ax] = sample(d, g, wc + e) - sample(d, g, wc - e)
+        grad[:, ax] = sample(field, g, wc + e) - sample(field, g, wc - e)
     nrm = grad / np.maximum(np.linalg.norm(grad, axis=1, keepdims=True), 1e-9)
     nc = nearest(g, wc - nrm * h * 0.6)
     # (but where the grid's own cell there is inside, that one: a thin horn's tip, stepped in on,
     # was stepped right through and out of its far side)
-    keep = d[nw[:, 0], nw[:, 1], nw[:, 2]] < 0
+    keep = field[nw[:, 0], nw[:, 1], nw[:, 2]] < 0
     nc[keep] = nw[keep]
     vv = vid[nw[:, 0], nw[:, 1], nw[:, 2]]
     cx = vv // (gp[1] * gp[2])
@@ -639,7 +661,6 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin):
     paint = OWN | (kd << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
     cells = np.stack([idx[:, 0] - MARGIN, idx[:, 1] - MARGIN, idx[:, 2] - MARGIN, cx, cy, cz, shade[skin], ao[skin], paint], 1)
     # Each voxel's eight cells, how deep in the beast: 1 its hide, 2 the fat under it, 3 its flesh.
-    core = dd[MARGIN:MARGIN + gp[0] * RES, MARGIN:MARGIN + gp[1] * RES, MARGIN:MARGIN + gp[2] * RES]
     depth = np.where(core >= 0, 0, np.where(-core < 1.2 * h, 1, np.where(-core < 2.6 * h, 2, 3))).astype(np.int64)
     sub = np.zeros(tuple(gp), np.int64)
     for a in range(RES):
@@ -651,8 +672,11 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin):
     low = p["name"].lower()
     sw, sn, sv = smooth_skin(inside, idx, MARGIN, "trunk" if low == "beastbody" else ("head" if "head" in low else ""), dd, h)
     st = form_tones(dd, h, idx, ow, {pi} | set(kin.keys()), np.isin(kd, HIDE))
-    return {"cells": [int(x) for x in cells.reshape(-1)], "sub": [int(x) for x in sub.reshape(-1)], "sw": sw, "sn": sn, "sv": sv,
-            "st": base64.b64encode(st.tobytes()).decode("ascii")}
+    result = {"cells": [int(x) for x in cells.reshape(-1)], "sub": [int(x) for x in sub.reshape(-1)], "sw": sw, "sn": sn, "sv": sv,
+              "st": base64.b64encode(st.tobytes()).decode("ascii")}
+    if shell is not None:
+        result["contact"] = contact_mask(p, physical_skin, sub)
+    return result
 
 
 # The beasts' own paint (BeastStyle's rules, as the classic look reads its voxels).
@@ -779,10 +803,10 @@ def main(out_dir, only):
             fan = NECKS_SIDE_BY_SIDE.get(name)
             kin = {}
             if p.get("parent") in names:
-                kin[names.index(p["parent"])] = fan[0] if fan else JOINT_OVERLAP_UP_OF.get(name, JOINT_OVERLAP)
+                kin[names.index(p["parent"])] = fan[0] if fan else JOINT_OVERLAP
             for qi, q in enumerate(sp["parts"]):
                 if q.get("parent") == p["name"]:
-                    kin[qi] = fan[0] if fan else JOINT_OVERLAP_OF.get(name, JOINT_OVERLAP)
+                    kin[qi] = fan[0] if fan else JOINT_OVERLAP
             if fan:
                 for qi, q in enumerate(sp["parts"]):
                     if not q["name"].startswith("neck"):
@@ -793,7 +817,8 @@ def main(out_dir, only):
                         kin[qi] = fan[1]   # (a neck beside it, or one of its own necks)
                 if p["name"].startswith("neck") and p.get("parent") in names:
                     kin[names.index(p["parent"])] = fan[1]   # (the body its root is in)
-            r = part_cells(pi, p, g, d, col, kind, own, vid, kin)
+            shell = extra.get("shells", {}).get(p["name"])
+            r = part_cells(pi, p, g, d, col, kind, own, vid, kin, shell)
             if r is not None:
                 if p["name"] in extra.get("stiff", ()):
                     r["stiff"] = 1

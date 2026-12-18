@@ -164,8 +164,9 @@ static func _decode_beast(tpl: Dictionary, part: String) -> Dictionary:
 			# (And its shape drawn on its hide under it, a tone a fine voxel: form_tones there.)
 			if pd.get("st") is String:
 				out["st"] = Marshalls.base64_to_raw(pd.st)
-		# (What its sculpt says of how the part is drawn: its joints not as one skin, "stiff":
-		# Beast._bend_drawing.)
+		if pd.get("contact") is String:
+			out["contact"] = Marshalls.base64_to_raw(pd.contact)
+		# Rounded caps that rotate with their part skip the joint shader.
 		if pd.has("stiff"):
 			out["stiff"] = true
 	return out
@@ -1128,6 +1129,10 @@ static func _cache_mask(d: Dictionary, grid: Vector3i, dims: Vector3i, res: int)
 	d.fit_mask = _mask_for(d, grid, dims, res)
 
 static func _mask_for(d: Dictionary, g: Vector3i, dims: Vector3i, res: int) -> PackedByteArray:
+	# Separately closed limbs have additional hidden surfaces. Use the
+	# contact mask baked from the original continuous outer sculpt.
+	if d.has("contact") and g == dims * res and d.contact.size() == dims.x * dims.y * dims.z:
+		return d.contact.duplicate()
 	var mask := PackedByteArray()
 	mask.resize(dims.x * dims.y * dims.z)
 	var sub: PackedInt32Array = d.sub
