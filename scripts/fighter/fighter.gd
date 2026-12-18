@@ -7068,7 +7068,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	# changed nothing, where the step is not a plain one after all (a punch, a throw, a hand caught behind the back...), and the script's own drive
 	# goes on from here. With `keep_dt` given (control: the time since the arm was last kept out of his body) the core keeps it out as well, after the
 	# drive, and says so in _arm_kept.)
-	if Greedy.arm_drive_ok and not crawling and held_item == null and throw_anim == null and shove_t <= 0.0 \
+	if Greedy.arm_drive_ok and not crawling and held_item == null and throw_anim == null and shove_t <= 0.0 and not inp.has("clinchAt") \
 			and reach[side] == null and off_goal == null and grip_wait <= 0.0:
 		if w != null and not w.is_shield:
 			if (not two_handed or (side == two_side and Greedy.two_ok)) and _drive_blade_plain(side, inp, w, upper, fore, e_was, af, af_now, power, stam_f, blood_f, t_pos, t_rot, yaw_q, dt, keep_dt):
@@ -7209,6 +7209,15 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 	var reach_on: bool = w != null and not w.is_shield and absf(thr_used) < 0.05 and (power_now or swing_hold[side] > 0.0)
 	swing_reach[side] = move_toward(float(swing_reach[side]), 1.0 if reach_on else 0.0, (12.0 if reach_on else 2.5) * dt)
 	var target := hand_target_local(side, hp_used, thr_used)
+	# An armed giant braces low, then pushes through the opponent's
+	# upper body. The normal hand constraints and haft joint still apply.
+	if inp.get("clinchAt") is Vector3 and is_bot and giant_foe() and state == "stand":
+		if side == "R":
+			grab_bend = minf(0.56, grab_bend + dt * 1.6)
+			grab_low = true
+		target = inp.clinchAt
+		target.x = (-0.07 if side == "R" else 0.07) * S
+		target = shoulder[side] + PD.clamp_len(target - shoulder[side], arm_reach)
 	if throw_mark != null:
 		target = shoulder[side] + (throw_mark as Vector3)
 	# Whether its owner is swinging this empty hand himself (the mouse, a bot's aim): how fast he
