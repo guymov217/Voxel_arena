@@ -273,6 +273,8 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	fine.mi = mi
 	p.draw_with.append(mi)
 	p.fine = fine
+	if p.blood_dry < 1.0:
+		FineBody.blood_finish(p)
 	if skin != null:
 		mi.material_override = skin
 	_paint(p)
@@ -1095,9 +1097,6 @@ static func flesh_inside(p: VoxelPart, trunk: VoxelPart) -> int:
 		own[s] = col
 		mm.set_instance_color(s, col)
 		mm.set_instance_custom_data(s, FLESH_DATA)
-	var mi = fine.get("mi")
-	if not covered.is_empty() and mi != null and is_instance_valid(mi):
-		(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", FineBody.MAN_BARE_GLOW)
 	return covered.size()
 
 ## Flesh cut open, wet (a shade of its own by `seed`), and what it is for the shader.
@@ -1176,7 +1175,23 @@ static func colored(p: VoxelPart, indices: Array) -> void:
 		if not of.has(i):
 			continue
 		var marked: bool = base.has(i) and p.colors[i] != base[i] and not expr.has(i) and not talking.has(i)
+		var wet := FineBody.smear_wetness(base[i], p.colors[i]) if marked else 0.0
+		# Only touch custom data for a new or previously wet spot. Keep the covered
+		# neck cells (kind 9) and the face's own material and corner shading.
+		var previous := float(fine.stains.get(i, 0.0)) if fine.has("stains") else 0.0
+		var changed := not is_equal_approx(wet, previous)
+		if changed and wet > 0.0:
+			if not fine.has("stains"):
+				fine.stains = {}
+			fine.stains[i] = wet
+		elif changed:
+			fine.stains.erase(i)
 		for s in of[i]:
+			if changed:
+				var data := mm.get_instance_custom_data(s)
+				if data.r != FLESH_DATA.r and data.g <= 0.0:
+					data.g = -wet
+					mm.set_instance_custom_data(s, data)
 			var col: Color = p.colors[i] if marked else paint.get(s, own[s])
 			col.a = own[s].a   # (the way it faces: FineSmooth)
 			mm.set_instance_color(s, col)

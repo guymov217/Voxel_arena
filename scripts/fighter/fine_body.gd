@@ -33,19 +33,14 @@ const WET_BONE := 0.45
 ## Fresh blood on the skin: as glossy as there is blood on it.
 const WET_SMEAR := 0.6
 const BONE := Color(0.93, 0.89, 0.8)
-const BARE_GLOW := 0.5    # how much of its own colour a beast's bared flesh gives off in the shade of its wound (it was 0.22: the muscle, the bone and the organs of a deep cut were there, and dark in the shade
-                          # of its rim, a black cavity to the eye: user, the gorilla and the boar look hollow, not full of bone, muscle and organs)
-## A man's wound that bares this many voxels is a crater (an anvil's, a giant's blow), and what it bares gives off CRATER_GLOW of its own colour in the shade of it, as a beast's wound does all the
-## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
+## Weight of the small, material-specific shadow fill in voxel_body.gdshader.
+## The number of exposed cells is a proxy for how enclosed the wound is.
+const MAN_BARE_GLOW := 0.44
+const CRATER_GLOW := 0.62
 const CRATER_VOXELS := 150
-const CRATER_GLOW := 0.5
-## And every wound of a man, a stab or a cut too, gives off this much in the shade of it, as a beast's does (user, a gladiator stabbed in the nape: "he looks really hollow inside": the walls
-## of a stab's channel in the shade of his head were black).
-const MAN_BARE_GLOW := 0.7
-## A beast's wound that has grown to a crater (the anvil's, a blast's, a dozen heavy blows') gives off more than its small wounds do, as a man's does (user: the gorilla looks hollow after a hit in the
-## shoulder: the far wall of a deep cavity in the shade of its own rim was black).
+const BARE_GLOW := 0.5
 const CRATER_GLOW_BEAST := 0.8
-const CRATER_VOXELS_BEAST := 60   # (a beast's: a zweihander's three blows are that, and its cavity is as deep as a crater's)
+const CRATER_VOXELS_BEAST := 60
 ## Blood as the new look draws it, over the skin and in a cut: a brighter red than the body's own
 ## mark (VoxelPart.SMEAR), which the fine voxels' shading took down to a brown that read as shadow
 ## on the new men's muscles (user: the damage did not show on the new gladiators as it had).
@@ -477,6 +472,8 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	for i in bare:
 		_expose(p, i, false)
 	_wounds(p, bare, 0)
+	if not bare.is_empty() or p.blood_dry < 1.0:
+		blood_finish(p)
 	if p.dangle_mm != null:
 		dangle_on(p)
 		if p.dangle_mesh:
@@ -1761,9 +1758,7 @@ static func _custom(p: VoxelPart, s: int, j: int, g: Vector2) -> Color:
 	if g.x <= 0.0 and j >= 0:
 		var b0 = (p.fine.base as Dictionary).get(j)
 		if b0 != null and p.colors[j] != b0:
-			var t := _toward(b0, p.colors[j], VoxelPart.SMEAR)
-			if t > 0.12 and _near((b0 as Color).lerp(VoxelPart.SMEAR, t), p.colors[j]):
-				c.g = -WET_SMEAR * t
+			c.g = -smear_wetness(b0, p.colors[j])
 	# Skin darkened by a blow (a bruise, blood dried on it), not poisoned: how much darker than it was (custom .b below nought,
 	# `voxel_body.gdshader`'s BRUISE_GLOW): in the shade of his own shoulders a bruised back was drawn black, a square of it,
 	# and read as a hole into him (the owner's video, #129).
@@ -1772,6 +1767,13 @@ static func _custom(p: VoxelPart, s: int, j: int, g: Vector2) -> Color:
 		if b1 != null and p.colors[j] != b1:
 			c.b = -_darker(b1, p.colors[j])
 	return c
+
+## Shared by the fine face and skin. The native skin writer uses the same thresholds.
+static func smear_wetness(base: Color, current: Color) -> float:
+	var t := _toward(base, current, VoxelPart.SMEAR)
+	if t > 0.12 and _near(base.lerp(VoxelPart.SMEAR, t), current):
+		return WET_SMEAR * t
+	return 0.0
 
 ## How much darker `b` is than `a` (0..1), by their light.
 static func _darker(a: Color, b: Color) -> float:
@@ -1813,7 +1815,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			elif wounds.has(i):
 				_cover(p, i)
 		_wounds(p, bare, 0)
-		_crater_glow(p)
+		_wound_surface(p)
 		return
 	var of: Dictionary = fine.of
 	var mm: MultiMesh = fine.get("mm")
@@ -1843,7 +1845,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			_expose(p, i)
 		elif fine.wound.has(i):
 			_cover(p, i)
-	_crater_glow(p)
+	_wound_surface(p)
 
 ## A cell as a MultiMesh holds it (its place, its colour, its data: 20 numbers), onto `buf`.
 static func put_cell(buf: PackedFloat32Array, t: Transform3D, col: Color, cu: Color) -> void:
@@ -1933,16 +1935,27 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 			put_cell(buf, Transform3D(Basis.from_scale(Vector3(kk, 1.0, kk)), Vector3(at.x * kk, at.y, at.z * kk)), wound_color(p, i, k, cc), cu)
 	return {"buf": buf, "mesh": _box(fsz)} if not buf.is_empty() else {}
 
-## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow (a beast's always are, a little: BARE_GLOW; more in a crater).
-static func _crater_glow(p: VoxelPart) -> void:
+## Fade in the extra shadow fill instead of switching the whole wound at one voxel.
+static func wound_light(beast: bool, count: int) -> float:
+	var limit := CRATER_VOXELS_BEAST if beast else CRATER_VOXELS
+	return lerpf(BARE_GLOW if beast else MAN_BARE_GLOW, CRATER_GLOW_BEAST if beast else CRATER_GLOW, smoothstep(0.0, float(limit), float(count)))
+
+static func _wound_surface(p: VoxelPart) -> void:
 	var fine: Dictionary = p.fine
-	if (fine.wound as Dictionary).size() < (CRATER_VOXELS_BEAST if fine.get("beast", false) else CRATER_VOXELS):
+	var mi: GeometryInstance3D = fine.get("wmi")
+	if is_instance_valid(mi):
+		var fill := wound_light(fine.get("beast", false), (fine.wound as Dictionary).size())
+		mi.set_instance_shader_parameter("wound_surface", Vector2(fill, p.blood_dry))
+
+## One parameter per drawing. The same part can carry skin, jaw, bent limb and cut.
+static func blood_finish(p: VoxelPart) -> void:
+	if p.fine.is_empty():
 		return
-	var mi = fine.get("wmi")
-	if mi == null or not is_instance_valid(mi) or fine.get("crater") == mi:
-		return
-	fine.crater = mi   # (the wound's drawing it was set on: a drawing made anew is lit anew)
-	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW_BEAST if fine.get("beast", false) else CRATER_GLOW)
+	_wound_surface(p)
+	for key in ["mi", "jaw_mi", "far_mi"]:
+		var mi: GeometryInstance3D = p.fine.get(key)
+		if is_instance_valid(mi):
+			mi.set_instance_shader_parameter("wound_surface", Vector2(0.0, p.blood_dry))
 
 ## An alive voxel with a dead one of the part beside it (a face open on the wound).
 static func _open(p: VoxelPart, i: int) -> bool:
@@ -1981,22 +1994,21 @@ static func _wound_mm(p: VoxelPart) -> MultiMesh:
 	p.draw_with.append(mi)
 	mi.global_transform = p.global_transform
 	mi.transparency = p.see_through
-	# (A wound is never a black hole: the shader's bare_glow.)
-	mi.set_instance_shader_parameter("bare_glow", BARE_GLOW if fine.get("beast", false) else MAN_BARE_GLOW)
 	fine.wmm = wm
 	fine.wmi = mi
+	_wound_surface(p)
 	return wm
 
 ## A part wounded, or parted from the one it hung from (or that hung from it): its skin seen from
 ## inside it is drawn as the flesh (the shader's inner_flesh). Only then: a whole man's joints, as
 ## they bend, may show a sliver of the underside of his skin, which is skin.
-const INNER_FLESH := 0.7
+const INNER_FLESH := 0.48
 static func inner_flesh_on(p: VoxelPart) -> void:
 	if p.fine.is_empty() or p.fine.get("inner_on", false):
 		return
 	# (Not a beast's: its hide folds over at every hip, knee and shoulder as it rears and strikes, and once it had a wound anywhere the underside of those folds was drawn
 	# as flesh, red stripes in its pits that read as a body open under its skin: the owner, "the gorilla must not look hollow while it attacks". A beast's wound shows
-	# its flesh as its own cells, _expose, lit by bare_glow.)
+	# its flesh as its own cells, _expose, lit by wound_surface.)
 	if p.fine.get("beast", false):
 		return
 	p.fine.inner_on = true
@@ -2453,6 +2465,7 @@ static func dangle_on(p: VoxelPart) -> void:
 	p.add_child(mi)
 	fine.far_mm = far
 	fine.far_mi = mi
+	mi.set_instance_shader_parameter("wound_surface", Vector2(0.0, p.blood_dry))
 	if fine.get("inner_on", false):
 		mi.set_instance_shader_parameter("inner_flesh", INNER_FLESH)
 	fine.far_slot = fslot

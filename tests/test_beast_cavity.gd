@@ -1,10 +1,8 @@
 extends Node
-## A beast cut open is full of flesh (user, #443: the gorilla "is partly hollow, not full of bones, muscle and organs", the boar's flank "a red and black cavity"). The flesh was there: a cut into a gorilla's shoulder
-## bared muscle in fibres, ivory bone and organs, and 98% of what a cut bares is drawn; but in the shade of the cavity's own rim it gave off 0.22 of its own colour and read as black. It gives off 0.5 now (FineBody.
-## BARE_GLOW), and a wound that has bared 60 voxels, a dozen blows' or three of a zweihander's, is a deep cavity and gives off 0.8 (CRATER_VOXELS_BEAST, CRATER_GLOW_BEAST; seen with the sun off: the muscle, the bone and the
-## organs of the same cut at 0.22, 0.5 and 0.9). Measured here, what can be measured with no screen: each species' trunk cut five times on its flank, then the voxels of the trunk with a dead one beside them (open on the
-## wound) against those the look draws as bared. Not all of them are: the sculpt of a boar, a bear, an elephant (14 to 28% of their trunks, 35 to 48% of their heads) leaves out voxels of the hull that no skin is
-## drawn over, along the flank; a cut that bares them draws nothing there. Drawn as flesh they stood out of the hide as slabs (tried and taken back): their sculpts are for another day (README, "A beast cut open").
+## BARE_GLOW and CRATER_GLOW_BEAST weight the shader's fill for each material.
+## Measure coverage separately from lighting. After five blows to each flank,
+## count the exposed trunk voxels with visible cells. Some sculpts omit parts
+## of the collision hull that would protrude through the hide if drawn.
 
 var t
 
@@ -98,6 +96,6 @@ func test_the_flesh_a_cut_bares_in_a_beast_is_drawn() -> void:
 	t.check(tot_open > 600, "enough was cut to count (%d voxels bared in all)" % tot_open)
 
 func test_a_beasts_bared_flesh_shows_in_the_shade() -> void:
-	t.check(FineBody.BARE_GLOW >= 0.45, "what a beast's wound bares gives off at least 0.45 of its own colour in the shade of the wound (%.2f)" % FineBody.BARE_GLOW)
+	t.check(FineBody.BARE_GLOW >= 0.45, "a shallow beast wound has a shadow fill weight of at least 0.45 (%.2f)" % FineBody.BARE_GLOW)
 	t.check(FineBody.CRATER_GLOW_BEAST >= 0.75, "and a deep cavity at least 0.75 (%.2f)" % FineBody.CRATER_GLOW_BEAST)
 	t.check(FineBody.CRATER_VOXELS_BEAST <= 80, "a beast's wound is a deep cavity from 80 voxels bared at the most (%d)" % FineBody.CRATER_VOXELS_BEAST)

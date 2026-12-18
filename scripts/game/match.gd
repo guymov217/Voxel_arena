@@ -6995,6 +6995,8 @@ func guest_vox(m: Dictionary) -> void:
 				if ci is int or ci is float:
 					p.stone_chips.append(int(ci))   # (grit: it comes back with the flesh, here as on the host)
 		var pieces := p.remove_voxels(m.idx, false)
+		if not pieces.is_empty():
+			p.fresh_blood()   # Guests receive the cut without the host's local smear.
 		if m.get("lava", false) == true and _map_id == "lava_cave":
 			LavaImpact.finish(p, pieces)
 		# (A part left with almost nothing of its flesh loses its armour as it does on the host: Fighter.shed_armor.)

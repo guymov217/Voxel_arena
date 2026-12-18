@@ -316,6 +316,8 @@ static func _draw_mesh(kind: String) -> Mesh:
 		var vm := ShaderMaterial.new()
 		vm.shader = load("res://shaders/voxel_particle.gdshader")
 		vm.set_shader_parameter("emit", float(k.get("emit", 0.0)))
+		if kind in ["blood", "spurt", "stream", "drip"]:
+			vm.set_shader_parameter("blood_ramp", true)
 		vm.set_shader_parameter("roughness", 0.3 if kind in ["blood", "drip", "acid", "poison", "poisondrip"] else 0.6)
 		mesh.material = vm
 		_draw_meshes[kind] = mesh

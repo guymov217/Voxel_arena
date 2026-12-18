@@ -67,6 +67,8 @@ func snap_drawing() -> void:
 ## The drawing follows the body where the physics' interpolation has it this frame (see
 ## _build_mesh): the voxels, the skin and the jaw.
 func _process(_dt: float) -> void:
+	if blood_dry < 1.0:
+		dry_blood(_dt)
 	if mmi == null and skin == null and draw_with.is_empty():
 		return
 	# (A part of a man asleep, in the place it was drawn in: Fighter.draw_rest_ready. His trunk is drawn on, for his breath.)
@@ -2466,6 +2468,31 @@ var spurts: Array = []         # {node, lp, out}: arterial jets
 var spurt_kind := "spurt"      # what the wounds of this part pour (POURS): blood, Talos' ichor ("ichorspurt"), or the firebird's embers ("firespurt")
 ## What a wound pours, by `spurt_kind`: [the jet of a cut artery, the stream of a stump, the drip of a wound] (Fx.KINDS).
 const POURS := {"spurt": ["spurt", "stream", "drip"], "ichorspurt": ["ichorspurt", "ichor", "ichor"], "firespurt": ["emberstream", "fire", "ashspark"]}
+# One finish per body part, including any blood transferred from another fighter.
+# Advance on the draw clock so pause freezes the finish and a fallen body still dries.
+# The solver, saved voxel colours and native draw buffers never need rewriting for this.
+const BLOOD_DRY_TIME := 45.0
+const DRY_STEPS := 90
+var blood_dry := 1.0
+
+func fresh_blood() -> void:
+	if blood_dry == 0.0 or stone:
+		return
+	blood_dry = 0.0
+	FineBody.blood_finish(self)
+
+func dry_blood(dt: float) -> void:
+	if blood_dry >= 1.0 or dt <= 0.0:
+		return
+	if not severed and bleed + artery >= 0.05 and (fighter == null or (is_instance_valid(fighter) and fighter.alive)):
+		return
+	var previous := floori(blood_dry * DRY_STEPS + 0.000001)
+	blood_dry = minf(1.0, blood_dry + dt / BLOOD_DRY_TIME)
+	if is_equal_approx(blood_dry, 1.0):
+		blood_dry = 1.0
+	if floori(blood_dry * DRY_STEPS + 0.000001) != previous:
+		FineBody.blood_finish(self)
+
 var _blood_t := 0.0
 var _run_k := 0
 
@@ -2474,6 +2501,7 @@ var _run_k := 0
 func open_wound(lp: Vector3, out: Vector3, cut_artery: bool, rate := 6.0) -> void:
 	if severed:
 		return
+	fresh_blood()
 	var near := false
 	for r in runs:
 		if (r.lp as Vector3).distance_to(lp) < vf * part_scale * 3.0:
@@ -2569,6 +2597,8 @@ func wound(lp: Vector3, r: float, kind := "blood", swell := true) -> int:
 	# to refresh_colors: blood thrown at a man had every part it missed drawn anew, whole.)
 	if touched.is_empty():
 		return 0
+	if kind == "blood":
+		fresh_blood()
 	refresh_colors(touched)
 	# A bruise swells (only how the skin is drawn: FineBody.swell).
 	if kind == "bruise" and swell and fine.has("body") and not touched.is_empty():

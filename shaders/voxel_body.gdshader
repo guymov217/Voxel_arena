@@ -58,15 +58,16 @@ uniform float metal_rough : hint_range(0.0, 1.0) = 0.0;  // the least roughness 
 uniform float sky_hold : hint_range(0.0, 1.0) = 0.0;     // ARMOUR_LIGHT: how far a piece's top takes the light of what is round it as its sides do (see env_n)
 instance uniform float held_item = 0.0;   // a weapon (Weapon._build_mesh): its leather grip is stitched
 instance uniform float sweat = 0.0;       // the sheen of sweat on the skin, 0..1 (Physique.live)
-instance uniform float bare_glow = 0.0;   // a beast's wound (FineBody._wound_mm): what it bares shows as itself in the shade too
+// Shared slot (the 16 per-instance slots are full). x weights the fill inside a cut,
+// y is the drying of this part, from wet (0) to matte (1). Equipment keeps its own clock.
+instance uniform vec2 wound_surface = vec2(0.0);
 // A wounded part's skin seen from inside the body (FineBody.inner_flesh_on): a face of a cell that
 // looks into the body, away from the way the body faces there, is never seen on a whole man; seen
 // through a wound (up the neck under his head, under the skin of a beast that stands off its flesh)
 // it was the dark underside of his skin, and he read as hollow (the owner). It is drawn as the
 // flesh, lit in the shade as the wound is.
 instance uniform float inner_flesh = 0.0;
-const vec3 WOUND_RED_FLOOR = vec3(0.16, 0.012, 0.009);   // (linear: the least red a wound's flesh shows by in the shade, times bare_glow)
-const float BRUISE_GLOW = 0.7;   // how much of its own colour a bruise shows by in the deepest shade
+const float BRUISE_GLOW = 0.14;
 // A knee or an elbow under the smooth skin (Fighter._bend_drawing): the two parts that meet there
 // are drawn as one skin bent round the joint, not as two stiff pieces turned on one another. All
 // that is drawn with the part within bend_at.w of the joint along its length is turned about the
@@ -486,10 +487,40 @@ void fragment() {
 		hone *= (k == 3 || k == 4 || k == 7) ? 1.0 : 0.35;
 		c = mix(c, c * 1.22 + vec3(0.025), hone * 0.6);
 	}
-	if (inward > 0.5) {
-		// (Skin seen from inside him: the flesh, in its fibres. inner_flesh.)
-		c = to_linear(vec3(0.72, 0.08, 0.065)) * (0.85 + 0.3 * seed);
+	// GDScript and the native core both encode FineBody.WET in -status.x. Fat
+	// shares kind 9 with muscle but has its own wetness (0.70 vs 0.90).
+	// Work on the final material so the same palette also follows a detached piece.
+	bool inside = inward > 0.5;
+	// FineHead shares one drawing between the face and the muscle under its
+	// neck. Never give the face's blood stains the light of a cut edge.
+	float fill = inside || (k == 9 && inner_flesh > 0.0) ? inner_flesh : wound_surface.x;
+	float dry = wound_surface.y;
+	bool blood = status.x < 0.0 && held_item < 0.5;
+	bool fat = !inside && k == 9 && abs(status.x + 0.70) < 0.025;
+	bool bone = !inside && k == 6 && blood;
+	bool meat = inside || (blood && !fat && (k == 9 || (fill > 0.0 && -status.x > 0.8)));
+	if (inside) {
+		c = to_linear(vec3(0.55, 0.068, 0.077)) * (0.85 + 0.3 * seed);
 		k = 9;
+	} else if (blood) {
+		// Preserve the grain, fibre pattern, organ colours and the stain already
+		// mixed into each cell. In linear space these are albedo multipliers.
+		vec3 scale;
+		if (fat) {
+			scale = vec3(0.71, 0.61, 0.81);
+		} else if (bone) {
+			scale = vec3(0.84, 0.76, 0.74);
+		} else if (meat) {
+			scale = vec3(0.79, 0.90, 1.08);
+		} else {
+			// A cut lip is soaked. A streak on the skin tints only the stained fraction.
+			float amount = fill > 0.0 ? 1.0 : min(1.0, -status.x / 0.60);
+			scale = mix(vec3(1.0), mix(vec3(0.80, 0.78, 0.98), vec3(0.48, 0.57, 0.69), dry), amount);
+		}
+		if (fat || meat || bone) {
+			scale *= mix(vec3(1.0), vec3(0.86, 0.80, 0.79), dry);
+		}
+		c *= OUTPUT_IS_SRGB ? scale : scale * scale;
 	}
 	float dust = 0.0;
 	if (dust_at > 0.0 && (k == 0 || k == 8 || k == 10) && status.x == 0.0 && status.y == 0.0) {
@@ -512,18 +543,24 @@ void fragment() {
 	if (k == 12) {
 		EMISSION += c * (2.2 + 0.4 * sin(TIME * 2.0 + seed * 6.0));
 	}
-	if (bare_glow > 0.0 && (k == 9 || k == 6)) {
-		// The flesh and the bone a beast's wound bares are never a black hole: in the shade of the
-		// wound they still show as themselves, red or ivory (user: the boar looks hollow).
-		EMISSION += c * bare_glow * (k == 9 ? 1.0 : 0.55);
-		// (Flesh darkened by the blood and the bruise of a crushing blow still shows red in the shade, not a black pit: the owner's
-		// "looks hollow". At least this much of the flesh's own red.)
-		if (k == 9) {
-			EMISSION += max(vec3(0.0), WOUND_RED_FLOOR - c) * bare_glow;
+	// A dim bounce in the cut keeps its deep wall distinct from an empty hole.
+	// Never add the head's interior fill on top of the wound fill.
+	if (fill > 0.0 && (meat || fat || bone)) {
+		if (meat) {
+			vec3 floor_rgb = OUTPUT_IS_SRGB ? vec3(0.41, 0.052, 0.046) : vec3(0.175, 0.008, 0.009);
+			EMISSION += max(c, floor_rgb) * (fill * (OUTPUT_IS_SRGB ? 0.57 : 0.48));
+		} else {
+			// Compatibility applies this term in display space.
+			float bounce = OUTPUT_IS_SRGB ? (bone ? 0.37 : 0.43) : (bone ? 0.20 : 0.26);
+			EMISSION += c * (fill * bounce);
 		}
+	} else if (fill > 0.0 && blood && k == 0) {
+		// A narrow rim of torn skin along the cut, distinct from the dark core.
+		EMISSION += c * fill * (OUTPUT_IS_SRGB ? 0.21 : 0.11);
 	}
-	if (inward > 0.5) {
-		EMISSION += c * inner_flesh;
+	if (meat || fat) {
+		ROUGHNESS = 0.52 + 0.08 * seed;
+		SPECULAR = 0.29;
 	}
 	if (k == 0) {
 		// Skin: light through the thin edges, warm.
@@ -538,9 +575,13 @@ void fragment() {
 	ROUGHNESS = mix(ROUGHNESS, 0.88, dust);
 	if (status.x < 0.0) {
 		// Wet blood on it (Weapon.bloody: green below nought): glossy while it is fresh.
-		float wet = clamp(-status.x, 0.0, 1.0);
-		ROUGHNESS = mix(ROUGHNESS, 0.24, wet);
-		SPECULAR = mix(SPECULAR, 0.5, wet);
+		float wet = clamp(-status.x, 0.0, 1.0) * (blood ? 1.0 - dry : 1.0);
+		if (blood) {
+			// A dry stain should also hide the gloss of oiled or sweaty skin.
+			ROUGHNESS = mix(ROUGHNESS, 0.76, dry * min(1.0, -status.x / 0.60));
+		}
+		ROUGHNESS = mix(ROUGHNESS, blood ? (fat ? 0.43 : 0.32) : 0.24, wet);
+		SPECULAR = mix(SPECULAR, blood ? 0.35 : 0.5, wet);
 		METALLIC = mix(METALLIC, 0.0, wet * 0.85);
 	}
 	if (status.x > 0.0) {
@@ -549,11 +590,12 @@ void fragment() {
 		vec3 fire = mix(vec3(1.0, 0.22, 0.03), vec3(1.0, 0.62, 0.18), seed);
 		EMISSION += fire * status.x * f * 3.0;
 	}
-	if (status.y < 0.0 && k == 0) {
-		// Skin darkened by a blow (a bruise, blood dried on it: FineBody._custom, how much) shows as itself in the shade, a deep
-		// red-purple, as a wound's flesh does (bare_glow): in the shade of his own shoulders a bruised back was drawn black, and
-		// read as a hole into him (the owner's video, #129).
-		EMISSION += c * BRUISE_GLOW * clamp(-status.y * 2.0, 0.0, 1.0);
+	if (status.y < 0.0 && k == 0 && !blood) {
+		// A dark blood smear also satisfies the bruise test in FineBody._custom.
+		// Only a bruise gets this small plum-coloured bounce in shadow.
+		float bruise = clamp(-status.y * 2.0, 0.0, 1.0);
+		ALBEDO *= mix(vec3(1.0), vec3(0.85, 0.76, 0.92), bruise);
+		EMISSION += ALBEDO * BRUISE_GLOW * bruise;
 	}
 	if (status.y > 0.0) {
 		// Poisoned: a slow sickly green pulse, wet.
