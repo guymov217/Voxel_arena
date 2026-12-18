@@ -133,6 +133,15 @@ var dodge_t := 0.0
 var dodge_cool := 0.0
 var dodge := ""
 var jab_cd := 0.0
+# A man pressed in against a giant, under the swing of his weapon (the owner: "when the player clings to the giant it cannot hit him whatever
+# happens; it must know what to do when a player is too close for its weapon"): after CLINCH_REACT seconds of it, every CLINCH_EVERY seconds
+# (less at a higher skill) a shove that puts him down on the sand at his feet (Social.GIANT_CLINCH_*), and the weapon readied at once:
+# a man down at his feet is under his foot and his blade (the stamp and the downward blow, #137).
+const CLINCH_IN := 0.55
+const CLINCH_REACT := 0.5
+const CLINCH_EVERY := Vector2(1.6, 0.9)   # (at skill 0, at skill 1)
+var clinch_t := 0.0
+var clinch_cd := 0.0
 var aim_pick = null
 static var map_aware := true  # (the cover of a map and its chariot are gone round and kept out of: _round_the_cover)
 static var open_on := true    # (a man with armour on him is struck where it is gone: open_regions)
@@ -2000,6 +2009,24 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 				inp.tactical_hand = arm
 			return inp
 	grab_cool = maxf(0.0, grab_cool - dt)
+	# A man in against him, too near for his weapon: a knee or a shove, then the blade as he goes (CLINCH_*). Before all else a giant
+	# does: a blow being wound up over a man at his belly comes down behind him, and is let go of for this.
+	var clinging: bool = S >= GIANT_STAMP_S and not bool(c.mods.get("colossus", false)) and c.state == "stand" and c.holding == null and String(target.get("state")) == "stand" and dist < CLINCH_IN * S
+	clinch_t = clinch_t + dt if clinging else 0.0
+	clinch_cd = maxf(0.0, clinch_cd - dt)
+	if clinging and clinch_t > CLINCH_REACT and clinch_cd <= 0.0 and grab_reach <= 0.0 and cmove == "":
+		clinch_cd = lerpf(CLINCH_EVERY.x, CLINCH_EVERY.y, clampf(diff, 0.0, 1.0))
+		if boss_draw > 0.0:
+			boss_draw = 0.0
+			c.boss_warn("", 0.0)
+		state = "guard"
+		think = 0.0
+		recover_t = 0.0
+		inp.faceAt = tp
+		# (The shove: a knee from a giant that size goes over a man at his belly, and a shove's hands come down on him: Social.shove.)
+		inp.shove = true
+		inp.clinch = true
+		return inp
 	if boss_draw > 0.0:
 		return null
 	if boss_reaching and (c.holding != null or c.state != "stand" or grab_reach <= 0.0):

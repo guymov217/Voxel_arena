@@ -58,7 +58,7 @@ func test_training_stages_both_kinds_of_gladiator() -> void:
 
 func test_training_cancel_does_not_register_partial_beasts() -> void:
 	var m := _training("lion", 2)
-	await get_tree().process_frame
+	# (Closed before the first frame: Training's start is held while its partners are built, a whole lion in a frame.)
 	m.over = true
 	if not await _settle(m):
 		return
@@ -81,7 +81,7 @@ func test_headless_training_stays_immediate() -> void:
 func test_leave_training_while_a_monster_is_being_built() -> void:
 	var m := _training("dragon", 2)
 	await get_tree().process_frame
-	t.eq(m.coming, 2, "left before either monster arrived")
+	t.check(m.coming > 0, "left while the monsters were still being built (%d to come)" % m.coming)
 	m.let_go()
 	for i in 30:
 		await get_tree().process_frame

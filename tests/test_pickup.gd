@@ -348,13 +348,26 @@ func test_no_blade_holds_a_man_for_good() -> void:
 	m.entity_of(v).drive = func(_e): return q.pop_front() if not q.is_empty() else {}
 	await _steps(6)
 	t.check(w.stuck == null, "G: he tears it out of himself")
-	# And a giant's never stays in a man at all.
+	# And a giant's axe bites into a man too (the owner: the Minotaur's axe went through the player), but his arm tears it out again in
+	# a moment: never held there for good.
 	var giant = m.spawn_fighter({"kind": "bot", "name": "G", "loadout": {"main": "axe"}, "team": 1, "pos": Vector3(4, 0, -4), "yaw": 0.0, "mods": {"bodyScale": 2.0}})
 	await _steps(10)
 	var gw: Weapon = giant.f.weapons.R
 	t.check(float(giant.f.S) >= 1.5 and gw != null, "a giant with an axe (S %.1f)" % float(giant.f.S))
 	if gw:
-		t.eq(Combat.lodge_chance(gw, "edge", 80.0, 0.0, {"bone": true}), 0.0, "his axe never stays in a man")
+		t.check(Combat.lodge_chance(gw, "edge", 80.0, 0.0, {"bone": true}) > 0.0, "a hard blow of his axe can stay in a man")
+		t.eq(Combat.lodge_chance(gw, "point", 80.0, 1.0, {"bone": true}), 0.0, "his point never does")
+		await _steps(60)
+		_lodge(giant.f, v, 999.0)
+		await _steps(3)
+		t.check(gw.stuck != null, "his axe went in")
+		var gheld := 0
+		for i in 300:
+			await get_tree().physics_frame
+			if gw.stuck == null:
+				break
+			gheld += 1
+		t.check(gw.stuck == null and gheld <= int(Weapon.GIANT_LODGE_HOLD * 120.0) + 10, "and he tears it out within %.1f s (after %.2f s)" % [Weapon.GIANT_LODGE_HOLD, gheld / 120.0])
 	m.queue_free()
 
 func test_a_long_weapon_off_the_sand_is_taken_and_kept() -> void:

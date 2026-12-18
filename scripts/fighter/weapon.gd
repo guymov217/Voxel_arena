@@ -1684,6 +1684,7 @@ func _lodge_step() -> void:
 ## man it is in tears it out sooner the harder he pulls away from it (his walking off against the
 ## joint: the blade's own lag behind his trunk). Pinned to the end of it, he could not go anywhere.
 const LODGE_HOLD := 3.0
+const GIANT_LODGE_HOLD := 0.7   # a giant's blade: torn out of the man again this soon (his arm does not strain on it)
 func _lodge_hold(dt: float) -> void:
 	var c = stuck.char
 	stuck.age = float(stuck.get("age", 0.0)) + dt
@@ -1694,7 +1695,7 @@ func _lodge_hold(dt: float) -> void:
 			stuck.d0 = d
 		elif d > d0 + 0.12 * float(c.S):
 			stuck.age += dt * 2.0   # he is pulling himself off it
-	if stuck.age < LODGE_HOLD:
+	if stuck.age < (GIANT_LODGE_HOLD if holder != null and float(holder.get("S") if holder.get("S") != null else 1.0) >= 1.5 else LODGE_HOLD):
 		return
 	var at := stuck_point()
 	var part = stuck.part

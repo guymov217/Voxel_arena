@@ -1281,13 +1281,14 @@ func _blow(g: Dictionary) -> Dictionary:
 ## a trident: the weight out at the blade drives it in and wedges it), or a long heavy blade
 ## into bone now and then, the harder the blow the likelier; a sword's or a dagger's cut slides
 ## out of the wound it made.
+const GIANT_LODGE_K := 0.6   # the most often a giant's axe stays in the man it lands on hard (from J 30 to 90)
 static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Dictionary) -> float:
 	if float(w.design.get("sharpness", 0.0)) < 0.3 or w.design.get("chain") != null or w.is_shield or w.design.has("shoots"):
 		return 0.0
-	# Never a giant's: his blade in a man pinned the man where he stood, the giant's arm too strong
-	# ever to strain on it and so ever to wrench it out (user). His blows throw men about instead.
-	if w.holder and float(w.holder.S) >= 1.5:
-		return 0.0
+	# A giant's blade bites into a man too, and stays a moment (the owner: "the Minotaur's axe does not stick in the player, it goes
+	# through him"): his arm tears it out again after Weapon.GIANT_LODGE_HOLD, dragging the man with it (held for good, as it once
+	# was, it pinned the man where he stood). Only a blade with weight out at its head: a giant's axe or cleaver, not his spear.
+	var giant: bool = w.holder != null and float(w.holder.S) >= 1.5
 	var head: float = (w.center_of_mass - w.grip_main).length() / maxf(0.01, float(w.reach))
 	var heft := maxf(clampf((head - 0.5) / 0.15, 0.0, 1.0), 0.3 * clampf((w.mass - 2.5) / 2.0, 0.0, 1.0) * (1.0 if res.get("bone", false) else 0.0))
 	var k := 0.0
@@ -1297,6 +1298,10 @@ static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Diction
 		k = clampf((J - 30.0) / 40.0, 0.0, 0.4) * heft
 	if res.get("bone", false):
 		k *= 1.6
+	if giant:
+		if typ != "edge" or head < 0.55:
+			return 0.0
+		k = clampf((J - 30.0) / 60.0, 0.0, 1.0) * GIANT_LODGE_K
 	return minf(0.7 if LODGE_K <= 1.0 else 1.0, k * LODGE_K)
 
 static func _is_club(p) -> bool:

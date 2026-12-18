@@ -1051,7 +1051,10 @@ static func start_hold_expected(opts: Dictionary) -> bool:
 	return String(opts.get("role", "local")) == "host" and not bool(opts.get("headless", false)) and _has_screen() and Net.active() and not (opts.get("peers", []) as Array).is_empty()
 
 func _hold_wanted() -> bool:
-	return role == "host" and stage_start() and not _hold_used and (hold_always or (Net.active() and not Net.peers.is_empty()))
+	# (And Training on one's own: the partner is built before the clock starts, not on the sand in the first second of it while the player
+	# could already move, standing there for a second before he came on: the owner.)
+	var solo_training: bool = role == "local" and mode == "training"
+	return (role == "host" or solo_training) and stage_start() and not _hold_used and (hold_always or solo_training or (Net.active() and not Net.peers.is_empty()))
 
 func _begin_hold() -> void:
 	if hold:
@@ -2009,6 +2012,8 @@ func _spawn_training() -> void:
 			if w == "random":
 				w = ["gladius", "axe", "spear", "mace"][rng.randi_range(0, 3)]
 			spec = {"kind": "bot", "name": "Sparring partner", "loadout": {"main": "" if w == "fists" else w, "off": ""}, "team": ENEMY_TEAM, "pos": pos, "yaw": yaw, "diff": skill, "personality": "archer" if w == "bow" or w == "crossbow" else "standard"}
+		if spec.kind != "beast":
+			spec.mods = training_level_mods(spec.get("mods", {}), skill)
 		if staged:
 			if spec.kind == "bot":
 				_apply_spawn_decrees(spec)
@@ -2020,6 +2025,22 @@ func _spawn_training() -> void:
 			_training_ready(e, behaviour)
 	if not specs.is_empty():
 		bring_in(specs, _training_ready.bind(behaviour), true)
+
+## Training's four levels are felt in the body as well as in the head (the owner: "the difficulty levels in Training hardly matter, there is
+## no feeling of a difference"): a skill of 0.25 to 1 changed only how well the partner fights; now Easy's partner is also weaker, slower
+## and softer, Hard's and Extreme's stronger, quicker and harder to put down. (strength, speed, toughness) times his own, by level.
+const TRAINING_LEVEL := {0.25: Vector3(0.6, 0.85, 0.6), 0.5: Vector3(1.0, 1.0, 1.0), 0.75: Vector3(1.35, 1.1, 1.7), 1.0: Vector3(1.7, 1.2, 2.4)}
+static func training_level_mods(mods: Dictionary, skill: float) -> Dictionary:
+	var near := 0.5
+	for lv in TRAINING_LEVEL:
+		if absf(float(lv) - skill) < absf(near - skill):
+			near = float(lv)
+	var k: Vector3 = TRAINING_LEVEL[near]
+	var out := mods.duplicate()
+	out.strength = float(out.get("strength", 1.0)) * k.x
+	out.speed = float(out.get("speed", 1.0)) * k.y
+	out.toughness = float(out.get("toughness", 1.0)) * k.z
+	return out
 
 func _training_ready(e: Dictionary, behaviour: String) -> void:
 	if e.kind == "beast":

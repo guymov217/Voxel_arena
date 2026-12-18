@@ -717,6 +717,8 @@ func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
 
 ## Q: a two-handed shove at whoever stands in front. It moves a man back a step; one already
 ## off balance, winded or still getting up goes down.
+const GIANT_CLINCH_S := 1.5    # a shover this many times the man's size
+const GIANT_CLINCH_IN := 0.6   # and the man nearer than this (x the shover's size)
 func shove(e: Dictionary) -> bool:
 	var c: Fighter = e.f
 	if not c.alive or c.state != "stand" or not c.can_spare_shove_breath() or c.shove_cool > m.time:
@@ -760,7 +762,11 @@ func shove(e: Dictionary) -> bool:
 	var by_giant := t.giant_hit_from(c)
 	t.note_jolt(by_giant)
 	t.last_attacker = c
-	var goes_down: bool = t.state == "rising" or t.stagger > 0.75 or t.stamina < 20.0
+	# (A giant's shove at a man in against his belly, under his weapon, puts him on the sand at his feet, where his foot and his blade
+	# can reach him: the owner, "the giant cannot hit a player who clings to it". Bot.CLINCH_*.)
+	# (An armed giant's: a bare-handed one has his hands for a man that near, the crush, the grab and the slam.)
+	var clinched: bool = c.S >= GIANT_CLINCH_S * t.S and bd < GIANT_CLINCH_IN * c.S and (c.weapons.R != null or c.weapons.L != null) and not bool(c.mods.get("colossus", false))
+	var goes_down: bool = t.state == "rising" or t.stagger > 0.75 or t.stamina < 20.0 or clinched
 	if goes_down and t.state != "down" and ratio > 0.5:
 		if t.knock_down(1.1, false, by_giant) or not by_giant:
 			m.feed.emit(Loc.t("%s shoved %s to the sand") % [c.display_name, t.display_name])

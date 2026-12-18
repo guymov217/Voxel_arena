@@ -403,8 +403,8 @@ JOINT_OVERLAP = 3    # fine cells a part's skin reaches on past where its neighb
 NECKS_SIDE_BY_SIDE = {"hydra": (6, 10)}
 # A beast whose limbs fold far (the gorilla's elbows and knees, bent past a right angle as it walks on its knuckles and strikes): its skins reach further into each other at a joint,
 # or the outside of the bend opens a window the sand is seen through (the owner: "transparent spots at the knees").
-JOINT_OVERLAP_OF = {"gorilla": 8}
-JOINT_OVERLAP_UP_OF = {"gorilla": 5}   # (and the part that hangs there into the one it hangs from: further, its strands stood out of a bent elbow)
+JOINT_OVERLAP_OF = {}
+JOINT_OVERLAP_UP_OF = {}   # (and the part that hangs there into the one it hangs from: further, its strands stood out of a bent elbow)
 
 
 # What is left of a part's skin in pieces of its own, of fewer cells than this (26 neighbours), apart from the biggest, is not drawn (the strands the gorilla's hind legs' joint
