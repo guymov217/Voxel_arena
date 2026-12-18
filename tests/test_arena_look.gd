@@ -129,8 +129,16 @@ func test_circus_shares_detailed_spectators_without_sharing_animation_state() ->
 	var low := Arena.new()
 	add_child(low)
 	ArenaMap._circus_crowd(low, ArenaMap.half_of("hippodrome"))
-	t.eq(low.get_child_count(), 1, "the lightweight setting retains one batch")
-	t.check(low.crowd_far_mat == null and low.get_child(0).multimesh.mesh == Arena._box_mesh, "no fine geometry for low graphics")
+	t.eq(low.get_child_count(), 12, "one lightweight batch per bay")
+	t.check(low.crowd_far_mat == null, "no extra distance pass for low graphics")
+	var seats := 0
+	var low_seats := 0
+	for mi: MultiMeshInstance3D in near.values():
+		seats += mi.multimesh.instance_count
+	for mi: MultiMeshInstance3D in low.get_children():
+		t.check(mi.multimesh.mesh == Arena._box_mesh, "no fine geometry for low graphics")
+		low_seats += mi.multimesh.instance_count
+	t.eq(low_seats, seats, "every spectator drawn once on low graphics")
 	Physique.forced = old
 	for a in [court, other, low]:
 		a.queue_free()

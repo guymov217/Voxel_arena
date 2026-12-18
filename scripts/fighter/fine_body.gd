@@ -194,14 +194,20 @@ static func _layout_key(p, d: Dictionary, bn: String, species: String, painted: 
 ## Derive them from local content on both peers, without rolling a wave.
 static func wave_builds() -> Array:
 	var out := []
-	var sizes := [1.0]
+	var sizes := []
 	for id in ["brute", "executioner"]:
 		var size := float(Data.enemy_type(id).get("mods", {}).get("bodyScale", 1.0))
 		if not sizes.has(size):
 			sizes.append(size)
+	# All regular builds at normal scale. For unusually tall recruits, prime
+	# the common champion shape (Physique.build_of). Warming the full product
+	# of sizes and builds delayed every peer, even for a wave of just men.
+	# Any other combination still uses the identical staged layout builder.
+	for bn in BUILDS:
+		out.append({"bn": bn, "scale": 1.0})
 	for size in sizes:
-		for bn in BUILDS:
-			out.append({"bn": bn, "scale": size})
+		if size != 1.0:
+			out.append({"bn": "champion", "scale": size})
 	return out
 
 ## A worker sees only the undeformed lattice of a standard body, with the
@@ -232,6 +238,7 @@ static func _wave_parts(f: Fighter, bn: String, size: float) -> Array:
 
 static func _prepare_men(groups: Array) -> void:
 	var solids := {}
+	var surfaces := {}
 	for parts in groups:
 		for row in parts:
 			if not row.needed:
@@ -246,7 +253,7 @@ static func _prepare_men(groups: Array) -> void:
 					for i in lp.size():
 						lp[i] *= row.part_scale
 				row.lps = lp
-			row.layout = _layout_data(row, row.d, row.key, false, parts, solids)
+			row.layout = _layout_data(row, row.d, row.key, false, parts, solids, surfaces)
 
 ## Start while the room is loading. Only immutable drawings are shared.
 ## If the match closes, or a faster spawn has filled a slot, discard the spare.
@@ -1416,7 +1423,7 @@ static func _finish_layout(p: VoxelPart, key: String, layout: Dictionary) -> Dic
 
 ## p is a VoxelPart on the main thread, or a snapshot of its packed arrays
 ## for a staged beast or a preloaded man. Workers keep joint data private.
-static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := [], solids := {}) -> Dictionary:
+static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := [], solids := {}, surfaces := {}) -> Dictionary:
 	var g: Vector3i = p.grid
 	var sub: PackedInt32Array = d.sub
 	var res := 2
@@ -1538,7 +1545,6 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := []
 		if skinned and not (made[1] as PackedFloat32Array).is_empty():
 			corners = made[1]
 	elif smooth:
-		var at := _fine_at(cells)
 		# Under the smooth skin his body's lines are drawn on it (tools/gen_fine_body.py _details:
 		# [fine voxel, its shade] by turns), each fine voxel a tile a shade darker or lighter.
 		if skinned:
@@ -1553,18 +1559,34 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := []
 		var own := _smooth_solid(p, d, bn, vox, cache)
 		var sol := _smooth_joined(p, d, bn, vox, parts, cache)
 		var reach := FineSmooth.REACH_TRUNK if String(p.part_name) == "torso" else FineSmooth.REACH
-		var light := FineSmooth.blurred(sol, reach)
-		# (The part's own ends, under the parts beside it, by its own shape: FineSmooth.corners.)
-		var alone := is_same(own, sol)
-		var own_light := light if alone else FineSmooth.blurred(own, reach)
-		na = FineSmooth.ways(at, light, sol, own_light)
-		if skinned:
-			var shape := FineSmooth.blurred(sol, FineSmooth.GEO_REACH)
-			corners = FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light)
+		var id := bn + "|" + String(p.part_name)
+		var surface := _surface_data(cells, own, sol, reach, skinned, surfaces.get(id, {}))
+		if not parts.is_empty():
+			surfaces[id] = surface
+		na = surface.na
+		corners = surface.corners
 	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": null, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
 	if not corners.is_empty():
 		L.corners = corners
 	return L
+
+## Solids in a warm-up job come from a single lattice and sculpt per part.
+## The joint radius can round differently at a new scale. Compare the exact
+## cells added by joined(), including the order, before reusing its surface.
+## Only these two packed arrays reach a layout. Positions stay scale-specific.
+static func _surface_data(cells: PackedInt32Array, own: Dictionary, sol: Dictionary, reach: int, skinned: bool, prior: Dictionary) -> Dictionary:
+	if is_same(prior.get("own"), own) and prior.added == sol.get("added") and prior.skinned == skinned and prior.reach == reach:
+		return prior
+	var at := _fine_at(cells)
+	var light := FineSmooth.blurred(sol, reach)
+	var alone := is_same(own, sol)
+	var own_light := light if alone else FineSmooth.blurred(own, reach)
+	var na := FineSmooth.ways(at, light, sol, own_light)
+	var corners := PackedFloat32Array()
+	if skinned:
+		var shape := FineSmooth.blurred(sol, FineSmooth.GEO_REACH)
+		corners = FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light)
+	return {"own": own, "added": sol.get("added"), "skinned": skinned, "reach": reach, "na": na, "corners": corners}
 
 ## A beast's smooth skin (user: the gladiators' smooth skin on every monster and beast), which is
 ## worked out with its sculpt on the whole beast at rest (tools/gen_fine_beasts.py smooth_skin: a
@@ -1644,7 +1666,11 @@ static func _fine_at(cells: PackedInt32Array) -> PackedInt32Array:
 ## joined), each where it hangs at rest.
 static var _solids := {}
 static func _smooth_solid(p, d: Dictionary, bn: String, vox: float, cache: Dictionary) -> Dictionary:
-	var key := "%s|%s|%s" % [bn, p.part_name, snappedf(vox, 0.00001)]
+	# A wave snapshot always uses the same unscaled lattice for every size
+	# of a build. The worker discards this private cache once the job ends.
+	var key := "%s|%s" % [bn, p.part_name]
+	if not (p is Dictionary):
+		key += "|" + str(snappedf(vox, 0.00001))
 	if cache.has(key):
 		return cache[key]
 	var g: Vector3i = p.grid

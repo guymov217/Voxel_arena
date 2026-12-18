@@ -153,7 +153,7 @@ bool in_limb(vec3 p, vec4 a, vec4 b) {
 void vertex() {
 	box_pos = VERTEX;
 	dust_at = 0.0;
-	if (campaign_dust.w > 0.0) {
+	if (!IN_SHADOW_PASS && campaign_dust.w > 0.0) {
 		vec3 hw = abs(VERTEX);
 		float voxel = 2.0 * max(hw.x, max(hw.y, hw.z)) * length(MODEL_MATRIX[0].xyz);
 		float contact_dist = length(MODEL_MATRIX[3].xyz - campaign_dust.xyz);
@@ -164,13 +164,16 @@ void vertex() {
 	inward = 0.0;
 #ifdef ARMOUR_LIGHT
 	vec3 face_n = NORMAL;
-#endif
+#else
+	// FineArmor stores whole cubes, with normals in COLOR.a. The corners
+	// texture belongs to skin only. Keep the per-face shadow inset below.
 	if (smooth_geo > 0.0 && COLOR.a > 1.5) {
 		int ci = (VERTEX.x > 0.0 ? 1 : 0) + (VERTEX.y > 0.0 ? 2 : 0) + (VERTEX.z > 0.0 ? 4 : 0);
 		vec4 cd = texelFetch(smooth_tex, ivec2((INSTANCE_ID % 256) * 8 + ci, INSTANCE_ID / 256), 0);
 		VERTEX += cd.xyz * (abs(VERTEX.x) * 2.0 / 1.04) * smooth_geo;
 		way_code = cd.a;
 	}
+#endif
 	if ((smooth_shade > 0.0 || inner_flesh > 0.0) && way_code > 1.5) {
 		float code = floor(way_code - 2.0 + 0.5);
 		vec2 e = vec2(floor(code / 32.0), mod(code, 32.0)) / 31.0 * 2.0 - 1.0;
@@ -193,7 +196,17 @@ void vertex() {
 	}
 #ifdef ARMOUR_LIGHT
 	way_lit = (smooth_shade > 0.0 && way_code > 1.5) ? 1.0 : 0.0;
-#endif
+	// The shell builder supplies kind_data(kind, ao, 0). No weapon taper,
+	// spikes or skin bevel. All shadow cascades keep the same cube positions,
+	// normals, joint deformation and limb clipping, including distant armour.
+	taper_code = 0.0;
+	spike_code = 0.0;
+	kind_f = 0.0;
+	if (!IN_SHADOW_PASS) {
+		float kc = INSTANCE_CUSTOM.a > 0.5 ? floor(INSTANCE_CUSTOM.r * 16.0 + 0.5) : 8.0;
+		kind_f = force_kind >= 0 ? float(force_kind) : mod(kc, 16.0);
+	}
+#else
 	float kc = INSTANCE_CUSTOM.a > 0.5 ? floor(INSTANCE_CUSTOM.r * 16.0 + 0.5) : 8.0;
 	kind_f = force_kind >= 0 ? float(force_kind) : mod(kc, 16.0);
 	taper_code = INSTANCE_CUSTOM.a > 0.5 ? floor(kc / 16.0) : 0.0;
@@ -285,9 +298,10 @@ void vertex() {
 			NORMAL = normalize(NORMAL + corner * (s_base - s_tip) * slope);
 		}
 	}
-	seed = fract(sin(float(INSTANCE_ID) * 12.9898 + 4.1414) * 43758.5453);
-	status = INSTANCE_CUSTOM.a > 0.5 ? INSTANCE_CUSTOM.gb : vec2(0.0);
-	ao_code = INSTANCE_CUSTOM.a > 0.5 ? max(0.0, floor(INSTANCE_CUSTOM.a - 1.0 + 0.5)) : 0.0;
+#endif
+	seed = IN_SHADOW_PASS ? 0.0 : fract(sin(float(INSTANCE_ID) * 12.9898 + 4.1414) * 43758.5453);
+	status = !IN_SHADOW_PASS && INSTANCE_CUSTOM.a > 0.5 ? INSTANCE_CUSTOM.gb : vec2(0.0);
+	ao_code = !IN_SHADOW_PASS && INSTANCE_CUSTOM.a > 0.5 ? max(0.0, floor(INSTANCE_CUSTOM.a - 1.0 + 0.5)) : 0.0;
 	if (bend_at.w != 0.0) {
 		mat3 m3 = mat3(MODEL_MATRIX);
 		vec3 rel = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - bend_at.xyz;
@@ -348,7 +362,9 @@ void vertex() {
 		}
 	}
 #ifdef ARMOUR_LIGHT
-	{
+	if (IN_SHADOW_PASS) {
+		env_n = vec3(0.0);
+	} else {
 		vec3 nw = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		vec3 fw = normalize((MODEL_MATRIX * vec4(face_n, 0.0)).xyz);
 		// (Its level way: the shape's own, or as that runs out, the face's.)

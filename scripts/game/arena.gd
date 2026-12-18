@@ -1465,31 +1465,12 @@ func _build_crowd() -> void:
 const CROWD_NEAR := 26.0
 const CROWD_SECTORS := 16
 const CIRCUS_NEAR := 16.0
+const CROWD_CHEER_MARGIN := 2.0   # raised signs and outstretched arms move beyond the static mesh
 var crowd_far_mat: ShaderMaterial
 
-## Both venues share immutable geometry. Excitement belongs to each arena,
-## including when the menu and the game have separate arenas in memory.
-func _seat_crowd(items: Array, circus := false) -> void:
-	var fine := fine_crowd()
-	if _box_mesh == null:
-		_box_mesh = _spectator_mesh()
-	crowd_mat = ShaderMaterial.new()
-	crowd_mat.shader = preload("res://shaders/crowd.gdshader")
-	crowd_mat.set_shader_parameter("excitement", excitement)
-	crowd_mat.set_shader_parameter("fine", fine)
-	if not fine:
-		var low := _crowd_part(items, _box_mesh, Vector3.ZERO, 0.0, 0.0)
-		low.material_override = crowd_mat
-		if not circus:
-			low.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		return
-	if _fine_mesh == null:
-		_fine_mesh = _spectator_mesh_fine()
-	crowd_far_mat = crowd_mat.duplicate()
-	crowd_far_mat.set_shader_parameter("fine", false)
-	# The long stands have six bays per side. The shorter range here keeps
-	# the opposite side inexpensive even from the centre of the racetrack.
-	var radius := CIRCUS_NEAR if circus else CROWD_NEAR
+## Each camera and shadow pass can cull sections independently. The spectator's
+## clothes, skin and cheering phase travel with the seat in COLOR and INSTANCE_CUSTOM.
+static func _crowd_sections(items: Array, circus: bool) -> Array:
 	var groups := {}
 	for item in items:
 		var o: Vector3 = (item[0] as Transform3D).origin
@@ -1501,7 +1482,36 @@ func _seat_crowd(items: Array, circus := false) -> void:
 		if not groups.has(k):
 			groups[k] = []
 		groups[k].append(item)
-	for section: Array in groups.values():
+	return groups.values()
+
+## Both venues share immutable geometry. Excitement belongs to each arena,
+## including when the menu and the game have separate arenas in memory.
+func _seat_crowd(items: Array, circus := false) -> void:
+	var fine := fine_crowd()
+	if _box_mesh == null:
+		_box_mesh = _spectator_mesh()
+	crowd_mat = ShaderMaterial.new()
+	crowd_mat.shader = preload("res://shaders/crowd.gdshader")
+	crowd_mat.set_shader_parameter("excitement", excitement)
+	crowd_mat.set_shader_parameter("fine", fine)
+	if fine:
+		if _fine_mesh == null:
+			_fine_mesh = _spectator_mesh_fine()
+		crowd_far_mat = crowd_mat.duplicate()
+		crowd_far_mat.set_shader_parameter("fine", false)
+	# The long stands have six bays per side. The shorter range here keeps
+	# the opposite side inexpensive even from the centre of the racetrack.
+	var radius := CIRCUS_NEAR if circus else CROWD_NEAR
+	for section: Array in _crowd_sections(items, circus):
+		if not fine:
+			# Low has one mesh per section at every distance. Keep the original
+			# transforms and let the same mesh cast the bowl's shadows.
+			var low := _crowd_part(section, _box_mesh, Vector3.ZERO, 0.0, 0.0)
+			low.extra_cull_margin = CROWD_CHEER_MARGIN
+			low.material_override = crowd_mat
+			if not circus:
+				low.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			continue
 		var c := Vector3.ZERO
 		for item in section:
 			c += (item[0] as Transform3D).origin

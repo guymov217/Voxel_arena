@@ -144,7 +144,33 @@ static func build(f, p: VoxelPart, ad: Dictionary, staged := false) -> void:
 	mi.global_transform = p.global_transform
 	p.draw_with.append(mi)
 	ad["shell"] = {"key": key, "mi": mi, "mm": mm, "rel": L.rel, "of": of, "plate": L.plate, "now": now, "xk": L.xk, "cover": L.get("cover", {})}
+	# Only the shell needs the part's per-frame transform, bend and fade. The
+	# hidden tiles stay intact: clipping, fractures and damage read their data.
+	var slot := p.draw_with.find(node)
+	if slot >= 0 and is_instance_valid(p.fighter) and p.fighter is Fighter and not p.fighter is Beast:
+		ad.shell["draw_slot"] = slot
+		p.draw_with.remove_at(slot)
+		mi.global_transform = node.global_transform
+		_transfer_pose(p, node, mi)
 	(node as Node3D).visible = false
+
+## Switch the drawing in the joint's current pose. Keep the replacement in
+## Fighter._bend_set's list so even a bend ending next frame is cleared.
+static func _transfer_pose(p: VoxelPart, old: GeometryInstance3D, next: GeometryInstance3D) -> void:
+	if not is_instance_valid(p.fighter) or not p.fighter is Fighter:
+		return
+	var f := p.fighter as Fighter
+	for state in [[f._bent, &"bend_at", &"bend_turn"], [f._footed, &"foot_at", &"foot_turn"]]:
+		var held: Array = state[0].get(p, [])
+		var index := held.find(old)
+		if index < 0:
+			continue
+		held[index] = next
+		for key in [state[1], state[2]]:
+			var value = old.get_instance_shader_parameter(key)
+			if value != null:
+				next.set_instance_shader_parameter(key, value)
+			old.set_instance_shader_parameter(key, Vector4.ZERO)
 
 ## A piece's shell on a part as the part is drawn (its build, its size), the same for every man of
 ## it, worked out once: each plate's tile, which fine voxels of the ground round him are which
@@ -876,15 +902,29 @@ static func sync_all(p: VoxelPart, ad: Dictionary) -> void:
 ## The shell taken off (the piece's tiles drawn again).
 static func clear(ad: Dictionary) -> void:
 	var sh = ad.get("shell")
+	var node = ad.get("node")
 	if sh is Dictionary:
 		var mi = sh.get("mi")
+		if sh.has("draw_slot") and is_instance_valid(node):
+			var part := (node as Node).get_parent() as VoxelPart
+			if part != null:
+				if not part.draw_with.has(node):
+					part.draw_with.insert(mini(int(sh.draw_slot), part.draw_with.size()), node)
+				# The shell has the interpolated pose, including joint seating
+				# and breathing. Restore it before making the tiles visible.
+				if is_instance_valid(mi):
+					node.global_transform = mi.global_transform
+					_transfer_pose(part, mi, node)
+				else:
+					node.global_transform = part.global_transform
+				node.transparency = part.see_through
 		if mi != null and is_instance_valid(mi):
 			var p = mi.get_parent()
 			if p is VoxelPart:
 				(p as VoxelPart).draw_with.erase(mi)
+			mi.visible = false
 			mi.queue_free()
 		ad.erase("shell")
-	var node = ad.get("node")
 	if node != null and is_instance_valid(node):
 		(node as Node3D).visible = true
 

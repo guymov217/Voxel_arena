@@ -21,10 +21,13 @@ func test_prepared_wave_uses_the_same_geometry_and_damage_as_a_direct_spawn() ->
 	Physique.forced = "human"
 	var source := _actor("hero", 1.0)
 	var slots := FineBody.wave_builds()
+	t.eq(slots.size(), FineBody.BUILDS.size() + 2, "do not precompute the full matrix on room entry")
+	for build in FineBody.BUILDS:
+		t.check(slots.has({"bn":build,"scale":1.0}), "all ordinary builds prepared")
 	# Remove a voxel from the donor. New fighters still have all their voxels.
 	source.torso.remove_voxels([0], false)
 	for profile in [{"bn":"brute", "scale":1.15}, {"bn":"champion", "scale":1.25}]:
-		t.check(slots.has(profile), "the size and physique are prepared")
+		t.check(slots.has({"bn":"champion","scale":profile.scale}), "the common build is warmed at this size")
 		var direct := _actor(profile.bn, profile.scale)
 		var layouts := {}
 		for p: VoxelPart in direct.parts:
@@ -69,4 +72,30 @@ func test_cancelled_job_does_not_publish_and_other_looks_do_no_work() -> void:
 	Physique.forced = "strong"
 	t.eq(await FineBody.prewarm_wave(source, slots), 0, "alternate look skips the detailed drawings")
 	source.free()
+	Physique.forced = previous
+
+func test_room_prepares_before_the_clock_starts_without_reserving_enemies() -> void:
+	var previous := Physique.forced
+	Physique.forced = "human"
+	var m := Match.new()
+	add_child(m)
+	m.hold_always = true
+	m.stage_always = true
+	var players := []
+	for i in 7:
+		players.append({"id": 2+i, "name": "Guest%d" % i, "loadout": {"main":"gladius"}})
+	var start := []
+	m.released.connect(func(): start.append([m.tick, m.time, m.humans().size(), m.entities.size(), m.coming, m._wave_warmed, m._warming_wave]))
+	m.setup({"mode":"endless", "role":"host", "headless":true, "peers":players, "seed":9, "decrees":[], "hazards":[], "endless":{"seed":11}})
+	t.check(m.hold and Net.sim_held, "the room is still assembling")
+	while m.hold:
+		await get_tree().process_frame
+	t.eq(start, [[0, 0.0, 8, 8, 0, true, false]], "all players present on release with no early enemy")
+	t.eq(m.hold_stats.why, "everyone is in", "normal release, not the timeout")
+	t.check(not Net.sim_held and Physique.budget_us == 0, "normal simulation budget restored")
+	var state := m.rng.state
+	t.eq(await FineBody.prewarm_wave(m.me.f, FineBody.wave_builds()), 0, "the full batch is cached")
+	t.eq(m.rng.state, state, "preparing a body must not roll the next enemy")
+	m.queue_free()
+	await get_tree().physics_frame
 	Physique.forced = previous
