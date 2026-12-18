@@ -1190,7 +1190,7 @@ static func colored(p: VoxelPart, indices: Array) -> void:
 			if changed:
 				var data := mm.get_instance_custom_data(s)
 				if data.r != FLESH_DATA.r and data.g <= 0.0:
-					data.g = -wet
+					data.g = -wet if wet > 0.0 else 0.0
 					mm.set_instance_custom_data(s, data)
 			var col: Color = p.colors[i] if marked else paint.get(s, own[s])
 			col.a = own[s].a   # (the way it faces: FineSmooth)

@@ -1758,7 +1758,10 @@ static func _custom(p: VoxelPart, s: int, j: int, g: Vector2) -> Color:
 	if g.x <= 0.0 and j >= 0:
 		var b0 = (p.fine.base as Dictionary).get(j)
 		if b0 != null and p.colors[j] != b0:
-			c.g = -smear_wetness(b0, p.colors[j])
+			var wet := smear_wetness(b0, p.colors[j])
+			# Preserve the native buffer's positive zero on marks without blood.
+			if wet > 0.0:
+				c.g = -wet
 	# Skin darkened by a blow (a bruise, blood dried on it), not poisoned: how much darker than it was (custom .b below nought,
 	# `voxel_body.gdshader`'s BRUISE_GLOW): in the shade of his own shoulders a bruised back was drawn black, a square of it,
 	# and read as a hole into him (the owner's video, #129).

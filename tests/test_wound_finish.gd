@@ -104,5 +104,5 @@ func test_blood_particles_leave_other_ramps_alone() -> void:
 	for kind in ["blood", "drip", "spurt", "stream", "sparks", "ichorspurt", "acid"]:
 		var mesh := Fx._draw_mesh(kind) as BoxMesh
 		var material := mesh.material as ShaderMaterial
-		var is_blood := kind in ["blood", "drip", "spurt", "stream"]
+		var is_blood: bool = kind in ["blood", "drip", "spurt", "stream"]
 		t.eq(material.get_shader_parameter("blood_ramp") == true, is_blood, "%s uses the right colour space" % kind)
