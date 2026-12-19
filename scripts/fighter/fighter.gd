@@ -62,6 +62,8 @@ func blood_lost(bleed: float, dt: float) -> float:
 ## hurt and fall off their legs far too easily"; and he still bleeds to death as everyone can, test_bleed_out).
 const GIANT_BLEED_S := 1.2
 const GIANT_STAND_LEGS := 0.2
+const GIANT_LEG_S := 1.5          # how big a man is a giant, for the blows to his legs
+const GIANT_LEG_STAGGER := 0.25  # the share of a blow's stagger a giant takes from a blow to his leg
 const GIANT_STAND_BLOOD := 5.0
 ## How hard a cut artery bleeds (before BLEED_RATE): the throat's and the trunk's great vessels
 ## more than a limb's. At 6 for every one (and slow to close) a nick in a thigh bled a gladiator
@@ -10344,6 +10346,11 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		dmg = 0.0
 	elif evo_skills != null and stagger > keep_stagger:
 		stagger = keep_stagger + (stagger - keep_stagger) * evo_skills.brace_factor()
+	# A giant takes a blow to the leg on legs as thick as a man's trunk: it rocks him a little and it hurts the leg, it does not
+	# bowl him over (user: giants fell to every warhammer blow to the leg, to any hard blow there). What ends his standing there is
+	# the leg itself worked to nothing (can_stand), not one blow.
+	if not detached and S >= GIANT_LEG_S and not (self is Beast) and stagger > keep_stagger and (part.part_name.begins_with("thigh") or part.part_name.begins_with("shin")):
+		stagger = keep_stagger + (stagger - keep_stagger) * GIANT_LEG_STAGGER
 	# (What the same lunge has already done to this part is not done twice: Combat "prior".)
 	if not detached and float(hit.get("prior", 0.0)) > 0.0:
 		dmg = maxf(0.0, dmg - float(hit.prior))

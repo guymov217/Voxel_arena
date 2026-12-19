@@ -583,18 +583,6 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 		var dbl := _chip("×2", UIStyle.GOLD_LIGHT, Color(0.6, 0.12, 0.08))
 		dbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pay_row.add_child(dbl)
-	# Keep the diagram alongside the reward, clear of the fighters' feet.
-	if temple_card or ArenaMap.is_evolution(map_id):
-		const ArenaMiniature := preload("res://scripts/ui/arena_miniature.gd")
-		var spacer := Control.new()
-		spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pay_row.add_child(spacer)
-		var miniature := ArenaMiniature.new(map_id)
-		miniature.name = "ArenaMiniature"
-		miniature.custom_minimum_size = ArenaMiniature.SIZE
-		miniature.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pay_row.add_child(miniature)
 	var chips := HFlowContainer.new()
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chips.add_theme_constant_override("h_separation", 6)

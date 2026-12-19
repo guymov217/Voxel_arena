@@ -158,12 +158,11 @@ func test_a_broken_weapon_is_thrown_aside_and_he_fights_on() -> void:
 	m.queue_free()
 	await get_tree().physics_frame
 
-## A giant with nothing in his hands and nothing to pick up brings his fists down on a man a third
-## his size: he stoops to him and the fist lands on the man's head or body, and he stays on his
-## feet (thrown straight out from a giant's shoulder, the fist passed a metre over the man's head
-## and never landed: user, the giant whose hammer broke could not attack any more).
-func test_a_bare_handed_giant_brings_his_fists_down_on_a_man() -> void:
-	var m := _match({"mode": "training", "training": {"enemy": "foe:cyclops", "immortal": true, "respawn": false, "difficulty": 0.7}, "loadout": {"main": "gladius", "off": ""}})
+## One bout of it (`sd`: the match's seed and the global one, so what the tests before it drew does not decide it): [fists, how far he
+## stooped, whether he fell].
+func _bare_handed_bout(sd: int) -> Array:
+	seed(300 + sd)
+	var m := _match({"mode": "training", "training": {"enemy": "foe:cyclops", "immortal": true, "respawn": false, "difficulty": 0.7}, "loadout": {"main": "gladius", "off": ""}, "seed": sd})
 	var me: Fighter = m.me.f
 	m.me.drive = func(_e): return {"main": {"x": 0.1, "y": 0.2}, "off": {"x": -0.35, "y": 0.1}, "look": {"yaw": me.yaw, "pitch": 0.0}}
 	await _steps(60)
@@ -181,16 +180,32 @@ func test_a_bare_handed_giant_brings_his_fists_down_on_a_man() -> void:
 			fists.append(String(h.part.part_name) if h.get("part") else "?"))
 	var fell := false
 	var bent := 0.0
-	for i in 120 * 30:
+	# (A minute: between his fists he shoves, stamps, grabs and kicks too, and a fist that comes down lands about once in 20 to 30 s,
+	# so half a minute of one bout held two of them on only half the seeds, before the giants' legs changed and after.)
+	for i in 120 * 60:
 		await get_tree().physics_frame
 		fell = fell or g.state != "stand"
 		bent = maxf(bent, g.grab_bend)
 		if fists.size() >= 6:
 			break
-	# (the first six: how a bout begins is chance, and the first two alone have been both on an arm)
+	m.queue_free()
+	await get_tree().physics_frame
+	return [fists, bent, fell]
+
+## A giant with nothing in his hands and nothing to pick up brings his fists down on a man a third
+## his size: he stoops to him and the fist lands on the man's head or body, and he stays on his
+## feet (thrown straight out from a giant's shoulder, the fist passed a metre over the man's head
+## and never landed: user, the giant whose hammer broke could not attack any more).
+func test_a_bare_handed_giant_brings_his_fists_down_on_a_man() -> void:
+	var fists := []
+	var bent := 0.0
+	var fell := false
+	for sd in [1, 2]:
+		var r: Array = await _bare_handed_bout(sd)
+		fists.append_array(r[0])
+		bent = maxf(bent, r[1])
+		fell = fell or r[2]
 	t.check(fists.size() >= 2, "his fists land on the man (%s)" % str(fists))
 	t.check(fists.any(func(p): return p in ["head", "torso"]), "on his head or his body, not only his arms")
 	t.check(bent > 0.3, "stooping to him to do it (%.2f)" % bent)
 	t.check(not fell, "and he stays on his feet")
-	m.queue_free()
-	await get_tree().physics_frame

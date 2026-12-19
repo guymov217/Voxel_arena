@@ -49,6 +49,13 @@ static func stand(parent: Node3D, armour: Array, opts := {}) -> Fighter:
 		p.collision_layer = 0
 		p.collision_mask = 0
 		p.reset_physics_interpolation()
+	for side in f.weapons:
+		var w = f.weapons[side]
+		if w != null and is_instance_valid(w):
+			w.freeze = true
+			w.collision_layer = 0
+			w.collision_mask = 0
+			w.reset_physics_interpolation()
 	for p in f.parts:
 		if p.has_method("snap_drawing"):
 			p.snap_drawing()

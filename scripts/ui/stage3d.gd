@@ -144,7 +144,8 @@ func _fit_dist() -> float:
 
 func clear(keep: Node = null) -> void:
 	for c in pivot.get_children():
-		if c == keep:
+		# (A man's arms stand beside him, not in him: the blade arm the physician rivets on, kept with him.)
+		if c == keep or (keep != null and c is Weapon and (c as Weapon).holder == keep):
 			continue
 		pivot.remove_child(c)
 		if c.is_inside_tree():

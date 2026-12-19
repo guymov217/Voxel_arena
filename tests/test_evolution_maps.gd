@@ -81,7 +81,7 @@ func test_temple_fall_warns_then_replicates_its_exact_cover_state() -> void:
 	guest.queue_free()
 	await get_tree().process_frame
 
-func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
+func test_gate_names_an_evolved_arena_without_a_miniature() -> void:
 	var holder := Control.new()
 	add_child(holder)
 	holder.size = Vector2(1280, 800)
@@ -100,14 +100,7 @@ func test_gate_only_adds_a_miniature_to_an_evolved_arena_card() -> void:
 		t.eq(nameplate.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the banner leaves card interaction to its panel")
 		t.eq(title.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the arena title leaves card interaction to its panel")
 		t.check(not GateScreen.tags_of(offers[i], []).has(ArenaMap.name_of(offers[i].arena)), "the banner is the only map heading")
-		var thumbnail := (gate.cards[i].panel as Control).find_child("ArenaMiniature", true, false) as Control
-		if i != 0:
-			t.check(thumbnail != null and thumbnail.size == Vector2(116, 72), "the evolved card displays a small map next to the prize")
-			if thumbnail != null:
-				t.check(not portrait.get_global_rect().intersects(thumbnail.get_global_rect()), "map leaves the opponents fully visible")
-				t.eq(thumbnail.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the thumbnail does not intercept card interaction")
-		else:
-			t.eq(thumbnail, null, "the classic card keeps its portrait")
+		t.eq((gate.cards[i].panel as Control).find_child("ArenaMiniature", true, false), null, "no small map on the card (user: not needed)")
 	var classic := {"bout": 3, "kind": "ladder", "arena": "temple"}
 	var classic_gate := GateScreen.open(holder, [classic], 3, 1, {"previews": false})
 	t.eq(classic_gate.find_child("ArenaBanner", true, false), null, "Original cards have no dedicated map banner")
@@ -225,27 +218,16 @@ func test_original_temple_evolution_card_names_its_real_cover_hazards_and_art() 
 	add_child(holder)
 	var gate := GateScreen.open(holder, [offer], 21, 1, {"previews": false})
 	var card: Dictionary = gate.cards[0]
-	var thumbnail := (card.panel as Control).find_child("ArenaMiniature", true, false) as Control
+	t.eq((card.panel as Control).find_child("ArenaMiniature", true, false), null, "no small map on the card")
 	var title := (card.svc as Control).get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
 	t.eq(title.text, Loc.t("The Temple Court"), "an evolved original Temple card carries the classic title")
 	var description := (card.panel as Control).find_child("CourtDescription", true, false) as Label
 	var footing: float = ArenaMap.info("temple").mods.footing
 	t.eq(description.text, "%s · %s · %s ×%.2f" % [Loc.t("Floor traps"), Loc.t("Fire"), Loc.t("Footing"), footing],
 		"the compact localized rules identify classic traps, fire and marble footing")
-	var original := _arena("temple")
-	var obstacles := ArenaMap.obstacles_of(original)
-	var preview: Array = thumbnail.get("_cover")
-	t.eq(preview.size(), obstacles.size(), "the miniature contains all original Temple footprints")
-	t.eq(thumbnail.get("_limit"), ArenaMap.half_of("temple"), "the miniature uses the original court bounds")
-	for i in mini(preview.size(), obstacles.size()):
-		var shape := Rect2(obstacles[i].min, obstacles[i].max - obstacles[i].min)
-		t.check((preview[i].box as Rect2).is_equal_approx(shape), "original Temple cover footprint %d" % i)
-		t.eq(preview[i].get("soft", false), obstacles[i].get("soft", false), "the sacred fire pits are shown as hazards")
-	t.eq(preview.filter(func(p): return p.breakable).size(), ArenaMap.breakables_of(original).size(), "the miniature marks each original destructible prop")
 	t.eq(PortraitStage.for_offer(offer), "temple", "the Evolution card uses an original Temple backdrop")
 	t.eq(PortraitStage.for_offer({"arena": "temple"}), "", "a Classic Temple card keeps its old shared view")
 	t.eq(PortraitStage.for_offer({"arena": "ruined_temple", "evolution": true}), "ruined_temple", "legacy Ruined Temple cards retain their own backdrop")
-	original.queue_free()
 	holder.queue_free()
 	Loc.apply(locale)
 	await get_tree().process_frame

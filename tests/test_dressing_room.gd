@@ -47,3 +47,31 @@ func test_the_man_is_made_over_the_frames_and_the_last_asked_for_stands() -> voi
 	s.queue_free()
 	s.frame.queue_free()
 	await get_tree().process_frame
+
+## The physician's table with a blade arm fitted (user: the game fell over choosing a blade arm for a man whose left arm was cut off): the
+## blade is held beside the man under the stand, not in him, and the stand put him up by clearing all else under it, the blade with it,
+## and his drawing then reached for a freed blade. Kept with him now, and still held when he is dressed again.
+func test_a_blade_arm_on_the_stand_is_kept_with_the_man() -> void:
+	Fighter.process_in_headless = true
+	var s := ArmourStage.make("")
+	s.body = Body.sanitize({"prosthetics": {"forearmL": "blade"}})
+	add_child(s.frame)
+	add_child(s)
+	s.dress([])
+	t.check(await _until(func(): return s.man != null) >= 0, "he stands")
+	var w = s.man.weapons.L
+	t.check(w != null and is_instance_valid(w), "the blade arm is on him")
+	for i in 5:
+		await get_tree().process_frame
+	t.check(is_instance_valid(s.man.weapons.L) and s.man.weapons.L == w, "and stays on him after the stand has put him up, drawn every frame")
+	var old_id: int = s.man.get_instance_id()
+	s.dress(["helmet"])
+	t.check(await _until(func(): return not s._busy and is_instance_valid(s.man) and s.man.get_instance_id() != old_id) >= 0, "dressed again")
+	for i in 5:
+		await get_tree().process_frame
+	t.check(is_instance_valid(s.man.weapons.L), "the new man holds his own blade")
+	t.check(not is_instance_valid(w), "the old man's blade went with him")
+	Fighter.process_in_headless = false
+	s.frame.queue_free()
+	s.queue_free()
+	await get_tree().process_frame

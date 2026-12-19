@@ -11,6 +11,8 @@ func _steps(n: int) -> void:
 		await get_tree().physics_frame
 
 ## The giant `foe_name` takes the man standing before him and slams him (the bot's own hold, kept to the one move). Returns {slammed, alive, vit, lost, dead_at}.
+const SLAM_SETTLE := 0.6
+
 func _slam(foe_name: String, sd: int, face_on: bool) -> Dictionary:
 	Social.slam_face_on = face_on
 	seed(300 + sd)
@@ -36,9 +38,18 @@ func _slam(foe_name: String, sd: int, face_on: bool) -> Dictionary:
 			r.slammed = true)
 	b.grab_cool = 0.0
 	b.grab_reach = Bot.GRAB_REACH
+	var slam_at := -1
 	for i in 9 * 120:
 		await get_tree().physics_frame
-		if foe.holding != null:
+		# What the slam did, and only that: once its blows are in (SLAM_SETTLE after the man meets the sand) the giant is held
+		# where he is, so the blows he would go on to strike (a fist to the head, a kick, another grab) are not counted as
+		# the slam's. The man's own bleeding from it goes on to the end and is counted.
+		if r.slammed and slam_at < 0:
+			slam_at = i
+		if slam_at >= 0 and i == slam_at + int(SLAM_SETTLE * 120.0):
+			fe.erase("bot")
+			fe.drive = func(_e): return {}
+		if fe.has("bot") and foe.holding != null:
 			b.hold_move = "slam"
 		elif not r.slammed and b.grab_reach <= 0.0 and i % 120 == 0:
 			b.grab_cool = 0.0
