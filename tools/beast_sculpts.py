@@ -2593,6 +2593,18 @@ def gorilla(sp, g):
         S.add(cap(g, (0, float(hp[1]) - 0.2, float(hp[2]) - 0.5), (sx * 0.78 * sxw, top - 0.06, float(jL[2]) - 0.08), 0.34, 0.3), 0.25)   # the neck's muscle down to it
     S.add(ell(g, (0, top - 0.02, float(jL[2]) - 0.42), (0.62 * sxw, 0.34, 0.5)), 0.3)   # the hump behind the head
     trunk = np.array(S.d, copy=True)
+    # These surfaces separate when the ape lifts a man overhead. Keep the
+    # original union for colour and wound depth, and each rounded muscle
+    # separately so even the insides of the arms and the armpits have fur.
+    shells = {"beastBody": trunk}
+
+    def muscle(part, shape, blend, sub=None):
+        S.add(shape, blend, sub)
+        if part not in shells:
+            shells[part] = np.full(g.shape, INF, np.float32)
+        sl = sub.sl if sub is not None else np.s_[:]
+        shells[part][sl] = smin(shells[part][sl], shape, blend)
+
     # The arms: from the shoulders down past the elbows to the fists, the forearms as thick as the
     # upper arms; the hands knuckled under on the ground.
     for side in ("L", "R"):
@@ -2606,10 +2618,10 @@ def gorilla(sp, g):
         el2 = np.array([x * 1.05, float(el[1]), float(el[2]) + 0.05])
         wr = np.array([x * 1.02, ground + 0.3, float(el[2]) + 0.1])
         sh2 = sh2 + np.array([x * 0.1, 0.0, 0.0])
-        S.add(cap(g, sh2, el2, r * 1.0, r * 0.76), 0.2)
-        S.add(ell(g, (x * 1.08, (sh2[1] + el2[1]) * 0.5 + 0.05, el2[2] + 0.02), (r * 0.92, r * 1.35, r * 1.0)), 0.12)
-        S.add(cap(g, el2, wr, r * 0.86, r * 0.6), 0.12)
-        S.add(ell(g, (x * 1.06, el2[1] - 0.28, el2[2] - 0.01), (r * 0.95, r * 1.15, r * 0.95)), 0.1)
+        muscle(up_n, cap(g, sh2, el2, r * 1.0, r * 0.76), 0.2)
+        muscle(up_n, ell(g, (x * 1.08, (sh2[1] + el2[1]) * 0.5 + 0.05, el2[2] + 0.02), (r * 0.92, r * 1.35, r * 1.0)), 0.12)
+        muscle(lo_n, cap(g, el2, wr, r * 0.86, r * 0.6), 0.12)
+        muscle(lo_n, ell(g, (x * 1.06, el2[1] - 0.28, el2[2] - 0.01), (r * 0.95, r * 1.15, r * 0.95)), 0.1)
         fist_c = np.array([x * 1.02, ground + 0.15, wr[2] + 0.1])
         sub = _around(g, [fist_c - 0.35, fist_c + 0.35], 0.05)
         fist = ell(sub, fist_c, (r * 0.78, r * 0.48, r * 0.76))
@@ -2618,7 +2630,7 @@ def gorilla(sp, g):
             fist = smin(fist, ell(sub, kc, (r * 0.2, r * 0.2, r * 0.22)), 0.03)
         th = cap(sub, fist_c + np.array([-sx * r * 0.55, 0.04, r * 0.2]), fist_c + np.array([-sx * r * 0.62, -0.06, r * 0.5]), r * 0.17, r * 0.13)
         fist = smin(fist, th, 0.03)
-        S.add(fist, 0.1, sub)
+        muscle(lo_n, fist, 0.1, sub)
         S.mark("hand", fist, sub)
     # The legs: short, bowed, folded under the rump; broad flat feet.
     sole_low = np.zeros(g.shape, bool)
@@ -2630,9 +2642,9 @@ def gorilla(sp, g):
         x = float(hip[0])
         sx = 1.0 if x > 0 else -1.0
         r = float(K[up_n][2][0]) * 0.86
-        S.add(cap(g, hip + np.array([x * 0.1, 0.08, -0.05]), kn + np.array([x * 0.12, 0, 0]), r * 1.0, r * 0.74), 0.22)
-        S.add(ell(g, (hip + kn) * 0.5 + np.array([x * 0.1, 0.04, 0.0]), (r * 0.95, r * 0.8, r * 1.1)), 0.15)
-        S.add(cap(g, kn + np.array([x * 0.12, 0, 0]), an + np.array([x * 0.06, 0.12, 0.02]), r * 0.72, r * 0.5), 0.15)
+        muscle(up_n, cap(g, hip + np.array([x * 0.1, 0.08, -0.05]), kn + np.array([x * 0.12, 0, 0]), r * 1.0, r * 0.74), 0.22)
+        muscle(up_n, ell(g, (hip + kn) * 0.5 + np.array([x * 0.1, 0.04, 0.0]), (r * 0.95, r * 0.8, r * 1.1)), 0.15)
+        muscle(lo_n, cap(g, kn + np.array([x * 0.12, 0, 0]), an + np.array([x * 0.06, 0.12, 0.02]), r * 0.72, r * 0.5), 0.15)
         # The foot drawn in the shin's own frame, on the foot of its box (laid on the ground of the world at rest, where this shin lies tilted 58 degrees, it stood off the leg
         # as a leaf behind it when the ape stood up on its legs: the owner, the gorilla is hollow, from below above all).
         Rs, ps, hs = info[lo_n][0], info[lo_n][1], info[lo_n][2]
@@ -2647,12 +2659,16 @@ def gorilla(sp, g):
             ft = smin(ft, ell_o(sub, tc, Rs, (hs[0] * 0.18, hs[1] * 0.16, hs[2] * 0.21)), 0.03)
         bt = cap(sub, W(-sx * hs[0] * 0.5, -hs[1] * 0.78, hs[2] * 0.7), W(-sx * hs[0] * 0.66, -hs[1] * 0.8, hs[2] * 1.28), hs[0] * 0.21, hs[0] * 0.17)
         ft = smin(ft, bt, 0.04)
-        S.add(ft, 0.12, sub)
+        muscle(lo_n, ft, 0.12, sub)
         S.mark("sole", ft, sub)
         sole_low = sole_low | (((g.X - ps[0]) * Rs[0, 1] + (g.Y - ps[1]) * Rs[1, 1] + (g.Z - ps[2]) * Rs[2, 1]) < -hs[1] * 0.96)
     # The fur: in clumps over all of it (long on the arms and the back), not on the face.
     clump = vnoise(np.abs(g.X), g.Y, g.Z, 0.09, 17)
-    S.d = S.d - 0.022 * (clump - 0.45)
+    hair = 0.022 * (clump - 0.45)
+    S.d = S.d - hair
+    for field in shells.values():
+        field -= hair
+
     # The head: a silverback's, low between its shoulders. The crown peaked by the crest along the
     # skull; a shelf of brow straight across over small deep-set eyes; the face bare and black under
     # it, the nose broad and flat with flared nostrils, the muzzle thrust forward, the mouth shut in
@@ -2686,7 +2702,7 @@ def gorilla(sp, g):
         eyes.append(ec)
         hd = smin(hd, cap(sub, P(sx * 0.12, -0.06, 0.74), P(sx * 0.39, -0.04, 0.7), 0.034 * h, 0.03 * h), 0.02 * h)   # the lower lid
     hd = smin(hd, cap(sub, P(-0.27, -0.5, 0.96), P(0.27, -0.5, 0.96), 0.055 * h, 0.055 * h), 0.03 * h)   # the lips
-    S.add(hd, 0.22 * h, sub)
+    muscle("beastHead", hd, 0.22 * h, sub)
     d = S.d
     occ = d < 0
     thr_c = 0.4 * g.cell
@@ -2746,7 +2762,7 @@ def gorilla(sp, g):
         col[front & (r2 < 0.14)] = np.array([0.03, 0.02, 0.02])
         spark = front & (np.abs(g.X - (ec[0] + 0.04 * h * (1 if ec[0] > hp[0] else -1))) < 0.3 * g.cell) & (np.abs(g.Y - (ec[1] + 0.045 * h)) < 0.3 * g.cell)
         col[spark] = np.array([0.95, 0.92, 0.82])
-    return d, np.clip(col, 0, 1), kind
+    return d, np.clip(col, 0, 1), kind, {"shells": shells, "stiff": set(shells)}
 
 
 SCULPTS["gorilla"] = gorilla

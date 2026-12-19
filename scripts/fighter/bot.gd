@@ -133,15 +133,17 @@ var dodge_t := 0.0
 var dodge_cool := 0.0
 var dodge := ""
 var jab_cd := 0.0
-# A man pressed in against a giant, under the swing of his weapon (the owner: "when the player clings to the giant it cannot hit him whatever
-# happens; it must know what to do when a player is too close for its weapon"): after CLINCH_REACT seconds of it, every CLINCH_EVERY seconds
-# (less at a higher skill) a shove that puts him down on the sand at his feet (Social.GIANT_CLINCH_*), and the weapon readied at once:
-# a man down at his feet is under his foot and his blade (the stamp and the downward blow, #137).
-const CLINCH_IN := 0.55
-const CLINCH_REACT := 0.5
-const CLINCH_EVERY := Vector2(1.6, 0.9)   # (at skill 0, at skill 1)
-var clinch_t := 0.0
-var clinch_cd := 0.0
+# A short, committed counter under the arc of the weapon. Cooldown starts
+# on release, long enough for the victim to stand, turn and move away.
+const CLINCH_IN := 0.66
+const CLINCH_DRAW := 0.48
+const CLINCH_DRIVE := 0.22
+const CLINCH_COOL := 3.6
+var clinch_id := 0
+var clinch_dir := Vector3.ZERO
+var clinch_height := 0.0
+var clinch_follow := 0.0
+var clinch_stamped := false
 var aim_pick = null
 static var map_aware := true  # (the cover of a map and its chariot are gone round and kept out of: _round_the_cover)
 static var open_on := true    # (a man with armour on him is struck where it is gone: open_regions)
@@ -379,6 +381,7 @@ const GIANT_STAMP_RATE := 1.6  # how often (per second, a man under the foot) he
 const GIANT_SHOVE_IN := 0.55   # a man nearer a giant than this (x S), on his feet, is shoved off (he is under the swing)
 const GIANT_SHOVE_RATE := 0.6  # (per second; a giant big enough to pick a man up reaches for him as well, GRAB_CLOSE_RATE)
 const GRAB_CLOSE_RATE := 0.9
+const GIANT_GRAB_S := 1.8
 const RUN_DOWN_GAP := 1.0      # a man this far (x S) past a giant's blow, not coming in, is run down at a stride
 const GIANT_CLOSE_KICK_RATE := 0.8
 const GRAB_STOOP_IN := 0.6     # a man nearer than this (x S) is reached for down where he is (grabAt), not out at the giant's shoulder
@@ -627,7 +630,7 @@ func wariness() -> float:
 	var w := clampf((c.wound() - WARY_FROM) / 0.4, 0.0, 1.0)
 	return w * (WARY_BOSS if c.boss or c.S >= 1.5 else 1.0)
 
-func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
+func update(dt0: float, target: Fighter, world := {}) -> Dictionary:
 	if not world.has("tactics"):
 		return _fight_inputs(dt0, target, world)
 	if world.get("adjusts_injury", true):
@@ -648,13 +651,13 @@ func update(dt0: float, target: Node3D, world := {}) -> Dictionary:
 			inp.faceAt = from + toward.rotated(Vector3.UP, side * deg_to_rad(20.0))
 	return inp
 
-func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
+func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary:
 	# (A wound slows a man's thinking through wariness, below, not his whole clock: scaling dt by
 	# the wound slowed his very blows, and left a hurt giant swinging in slow motion.)
 	var dt := dt0
 	# Enraged (a giant hurt in the head): no pause between blows, short wind-ups, wild wide
 	# strokes one after another, the button always down, kicks and grabs far more often.
-	var rage: bool = bool(c.get("enraged"))
+	var rage := c.enraged
 	var wary: float = 0.0 if rage else wariness()
 	var inp := {"mx": 0.0, "mz": 0.0, "main": hand.duplicate(), "off": {"x": -0.35, "y": 0.15}, "thrust": 0.0, "power": false, "twist": 0.0}
 	_react_clock(dt0)
@@ -667,6 +670,8 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 	if boss:
 		# A staggered or distracted boss must wind up again on resuming.
 		if target == null or c.swarmed > 0.0 or c.bee_timer > 0.0 or c.state == "rising" or c.boss_open_t > 0.0:
+			clinch_follow = 0.0
+			clinch_stamped = false
 			if boss_draw > 0.0 or cmove != "" or boss_reaching or boss_shove_t > 0.0:
 				state = "guard"
 				boss_draw = 0.0
@@ -723,8 +728,10 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 	# His blade stuck in a man: he hauls on it, stepping back with the arm drawn in (the man comes
 	# with it until it tears out), and lets go of it if it will not come.
 	gave_up_t = maxf(0.0, gave_up_t - dt)
-	var ls: String = c.lodged_side() if c.has_method("lodged_side") else ""
+	var ls := c.lodged_side()
 	if ls != "":
+		if boss_shove_t > 0.0 or clinch_follow > 0.0:
+			_cancel_counter()
 		if boss_draw > 0.0:
 			boss_draw = 0.0
 			state = "guard"
@@ -788,9 +795,9 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 		style_w = w
 		style = style_of(w)
 		aim_bias = Vector2.ZERO
-	var tS: float = float(target.get("S")) if target.get("S") != null else 1.0
+	var tS := target.S
 	# (The other man down on the sand, alive: the blows are brought down on him, and the spear's point at a slant, from nearer than its length.)
-	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
+	var foe_down := target.state != "stand"
 	var reach := 0.55 * S + (w.reach if w else 0.25) * 0.85
 	# A map's chariot on its track (Hazards.chariot_flee): out of its way, across its line, running, looking where he goes.
 	if map_aware and c.state == "stand" and String(world.get("map", "")) != "":
@@ -810,7 +817,8 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 	# much momentum as the weapon can give): a man who presses in to a hand's breadth (the shield
 	# men, the berserker) struck with the inner half of his blade at a walk's speed, and two of
 	# them clinched like wrestlers. A short blade is fought close all the same.
-	var ideal_k := float(p.get("ideal", STYLES.get(style, STYLES.sword).ideal))
+	var weapon_style: Dictionary = STYLES.get(style, STYLES.sword)
+	var ideal_k := float(p.get("ideal", weapon_style.ideal))
 	if w != null and style != "short" and style != "fists":
 		ideal_k = maxf(ideal_k, SWEET_IDEAL)
 	var ideal := reach * ideal_k * (1.0 + 0.3 * wary)
@@ -881,9 +889,11 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 				inp.sprint = c.stamina > 30.0
 		# A short blade is fought inside the other man's reach, where a long one has no room to
 		# swing: past the end of his weapon in one rush, then kept there.
-		if STYLES.get(style, {}).get("close_in", false) and tw_reach(target) > reach * 1.2 and dist > reach * 0.8 and dist < tw_reach(target) + 1.6 and c.state == "stand":
-			inp.mz = 1.0
-			inp.sprint = skill > 0.3
+		if weapon_style.get("close_in", false) and dist > reach * 0.8 and c.state == "stand":
+			var foe_reach := tw_reach(target)
+			if foe_reach > reach * 1.2 and dist < foe_reach + 1.6:
+				inp.mz = 1.0
+				inp.sprint = skill > 0.3
 		if recover_t > 0.0:
 			recover_t -= dt
 			inp.mz = -0.6
@@ -895,7 +905,7 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 		# (Not a giant over a small man: where he stands is his blow's own length, `ideal` above.
 		# Kept out at a giant's reach, he backed away from a man lying six metres off, stepped in
 		# again, and stood there twenty seconds.)
-		var keep_out: float = float(STYLES.get(style, {}).get("keep_out", 0.0))
+		var keep_out: float = float(weapon_style.get("keep_out", 0.0))
 		if keep_out > 0.0 and not big and state != "attack" and dist < reach * keep_out and c.state == "stand":
 			inp.mz = -1.0
 			inp.mx = strafe * 0.3
@@ -930,25 +940,25 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 	if p.get("shield", false) or (c.weapons.L and c.weapons.L.is_shield):
 		inp.off = {"x": -0.28, "y": gy}
 	# A weapon flying at us: good bots dodge or parry.
-	var tw = target.weapons.get("R") if target.get("weapons") != null else null
+	var tw = target.weapons.get("R")
+	var tw_sp := 0.0
 	var incoming := 0.0
 	# (A giant does not shy from a small man's blade beyond that man's own reach, nor from one
 	# flailing on the sand: measured by his own reach, every wave of a downed man's sword five
 	# metres off sent him a step back, and he stood off him for twenty seconds.)
-	if tw and not (big and target.state != "stand"):
+	if tw:
 		var v: Vector3 = tw.linear_velocity
-		var d: Vector3 = me - tw.global_position
-		var sp := v.length()
-		var near_r: float = (tw.reach + 0.8 * tS) * 1.2 if big else reach * (1.1 + 0.4 * diff)
-		if sp > 4.5 - diff * 1.2 and d.length() < near_r and v.x * d.x + v.z * d.z > 0.0:
-			incoming = sp
-	if colossal:
-		incoming = 0.0   # (a colossus does not step aside from a man's blade, nor parry it with a bare hand)
+		tw_sp = v.length()
+		# Even a colossus tracks recovery, though he never parries or dodges.
+		if tw_sp > 4.5 - diff * 1.2 and not colossal and not (big and foe_down):
+			var d: Vector3 = me - tw.global_position
+			var near_r: float = (tw.reach + 0.8 * tS) * 1.2 if big else reach * (1.1 + 0.4 * diff)
+			if d.length() < near_r and v.x * d.x + v.z * d.z > 0.0:
+				incoming = tw_sp
 	dodge_t = maxf(0.0, dodge_t - dt)
 	dodge_cool = maxf(0.0, dodge_cool - dt)
 	# The other man's blow: how long it has been coming, and his weapon slowing after a stroke
 	# (he is open while he recovers it).
-	var tw_sp: float = tw.linear_velocity.length() if tw else 0.0
 	if foe_was > 6.0 and tw_sp < foe_was * 0.6:
 		foe_fast = 0.0   # (a stroke just spent)
 	else:
@@ -962,14 +972,12 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 	# Defence (user: fight like a real gladiator): seeing a blow come, a skilled man puts his shield
 	# in its way, meets it with his own blade or steps out of its reach; a poor one sees it late
 	# and seldom does anything about it. A master breaks off his own stroke to do it.
-	var see_t := see_time(skill, c.ringing())
-	var shield_w = c.weapons.L if c.weapons.L and c.weapons.L.is_shield and (not tactical or c.hand_works("L")) else null
-	if incoming > 0.0 and not threat_met and threat_t >= see_t and not rage and c.state == "stand" and dodge_cool <= 0.0 and (state != "attack" or (skill > 0.75 and key == 0 and not boss)):
+	if incoming > 0.0 and not threat_met and threat_t >= see_time(skill, c.ringing()) and not rage and c.state == "stand" and dodge_cool <= 0.0 and (state != "attack" or (skill > 0.75 and key == 0 and not boss)):
 		threat_met = true
 		if rng.randf() < (dodge_chance(skill, c.wound(), c.ringing()) + float(p.get("dodge", 0.0))) * (0.55 if tactical_fury_t > 0.0 else 1.0):
 			dodge_t = 0.45
 			dodge_cool = 0.5
-			if shield_w:
+			if c.weapons.L and c.weapons.L.is_shield and (not tactical or c.hand_works("L")):
 				dodge = "shield"
 			elif style == "spear" or style == "great" or rng.randf() < 0.35:
 				dodge = "back"
@@ -1092,7 +1100,7 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 			if big:
 				# A horizontal sweep goes over a prone target. Keep the
 				# usual tell, stamina cost and recovery of a downward strike.
-				if c.boss_key == "cyclops" and target.get("state") == "down" and w.crusher():
+				if target.get("state") == "down" and ((c.boss_key == "cyclops" and w.crusher()) or (clinch_id == target.get_instance_id() and c.time < boss_shove_after)):
 					giant_kind = "chop"
 					attack = GIANT.chop
 				else:
@@ -1374,11 +1382,12 @@ func _fight_inputs(dt0: float, target: Node3D, world: Dictionary) -> Dictionary:
 		_colossus(dt, target, tp, dist, inp)
 	_react(dt0, inp)
 	# A hand that does not work does not strike: a broken arm hanging was jabbed with all the same.
-	for sd in ["R", "L"]:
-		if not c.hand_works(sd):
-			inp.erase("jab" + sd)
+	if inp.has("jabR") and not c.hand_works("R"):
+		inp.erase("jabR")
+	if inp.has("jabL") and not c.hand_works("L"):
+		inp.erase("jabL")
 	if tactical:
-		if not c.hand_works("R") and not c.hand_works("L"):
+		if inp.has("shove") and not c.hand_works("R") and not c.hand_works("L"):
 			inp.erase("shove")
 		if coordinated:
 			_tactical_short_move(world, target, inp)
@@ -1718,7 +1727,7 @@ func _giant_weapon_state(target: Node3D, adjusts_injury: bool) -> void:
 	if boss_draw > 0.0 or boss_shove_t > 0.0 or cmove != "":
 		c.boss_warn("", 0.0)
 	boss_draw = 0.0
-	boss_shove_t = 0.0
+	_cancel_counter()
 	cmove = ""
 	cmove_side = "R"
 
@@ -1960,9 +1969,102 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 			else:
 				c.boss_open(1.1)
 
+func _cancel_counter() -> void:
+	if boss_shove_t > 0.0:
+		c.boss_warn("shove", 0.0)
+	boss_shove_t = 0.0
+	clinch_follow = 0.0
+	clinch_stamped = false
+	clinch_id = 0
+
+## Duck and drive the haft (or the free palm) at chest height. The final
+## drive is aimed along the announced line, so sidestepping still works.
+func _close_counter(dt: float, target: Node3D, dist: float, inp: Dictionary) -> bool:
+	var bare := bool(c.mods.get("colossus", false))
+	if giant_disarmed or (not c.weapons.R and not bare) or c.holding != null or c.state != "stand" or not (target is Fighter) or target is Beast or c.S < target.S * 1.5:
+		_cancel_counter()
+		return false
+	var tp: Vector3 = target.torso.global_position
+	var me := c.torso.global_position
+	if clinch_stamped:
+		# The stamp and the downward blow are alternatives. Let the
+		# boot land and the player start to rise before drawing again.
+		if c.kick_timer <= 0.0:
+			clinch_stamped = false
+			c.boss_open(0.85)
+		return true
+	if clinch_follow > 0.0:
+		clinch_follow = maxf(0.0, clinch_follow - dt)
+		if c.shove_t > 0.0:
+			inp.crouch = true
+			inp.faceAt = me + clinch_dir
+			# If the opponent is caught between the knees, pull the
+			# leading foot back to make room for a real planted stamp.
+			inp.mz = -1.0 if dist < 0.46 * c.S else 0.0
+			inp.clinchAt = Vector3(0.0, clinch_height - me.y, 0.69 * c.S)
+			return true
+		# A single stamp if the fallen opponent is actually underfoot.
+		# Otherwise leave room for the downward weapon strike.
+		if target.get_instance_id() == clinch_id and target.state == "down" and dist < 0.92 * c.S:
+			# Polyphemus can get a runner right between his knees. A
+			# planted foot cannot reach back there. Finish the backstep
+			# before lifting it, stopping short of normal stamp range.
+			if bare and dist < 0.26 * c.S and clinch_follow > 0.16:
+				inp.faceAt = me + clinch_dir
+				inp.mz = -1.0
+				return true
+			if c.kick_timer <= 0.0 and _can_plant_kick() and c.stomp_ready():
+				inp.kick = true
+				clinch_follow = 0.0
+				clinch_stamped = true
+			inp.faceAt = tp
+			inp.mz = 0.7 if dist > 0.58 * c.S else 0.0
+			return true
+		clinch_follow = 0.0
+	if boss_shove_t <= 0.0:
+		# Never cancel a released blow, a held weapon or a missed blow's
+		# opening. Prefer the counter while a high swing is still drawing.
+		if target.state != "stand" or dist >= (0.45 if bare else CLINCH_IN) * c.S or c.time < boss_shove_after or c.shove_cool > c.time or not c.can_spare_shove_breath() or target._recovering_from_fall():
+			return false
+		# A colossus cannot plant the announced stamp if the opponent
+		# has run between his feet. Convert the unlifted foot to a brace.
+		if bare and cmove == "stamp" and not cmove_fired and c.kick_timer <= 0.0 and dist < 0.26 * c.S and not c.stomp_ready():
+			cmove = ""
+			c.boss_warn("stamp", 0.0)
+		if (state == "attack" and (key != 0 or key_t > 0.78)) or grab_reach > 0.0 or cmove != "" or c.kick_timer > 0.0 or follow_t > 0.0:
+			return false
+		boss_draw = 0.0
+		state = "guard"
+		think = 0.0
+		recover_t = 0.0
+		boss_shove_t = CLINCH_DRAW
+		clinch_id = target.get_instance_id()
+		clinch_dir = Vector3(sin(c.yaw), 0.0, cos(c.yaw))
+		clinch_height = tp.y
+		c.boss_warn("shove", boss_shove_t)
+	if boss_shove_t > CLINCH_DRIVE and target.get_instance_id() == clinch_id:
+		if dist > 0.04 * c.S:
+			clinch_dir = Vector3(tp.x - me.x, 0, tp.z - me.z).normalized()
+		clinch_height = lerpf(tp.y, target.head.global_position.y, 0.68)
+	boss_shove_t = maxf(0.0, boss_shove_t - dt)
+	var drive := smoothstep(0.0, CLINCH_DRIVE, CLINCH_DRIVE - boss_shove_t)
+	inp.faceAt = me + clinch_dir
+	inp.crouch = true
+	inp.main = {"x": 0.4, "y": -0.5}
+	inp.off = {"x": -0.4, "y": -0.5}
+	inp.clinchAt = Vector3(0.0, clinch_height - me.y + (0.09 - 0.12 * drive) * c.S, lerpf(0.26, 0.70, drive) * c.S)
+	inp.mz = drive * 0.8 if drive > 0.0 else (-0.7 if dist < 0.4 * c.S else 0.0)
+	if boss_shove_t <= 0.0:
+		c.boss_warn("shove", 0.0)
+		boss_shove_after = c.time + CLINCH_COOL
+		clinch_follow = 0.65
+		inp.shove = true
+		inp.clinch = true
+	return true
+
 ## The moves that are not swings: going for a weapon lying about when empty-handed, and the
 ## big men's grab, hoist and hurl (or slam). Returns the whole input when it takes over.
-func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
+func _wrestle(dt: float, target: Fighter, world: Dictionary, inp: Dictionary):
 	var S := c.S
 	var me := c.torso.global_position
 	var tp: Vector3 = target.torso.global_position
@@ -2009,23 +2111,7 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 				inp.tactical_hand = arm
 			return inp
 	grab_cool = maxf(0.0, grab_cool - dt)
-	# A man in against him, too near for his weapon: a knee or a shove, then the blade as he goes (CLINCH_*). Before all else a giant
-	# does: a blow being wound up over a man at his belly comes down behind him, and is let go of for this.
-	var clinging: bool = S >= GIANT_STAMP_S and not bool(c.mods.get("colossus", false)) and c.state == "stand" and c.holding == null and String(target.get("state")) == "stand" and dist < CLINCH_IN * S
-	clinch_t = clinch_t + dt if clinging else 0.0
-	clinch_cd = maxf(0.0, clinch_cd - dt)
-	if clinging and clinch_t > CLINCH_REACT and clinch_cd <= 0.0 and grab_reach <= 0.0 and cmove == "":
-		clinch_cd = lerpf(CLINCH_EVERY.x, CLINCH_EVERY.y, clampf(diff, 0.0, 1.0))
-		if boss_draw > 0.0:
-			boss_draw = 0.0
-			c.boss_warn("", 0.0)
-		state = "guard"
-		think = 0.0
-		recover_t = 0.0
-		inp.faceAt = tp
-		# (The shove: a knee from a giant that size goes over a man at his belly, and a shove's hands come down on him: Social.shove.)
-		inp.shove = true
-		inp.clinch = true
+	if S >= GIANT_STAMP_S and _close_counter(dt, target, dist, inp):
 		return inp
 	if boss_draw > 0.0:
 		return null
@@ -2048,34 +2134,24 @@ func _wrestle(dt: float, target: Node3D, world: Dictionary, inp: Dictionary):
 	# Giants and trolls now and then grab the nearest fighter and hurl him across the arena;
 	# the weapon is the main threat, the grab the surprise (never before the first blows).
 	# Seldom: a grab is the surprise of the fight, not its pattern (user: it came too often).
-	var rage: bool = bool(c.get("enraged"))
+	if S < GIANT_GRAB_S and c.holding == null and grab_reach <= 0.0:
+		grab_reach = 0.0
+		return null
+	var rage := c.enraged
 	# A man down on the sand at his feet is there for the taking: he bends to pick him up more
 	# readily than he snatches at one on his feet (armed, less: he mostly brings the weapon down
 	# on him), and takes longer about the reach (bent over).
-	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
+	var foe_down := target.state != "stand"
 	var down_rate := GRAB_DOWN_RATE if not c.weapons.R and not c.weapons.L else GRAB_DOWN_RATE_ARMED
 	# A man in against him, under the swing of his weapon, is there for the taking too: he reaches for him (#137: a Cyclops swung
 	# over a man at his belly ten seconds and never touched him).
-	var in_close: bool = dist < GIANT_SHOVE_IN * S and String(target.get("state")) == "stand" and not bool(c.mods.get("colossus", false))
-	# Inside the swing, make space between blows. A committed stroke and a
-	# missed stroke's recovery both finish before this can start.
-	if c.boss_phase > 0 and S >= GIANT_STAMP_S and c.weapons.R and not giant_disarmed and c.holding == null and c.state == "stand" and state != "attack" and grab_reach <= 0.0:
-		if in_close and c.time >= boss_shove_after and c.can_spare_shove_breath():
-			boss_shove_t = 0.4
-			boss_shove_after = c.time + 3.5
-			c.boss_warn("shove", boss_shove_t)
-		if boss_shove_t > 0.0:
-			inp.main = {"x": 0.4, "y": 0.05, "tuck": 0.9}
-			inp.off = {"x": -0.4, "y": 0.05, "tuck": 0.9}
-			boss_shove_t -= dt
-			if boss_shove_t <= 0.0:
-				c.boss_warn("shove", 0.0)
-				inp.shove = true
-			return inp
-		if c.shove_t > 0.0:
-			return inp
-	if S >= 1.8 and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down or in_close) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (GRAB_CLOSE_RATE if in_close else (0.3 if bool(c.mods.get("colossus", false)) else 0.12)))) \
-			and _free_hand() != "" and (not tactical or (state != "attack" and _tactical_begin(world, target))):
+	var in_close: bool = dist < GIANT_SHOVE_IN * S and not foe_down and not bool(c.mods.get("colossus", false))
+	# A grab used to catch the same player midway through getting up
+	# after the shove and stamp, chaining a second fall before any input.
+	var after_shove := c.time < boss_shove_after and target.get_instance_id() == clinch_id
+	if S >= GIANT_GRAB_S and c.holding == null and dist < 0.8 * S + 0.7 and grab_cool <= 0.0 and (state != "attack" or rage or foe_down or in_close) and c.state == "stand" and cmove == "" and rng.randf() < dt * (0.5 if rage else (down_rate if foe_down else (GRAB_CLOSE_RATE if in_close else (0.3 if bool(c.mods.get("colossus", false)) else 0.12)))) \
+			and _free_hand() != "" and not (after_shove and (foe_down or target._recovering_from_fall())) \
+			and (not tactical or (state != "attack" and _tactical_begin(world, target))):
 		grab_cool = 4.0
 		grab_reach = GRAB_REACH * (GRAB_DOWN_REACH if foe_down else 1.0)
 		hold_t = 0.0

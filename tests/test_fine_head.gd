@@ -44,13 +44,30 @@ func test_the_new_look_draws_a_fine_head() -> void:
 			hid += 1
 	t.check(hid > 0 and hid < h.fx.size(), "the head's own shell is not drawn under it, the inside and the neck are (%d of %d hidden)" % [hid, h.fx.size()])
 	t.eq(h.fx.size(), h.shape_xf.size(), "every voxel of the head still there for every blow")
+	var limit := h.mm.visible_instance_count
+	if not t.check(limit > 0 and limit < h.mm.instance_count, "the masked tail is no longer submitted"):
+		return
+	t.eq(h.mm.instance_count, h.fx.size(), "the coarse head keeps all original slot IDs")
+	t.eq(hd[limit - 1], 0, "the last unmasked voxel still draws")
+	var hidden := true
+	for i in range(limit, h.mm.instance_count):
+		hidden = hidden and hd[i] == 1 and h.drawn_xf(i).basis == Basis.from_scale(Vector3.ZERO)
+	t.check(hidden, "only permanently collapsed coarse cells are omitted")
+	var tail := h.mm.instance_count - 1
+	h.remove_voxels([tail])
+	h.restore_voxels([tail])
+	t.eq(h.alive[tail], 1, "a voxel outside the draw range can still be restored")
+	t.eq(h.drawn_xf(tail).basis, Basis.from_scale(Vector3.ZERO), "the fine look still masks it after repair")
 	Physique.dress(f, "classic")
 	t.check(h.fine.is_empty(), "the classic blocks take it off")
 	t.eq(h.shape_xf.size(), 0, "and draw the head's own voxels as they were")
+	t.eq(h.mm.visible_instance_count, -1, "all original coarse slots draw again")
+	t.eq(h.drawn_xf(tail).basis, Basis(), "the restored voxel appears in the classic look")
 	Physique.dress(f, "strong")
 	t.check(h.fine.is_empty(), "the strong gladiators keep their own heads")
 	Physique.dress(f, "human")
 	t.check(not h.fine.is_empty(), "the new look puts it back")
+	t.eq(h.mm.visible_instance_count, limit, "the same range is masked when redressed")
 
 func test_his_choices_are_drawn_fine() -> void:
 	var w := _world()

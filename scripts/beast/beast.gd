@@ -872,10 +872,6 @@ var _leg_len := 0.0
 ## part. Its skin runs on out of the other's at any angle.
 const JOINT_OVER := 4.0    # fine voxels (of the part it hangs from) the two skins lie over each other: the sculpt's three, and one
 const JOINT_BAND := 5.0    # fine voxels (its own) the turn dies out over
-## A beast whose limbs fold far at the elbow and knee (the gorilla on its knuckles, rearing and slamming): its skin is turned with the joint over a longer
-## stretch of the limb, as a hide is, so the outside of a bend never opens on the sand and the inside never folds out in shards (the owner, "holes and
-## strange pieces"). (over, band) times the rest's.
-const JOINT_SPAN := {"gorilla": Vector2(2.0, 3.0)}
 var _jointed := {}
 
 func _bend_drawing(interp := true) -> void:
@@ -891,13 +887,10 @@ func _bend_drawing(interp := true) -> void:
 		var tp := par.draw_turn * (par.get_global_transform_interpolated() if interp else par.global_transform)
 		var tc := p.draw_turn * (p.get_global_transform_interpolated() if interp else p.global_transform)
 		_joint_set(p, joint_of(tp.basis, tc.basis, p.get_meta("rest_on"), tc * p.ca + p.draw_shift, tc.origin + p.draw_shift,
-				JOINT_OVER * _joint_span().x * par.vf * par.part_scale * 0.5, JOINT_BAND * _joint_span().y * p.vf * p.part_scale * 0.5))
+				JOINT_OVER * par.vf * par.part_scale * 0.5, JOINT_BAND * p.vf * p.part_scale * 0.5))
 
-func _joint_span() -> Vector2:
-	return JOINT_SPAN.get(species, Vector2.ONE)
-
-## A part whose joints are not drawn as one skin (its sculpt's word, FineBody.beast_data): a
-## scorpion's leg, hard shell in joints, each piece turning stiff on the next.
+## Separate surfaces already close around the joint. Bending the gorilla's
+## rounded limb ends again folds them inside out during the overhead swing.
 static func _stiff(p: VoxelPart) -> bool:
 	var d = p.fine.get("d")
 	return d is Dictionary and (d as Dictionary).get("stiff", false)

@@ -173,6 +173,10 @@ func test_the_loose_weapons_snapshot_is_cut_to_fit_the_line() -> void:
 
 ## What the room's cost does to the fight is said on the state line (to the host and, as the line goes to them, to every guest): foes kept outside the gate, and the world slowed with its speed.
 func test_the_state_line_says_when_foes_wait_and_when_the_game_runs_slow() -> void:
+	# The preceding fight can leave the live host meter over budget. Start this
+	# transition in the light state and restore the meter after the assertions.
+	var was_over: bool = Net.overloaded
+	Net.overloaded = false
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode": "endless", "role": "host", "headless": true, "seed": 3, "decrees": [], "hazards": [], "loadout": {"main": "gladius", "off": ""}, "endless": {"seed": 11}})
@@ -180,7 +184,6 @@ func test_the_state_line_says_when_foes_wait_and_when_the_game_runs_slow() -> vo
 	m.gate_held = 1
 	t.eq(m.load_note(), "a foe waits outside", "one foe held outside")
 	m.gate_held = 3
-	var was_over: bool = Net.overloaded
 	var was_rate: float = Net.step_rate
 	Net.overloaded = true
 	Net.step_rate = 70.0
@@ -203,6 +206,10 @@ func test_the_state_line_says_when_foes_wait_and_when_the_game_runs_slow() -> vo
 
 ## When the room turns heavy (or light again) what it was made of at that moment is written beside it in the performance record: who was alive, what was on its way or held, what lay about.
 func test_the_room_turning_heavy_is_written_with_what_it_was_made_of() -> void:
+	# The preceding fight can leave the live host meter over budget. Start this
+	# transition in the light state and restore the meter after the assertions.
+	var was_over: bool = Net.overloaded
+	Net.overloaded = false
 	FpsMeter.force_record = true
 	var path := FpsMeter.log_path()
 	if FileAccess.file_exists(path):
@@ -210,7 +217,6 @@ func test_the_room_turning_heavy_is_written_with_what_it_was_made_of() -> void:
 	var m := Match.new()
 	add_child(m)
 	m.setup({"mode": "endless", "role": "host", "headless": true, "seed": 3, "decrees": [], "hazards": [], "loadout": {"main": "gladius", "off": ""}, "endless": {"seed": 11}})
-	var was_over: bool = Net.overloaded
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)   # (the match's own start was written: not what is looked at here)
 	m._note_load()

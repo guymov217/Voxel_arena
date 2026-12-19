@@ -33,19 +33,14 @@ const WET_BONE := 0.45
 ## Fresh blood on the skin: as glossy as there is blood on it.
 const WET_SMEAR := 0.6
 const BONE := Color(0.93, 0.89, 0.8)
-const BARE_GLOW := 0.5    # how much of its own colour a beast's bared flesh gives off in the shade of its wound (it was 0.22: the muscle, the bone and the organs of a deep cut were there, and dark in the shade
-                          # of its rim, a black cavity to the eye: user, the gorilla and the boar look hollow, not full of bone, muscle and organs)
-## A man's wound that bares this many voxels is a crater (an anvil's, a giant's blow), and what it bares gives off CRATER_GLOW of its own colour in the shade of it, as a beast's wound does all the
-## time: the floor of a crater that faces away from the sun was a black hole to look into (user, the anvil: "he looks hollow inside"). Cuts and stabs, which bare a few dozen, are as they were.
+## Weight of the small, material-specific shadow fill in voxel_body.gdshader.
+## The number of exposed cells is a proxy for how enclosed the wound is.
+const MAN_BARE_GLOW := 0.44
+const CRATER_GLOW := 0.62
 const CRATER_VOXELS := 150
-const CRATER_GLOW := 0.5
-## And every wound of a man, a stab or a cut too, gives off this much in the shade of it, as a beast's does (user, a gladiator stabbed in the nape: "he looks really hollow inside": the walls
-## of a stab's channel in the shade of his head were black).
-const MAN_BARE_GLOW := 0.7
-## A beast's wound that has grown to a crater (the anvil's, a blast's, a dozen heavy blows') gives off more than its small wounds do, as a man's does (user: the gorilla looks hollow after a hit in the
-## shoulder: the far wall of a deep cavity in the shade of its own rim was black).
+const BARE_GLOW := 0.5
 const CRATER_GLOW_BEAST := 0.8
-const CRATER_VOXELS_BEAST := 60   # (a beast's: a zweihander's three blows are that, and its cavity is as deep as a crater's)
+const CRATER_VOXELS_BEAST := 60
 ## Blood as the new look draws it, over the skin and in a cut: a brighter red than the body's own
 ## mark (VoxelPart.SMEAR), which the fine voxels' shading took down to a brown that read as shadow
 ## on the new men's muscles (user: the damage did not show on the new gladiators as it had).
@@ -164,8 +159,9 @@ static func _decode_beast(tpl: Dictionary, part: String) -> Dictionary:
 			# (And its shape drawn on its hide under it, a tone a fine voxel: form_tones there.)
 			if pd.get("st") is String:
 				out["st"] = Marshalls.base64_to_raw(pd.st)
-		# (What its sculpt says of how the part is drawn: its joints not as one skin, "stiff":
-		# Beast._bend_drawing.)
+		if pd.get("contact") is String:
+			out["contact"] = Marshalls.base64_to_raw(pd.contact)
+		# Rounded caps that rotate with their part skip the joint shader.
 		if pd.has("stiff"):
 			out["stiff"] = true
 	return out
@@ -181,7 +177,7 @@ static func _beast_tint(bn: String) -> Color:
 
 ## The same cache key for staged and direct drawing. The Nemean variant keeps
 ## the lion's physical grid while drawing its own skin.
-static func _layout_key(p: VoxelPart, d: Dictionary, bn: String, species: String, painted: bool) -> String:
+static func _layout_key(p, d: Dictionary, bn: String, species: String, painted: bool) -> String:
 	var beast := bn.begins_with("beast:")
 	var smoothable := BUILDS.has(bn) or GIANTS.has(bn) or (beast and d.has("sw") and (d.sw as PackedByteArray).size() == (d.cells as PackedInt32Array).size() / CELL * 2)
 	var key := bn + "|" + String(p.part_name) + "|" + str(snappedf(p.vf * p.part_scale, 0.00001))
@@ -192,6 +188,104 @@ static func _layout_key(p: VoxelPart, d: Dictionary, bn: String, species: String
 	if d.has("art_variant") or painted:
 		key += "|art:" + species
 	return key
+
+## Ordinary wave fighters can be heroes, champions or brutes. The two
+## larger non-giant sizes come from the campaign's brute and executioner.
+## Derive them from local content on both peers, without rolling a wave.
+static func wave_builds() -> Array:
+	var out := []
+	var sizes := []
+	for id in ["brute", "executioner"]:
+		var size := float(Data.enemy_type(id).get("mods", {}).get("bodyScale", 1.0))
+		if not sizes.has(size):
+			sizes.append(size)
+	# All regular builds at normal scale. For unusually tall recruits, prime
+	# the common champion shape (Physique.build_of). Warming the full product
+	# of sizes and builds delayed every peer, even for a wave of just men.
+	# Any other combination still uses the identical staged layout builder.
+	for bn in BUILDS:
+		out.append({"bn": bn, "scale": 1.0})
+	for size in sizes:
+		if size != 1.0:
+			out.append({"bn": "champion", "scale": size})
+	return out
+
+## A worker sees only the undeformed lattice of a standard body, with the
+## requested scale and joint positions. cell_map includes even missing voxels.
+## Never transfer a player's colours, visible cells, damage or physics objects.
+static func _wave_parts(f: Fighter, bn: String, size: float) -> Array:
+	var parts := []
+	var by_name := {}
+	var missing := false
+	for p: VoxelPart in f.parts:
+		if p.part_name == "head":
+			continue
+		var d := part_data(bn, p.part_name)
+		if d.is_empty() or d.sub.size() != p.grid.x * p.grid.y * p.grid.z:
+			return []
+		var row := {"part_name":p.part_name, "grid":p.grid, "vf":p.vf, "part_scale":size,
+			"fx":p.fx, "fy":p.fy, "fz":p.fz, "kinds":p.kinds, "cellmap":p.cell_map(), "d":d,
+			"pa":p.pa * size, "ca":p.ca * size, "half_ext":Vector3(p.dims) * Data.body_voxel * size * 0.5 * 0.95,
+			"parent_part":by_name.get(p.def.get("parent"))}
+		row.key = _layout_key(row, d, bn, "", false)
+		row.needed = not _layouts.has(row.key)
+		if row.needed:
+			missing = true
+			row.lps = p.local_positions()
+		by_name[p.part_name] = row
+		parts.append(row)
+	return parts if missing else []
+
+static func _prepare_men(groups: Array) -> void:
+	var solids := {}
+	var surfaces := {}
+	for parts in groups:
+		for row in parts:
+			if not row.needed:
+				continue
+			if row.part_scale != 1.0:
+				var nc = Greedy.core()
+				var lp := PackedVector3Array()
+				if nc != null and nc.has_method("local_all"):
+					lp = nc.local_all(row.fx, row.fy, row.fz, row.grid, row.vf, row.part_scale)
+				if lp.size() != row.fx.size():
+					lp = row.lps.duplicate()
+					for i in lp.size():
+						lp[i] *= row.part_scale
+				row.lps = lp
+			row.layout = _layout_data(row, row.d, row.key, false, parts, solids, surfaces)
+
+## Start while the room is loading. Only immutable drawings are shared.
+## If the match closes, or a faster spawn has filled a slot, discard the spare.
+static func prewarm_wave(f: Fighter, builds: Array, keep_loading := Callable()) -> int:
+	if Physique.current() != "human" or not is_instance_valid(f) or not f.is_inside_tree() or f is Beast or f.parts.size() != Data.body_parts.size():
+		return 0
+	for p: VoxelPart in f.parts:
+		if p.part_scale != 1.0 or p.prosthetic != "" or p.missing:
+			return 0
+	var groups := []
+	var seen := []
+	for style in builds:
+		var bn := String(style.bn)
+		var size := float(style.scale)
+		if not BUILDS.has(bn) or not is_finite(size) or size <= 0.0 or seen.has(style):
+			continue
+		seen.append(style)
+		var rows := _wave_parts(f, bn, size)
+		if not rows.is_empty():
+			groups.append(rows)
+	if groups.is_empty():
+		return 0
+	await run_cpu(f.get_tree(), _prepare_men.bind(groups))
+	var count := 0
+	for parts in groups:
+		if not is_instance_valid(f) or not f.is_inside_tree() or f.is_queued_for_deletion() or (not keep_loading.is_null() and (not keep_loading.is_valid() or not keep_loading.call())):
+			break
+		for row in parts:
+			if row.needed and not _layouts.has(row.key):
+				_finish_layout(f.by_name[row.part_name], row.key, row.layout)
+				count += 1
+	return count
 
 ## The expensive first drawing of a species is pure geometry and paint except
 ## for the final shader upload. Send only immutable packed data to the worker.
@@ -303,13 +397,13 @@ static func _keep_in_memory(mm: MultiMesh) -> void:
 
 ## The map's factor at a point of the part's box (part-local): bilinear in the fine row (by its
 ## height) and the way round the part's line, as tools/gen_fine_body.py _k_at.
-static func k_at(p: VoxelPart, d: Dictionary, q: Vector3) -> float:
+static func k_at(p, d: Dictionary, q: Vector3) -> float:
 	if not d.has("k"):
 		return 1.0   # (a beast's: drawn where its voxels are)
 	var kt: PackedFloat32Array = d.k
 	var rows: int = d.rows
 	var na: int = d.na
-	var vox := p.vf * p.part_scale
+	var vox: float = p.vf * p.part_scale
 	var fsz := vox / float(int(template().get("res", 2)))
 	var ylo := -float(p.grid.y) * vox * 0.5 - float(int(template().get("margin", 10))) * fsz
 	var fr := clampf((q.y - ylo) / fsz - 0.5, 0.0, float(rows - 1))
@@ -326,7 +420,7 @@ static func k_at(p: VoxelPart, d: Dictionary, q: Vector3) -> float:
 	return k0 * (1.0 - wr) + k1 * wr
 
 ## Where a box `size` big at `q` of the part's box (part-local) is drawn on him.
-static func mapped(p: VoxelPart, d: Dictionary, q: Vector3, size := 1.0) -> Transform3D:
+static func mapped(p, d: Dictionary, q: Vector3, size := 1.0) -> Transform3D:
 	var k := k_at(p, d, q)
 	return Transform3D(Basis.from_scale(Vector3(k, 1.0, k) * size), Vector3(q.x * k, q.y, q.z * k))
 
@@ -476,6 +570,8 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	for i in bare:
 		_expose(p, i, false)
 	_wounds(p, bare, 0)
+	if not bare.is_empty() or p.blood_dry < 1.0:
+		blood_finish(p)
 	if p.dangle_mm != null:
 		dangle_on(p)
 		if p.dangle_mesh:
@@ -1128,6 +1224,10 @@ static func _cache_mask(d: Dictionary, grid: Vector3i, dims: Vector3i, res: int)
 	d.fit_mask = _mask_for(d, grid, dims, res)
 
 static func _mask_for(d: Dictionary, g: Vector3i, dims: Vector3i, res: int) -> PackedByteArray:
+	# Separately closed limbs have additional hidden surfaces. Use the
+	# contact mask baked from the original continuous outer sculpt.
+	if d.has("contact") and g == dims * res and d.contact.size() == dims.x * dims.y * dims.z:
+		return d.contact.duplicate()
 	var mask := PackedByteArray()
 	mask.resize(dims.x * dims.y * dims.z)
 	var sub: PackedInt32Array = d.sub
@@ -1322,8 +1422,8 @@ static func _finish_layout(p: VoxelPart, key: String, layout: Dictionary) -> Dic
 	return layout
 
 ## p is a VoxelPart on the main thread, or a snapshot of its packed arrays
-## for a staged beast. Only men's builds require the part-specific k_at map.
-static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictionary:
+## for a staged beast or a preloaded man. Workers keep joint data private.
+static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := [], solids := {}, surfaces := {}) -> Dictionary:
 	var g: Vector3i = p.grid
 	var sub: PackedInt32Array = d.sub
 	var res := 2
@@ -1430,7 +1530,6 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictiona
 	# joint taken to run on: an upper arm's and a thigh's low end, the trunk's (the hips), a
 	# forearm's, a shin's and a thigh's high one.
 	var na := PackedFloat32Array()
-	var skin: ShaderMaterial = null
 	var corners := PackedFloat32Array()
 	if smooth and beast:
 		var made := _beast_smooth(d, cells, n, skinned)
@@ -1446,7 +1545,6 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictiona
 		if skinned and not (made[1] as PackedFloat32Array).is_empty():
 			corners = made[1]
 	elif smooth:
-		var at := _fine_at(cells)
 		# Under the smooth skin his body's lines are drawn on it (tools/gen_fine_body.py _details:
 		# [fine voxel, its shade] by turns), each fine voxel a tile a shade darker or lighter.
 		if skinned:
@@ -1457,21 +1555,38 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool) -> Dictiona
 					var grain := 1.0 + (float(absi(hash(Vector3i(cells[s * CELL], cells[s * CELL + 1], cells[s * CELL + 2]))) % 1000) / 1000.0 - 0.5) * 0.05 * grain_k
 					shade[s] = maxf(0.3, 1.0 + (float(lines[li + 1]) / 200.0 - 1.0) * FineSmooth.LINES) * grain
 		var bn := key.get_slice("|", 0)
-		var own := _smooth_solid(p, d, bn, vox)
-		var sol := _smooth_joined(p, d, bn, vox)
+		var cache := _solids if parts.is_empty() else solids
+		var own := _smooth_solid(p, d, bn, vox, cache)
+		var sol := _smooth_joined(p, d, bn, vox, parts, cache)
 		var reach := FineSmooth.REACH_TRUNK if String(p.part_name) == "torso" else FineSmooth.REACH
-		var light := FineSmooth.blurred(sol, reach)
-		# (The part's own ends, under the parts beside it, by its own shape: FineSmooth.corners.)
-		var alone := is_same(own, sol)
-		var own_light := light if alone else FineSmooth.blurred(own, reach)
-		na = FineSmooth.ways(at, light, sol, own_light)
-		if skinned:
-			var shape := FineSmooth.blurred(sol, FineSmooth.GEO_REACH)
-			skin = FineSmooth.skin(FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light), FineHead.material())
-	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": skin, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
+		var id := bn + "|" + String(p.part_name)
+		var surface := _surface_data(cells, own, sol, reach, skinned, surfaces.get(id, {}))
+		if not parts.is_empty():
+			surfaces[id] = surface
+		na = surface.na
+		corners = surface.corners
+	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": null, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
 	if not corners.is_empty():
 		L.corners = corners
 	return L
+
+## Solids in a warm-up job come from a single lattice and sculpt per part.
+## The joint radius can round differently at a new scale. Compare the exact
+## cells added by joined(), including the order, before reusing its surface.
+## Only these two packed arrays reach a layout. Positions stay scale-specific.
+static func _surface_data(cells: PackedInt32Array, own: Dictionary, sol: Dictionary, reach: int, skinned: bool, prior: Dictionary) -> Dictionary:
+	if is_same(prior.get("own"), own) and prior.added == sol.get("added") and prior.skinned == skinned and prior.reach == reach:
+		return prior
+	var at := _fine_at(cells)
+	var light := FineSmooth.blurred(sol, reach)
+	var alone := is_same(own, sol)
+	var own_light := light if alone else FineSmooth.blurred(own, reach)
+	var na := FineSmooth.ways(at, light, sol, own_light)
+	var corners := PackedFloat32Array()
+	if skinned:
+		var shape := FineSmooth.blurred(sol, FineSmooth.GEO_REACH)
+		corners = FineSmooth.corners(at, sol, shape, light, own, shape if alone else FineSmooth.blurred(own, FineSmooth.GEO_REACH), own_light)
+	return {"own": own, "added": sol.get("added"), "skinned": skinned, "reach": reach, "na": na, "corners": corners}
 
 ## A beast's smooth skin (user: the gladiators' smooth skin on every monster and beast), which is
 ## worked out with its sculpt on the whole beast at rest (tools/gen_fine_beasts.py smooth_skin: a
@@ -1550,11 +1665,15 @@ static func _fine_at(cells: PackedInt32Array) -> PackedInt32Array:
 ## beside it, by the joint (its thighs' tops under the trunk, the trunk over a thigh: FineSmooth.
 ## joined), each where it hangs at rest.
 static var _solids := {}
-static func _smooth_solid(p: VoxelPart, d: Dictionary, bn: String, vox: float) -> Dictionary:
-	var key := "%s|%s|%s" % [bn, p.part_name, snappedf(vox, 0.00001)]
-	if _solids.has(key):
-		return _solids[key]
-	var g := p.grid
+static func _smooth_solid(p, d: Dictionary, bn: String, vox: float, cache: Dictionary) -> Dictionary:
+	# A wave snapshot always uses the same unscaled lattice for every size
+	# of a build. The worker discards this private cache once the job ends.
+	var key := "%s|%s" % [bn, p.part_name]
+	if not (p is Dictionary):
+		key += "|" + str(snappedf(vox, 0.00001))
+	if cache.has(key):
+		return cache[key]
+	var g: Vector3i = p.grid
 	var sub: PackedInt32Array = d.sub
 	var inner := PackedInt32Array()
 	for i in p.fx.size():
@@ -1564,35 +1683,35 @@ static func _smooth_solid(p: VoxelPart, d: Dictionary, bn: String, vox: float) -
 			inner.append(p.fz[i])
 	var pn := String(p.part_name)
 	var sol := FineSmooth.solid(_fine_at(d.cells), inner, 2, pn.begins_with("upperArm") or pn.begins_with("thigh") or pn == "torso", pn.begins_with("forearm") or pn.begins_with("shin") or pn.begins_with("thigh"))
-	_solids[key] = sol
+	cache[key] = sol
 	return sol
 
-static func _smooth_joined(p: VoxelPart, d: Dictionary, bn: String, vox: float) -> Dictionary:
-	var own := _smooth_solid(p, d, bn, vox)
-	var f = p.fighter
-	if f == null or not ("parts" in f):
+static func _smooth_joined(p, d: Dictionary, bn: String, vox: float, parts: Array, cache: Dictionary) -> Dictionary:
+	var own := _smooth_solid(p, d, bn, vox, cache)
+	var prepared := not parts.is_empty()
+	if not prepared and (p.fighter == null or not ("parts" in p.fighter)):
 		return own
 	var fsz := vox / 2.0
 	var lo_p := -Vector3(p.grid) * vox * 0.5
 	var beside := []
-	for q: VoxelPart in f.parts:
-		if q == p or String(q.part_name) == "head":
+	for q in (parts if prepared else p.fighter.parts):
+		if is_same(q, p) or String(q.part_name) == "head":
 			continue
-		var child := q.parent_part == p
-		if not child and p.parent_part != q:
+		var child := is_same(q.parent_part, p)
+		if not child and not is_same(p.parent_part, q):
 			continue
 		if not is_equal_approx(q.vf * q.part_scale, vox):
 			continue
-		var qd := part_data(bn, String(q.part_name))
+		var qd: Dictionary = q.d if prepared else part_data(bn, String(q.part_name))
 		if qd.is_empty() or (qd.sub as PackedInt32Array).size() != q.grid.x * q.grid.y * q.grid.z:
 			continue
 		# (Where the other's own frame lies in this part's, at rest: its joint's two points one.)
 		var off: Vector3 = (q.pa - q.ca) if child else (p.ca - p.pa)
 		var joint: Vector3 = q.pa if child else p.ca
 		var sh: Vector3 = (-Vector3(q.grid) * vox * 0.5 + off - lo_p) / fsz
-		var limb: VoxelPart = q if child else p
+		var limb = q if child else p
 		var r := maxf(limb.half_ext.x, limb.half_ext.z) / fsz * 1.3 + 3.0
-		beside.append([_smooth_solid(q, qd, bn, vox), Vector3i(roundi(sh.x), roundi(sh.y), roundi(sh.z)), (joint - lo_p) / fsz, r])
+		beside.append([_smooth_solid(q, qd, bn, vox, cache), Vector3i(roundi(sh.x), roundi(sh.y), roundi(sh.z)), (joint - lo_p) / fsz, r])
 	return FineSmooth.joined(own, beside)
 
 ## A biting head's lower jaw (VoxelPart.build_jaw): the fine voxels over its voxels drawn with it,
@@ -1756,9 +1875,10 @@ static func _custom(p: VoxelPart, s: int, j: int, g: Vector2) -> Color:
 	if g.x <= 0.0 and j >= 0:
 		var b0 = (p.fine.base as Dictionary).get(j)
 		if b0 != null and p.colors[j] != b0:
-			var t := _toward(b0, p.colors[j], VoxelPart.SMEAR)
-			if t > 0.12 and _near((b0 as Color).lerp(VoxelPart.SMEAR, t), p.colors[j]):
-				c.g = -WET_SMEAR * t
+			var wet := smear_wetness(b0, p.colors[j])
+			# Preserve the native buffer's positive zero on marks without blood.
+			if wet > 0.0:
+				c.g = -wet
 	# Skin darkened by a blow (a bruise, blood dried on it), not poisoned: how much darker than it was (custom .b below nought,
 	# `voxel_body.gdshader`'s BRUISE_GLOW): in the shade of his own shoulders a bruised back was drawn black, a square of it,
 	# and read as a hole into him (the owner's video, #129).
@@ -1767,6 +1887,13 @@ static func _custom(p: VoxelPart, s: int, j: int, g: Vector2) -> Color:
 		if b1 != null and p.colors[j] != b1:
 			c.b = -_darker(b1, p.colors[j])
 	return c
+
+## Shared by the fine face and skin. The native skin writer uses the same thresholds.
+static func smear_wetness(base: Color, current: Color) -> float:
+	var t := _toward(base, current, VoxelPart.SMEAR)
+	if t > 0.12 and _near(base.lerp(VoxelPart.SMEAR, t), current):
+		return WET_SMEAR * t
+	return 0.0
 
 ## How much darker `b` is than `a` (0..1), by their light.
 static func _darker(a: Color, b: Color) -> float:
@@ -1808,7 +1935,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			elif wounds.has(i):
 				_cover(p, i)
 		_wounds(p, bare, 0)
-		_crater_glow(p)
+		_wound_surface(p)
 		return
 	var of: Dictionary = fine.of
 	var mm: MultiMesh = fine.get("mm")
@@ -1838,7 +1965,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			_expose(p, i)
 		elif fine.wound.has(i):
 			_cover(p, i)
-	_crater_glow(p)
+	_wound_surface(p)
 
 ## A cell as a MultiMesh holds it (its place, its colour, its data: 20 numbers), onto `buf`.
 static func put_cell(buf: PackedFloat32Array, t: Transform3D, col: Color, cu: Color) -> void:
@@ -1928,16 +2055,27 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 			put_cell(buf, Transform3D(Basis.from_scale(Vector3(kk, 1.0, kk)), Vector3(at.x * kk, at.y, at.z * kk)), wound_color(p, i, k, cc), cu)
 	return {"buf": buf, "mesh": _box(fsz)} if not buf.is_empty() else {}
 
-## A wound that has grown to a crater lights what it bares (CRATER_VOXELS): the wound's cells are drawn with the shader's bare_glow (a beast's always are, a little: BARE_GLOW; more in a crater).
-static func _crater_glow(p: VoxelPart) -> void:
+## Fade in the extra shadow fill instead of switching the whole wound at one voxel.
+static func wound_light(beast: bool, count: int) -> float:
+	var limit := CRATER_VOXELS_BEAST if beast else CRATER_VOXELS
+	return lerpf(BARE_GLOW if beast else MAN_BARE_GLOW, CRATER_GLOW_BEAST if beast else CRATER_GLOW, smoothstep(0.0, float(limit), float(count)))
+
+static func _wound_surface(p: VoxelPart) -> void:
 	var fine: Dictionary = p.fine
-	if (fine.wound as Dictionary).size() < (CRATER_VOXELS_BEAST if fine.get("beast", false) else CRATER_VOXELS):
+	var mi: GeometryInstance3D = fine.get("wmi")
+	if is_instance_valid(mi):
+		var fill := wound_light(fine.get("beast", false), (fine.wound as Dictionary).size())
+		mi.set_instance_shader_parameter("wound_surface", Vector2(fill, p.blood_dry))
+
+## One parameter per drawing. The same part can carry skin, jaw, bent limb and cut.
+static func blood_finish(p: VoxelPart) -> void:
+	if p.fine.is_empty():
 		return
-	var mi = fine.get("wmi")
-	if mi == null or not is_instance_valid(mi) or fine.get("crater") == mi:
-		return
-	fine.crater = mi   # (the wound's drawing it was set on: a drawing made anew is lit anew)
-	(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", CRATER_GLOW_BEAST if fine.get("beast", false) else CRATER_GLOW)
+	_wound_surface(p)
+	for key in ["mi", "jaw_mi", "far_mi"]:
+		var mi: GeometryInstance3D = p.fine.get(key)
+		if is_instance_valid(mi):
+			mi.set_instance_shader_parameter("wound_surface", Vector2(0.0, p.blood_dry))
 
 ## An alive voxel with a dead one of the part beside it (a face open on the wound).
 static func _open(p: VoxelPart, i: int) -> bool:
@@ -1976,22 +2114,21 @@ static func _wound_mm(p: VoxelPart) -> MultiMesh:
 	p.draw_with.append(mi)
 	mi.global_transform = p.global_transform
 	mi.transparency = p.see_through
-	# (A wound is never a black hole: the shader's bare_glow.)
-	mi.set_instance_shader_parameter("bare_glow", BARE_GLOW if fine.get("beast", false) else MAN_BARE_GLOW)
 	fine.wmm = wm
 	fine.wmi = mi
+	_wound_surface(p)
 	return wm
 
 ## A part wounded, or parted from the one it hung from (or that hung from it): its skin seen from
 ## inside it is drawn as the flesh (the shader's inner_flesh). Only then: a whole man's joints, as
 ## they bend, may show a sliver of the underside of his skin, which is skin.
-const INNER_FLESH := 0.7
+const INNER_FLESH := 0.48
 static func inner_flesh_on(p: VoxelPart) -> void:
 	if p.fine.is_empty() or p.fine.get("inner_on", false):
 		return
 	# (Not a beast's: its hide folds over at every hip, knee and shoulder as it rears and strikes, and once it had a wound anywhere the underside of those folds was drawn
 	# as flesh, red stripes in its pits that read as a body open under its skin: the owner, "the gorilla must not look hollow while it attacks". A beast's wound shows
-	# its flesh as its own cells, _expose, lit by bare_glow.)
+	# its flesh as its own cells, _expose, lit by wound_surface.)
 	if p.fine.get("beast", false):
 		return
 	p.fine.inner_on = true
@@ -2016,6 +2153,8 @@ static func _expose(p: VoxelPart, i: int, write := true) -> void:
 	if wound.has(i):
 		return
 	inner_flesh_on(p)
+	if wound.is_empty() and fine.has("wmi"):
+		(fine.wmi as MultiMeshInstance3D).visible = true
 	var slot := -1
 	var free: Array = fine.wfree
 	if not free.is_empty():
@@ -2051,6 +2190,12 @@ static func _cover(p: VoxelPart, i: int) -> void:
 		var none := Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
 		for k in 8:
 			wm.set_instance_transform(slot * 8 + k, none)
+		# Trim only the released end. Leave interior holes in place: the
+		# free stack reuses them in order and the shader uses their slot IDs.
+		if wm.visible_instance_count == slot * 8 + 8:
+			wm.visible_instance_count = slot * 8
+		if wound.is_empty() and fine.has("wmi"):
+			(fine.wmi as MultiMeshInstance3D).visible = false
 	if int((fine.hid as PackedByteArray)[i]) == 0 and p.shape_xf.size() > i:
 		p.shape_xf[i] = mapped(p, fine.d, p.local_positions()[i])
 		if p.mm != null and p.alive[i] == 1 and p._boxes():
@@ -2151,7 +2296,8 @@ static func _wounds(p: VoxelPart, voxels: PackedInt32Array, mode: int) -> void:
 		if grown:
 			(wm as MultiMesh).visible_instance_count = mini((wm as MultiMesh).instance_count, int(fine.wn) * 8)
 			voxels = PackedInt32Array(wound.keys())
-		(wm as MultiMesh).visible_instance_count = maxi((wm as MultiMesh).visible_instance_count, mini((wm as MultiMesh).instance_count, int(fine.wn) * 8))
+		elif top * 8 + 8 > (wm as MultiMesh).visible_instance_count:
+			(wm as MultiMesh).visible_instance_count = top * 8 + 8
 	elif top * 8 + 8 > (wm as MultiMesh).instance_count:
 		for i in voxels:
 			_write_wound_glow(p, i, mode == 2)
@@ -2189,7 +2335,8 @@ static func _write_wound(p: VoxelPart, i: int) -> void:
 	if slot * 8 + 8 > wm.instance_count:
 		_grow(p)
 		wm = fine.wmm
-	wm.visible_instance_count = maxi(wm.visible_instance_count, mini(wm.instance_count, int(fine.wn) * 8))
+	if slot * 8 + 8 > wm.visible_instance_count:
+		wm.visible_instance_count = slot * 8 + 8
 	var code: int = (fine.code as PackedInt32Array)[i]
 	var fsz: float = fine.fsz
 	var c := p.local_positions()[i]
@@ -2448,6 +2595,7 @@ static func dangle_on(p: VoxelPart) -> void:
 	p.add_child(mi)
 	fine.far_mm = far
 	fine.far_mi = mi
+	mi.set_instance_shader_parameter("wound_surface", Vector2(0.0, p.blood_dry))
 	if fine.get("inner_on", false):
 		mi.set_instance_shader_parameter("inner_flesh", INNER_FLESH)
 	fine.far_slot = fslot

@@ -34,6 +34,40 @@ func test_the_colosseums_sand_has_no_mark_in_the_middle() -> void:
 	var sh := load("res://shaders/sand.gdshader") as Shader
 	t.check(not sh.code.contains("emblem") and not sh.code.contains("star"), "and the shader has no star in it to paint")
 
+func test_matching_cloth_shares_resources_but_moves_at_each_pole() -> void:
+	var a := Arena.new()
+	a.voxel = true
+	a._build_upper()
+	var flags := {}
+	var banners := {}
+	var positions := {}
+	var flag_colours := [Color(0.62, 0.12, 0.1), Color(0.45, 0.2, 0.5), Color(0.8, 0.62, 0.2)]
+	var fields := [Color(0.62, 0.11, 0.09), Color(0.36, 0.1, 0.36)]
+	var nf := 0
+	var nb := 0
+	for node in a.get_children():
+		if not node is MeshInstance3D:
+			continue
+		var mat := (node as MeshInstance3D).get_active_material(0) as ShaderMaterial
+		if mat == null:
+			continue
+		if mat.shader == preload("res://shaders/flag.gdshader") and node.mesh.size == Vector2(1.2, 0.7):
+			t.eq(mat.get_shader_parameter("color_a"), flag_colours[nf % 3], "same pennant colour order")
+			t.eq(mat.get_shader_parameter("cells"), Vector2(12, 7), "unchanged voxel grain")
+			flags[node.mesh] = true
+			nf += 1
+		elif mat.shader == preload("res://shaders/cloth.gdshader") and mat.get_shader_parameter("hanging"):
+			t.eq(mat.get_shader_parameter("field"), fields[nb % 2], "same banner colours")
+			t.eq(node.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "still casts no shadow")
+			banners[mat] = true
+			nb += 1
+		else:
+			continue
+		positions[node.position] = true
+	t.eq([nf, nb, positions.size()], [16, 8, 24], "each animated cloth keeps its own world position")
+	t.eq([flags.size(), banners.size()], [3, 2], "one shared resource for each colour")
+	a.free()
+
 func test_the_look_adds_nothing_a_man_can_touch() -> void:
 	var a := Arena.new()
 	add_child(a)
@@ -129,8 +163,16 @@ func test_circus_shares_detailed_spectators_without_sharing_animation_state() ->
 	var low := Arena.new()
 	add_child(low)
 	ArenaMap._circus_crowd(low, ArenaMap.half_of("hippodrome"))
-	t.eq(low.get_child_count(), 1, "the lightweight setting retains one batch")
-	t.check(low.crowd_far_mat == null and low.get_child(0).multimesh.mesh == Arena._box_mesh, "no fine geometry for low graphics")
+	t.eq(low.get_child_count(), 12, "one lightweight batch per bay")
+	t.check(low.crowd_far_mat == null, "no extra distance pass for low graphics")
+	var seats := 0
+	var low_seats := 0
+	for mi: MultiMeshInstance3D in near.values():
+		seats += mi.multimesh.instance_count
+	for mi: MultiMeshInstance3D in low.get_children():
+		t.check(mi.multimesh.mesh == Arena._box_mesh, "no fine geometry for low graphics")
+		low_seats += mi.multimesh.instance_count
+	t.eq(low_seats, seats, "every spectator drawn once on low graphics")
 	Physique.forced = old
 	for a in [court, other, low]:
 		a.queue_free()

@@ -10,6 +10,8 @@
 using namespace godot;
 
 void VoxelCore::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("ground_impulse", "fighter", "shin_l", "shin_r", "ft_l", "ft_r", "t_pos", "yaw_q", "move_local", "world_dir", "lv", "v_smooth",
+			"speed", "push", "size", "dt", "mass", "stand_f", "accel_mod", "heavy", "hop", "brake", "limit_stride", "kick_stand", "player", "center_ok", "center_i", "rules"), &VoxelCore::ground_impulse);
 	ClassDB::bind_method(D_METHOD("greedy_boxes", "w", "h", "d", "solid"), &VoxelCore::greedy_boxes);
 	ClassDB::bind_method(D_METHOD("loose_lumps", "cell", "w", "h", "d", "axis", "edge"), &VoxelCore::loose_lumps);
 	ClassDB::bind_method(D_METHOD("within", "fx", "fy", "fz", "alive", "grid", "vf", "scale", "p", "r", "limit"), &VoxelCore::within);

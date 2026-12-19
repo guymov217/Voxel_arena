@@ -460,6 +460,8 @@ func test_native_arm_drive_matches_the_gdscript() -> void:
 	var plain := 0
 	var old_core := 0   # (steps of a man with both hands on the weapon driven with a core that has the arm's drive but not the two-handed arms': the script's own for those)
 	var two_was := Greedy.two_ok
+	var input_was := Greedy.arm_input_ok
+	var input_replays := 0
 	var sets := 0
 	var stills := 0
 	var kept := 0
@@ -560,6 +562,9 @@ func test_native_arm_drive_matches_the_gdscript() -> void:
 			var t_pos: Vector3 = f.torso.global_position
 			var t_rot := PD.quat_of(f.torso)
 			var yaw_q := Quaternion(Vector3.UP, f.yaw + (0.0 if still else rng.randf_range(-0.2, 0.2)))
+			# Exercise missing marks as well as the usual supplied dictionary.
+			if k % 47 == 0 and not still and not stab:
+				inp.erase("main" if side == f.two_side else "off")
 			var st := _arm_state(f)
 			if k % 9 == 0:
 				(st["fist_home"] as Dictionary)[side] = 0.2   # (a fist on its way home: the brisker fold, the upper arm rolled)
@@ -597,6 +602,11 @@ func test_native_arm_drive_matches_the_gdscript() -> void:
 			var modes := [[false, true], [true, true]]
 			if f.two_handed and two_was and k % 4 == 1:
 				modes.append([true, false])   # (and once more with a core that has the arm's drive but not the two-handed arms': the script's own drive for those, the same to the bit)
+			# Replay selected steps through API 5's hand mark + packed scalar ABI.
+			# Sample both hands across the loadouts.
+			var replay_input := input_was and k % 7 == 0
+			if replay_input:
+				modes.append([true, true, false])
 			for mode in modes:
 				_arm_restore(f, st)
 				_arm_set_speeds(bodies, speeds)
@@ -613,6 +623,7 @@ func test_native_arm_drive_matches_the_gdscript() -> void:
 				f._plate_memo = null
 				f._beast_memo = -1
 				Greedy.arm_drive_ok = mode[0]
+				Greedy.arm_input_ok = input_was and mode.size() == 2
 				Greedy.two_ok = mode[1] and two_was
 				# (As Fighter.control's loop over the arms does: the drive, then the arm kept out of his body unless the core's own call has done that.)
 				f._arm_kept = false
@@ -629,6 +640,11 @@ func test_native_arm_drive_matches_the_gdscript() -> void:
 			if off_nulled:
 				f.weapon_joints[f.two_off()] = off_wj
 			Greedy.arm_drive_ok = true
+			Greedy.arm_input_ok = input_was
+			if replay_input:
+				input_replays += 1
+				if res.pop_back() != res[1]:
+					bad.append("API 5/6 arm inputs differ for %s %s, k=%d" % [lo.main, side, k])
 			Greedy.two_ok = two_was
 			fore_k.frozen_until = 0.0
 			f._arm_phase = false
@@ -692,6 +708,7 @@ func test_native_arm_drive_matches_the_gdscript() -> void:
 		m.queue_free()
 		await get_tree().physics_frame
 	t.check(bad.is_empty(), "the core's arm drive leaves what the script's does, to the bit (%d differ: %s)" % [bad.size(), ", ".join(PackedStringArray(bad.slice(0, 6)))])
+	t.check(not input_was or input_replays > 900, "old packed vs direct input, including blade, fist and shield: %d replays" % input_replays)
 	t.check(driven > 5500 and homes > 120 and blades == 3300 and downs > 100, "and it was the drive at work: %d of 6600 steps pushed a body, %d with a fist on its way home, %d a blade's arm, %d of a man down" % [driven, homes, blades, downs])
 	t.check(two_offs > 1000, "the hand on a haft below the guard hand among them (two-handers' own): %d of 6600 steps" % two_offs)
 	t.check(plain_two > 400 or not two_was, "and the guard hand's, both hands on the weapon, in the core's own call: %d steps of 1500" % plain_two)

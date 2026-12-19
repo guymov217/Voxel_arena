@@ -574,6 +574,29 @@ func test_the_steps_roster_names_the_same_foes_and_friends() -> void:
 	m._roster_begin()
 	var who = m.nearest_enemy(made[0])
 	t.check(who != null and not is_same(who, made[4]) and (who.f as Fighter).alive, "nobody goes for the dead man")
+	# One roster, several decisions. A bot only ignores a limp foe while another is awake.
+	var seeker: Dictionary = made[0]
+	var sleepers := [made[3], made[6], lion]
+	for o in sleepers:
+		o.f.limp = true
+	var fallback = m.nearest_enemy(seeker, true)
+	m._roster_live = false
+	t.check(fallback != null and is_same(fallback, m.nearest_enemy(seeker, true)), "everyone plays dead, so the closest living foe is still a target")
+	m._roster_begin()
+	var awake: Dictionary = made[6] if is_same(fallback, made[3]) else made[3]
+	awake.f.limp = false
+	awake.f.petrified = true
+	t.check(is_same(m.nearest_enemy(seeker, true), awake), "a statue still takes priority over everyone playing dead")
+	seeker.taunted_by = fallback
+	seeker.taunt_t = 1.0
+	t.check(is_same(m.nearest_enemy(seeker, true), fallback), "an active taunt overrides that choice")
+	seeker.taunt_t = 0.0
+	t.check(is_same(m.nearest_enemy(seeker, true), awake), "the taunt expires within the same roster")
+	seeker.erase("taunt_t")
+	seeker.erase("taunted_by")
+	awake.f.petrified = false
+	for o in sleepers:
+		o.f.limp = false
 	# (One gone from the list in the middle of a loop: the roster is not the list's any more, and is not used.)
 	m.entities.erase(made[6])
 	t.check(not is_same(m.nearest_enemy(made[0]), made[6]) and not (m._world_of(made[3]).allies as Array).has(made[6].f), "a man taken off the list is in nobody's roster")

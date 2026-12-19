@@ -67,6 +67,8 @@ func snap_drawing() -> void:
 ## The drawing follows the body where the physics' interpolation has it this frame (see
 ## _build_mesh): the voxels, the skin and the jaw.
 func _process(_dt: float) -> void:
+	if blood_dry < 1.0:
+		dry_blood(_dt)
 	if mmi == null and skin == null and draw_with.is_empty():
 		return
 	# (A part of a man asleep, in the place it was drawn in: Fighter.draw_rest_ready. His trunk is drawn on, for his breath.)
@@ -102,13 +104,21 @@ var draw_with: Array = []
 var fine := {}
 var draw_scale := Vector3.ONE   # drawn this much fuller or smaller about its middle (a breath: Physique.live)
 var campaign_dust := Vector4.ZERO   # Local contact point and the amount on the fine drawing.
+# FineBody hides the coarse boxes. Keep their last drawn pose locally until
+# boxes_back(), including interpolation, drawing offsets and breath.
+var _parked_pose := Transform3D.IDENTITY
+var _pose_pending := false
 func _draw_at(t: Transform3D) -> void:
 	t = draw_turn * t
 	t.origin += draw_shift
 	if draw_scale != Vector3.ONE:
 		t.basis = t.basis * Basis.from_scale(draw_scale)
 	if mmi:
-		mmi.global_transform = t
+		_pose_pending = not mmi.visible
+		if _pose_pending:
+			_parked_pose = t
+		else:
+			mmi.global_transform = t
 	if skin:
 		skin.global_transform = t
 	if jaw_mesh and jaw_pivot:
@@ -483,6 +493,9 @@ func _dangle_boxes() -> bool:
 
 ## Its own boxes are drawn again (FineBody.clear): all that was not written to them is.
 func boxes_back() -> void:
+	if _pose_pending and mmi != null:
+		mmi.global_transform = _parked_pose
+		_pose_pending = false
 	if not _boxes_stale or mm == null:
 		return
 	_boxes_stale = false
@@ -1010,6 +1023,12 @@ var alive_count := 0:
 var live_cell := PackedInt32Array()
 var live_coarse := PackedInt32Array()
 var total_coarse := PackedInt32Array()
+# The coarse fit can survive another cut. A fresh index, a different sculpt or
+# a cell falling below the solid threshold requires the full fit.
+var _fit_valid := false
+var _fitted_tight := false
+var _fitted_mask := PackedByteArray()
+var _fitted_slabs := []
 
 var hp := 100.0:
 	set(v):
@@ -2466,6 +2485,31 @@ var spurts: Array = []         # {node, lp, out}: arterial jets
 var spurt_kind := "spurt"      # what the wounds of this part pour (POURS): blood, Talos' ichor ("ichorspurt"), or the firebird's embers ("firespurt")
 ## What a wound pours, by `spurt_kind`: [the jet of a cut artery, the stream of a stump, the drip of a wound] (Fx.KINDS).
 const POURS := {"spurt": ["spurt", "stream", "drip"], "ichorspurt": ["ichorspurt", "ichor", "ichor"], "firespurt": ["emberstream", "fire", "ashspark"]}
+# One finish per body part, including any blood transferred from another fighter.
+# Advance on the draw clock so pause freezes the finish and a fallen body still dries.
+# The solver, saved voxel colours and native draw buffers never need rewriting for this.
+const BLOOD_DRY_TIME := 45.0
+const DRY_STEPS := 90
+var blood_dry := 1.0
+
+func fresh_blood() -> void:
+	if blood_dry == 0.0 or stone:
+		return
+	blood_dry = 0.0
+	FineBody.blood_finish(self)
+
+func dry_blood(dt: float) -> void:
+	if blood_dry >= 1.0 or dt <= 0.0:
+		return
+	if not severed and bleed + artery >= 0.05 and (fighter == null or (is_instance_valid(fighter) and fighter.alive)):
+		return
+	var previous := floori(blood_dry * DRY_STEPS + 0.000001)
+	blood_dry = minf(1.0, blood_dry + dt / BLOOD_DRY_TIME)
+	if is_equal_approx(blood_dry, 1.0):
+		blood_dry = 1.0
+	if floori(blood_dry * DRY_STEPS + 0.000001) != previous:
+		FineBody.blood_finish(self)
+
 var _blood_t := 0.0
 var _run_k := 0
 
@@ -2474,6 +2518,7 @@ var _run_k := 0
 func open_wound(lp: Vector3, out: Vector3, cut_artery: bool, rate := 6.0) -> void:
 	if severed:
 		return
+	fresh_blood()
 	var near := false
 	for r in runs:
 		if (r.lp as Vector3).distance_to(lp) < vf * part_scale * 3.0:
@@ -2569,6 +2614,8 @@ func wound(lp: Vector3, r: float, kind := "blood", swell := true) -> int:
 	# to refresh_colors: blood thrown at a man had every part it missed drawn anew, whole.)
 	if touched.is_empty():
 		return 0
+	if kind == "blood":
+		fresh_blood()
 	refresh_colors(touched)
 	# A bruise swells (only how the skin is drawn: FineBody.swell).
 	if kind == "bruise" and swell and fine.has("body") and not touched.is_empty():
@@ -2903,7 +2950,10 @@ func remove_voxels(indices: Array, smear := true, notify := true) -> Array:
 	if smear:
 		centre /= out.size()
 		wound(centre, vf * part_scale * (2.2 + pow(out.size(), 1.0 / 3.0) * 0.8), "blood")
-	fit_collider()
+	# Keep the existing shapes only if the inputs to the box merge stayed
+	# identical. A severed limb also has its mass properties refreshed by it.
+	if not _fit_valid or severed or tight != _fitted_tight or fit_mask != _fitted_mask or fit_slabs != _fitted_slabs:
+		fit_collider()
 	# A wound wakes the part: it was the new shapes that did it, once, and a wound inside (a torn heart) leaves the cover as it was (a creature that stands idle, Match._stands_idle, goes
 	# on bleeding and dying, as it did).
 	if sleeping:
@@ -3607,6 +3657,7 @@ func set_look(v: PackedByteArray, bevel_on: bool) -> void:
 
 ## live_cell, live_coarse, total_coarse and the dead from the voxels as they are.
 func _index_cells() -> void:
+	_fit_valid = false
 	_air_n = -1
 	# (In the C++ core where there is one: every voxel of a part gone over here, as it is made,
 	# was a part of the stop a man or a beast coming into a fight was, user: the frame rate drops.)
@@ -3670,6 +3721,7 @@ func dead_voxels() -> PackedInt32Array:
 
 func _cell_out(i: int) -> void:
 	if live_cell.size() != grid.x * grid.y * grid.z:
+		_fit_valid = false
 		return   # (worked out from the voxels when first wanted)
 	_dead.append(i)
 	var c := _cell_of(i)
@@ -3678,6 +3730,13 @@ func _cell_out(i: int) -> void:
 	var k := _coarse_of(i)
 	if k >= 0 and k < live_coarse.size():
 		live_coarse[k] -= 1
+		# Removal only decreases the count. At or above a quarter this cell
+		# stayed solid. Below it, even the last voxel may matter to the
+		# all-cells-below-threshold fallback in fit_collider.
+		if _fit_valid and live_coarse[k] * 4 < total_coarse[k]:
+			_fit_valid = false
+	else:
+		_fit_valid = false
 
 func _cell_in(i: int) -> void:
 	if live_cell.size() != grid.x * grid.y * grid.z:
@@ -3707,6 +3766,13 @@ func fit_collider() -> void:
 	var n := w * h * d
 	if live_coarse.size() != n or live_cell.size() != grid.x * grid.y * grid.z:
 		_index_cells()
+	_fit_valid = true
+	_fitted_tight = tight
+	# Masks and slabs can also change in place. Save a copy only on change.
+	if fit_mask != _fitted_mask:
+		_fitted_mask = fit_mask.duplicate()
+	if fit_slabs != _fitted_slabs:
+		_fitted_slabs = fit_slabs.duplicate()
 	var total := total_coarse
 	var live := live_coarse
 	var solid := PackedByteArray(); solid.resize(n)

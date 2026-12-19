@@ -118,8 +118,8 @@ Worth knowing:
   kept. A Linux build uploaded from Windows may not start on a player's machine ("permission denied").
 - **Linux and Steam's runtime.** A Linux game on Steam runs in the Steam Linux Runtime 3.0 "sniper" (Debian 11: glibc 2.31,
   GCC 10's C++ library); select it for the app in Steamworks (*Installation*; the older default, "scout", is Ubuntu 12.04).
-  A library built on a newer system asks for newer glibc versions and does not load there. The committed Linux voxel core is
-  built in an Ubuntu 20.04 container (it asks for glibc 2.27 at most), the Builds workflow builds it the same way, and the
+  A library built on a newer system asks for newer glibc versions and does not load there. Build the Linux voxel core
+  against glibc 2.31 or older. The Builds workflow uses an Ubuntu 20.04 container. The
   packager reads the version needs of every Linux library and program in a build (`elf_version_needs`, pure Python): a Steam
   build that asks for more than glibc 2.31, GLIBCXX 3.4.28 or CXXABI 1.3.12 is **not packed**, and a download is warned about.
   `tools/test_package.py` holds the committed library to the same limit.

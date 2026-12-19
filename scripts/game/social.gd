@@ -715,11 +715,36 @@ func _throw_land(t: Fighter, drop: float, pv: Vector3) -> void:
 		m.feed.emit(Loc.t("%s lands hard!") % t.display_name)
 	m.sfx("thud", t.torso.global_position, clampf(J / 40.0, 0.4, 1.0))
 
+## At arm's length the palm or forearm must reach the opponent. A man
+## inside the arms can also be checked by the giant stepping into him.
+## Check both actors' fitted surfaces once at release, in addition to
+## the facing cone. A last-second sidestep can beat the drive.
+func _brace_contact(c: Fighter, t: Fighter) -> bool:
+	for side in ["L", "R"]:
+		if not c.hand_works(side):
+			continue
+		if m.combat.touch_by(c.arm[side].fore, t, 0.08):
+			return true
+		var hand := c.hand_world(side)
+		for part in [t.torso, t.head]:
+			if box_distance(part, hand) <= FIST_REACH * c.S:
+				return true
+	for part: VoxelPart in [c.torso, c.by_name.thighR, c.by_name.thighL, c.by_name.shinR, c.by_name.shinL]:
+		if part.severed or part.missing or part.hanging:
+			continue
+		for other: VoxelPart in t.parts:
+			if other.severed or other.missing or other.hanging:
+				continue
+			var point := box_point(part, other.global_position)
+			if box_distance(other, point) < 0.06 * c.S:
+				return true
+	return false
+
 ## Q: a two-handed shove at whoever stands in front. It moves a man back a step; one already
 ## off balance, winded or still getting up goes down.
 const GIANT_CLINCH_S := 1.5    # a shover this many times the man's size
 const GIANT_CLINCH_IN := 0.6   # and the man nearer than this (x the shover's size)
-func shove(e: Dictionary) -> bool:
+func shove(e: Dictionary, clinch_id := 0) -> bool:
 	var c: Fighter = e.f
 	if not c.alive or c.state != "stand" or not c.can_spare_shove_breath() or c.shove_cool > m.time:
 		return false
@@ -730,16 +755,22 @@ func shove(e: Dictionary) -> bool:
 		var t = o.f
 		if o == e or not t.alive:
 			continue
+		if clinch_id != 0 and (t.get_instance_id() != clinch_id or t.team == c.team or t.state != "stand" or t._recovering_from_fall()):
+			continue
 		var d: Vector3 = t.torso.global_position - c.torso.global_position
 		d.y = 0.0
 		var dist := d.length()
 		if dist < bd and d.normalized().dot(fwd) > 0.45:
+			if clinch_id != 0 and not _brace_contact(c, t):
+				continue
 			bd = dist
 			best = o
 	c.shove_cool = m.time + 0.8
 	c.shove_t = 0.3
 	c.spend_breath(c.shove_breath_cost())
 	if best == null:
+		if clinch_id != 0:
+			c.boss_open(0.55)
 		return true
 	var t: Fighter = best.f
 	if e == m.me and t.team != c.team and m.has_method("mission_event"):
@@ -751,6 +782,11 @@ func shove(e: Dictionary) -> bool:
 	dir = dir.normalized()
 	var ratio := _ratio(c, t)
 	var dv := 2.6 * minf(2.5, ratio) * (0.55 + 0.45 * c.stamina / 100.0)
+	# A sprint into a braced giant spends some of its speed against him.
+	# Keep the usual launch speed as the ceiling. A stationary opponent
+	# gets no extra force and a retreating player can still evade it.
+	if clinch_id != 0:
+		dv += clampf(-t.torso.linear_velocity.dot(dir), 0.0, 2.4)
 	for p in t.parts:
 		if p.severed:
 			continue
@@ -764,8 +800,8 @@ func shove(e: Dictionary) -> bool:
 	t.last_attacker = c
 	# (A giant's shove at a man in against his belly, under his weapon, puts him on the sand at his feet, where his foot and his blade
 	# can reach him: the owner, "the giant cannot hit a player who clings to it". Bot.CLINCH_*.)
-	# (An armed giant's: a bare-handed one has his hands for a man that near, the crush, the grab and the slam.)
-	var clinched: bool = c.S >= GIANT_CLINCH_S * t.S and bd < GIANT_CLINCH_IN * c.S and (c.weapons.R != null or c.weapons.L != null) and not bool(c.mods.get("colossus", false))
+	# An explicit low brace can also come from the bare-handed colossus.
+	var clinched: bool = clinch_id != 0 or (c.S >= GIANT_CLINCH_S * t.S and bd < GIANT_CLINCH_IN * c.S and (c.weapons.R != null or c.weapons.L != null) and not bool(c.mods.get("colossus", false)))
 	var goes_down: bool = t.state == "rising" or t.stagger > 0.75 or t.stamina < 20.0 or clinched
 	if goes_down and t.state != "down" and ratio > 0.5:
 		if t.knock_down(1.1, false, by_giant) or not by_giant:
@@ -1000,7 +1036,7 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 	if inp.get("taunt", false):
 		taunt(e)
 	if inp.get("shove", false):
-		shove(e)
+		shove(e, e.bot.clinch_id if inp.get("clinch", false) and e.has("bot") else 0)
 	# (After all that G did this step: the reach's own G is not a press.)
 	if e.has("grab_try"):
 		inp = _grab_reach(e, inp, dt)
@@ -1186,7 +1222,7 @@ func _holding(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 ## After everyone moved: thrown men landing on people, thrown limbs settling.
 func after(dt: float) -> void:
 	for e in m.entities:
-		for p in e.f.parts:
+		for p: VoxelPart in e.f.parts:
 			if p.thrown_t > 0.0:
 				p.thrown_t -= dt
 	flying_hits(dt)
@@ -1488,12 +1524,15 @@ func _mind_shock(at: Vector3, cap: Dictionary) -> void:
 				p.apply_central_impulse(Vector3(away.x * 4.0 * k, 1.5 * k, away.z * 4.0 * k) * p.mass)
 		f.fall(1.0 + 0.8 * k, true)
 
+static func prefers_awake(e: Dictionary) -> bool:
+	return e.kind != "local" and e.kind != "remote"
+
 ## Bots: a taunt pulls them onto the taunter; nobody bothers a man playing dead while someone
 ## else is awake.
 func target_for(e: Dictionary, candidates: Array):
 	if e.get("taunted_by") != null and e.get("taunt_t", 0.0) > 0.0 and e.taunted_by.f.alive:
 		return e.taunted_by
-	if e.kind != "local" and e.kind != "remote":
+	if prefers_awake(e):
 		var awake := []
 		for o in candidates:
 			# (A fighter's own two fields, read as fields: asked by name of each candidate for every bot every step.)

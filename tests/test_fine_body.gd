@@ -133,6 +133,58 @@ func test_a_wound_opens_on_skin_fat_and_flesh() -> void:
 	p.restore_voxels(hole)
 	t.eq((p.fine.wound as Dictionary).size(), 0, "the voxels put back: nothing bared")
 
+func test_wound_slot_reuse_and_look_change() -> void:
+	var w := _world()
+	var f := _man(w, "human")
+	var p: VoxelPart = f.torso
+	# The dummy renderer normally skips the wound mesh. Start with a tiny
+	# equivalent so both paths exercise growth, holes and reuse.
+	var wm := MultiMesh.new()
+	wm.transform_format = MultiMesh.TRANSFORM_3D
+	wm.use_colors = true
+	wm.use_custom_data = true
+	wm.mesh = FineBody._box(p.fine.fsz)
+	wm.instance_count = 8
+	wm.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = wm
+	p.add_child(mi)
+	p.draw_with.append(mi)
+	p.fine.wmm = wm
+	p.fine.wmi = mi
+	var cells := PackedInt32Array()
+	for i in p.fine.of:
+		if p.fine.code[i] != 0:
+			cells.append(i)
+			if cells.size() == 4:
+				break
+	if not t.eq(cells.size(), 4, "four voxels with wound cells"):
+		return
+	var before := [p.mass, p.hp, p.alive.duplicate(), p.bleed]
+	for i in cells:
+		FineBody._expose(p, i, false)
+	FineBody._wounds(p, cells, 0)
+	t.eq(wm.visible_instance_count, 32, "all four slots draw after growth")
+	FineBody._cover(p, cells[1])
+	t.eq(wm.visible_instance_count, 32, "an interior hole keeps the following slots")
+	FineBody._cover(p, cells[3])
+	FineBody._cover(p, cells[2])
+	t.eq(wm.visible_instance_count, 16, "two end slots leave the draw range")
+	FineBody._expose(p, cells[2])
+	t.eq(wm.visible_instance_count, 24, "the script writer reopens only the slot it fills")
+	FineBody._expose(p, cells[3], false)
+	FineBody._wounds(p, PackedInt32Array([cells[3]]), 0)
+	t.eq(wm.visible_instance_count, 32, "the batch writer reopens the last slot")
+	for j in [0, 2, 3]:
+		t.eq(p.fine.wound[cells[j]], j, "slot identity survives reuse")
+		FineBody._cover(p, cells[j])
+	t.check(not mi.visible, "no wound mesh submitted when the last cells close")
+	FineBody._expose(p, cells[3])
+	t.check(mi.visible and wm.visible_instance_count == 32, "a new wound draws immediately")
+	Physique.dress(f, "classic")
+	t.check(p.mmi.visible and mi.is_queued_for_deletion() and not p.draw_with.has(mi), "classic look restores the original drawing and retires the wound")
+	t.eq([p.mass, p.hp, p.alive, p.bleed], before, "drawing changes leave the physical part intact")
+
 func test_open_wounds_are_dents_and_old_scars_are_marks() -> void:
 	var w := _world()
 	var dent := []
@@ -380,6 +432,7 @@ func test_a_piece_cut_off_him_is_a_piece_of_him() -> void:
 	var ch := Chunk.spawn(h, vox, Vector3.FORWARD)
 	t.check(ch != null, "cut off, it falls as a piece")
 	if ch != null and not pc.is_empty():
+		t.check(not ch.get_child(0).visible and ch.get_node("cells").visible, "only the fine cells are submitted for a detached piece")
 		t.eq(ch.boxes, 0, "none of his head's own boxes is drawn on it (the classic look's square face)")
 		t.eq(ch.cells, (pc.buf as PackedFloat32Array).size() / 20, "it is drawn of his own")
 	# A slice off his arm: his skin as it was drawn, and what the cut bares under it.
@@ -432,7 +485,7 @@ func test_a_piece_cut_off_him_is_a_piece_of_him() -> void:
 	var gvox := ga.remove_voxels(gs, false)
 	t.check(ga.piece_cells(gvox).is_empty(), "the classic look draws his own voxels")
 	var cg := Chunk.spawn(ga, gvox, Vector3.RIGHT)
-	t.check(cg != null and cg.cells == 0 and cg.boxes == gs.size(), "and a piece of him is those, as they were drawn")
+	t.check(cg != null and cg.get_child(0).visible and cg.cells == 0 and cg.boxes == gs.size(), "and a piece of him is those, as they were drawn")
 
 ## What a cut leaves of a limb on him stays only where it touches him (user: a piece hung in the
 ## air by his shoulder where his arm was cut off): the far side of the arm's top, with nothing of

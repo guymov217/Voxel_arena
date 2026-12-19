@@ -221,7 +221,8 @@ func _struck_only(f, state: PhysicsDirectBodyState3D) -> void:
 	for i in state.get_contact_count():
 		var o = state.get_contact_collider_object(i)
 		if o is Weapon:
-			if o.holder != null and o.holder != f:
+			var holder: Node = o.holder
+			if holder != null and holder != f:
 				f.struck_frame = Engine.get_physics_frames()
 				break
 		elif o is VoxelPart and o.fighter != null and o.fighter != f:
@@ -281,7 +282,8 @@ func report(body: RigidBody3D, state: PhysicsDirectBodyState3D) -> void:
 		var of = other.fighter if op else null   # (the other part's man, read once of the five times it was)
 		if told:
 			if ow:
-				if other.holder != null and other.holder != bf:
+				var other_holder: Node = other.holder
+				if other_holder != null and other_holder != bf:
 					bf.struck_frame = Engine.get_physics_frames()
 					told = false
 			elif of != null and of != bf:
@@ -389,25 +391,32 @@ func _physics_process(dt: float) -> void:
 	if canonical:
 		_settle()
 	time += dt
-	var hits := process_contacts(dt)
-	for h in hits:
-		if h.kind == "hit":
-			hit.emit(h)
-		else:
-			chip.emit(h)
-	_rest_weapons(dt)
+	# Most steps outside the melee (and all guest steps) have no contact work.
+	if not pending.is_empty() or not world_hits.is_empty() or not prop_hits.is_empty():
+		for h in process_contacts(dt):
+			if h.kind == "hit":
+				hit.emit(h)
+			else:
+				chip.emit(h)
+	if not loose_weapons.is_empty():
+		_rest_weapons(dt)
 	record_velocities()
 
 func record_velocities() -> void:
 	vel.clear()
+	# Leave the loose list clean for the next step, including on a guest.
+	for w in loose_weapons:
+		if not is_instance_valid(w):
+			loose_weapons = loose_weapons.filter(func(x): return is_instance_valid(x))
+			break
+	# A guest receives the results of blows. report() collects no contacts there,
+	# so no part will need a pre-solver velocity from this step.
+	if not enabled:
+		return
 	# (Every body's two velocities in one call of the C++ core, the bodies in the order the lines below take them: the same entries.)
 	var nc := Greedy.core()
 	if nc != null and Greedy.vel_all_ok:
 		# (The list of bodies made and recorded in the core: the same bodies, each fighter's parts, the weapons in his hands and their chain heads, then the loose ones.)
-		for w in loose_weapons:
-			if not is_instance_valid(w):
-				loose_weapons = loose_weapons.filter(func(x): return is_instance_valid(x))
-				break
 		nc.record_vel_all(fighters, loose_weapons, vel)
 		return
 	if nc != null and Greedy.bulk_ok:
@@ -422,10 +431,6 @@ func record_velocities() -> void:
 					if w.chain_head:
 						bodies.append(w.chain_head)
 		for w in loose_weapons:
-			if not is_instance_valid(w):
-				loose_weapons = loose_weapons.filter(func(x): return is_instance_valid(x))
-				break
-		for w in loose_weapons:
 			bodies.append(w)
 			if w.chain_head:
 				bodies.append(w.chain_head)
@@ -439,10 +444,6 @@ func record_velocities() -> void:
 		for w in f.weapons.values():
 			if w:
 				_record(w)
-	for w in loose_weapons:
-		if not is_instance_valid(w):
-			loose_weapons = loose_weapons.filter(func(x): return is_instance_valid(x))
-			break
 	for w in loose_weapons:
 		_record(w)
 
@@ -515,6 +516,14 @@ func _holds_with(af, part, held: Dictionary) -> bool:
 
 func process_contacts(_dt: float) -> Array:
 	var groups := {}
+	# A manifold often has several points on the same two bodies. Only a
+	# weapon's striking shape or a skin shell's host can change the decision
+	# between points. Keep the last decision (including rejection) until
+	# either changes. Damage and its side effects still run after grouping.
+	var previous := []
+	var check_sa := false
+	var check_sb := false
+	var previous_group = null
 	if canonical:
 		pending = _in_order(pending, func(c): return [_id(c[0]), _id(c[1]), c[2], c[3], c[4].x, c[4].y, c[4].z, c[5]])
 	for c in pending:
@@ -525,20 +534,32 @@ func process_contacts(_dt: float) -> Array:
 		var cj: float = c[5]
 		if a is Weapon and b is Weapon:
 			if (a.is_hazard and a.on_struck.is_valid()) or (b.is_hazard and b.on_struck.is_valid()):
+				previous = []   # a trap callback can change the bodies before the next point
 				_trap_struck(a, b, c[4])
 				continue
 			if cj <= 1.2:
 				continue
-			var k := "clang:%d:%d" % [a.get_instance_id(), b.get_instance_id()]
+			# A clash always has a weapon second, a blow always a body part.
+			var k := [(a as Object).get_instance_id(), (b as Object).get_instance_id()]
 			var g = groups.get(k)
 			if g == null or cj > g.J:
 				groups[k] = {"clang": true, "a": a, "b": b, "sa": c[2], "sb": c[3], "p": c[4], "J": cj}
 			continue
+		if not previous.is_empty() and previous[0] == a and previous[1] == b \
+				and (not check_sa or previous[2] == c[2]) and (not check_sb or previous[3] == c[3]):
+			if previous_group != null:
+				previous_group.J += cj   # retain the original order of the floating-point sum
+			continue
+		previous = c
+		previous_group = null
+		check_sa = false
+		check_sb = false
 		var att = null
 		var vic = null
 		var att_shape := -1
 		if a is Weapon and b is VoxelPart:
 			att = a; vic = b; att_shape = c[2]
+			check_sa = true
 		elif a is VoxelPart and b is VoxelPart and (a.severed or b.severed) and (_is_club(a) or _is_club(b)):   # (a club is cut off: two reads before the two calls)
 			# A severed limb swung or thrown like a club.
 			if _is_club(a) and not _is_club(b):
@@ -623,7 +644,12 @@ func process_contacts(_dt: float) -> Array:
 		# A shell laid over skin that no collider of his reaches (FineBody shells) is a blow on the part whose
 		# flesh that skin lies on, which is where it is cut.
 		if not vic.skin_shapes.is_empty():
-			vic = vic.host_part(int(c[3]) if vic == b else int(c[2]))   # (a part with no shells laid over it is its own host)
+			if vic == b:
+				check_sb = true
+				vic = vic.host_part(int(c[3]))
+			else:
+				check_sa = true
+				vic = vic.host_part(int(c[2]))
 		if not is_instance_valid(vic.fighter):
 			continue
 		if vic.severed and not vic.fighter.alive and att is VoxelPart:
@@ -635,19 +661,21 @@ func process_contacts(_dt: float) -> Array:
 		var rank := 0
 		var typ := "blunt"
 		var mat := ""
-		var box := {}
-		if att is Weapon:
-			box = att.box_for_shape(att_shape)
+		var armed := att is Weapon
+		var box: Dictionary = att.box_for_shape(att_shape) if armed else {}
+		if armed:
 			typ = box.get("type", "blunt")
 			mat = box.get("mat", "wood")
 			rank = TYPE_RANK.get(typ, 0)
 		var g2 = groups.get(key)
 		if g2 == null:
-			groups[key] = {"att": att, "vic": vic, "J": cj, "rank": rank, "type": typ, "mat": mat, "box": box, "p": c[4]}
+			g2 = {"att": att, "vic": vic, "J": cj, "rank": rank, "type": typ, "mat": mat, "box": box, "p": c[4]}
+			groups[key] = g2
 		else:
 			g2.J += cj
 			if rank > g2.rank:
 				g2.rank = rank; g2.type = typ; g2.mat = mat; g2.box = box; g2.p = c[4]
+		previous_group = g2
 	pending.clear()
 	var out := []
 	for g in groups.values():
@@ -827,19 +855,25 @@ func _blow(g: Dictionary) -> Dictionary:
 	var p: Vector3 = g.p
 	var att = g.att
 	var is_weapon: bool = att is Weapon
-	var flying_gear: bool = is_weapon and att.holder == null and att.thrown_t > 0.0 and not att.is_hazard and not att.design.has("prop")
+	if is_weapon and att.stuck != null and att.stuck.has("wedge"):
+		return {}   # the remaining contacts in this batch are the same bite
+	# The holder getter checks lifetime. Read it once per contact group, then
+	# look again after apply_hit, which can break or release the weapon.
+	var holder = att.holder if is_weapon else null
+	var flying_gear: bool = is_weapon and holder == null and att.thrown_t > 0.0 and not att.is_hazard and not att.design.has("prop")
 	# A large backswing can cross a nearby player's head while the gauge
 	# still promises time to react. Preserve physical contact and parries,
 	# but deal no damage from drawing back or lowering the arms to recover.
-	var owner_ = att.holder if is_weapon else att.fighter
+	var owner_ = holder if is_weapon else att.fighter
 	if not is_instance_valid(owner_):
 		if not is_weapon or (att.thrown_t <= 0.0 and not att.is_hazard):
 			return {}
 	elif owner_ is Fighter and owner_.boss_phase > 0 and (owner_.boss_warn_t > 0.0 or owner_.boss_open_t > 0.0):
 		return {}
-	var rel := _vel_at(att, p) - _vel_at(vic, p)
-	var speed := rel.length()
-	var dir := rel.normalized()
+	# The contact point and both transforms are fixed until damage is applied.
+	var att_v := _vel_at(att, p)
+	var vic_v := _vel_at(vic, p)
+	var rel := att_v - vic_v
 	var club: bool = not is_weapon and _is_club(att)
 	var kick: bool = not is_weapon and not club and att.part_name.begins_with("shin") and att.fighter.kick_strike()
 	# A push kick (the key held for a long press, Fighter.kick_push: 0 a plain kick, 1 a push kick) lands harder and shoves farther.
@@ -848,14 +882,14 @@ func _blow(g: Dictionary) -> Dictionary:
 	# (read after the step, with the man already carried along under it, there was hardly a speed
 	# between the two, and a stamp that threw a man to the sand hurt him not at all).
 	if kick and float(att.fighter.S) > 1.8 * float(vic_char.get("S") if vic_char.get("S") != null else 1.0):
-		rel = _vel_at(att, p)
-		speed = rel.length()
-		dir = rel.normalized()
+		rel = att_v
+	var speed := rel.length()
+	if speed < (2.2 if is_weapon else (1.5 if kick else 2.0)):
+		return {}
+	var dir := rel.normalized()
 	var tusk: bool = not is_weapon and not club and _tusk(att)
 	var bite: bool = not is_weapon and not club and (att.def.get("bite", false) or att.def.get("point", false) or tusk)
 	var punch: bool = not is_weapon and not club and not bite and not kick
-	if speed < (2.2 if is_weapon else (1.5 if kick else 2.0)):
-		return {}
 	# A beast's foot or knuckle walking into a man is a shove, not a blow: its blows are its
 	# strikes (a bite, a claw, a fist swung), which mark the part for the length of the swing.
 	if punch and att.fighter is Beast:
@@ -865,14 +899,20 @@ func _blow(g: Dictionary) -> Dictionary:
 	if fist and speed < 3.0:
 		return {}
 	var jabbing: bool = punch and att.fighter.fist_strike(att.part_name.right(1)) == 2
+	var hv := Vector3.ZERO
+	var sv := Vector3.ZERO
+	var swing := 0.0
+	if holder != null:
+		hv = _lin(holder.torso)
+		sv = att_v - hv
+		swing = sv.length()
 	var m_eff: float
 	var m_use: float = att.mass   # (the mass the blow is made of: the weapon's, or for a crushing touch of a held weapon the part of it that meets the touch, strike_mass)
-	if is_weapon and strike_mass_on and att.holder != null and att.chain_parent == null and not att.is_shield and g.type != "edge" and g.type != "point":   # (a head on a chain is a body of its own, and a shield is no crusher: their blows are their own weight, as they were)
+	if is_weapon and strike_mass_on and holder != null and att.chain_parent == null and not att.is_shield and g.type != "edge" and g.type != "point":   # (a head on a chain is a body of its own, and a shield is no crusher: their blows are their own weight, as they were)
 		var used := strike_mass_used(att, p, dir)
 		# A touch is not a swing: the better place gives its gain only to a swing (STRIKE_MASS_FROM to +STRIKE_MASS_SPAN m/s of the weapon against its holder), a slow touch can only lose by the worse one;
 		# else every light touch the sweet spot lifted over the least a blow is (J 4) became a blow that cut and knocked.
-		var swing0: float = (_vel_at(att, p) - _lin(att.holder.torso)).length()
-		var gain := clampf((swing0 - STRIKE_MASS_FROM) / STRIKE_MASS_SPAN, 0.0, 1.0)
+		var gain := clampf((swing - STRIKE_MASS_FROM) / STRIKE_MASS_SPAN, 0.0, 1.0)
 		m_use = lerpf(minf(used, att.mass), used, gain)
 	if is_weapon or club:
 		# The bigger the weapon, the harder it lands: its weight is most of the blow (a stick or
@@ -929,21 +969,18 @@ func _blow(g: Dictionary) -> Dictionary:
 	var tpow := 1.0   # (what a man and his weapon put behind a thrust: THRUST_BASE and what comes of strength and weight)
 	if is_weapon and att.is_hazard:
 		J = minf(40.0, maxf(J, 6.0 * speed))
-	if is_weapon and att.holder:
-		var hv: Vector3 = _lin(att.holder.torso)
-		var sv := _vel_at(att, p) - hv
-		var swing := sv.length()
+	if holder != null:
 		hand_v = (att.linear_velocity - hv).length()
 		var vt: Vector3 = _lin(vic_char.torso) if vic_char.get("torso") else hv
-		var closing := rel.normalized()
-		var vic_into := maxf(0.0, -(_vel_at(vic, p) - vt).dot(closing))
+		var closing := dir
+		var vic_into := maxf(0.0, -(vic_v - vt).dot(closing))
 		var w_into := maxf(0.0, sv.dot(closing))
 		if vic_into > w_into:
 			J *= maxf(0.25, w_into / vic_into)
 		# A man down swings nothing, but one fighting on from the ground with his legs gone swings
 		# with what his arm and his back have in them (Fighter.fights_down).
-		if att.holder.state != "stand":
-			swing = swing * 0.75 if att.holder.has_method("fights_down") and att.holder.fights_down() else 0.0
+		if holder.state != "stand":
+			swing = swing * 0.75 if holder.has_method("fights_down") and holder.fights_down() else 0.0
 		if swing < 1.5:
 			J = minf(J, m_eff * speed * 0.5)
 		J = minf(J, m_eff * speed * 1.4)
@@ -952,8 +989,8 @@ func _blow(g: Dictionary) -> Dictionary:
 		heavy = clampf((swing - 4.0) / 6.0, 0.0, 1.0)
 		# A thrust is the whole body behind the point, not a hand's speed: driven home along the
 		# blade it lands far harder than its speed says (the web game's lunge).
-		var t_side: String = "R" if att.holder.weapons.R == att else "L"
-		var th: float = float(att.holder.thrust_amt.get(t_side, 0.0)) if "thrust_amt" in att.holder else 0.0
+		var t_side: String = "R" if holder.weapons.R == att else "L"
+		var th: float = float(holder.thrust_amt.get(t_side, 0.0)) if "thrust_amt" in holder else 0.0
 		if th > 0.3 and (g.type == "point" or g.type == "edge"):
 			var bax: Vector3 = PD.quat_of(att) * Vector3.UP
 			if bax.dot(closing) < 0.0:
@@ -969,9 +1006,9 @@ func _blow(g: Dictionary) -> Dictionary:
 				# drive and the body's lunge in it (user: a blow's harm is its momentum). A point
 				# only held out, or pushed in slowly, is no stab (it landed at half a full stab's
 				# weight, still or not, and took a man's arm out of his own stroke).
-				var drive := minf(1.0, maxf(0.0, _vel_at(att, p).dot(bax)) / THRUST_FULL_V)
+				var drive := minf(1.0, maxf(0.0, att_v.dot(bax)) / THRUST_FULL_V)
 				# (As much of it as this man, with this weapon, can put behind the point.)
-				var push := thrust_power(att.mass, float(att.holder.mods.get("strength", 1.0)) if "mods" in att.holder else 1.0)
+				var push := thrust_power(att.mass, float(holder.mods.get("strength", 1.0)) if "mods" in holder else 1.0)
 				tpow = push
 				drive *= push
 				J = maxf(J, minf(75.0, (18.0 + 16.0 * th) * drive)) * (1.0 + 0.8 * th * drive)
@@ -1010,16 +1047,17 @@ func _blow(g: Dictionary) -> Dictionary:
 	# own weight against the man (_blow's hand_v), by the square of that speed and as much more for a heavier weapon as its effective mass is more: an energy, what the hand puts into it. A gladius is under
 	# that at nearly every stroke, a heavy or a long one is held where it was far over, and a full swing (a hand of 7.5 m/s and over for the greatsword, 9 for a gladius) is held to nothing. A blade moved
 	# slower than the least of a blow (J 4: a hand of 2.5 m/s for a gladius) only rests on him. (What the blow may do at the most, its ceiling, is held to the hand's effort as well: Fighter.EFFORT_FULL.)
-	if is_weapon and att.holder != null and g.type == "edge" and hand_cap_on and hand_v < 90.0:
+	if is_weapon and holder != null and g.type == "edge" and hand_cap_on and hand_v < 90.0:
 		# (And what an arm that cannot carry its weapon puts into it is the share of it that it carries, Fighter.carry_share: a greatsword in one hand, an untrained man's two.)
-		var carried := float(att.holder.carry_share(att)) if att.holder.has_method("carry_share") else 1.0
+		var carried := float(holder.carry_share(att)) if holder.has_method("carry_share") else 1.0
 		J = minf(J, EDGE_HAND_J * pow(hand_v / EDGE_HAND_V, 2.0) * m_eff / EDGE_HAND_M * carried)
 	if J < (4.0 if is_weapon else 3.0):
 		return {}
-	var key := "%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
+	var att_id := (att as Object).get_instance_id()
+	var key := "%d:%d" % [att_id, vic.get_instance_id()]
 	if not _cooldown(key, J, 0.14):
 		return {}
-	var blow_key := "blow:%d:%d" % [att.get_instance_id(), vic_char.get_instance_id()]
+	var blow_key := "blow:%d:%d" % [att_id, (vic_char as Object).get_instance_id()]
 	var before = cool.get(blow_key)
 	# A heavy hammer can touch the arm, chest and shield during one swing.
 	# Keep solving every physical contact. Only the first solid hit scores.
@@ -1034,7 +1072,7 @@ func _blow(g: Dictionary) -> Dictionary:
 	var j_whole := J
 	if (punch or kick) and before != null and time - float(before[0]) < 0.32:
 		J -= float(before[1])
-	if bite and not _cooldown("bite:%d" % att.get_instance_id(), J, 0.45):
+	if bite and not _cooldown("bite:%d" % att_id, J, 0.45):
 		return {}
 	var typ := "blunt"
 	var hardness := 0.3
@@ -1045,8 +1083,8 @@ func _blow(g: Dictionary) -> Dictionary:
 	var attacker = null
 	var thrown := false
 	if is_weapon:
-		attacker = att.holder if att.holder else att.thrower
-		thrown = att.holder == null and att.thrown_t > 0.0
+		attacker = holder if holder else att.thrower
+		thrown = holder == null and att.thrown_t > 0.0
 		typ = "blunt" if g.type == "grip" else g.type
 		hardness = Data.material(g.mat).get("hardness", 0.5)
 		# (A soft weapon hits as soft as it is, not as hard as the bronze band that touched him.)
@@ -1103,8 +1141,8 @@ func _blow(g: Dictionary) -> Dictionary:
 	if kick and att.fighter.get("stomp_at") != null and float(att.fighter.S) >= STAMP_CRUSH_S and vic_char.get("state") != null and (String(vic_char.state) != "stand" or bool(att.fighter.mods.get("colossus", false))):
 		crush = minf(STAMP_CRUSH_MAX, (STAMP_CRUSH_BASE + J * 0.0012) * sqrt(float(att.fighter.S)))
 	var thrust_k := 0.0
-	if is_weapon and att.holder and "thrust_amt" in att.holder:
-		thrust_k = clampf(float(att.holder.thrust_amt.get("R" if att.holder.weapons.R == att else "L", 0.0)), 0.0, 1.0)
+	if is_weapon and holder and "thrust_amt" in holder:
+		thrust_k = clampf(float(holder.thrust_amt.get("R" if holder.weapons.R == att else "L", 0.0)), 0.0, 1.0)
 	# The studs on a mace's head crush with it, unless it is driven in point first.
 	if is_weapon and typ == "point" and thrust_k < 0.5 and att.crusher():
 		typ = "blunt"
@@ -1147,17 +1185,20 @@ func _blow(g: Dictionary) -> Dictionary:
 		if on.x != INF and on.x > 0.5 * vic.vf * vic.part_scale:
 			p += dir * on.x
 	var prior := 0.0
-	var dealt_key := "dealt:%d:%d" % [att.get_instance_id(), vic.get_instance_id()]
-	var dealt = cool.get(dealt_key)
-	if is_weapon and typ == "point" and thrust_k > 0.3 and dealt != null and time - float(dealt[0]) < 0.32:
-		prior = float(dealt[1])
+	var dealt_key := ""
+	var dealt = null
+	if is_weapon and typ == "point" and thrust_k > 0.3:
+		dealt_key = "dealt:" + key
+		dealt = cool.get(dealt_key)
+		if dealt != null and time - float(dealt[0]) < 0.32:
+			prior = float(dealt[1])
 	var by_giant: bool = vic_char.giant_hit_from(attacker)
-	var direct_melee: bool = not thrown and not bite and ((is_weapon and is_instance_valid(att.holder) and not att.is_shield) or (punch and jabbing) or kick)
+	var direct_melee: bool = not thrown and not bite and ((is_weapon and is_instance_valid(holder) and not att.is_shield) or (punch and jabbing) or kick)
 	var pressure := 0.0
 	if direct_melee and is_instance_valid(attacker) and attacker.evo_skills != null and attacker.team != vic_char.team:
 		pressure = attacker.evo_skills.pressure_bonus(attacker)
 	var res: Dictionary = vic_char.apply_hit(vic, {"impulse": J, "type": typ, "hardness": hardness, "sharpness": sharpness, "point": p, "dir": dir, "axis": axis, "edge": edge, "blade": blade, "heavy": heavy, "thrown": thrown, "serrated": is_weapon and att.design.get("serrated", false), "crush": crush, "pull": pull, "thrust": thrust_k if typ == "point" else 0.0, "tpower": tpow if typ == "point" else 1.0, "prior": prior, "might": (float(attacker.mods.get("blow", 1.0)) if attacker and "mods" in attacker and not bite else 1.0) * foe_k, "bump": punch and not jabbing, "wsz": att.wscale if is_weapon else minf(1.4, float(attacker.S)) if attacker and "S" in attacker else 1.0, "bite": bite and not tusk and not att.def.get("fist", false), "weapon": is_weapon, "weapon_h": maxf(hardness, att.mean_hardness) if is_weapon else 1.0, "mass": att.mass if is_weapon else 0.0, "unarmed": punch or kick, "punch": punch, "speed": speed, "hand": hand_v, "by_giant": by_giant, "evo_pressure": pressure, "evo_source": attacker})
-	if is_weapon and typ == "point" and thrust_k > 0.3:
+	if dealt_key != "":
 		cool[dealt_key] = [float(dealt[0]) if prior > 0.0 else time, prior + float(res.get("dmg", 0.0))]
 	# Skidding off a plate: the blade goes on along it, not into it (its push into the plate
 	# is turned aside at the point it struck, so it twists off too).
@@ -1184,20 +1225,13 @@ func _blow(g: Dictionary) -> Dictionary:
 	# a cleaver in a thigh (not every time: the harder it lands and the more weight out at its
 	# head, the likelier, more where it met bone). It has to be wrenched out of him, dragging him
 	# with it, or let go of.
+	var axe_cut := false
 	if is_weapon and att.holder and not thrown and not vic.severed and res.get("severed", []).is_empty() and not res.has("glance") and not res.get("slid", false) and not res.get("blocked", false) and not res.get("stopped", false):
 		var lk := lodge_chance(att, typ, J, thrust_k, res)
-		if lk > 0.0 and randf() < lk and att.lodge_in(vic_char, vic, p, 0.6 + clampf((J - 20.0) / 50.0, 0.0, 0.6) + (0.35 if res.get("bone", false) else 0.0)):
+		if lk > 0.0 and att.holder is Fighter and att.holder.S >= 1.5:
+			axe_cut = true
+		elif lk > 0.0 and randf() < lk and att.lodge_in(vic_char, vic, p, 0.6 + clampf((J - 20.0) / 50.0, 0.0, 0.6) + (0.35 if res.get("bone", false) else 0.0)):
 			res.lodged = true
-	if is_weapon and att.holder and not thrown and J > 10.0 and not res.get("lodged", false) and vic_char is Fighter and not (vic_char is Beast) and "S" in att.holder and float(att.holder.S) > float(vic_char.S) * Fighter.GIANT_OVER:
-		if not att.is_shield and att.crusher():
-			cool[blow_key].append(time + 0.3)
-			att.impact_release_until = att.holder.time + 0.18
-			# Discard residual swing speed into the victim, never a rebound.
-			if att.linear_velocity.dot(dir) > 0.0:
-				att.linear_velocity -= dir * (0.72 * att.linear_velocity.dot(dir))
-			att.angular_velocity *= 0.42
-		else:
-			att.pass_through(vic_char, 0.3)
 	if punch and not vic.severed:
 		vic.bleed += J * (0.05 if vic == vic_char.head else 0.015)
 		if vic == vic_char.head:
@@ -1275,20 +1309,35 @@ func _blow(g: Dictionary) -> Dictionary:
 		var k: Dictionary = att.knock(idx, Weapon.chip_score(J * maxf(0.25, brittle) * chip_mult, mat_h, vh))
 		if not k.is_empty():
 			chip = {"indices": k.indices, "voxels": k.voxels, "broke": k.broke}
+	# Settle the bit *after* chipping. The cutting cell that first
+	# touched him can have broken off against bone on this very blow.
+	if axe_cut and att.wedge_axe(vic_char, vic, p, dir, res.removed):
+		res.lodged = true
+		cool[blow_key].append(time + Weapon.GIANT_LODGE_HOLD + 0.14)
+	if is_weapon and att.holder and not thrown and J > 10.0 and not res.get("lodged", false) and vic_char is Fighter and not (vic_char is Beast) and "S" in att.holder and float(att.holder.S) > float(vic_char.S) * Fighter.GIANT_OVER:
+		if not att.is_shield and (att.crusher() or att.heavy_axe()):
+			cool[blow_key].append(time + 0.3)
+			att.impact_release_until = att.holder.time + 0.18
+			# Discard residual swing speed into the victim, never a rebound.
+			if att.linear_velocity.dot(dir) > 0.0:
+				att.linear_velocity -= dir * (0.72 * att.linear_velocity.dot(dir))
+			att.angular_velocity *= 0.42
+		else:
+			att.pass_through(vic_char, 0.3)
 	return {"kind": "hit", "att_part": att if not is_weapon else null, "p": p, "dir": dir, "J": J, "hand": hand_v, "type": typ, "mat": g.mat, "punch": punch, "kick": kick, "push": kpush, "bite": bite and not tusk, "weapon": att if is_weapon else null, "char": vic_char, "part": vic, "attacker": attacker, "res": res, "killed": was_alive and not vic_char.alive, "chip": chip, "thrown": thrown, "evo_direct": direct_melee and prior <= 0.0}
 
 ## How likely a held weapon's blow is to stay in the wound: a weapon heavy at the head (an axe,
 ## a trident: the weight out at the blade drives it in and wedges it), or a long heavy blade
 ## into bone now and then, the harder the blow the likelier; a sword's or a dagger's cut slides
 ## out of the wound it made.
-const GIANT_LODGE_K := 0.6   # the most often a giant's axe stays in the man it lands on hard (from J 30 to 90)
+const GIANT_AXE_BITE := 30.0
 static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Dictionary) -> float:
 	if float(w.design.get("sharpness", 0.0)) < 0.3 or w.design.get("chain") != null or w.is_shield or w.design.has("shoots"):
 		return 0.0
-	# A giant's blade bites into a man too, and stays a moment (the owner: "the Minotaur's axe does not stick in the player, it goes
-	# through him"): his arm tears it out again after Weapon.GIANT_LODGE_HOLD, dragging the man with it (held for good, as it once
-	# was, it pinned the man where he stood). Only a blade with weight out at its head: a giant's axe or cleaver, not his spear.
-	var giant: bool = w.holder != null and float(w.holder.S) >= 1.5
+	# A solid cut from a giant's axe catches if the edge can seat in a
+	# fresh wound. The flat, the haft and protected surfaces stay solid.
+	if w.holder is Fighter and w.holder.S >= 1.5:
+		return 1.0 if LODGE_K > 0.0 and typ == "edge" and J >= GIANT_AXE_BITE and w.heavy_axe() else 0.0
 	var head: float = (w.center_of_mass - w.grip_main).length() / maxf(0.01, float(w.reach))
 	var heft := maxf(clampf((head - 0.5) / 0.15, 0.0, 1.0), 0.3 * clampf((w.mass - 2.5) / 2.0, 0.0, 1.0) * (1.0 if res.get("bone", false) else 0.0))
 	var k := 0.0
@@ -1298,10 +1347,6 @@ static func lodge_chance(w, typ: String, J: float, thrust_k: float, res: Diction
 		k = clampf((J - 30.0) / 40.0, 0.0, 0.4) * heft
 	if res.get("bone", false):
 		k *= 1.6
-	if giant:
-		if typ != "edge" or head < 0.55:
-			return 0.0
-		k = clampf((J - 30.0) / 60.0, 0.0, 1.0) * GIANT_LODGE_K
 	return minf(0.7 if LODGE_K <= 1.0 else 1.0, k * LODGE_K)
 
 static func _is_club(p) -> bool:

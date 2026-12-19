@@ -1393,6 +1393,20 @@ func _process(_dt: float) -> void:
 		var t := global_transform if Engine.get_physics_frames() < _snap_until else get_global_transform_interpolated()
 		t = draw_turn * t
 		t.origin += draw_shift
+		if stuck != null and stuck.has("wedge") and is_instance_valid(stuck.part):
+			# Each fighter seats their own drawing at the joints. Match
+			# the two drawings at the wound, pivoting about the grip.
+			var part: VoxelPart = stuck.part
+			# Match VoxelPart's snapped pose during paused draws and teleports.
+			var pose := part.global_transform if Engine.get_physics_frames() < part._snap_until else part.get_global_transform_interpolated()
+			var hit := part.draw_turn * pose
+			var at := hit * (part.draw_scale * (stuck.lp as Vector3)) + part.draw_shift
+			var grip := t * grip_main
+			var edge := t * (stuck.wedge as Vector3)
+			if edge.distance_squared_to(grip) > 0.01 and at.distance_squared_to(grip) > 0.01:
+				var turn := Quaternion((edge - grip).normalized(), (at - grip).normalized())
+				t.basis = Basis(turn) * t.basis
+				t.origin = grip - t.basis * grip_main
 		vis.global_transform = t
 		if not _flames.is_empty():
 			_flicker_flames(t)
@@ -1447,6 +1461,8 @@ func _physics_process(dt: float) -> void:
 	if lodge_pending != null:
 		_lodge_step()
 	else:
+		if stuck != null and stuck.has("wedge") and (holder == null or not is_instance_valid(stuck.part) or stuck.part.severed or not is_instance_valid(stuck.char) or not stuck.char.alive):
+			unstick()
 		if stuck != null and stuck.has("need") and holder != null:
 			_lodge_hold(dt)   # (let go of, it stays in him: it holds nobody to him)
 		if stuck != null:
@@ -1559,7 +1575,7 @@ func tip_world() -> Vector3:
 	return global_transform * at
 
 ## Its keen voxel (edge or point) nearest `point`, in the world; (INF, 0, 0) where it has none.
-func _keen_near(point: Vector3) -> Vector3:
+func _keen_near(point: Vector3, edge_only := false) -> Vector3:
 	var best := INF
 	var at := Vector3(INF, 0.0, 0.0)
 	var gt := global_transform
@@ -1567,7 +1583,7 @@ func _keen_near(point: Vector3) -> Vector3:
 		if alive.size() > i and alive[i] == 0:
 			continue
 		var v: Array = vox[i]
-		if v[4] != "edge" and v[4] != "point":
+		if v[4] != "edge" and (edge_only or v[4] != "point"):
 			continue
 		var w: Vector3 = gt * (Vector3(v[0], v[1], v[2]) * vs)
 		var d := w.distance_to(point)
@@ -1638,6 +1654,61 @@ func pass_through(c, secs: float) -> void:
 					if is_instance_valid(o) and o is PhysicsBody3D:
 						b.remove_collision_exception_with(o))
 
+## A spear or trident can be head-heavy too. Require an offset
+## cutting edge, allowing an axe with a pick on the opposite side.
+func heavy_axe() -> bool:
+	if is_shield or design.has("shoots") or design.get("chain") != null or float(design.get("sharpness", 0.0)) < 0.3:
+		return false
+	var side := edge_side()
+	if side == 0.0 or (center_of_mass - grip_main).length() < 0.55 * reach:
+		return false
+	if int(stats.get("point", 0)) > 0:
+		for v in vox:
+			if v[4] == "point" and float(v[0]) * side >= 0.0:
+				return false
+	return true
+
+## A giant can move the bit through an entire limb in two physics steps.
+## Catch the cutting voxel now, in an actual cell opened by this strike.
+func wedge_axe(c: Fighter, part: VoxelPart, point: Vector3, dir: Vector3, removed: Array) -> bool:
+	if stuck != null or lodge_pending != null or not (holder is Fighter) or part.severed or not c.alive or not is_inside_tree():
+		return false
+	var aim := point + dir * minf(0.035, 0.4 * vs)
+	var at := Vector3.INF
+	var best := 1.5 * vs
+	for wound in removed:
+		if wound.part != part:
+			continue
+		for index in wound.indices:
+			var p := part.to_global(part.local_of(index))
+			var distance := p.distance_to(aim)
+			if distance < best:
+				best = distance
+				at = p
+		break
+	if not at.is_finite():
+		return false
+	var keen := _keen_near(at, true)
+	if keen.distance_to(at) > 2.0 * vs:
+		return false
+	# Turn about the hand, taking up only the small remaining error in
+	# the wrist. The joint then holds this pose relative to the wound.
+	var grip := grip_world()
+	if keen.distance_squared_to(grip) < 0.01 or at.distance_squared_to(grip) < 0.01:
+		return false
+	var swing := Quaternion((keen - grip).normalized(), (at - grip).normalized())
+	var bit := to_local(keen)
+	var orientation := Basis(swing) * global_basis
+	global_transform = Transform3D(orientation, at - orientation * bit)
+	linear_velocity = part.linear_velocity
+	angular_velocity = part.angular_velocity
+	impact_release_until = holder.time + 0.28
+	# Scale the pull to the giant's arm. Keep the victim's G release and
+	# the hard timeout. Only the bitten part needs a collision exception.
+	var need := 1.2 * maxf(1.0, float(holder.mods.get("strength", 1.0)))
+	_lock_lodge(c, part, part.to_local(at), need, bit)
+	return true
+
 func lodge_in(c, part: VoxelPart, point: Vector3, need: float) -> bool:
 	if stuck != null or lodge_pending != null or holder == null or not chain_links.is_empty() or part == null or part.severed or not is_inside_tree():
 		return false
@@ -1668,13 +1739,18 @@ func _lodge_step() -> void:
 						if is_instance_valid(p):
 							w.remove_collision_exception_with(p))
 		return
-	var at: Vector3 = part.global_transform * (lp.lp as Vector3)
+	_lock_lodge(c, part, lp.lp, lp.need)
+
+func _lock_lodge(c, part: VoxelPart, local: Vector3, need: float, wedge := Vector3.INF) -> void:
+	var at := part.to_global(local)
 	var j := Generic6DOFJoint3D.new()
 	c.add_child(j)
 	j.global_position = at
 	j.node_a = part.get_path()
 	j.node_b = get_path()
-	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "need": float(lp.need), "lp": lp.lp, "hold_n": _flesh_round(part, at)}
+	stuck = {"char": c, "part": part, "joint": j, "mass": mass, "need": need, "lp": local, "hold_n": _flesh_round(part, at)}
+	if wedge.is_finite():
+		stuck.wedge = wedge
 	c.stuck_load += mass
 	if holder.has_signal("lodged"):
 		holder.lodged.emit(holder, self, "in", at)
@@ -1693,7 +1769,7 @@ func _lodge_hold(dt: float) -> void:
 		var d: float = c.torso.global_position.distance_to(holder.torso.global_position)
 		if d0 < 0.0:
 			stuck.d0 = d
-		elif d > d0 + 0.12 * float(c.S):
+		elif d > d0 + 0.12 * float(c.S) and (not stuck.has("wedge") or stuck.age > 0.40):
 			stuck.age += dt * 2.0   # he is pulling himself off it
 	if stuck.age < (GIANT_LODGE_HOLD if holder != null and float(holder.get("S") if holder.get("S") != null else 1.0) >= 1.5 else LODGE_HOLD):
 		return
@@ -1779,6 +1855,13 @@ func unstick() -> void:
 		st.joint.queue_free()
 	if is_instance_valid(st.char):
 		st.char.stuck_load = maxf(0.0, st.char.stuck_load - float(st.mass))
+		# This joint suppressed only its own two bodies. Clear the edge
+		# towards the wielder to avoid pushing it back into the same wound.
+		if st.has("wedge"):
+			if holder is Fighter and is_instance_valid(st.part):
+				var out: Vector3 = (holder.torso.global_position - st.part.global_position).normalized()
+				linear_velocity += out * maxf(0.0, 2.4 - linear_velocity.dot(out))
+			return
 		# (Held by weak reference: a lambda that captures a node gone by the time it runs
 		# reports an error, though it does nothing with it.)
 		var ccr := weakref(st.char)

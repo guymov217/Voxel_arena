@@ -467,16 +467,31 @@ static func skin(cd: PackedFloat32Array, shared: ShaderMaterial) -> ShaderMateri
 ## The smooth skins drawn now (each its own copy of the fine look's material, for its corners):
 ## what an option changes of that material (the corner shading, VoxelPart.set_ao) they follow.
 static var _skins: Array = []
+# skin() already copies the current settings. Avoid rewriting every earlier
+# skin as each new part is built. Still discard expired weak references in
+# small batches, including when the graphics options never change.
+static var _last_ao := NAN
+static var _last_shade := NAN
+static var _prune_at := 64
 static func follow(shared: ShaderMaterial) -> void:
+	var ao := float(shared.get_shader_parameter("ao_strength")) * AO
+	var shade := float(shared.get_shader_parameter("smooth_shade"))
+	var changed := ao != _last_ao or shade != _last_shade
+	if not changed and _skins.size() < _prune_at:
+		return
+	_last_ao = ao
+	_last_shade = shade
 	var kept := []
 	for w: WeakRef in _skins:
 		var mat = w.get_ref()
 		if mat == null:
 			continue
 		kept.append(w)
-		(mat as ShaderMaterial).set_shader_parameter("ao_strength", float(shared.get_shader_parameter("ao_strength")) * AO)
-		(mat as ShaderMaterial).set_shader_parameter("smooth_shade", shared.get_shader_parameter("smooth_shade"))
+		if changed:
+			(mat as ShaderMaterial).set_shader_parameter("ao_strength", ao)
+			(mat as ShaderMaterial).set_shader_parameter("smooth_shade", shade)
 	_skins = kept
+	_prune_at = kept.size() + 64
 
 ## Whether `mat` is a smooth skin (its corners a picture read by each fine voxel's place in its own
 ## drawing: fine voxels copied into another drawing are drawn with the plain material).

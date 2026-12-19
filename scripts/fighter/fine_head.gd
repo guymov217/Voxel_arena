@@ -89,6 +89,12 @@ static var _mat: ShaderMaterial
 static func material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = VoxelPart.body_material().duplicate()
+		# FineBody, FineSmooth, FineArmor and their detached cells all inherit
+		# this shader. Only the separate coarse body and weapon meshes encode
+		# bevels or blade edges in their instance data.
+		var sh := Shader.new()
+		sh.code = _mat.shader.code.replace("shader_type spatial;", "shader_type spatial;\n#define FINE_CELLS")
+		_mat.shader = sh
 		_mat.set_shader_parameter("edge_dark", EDGE_DARK)
 		# (Nor the rim of light round every small box: it drew bright lines down the face.)
 		_mat.set_shader_parameter("rim_amount", 0.03)
@@ -273,6 +279,17 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	fine.mi = mi
 	p.draw_with.append(mi)
 	p.fine = fine
+	# The coarse head still draws its interior and neck. Stop before the
+	# permanently masked tail, keeping every slot index for hits and repairs.
+	# Commit only after the last staged wait, so cancellation cannot leave a cap.
+	if p.mm != null and p.mm.instance_count == hid.size():
+		var limit := hid.rfind(0) + 1
+		var prior := p.mm.visible_instance_count
+		if limit < (hid.size() if prior < 0 else prior):
+			fine["coarse_limit"] = prior
+			p.mm.visible_instance_count = limit
+	if p.blood_dry < 1.0:
+		FineBody.blood_finish(p)
 	if skin != null:
 		mi.material_override = skin
 	_paint(p)
@@ -415,8 +432,12 @@ static func outline(p: VoxelPart, d: Vector3) -> float:
 
 ## Taken off (the look that drew it puts the head's own voxels back: Physique.dress).
 static func clear(p: VoxelPart) -> void:
-	if p.fine.is_empty():
+	# Physique.dress calls both clear functions on each part. Leave the body
+	# and its wound, jaw and dangling meshes for FineBody.clear to retire.
+	if p.fine.is_empty() or p.fine.has("body"):
 		return
+	if p.mm != null and p.fine.has("coarse_limit"):
+		p.mm.visible_instance_count = p.fine.coarse_limit
 	# (A look taken off takes its shells with it: FineBody shells, laid by the body's look.)
 	if not p.skin_shapes.is_empty():
 		p.skin_set([])
@@ -1095,9 +1116,6 @@ static func flesh_inside(p: VoxelPart, trunk: VoxelPart) -> int:
 		own[s] = col
 		mm.set_instance_color(s, col)
 		mm.set_instance_custom_data(s, FLESH_DATA)
-	var mi = fine.get("mi")
-	if not covered.is_empty() and mi != null and is_instance_valid(mi):
-		(mi as GeometryInstance3D).set_instance_shader_parameter("bare_glow", FineBody.MAN_BARE_GLOW)
 	return covered.size()
 
 ## Flesh cut open, wet (a shade of its own by `seed`), and what it is for the shader.
@@ -1176,7 +1194,23 @@ static func colored(p: VoxelPart, indices: Array) -> void:
 		if not of.has(i):
 			continue
 		var marked: bool = base.has(i) and p.colors[i] != base[i] and not expr.has(i) and not talking.has(i)
+		var wet := FineBody.smear_wetness(base[i], p.colors[i]) if marked else 0.0
+		# Only touch custom data for a new or previously wet spot. Keep the covered
+		# neck cells (kind 9) and the face's own material and corner shading.
+		var previous := float(fine.stains.get(i, 0.0)) if fine.has("stains") else 0.0
+		var changed := not is_equal_approx(wet, previous)
+		if changed and wet > 0.0:
+			if not fine.has("stains"):
+				fine.stains = {}
+			fine.stains[i] = wet
+		elif changed:
+			fine.stains.erase(i)
 		for s in of[i]:
+			if changed:
+				var data := mm.get_instance_custom_data(s)
+				if data.r != FLESH_DATA.r and data.g <= 0.0:
+					data.g = -wet if wet > 0.0 else 0.0
+					mm.set_instance_custom_data(s, data)
 			var col: Color = p.colors[i] if marked else paint.get(s, own[s])
 			col.a = own[s].a   # (the way it faces: FineSmooth)
 			mm.set_instance_color(s, col)
