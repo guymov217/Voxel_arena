@@ -157,12 +157,13 @@ static func base(key: String) -> Dictionary:
 ## exchange (`sell` "R" or "L"); without that pick, when there is a choice, the answer is
 ## {"choose": [sides], "price"}. What is sold fetches half its worth.
 ## `hand`: "L" to have a one-handed weapon put in the off hand (user: not only the main hand).
-static func buy(a: Dictionary, key: String, sell := "", hand := "") -> Dictionary:
+## `hands`: the hands he can hold it in (hands_of his body; empty: both), a hand lost or with a prosthetic on it holds nothing bought.
+static func buy(a: Dictionary, key: String, sell := "", hand := "", hands := {}) -> Dictionary:
 	var b := base(key)
 	if b.is_empty():
 		return {"error": "The smith has no such thing"}
 	var d: Dictionary = Data.preset(key).duplicate(true)
-	return _acquire(a, d, base_price(b), b.slot == "off" or hand == "L", sell)
+	return _acquire(a, d, base_price(b), b.slot == "off" or hand == "L", sell, hand == "R", hands)
 
 ## Whether a base can go in the off hand as well as the main one: any weapon (a shield goes
 ## there anyway).
@@ -172,13 +173,13 @@ static func off_hand_ok(key: String) -> bool:
 
 ## Has a design from the player's own gallery made at the smith, at what it is worth.
 ## `hand`: "L" to have it made for the off hand ("" puts it in a free hand as one bought).
-static func buy_design(a: Dictionary, d: Dictionary, sell := "", price := -1, hand := "") -> Dictionary:
+static func buy_design(a: Dictionary, d: Dictionary, sell := "", price := -1, hand := "", hands := {}) -> Dictionary:
 	if not (d.get("voxels") is Array) or d.voxels.is_empty() or d.voxels.size() > ForgeLib.MAX_VOXELS or not ForgeLib.compute_stats(d).hasGrip:
 		return {"error": "The smith cannot make that"}
 	var nd := d.duplicate(true)
 	nd.erase("imbue")
 	nd.erase("oddity")
-	return _acquire(a, nd, design_price(nd) if price < 0 else price, nd.get("kind", "weapon") == "shield" or hand == "L", sell, hand == "R")
+	return _acquire(a, nd, design_price(nd) if price < 0 else price, nd.get("kind", "weapon") == "shield" or hand == "L", sell, hand == "R", hands)
 
 # ---------- Vulcanus's masterworks: a few one-off weapons each bout ----------
 
@@ -238,12 +239,24 @@ static func power_price(d: Dictionary) -> int:
 			"explosive": extra += 10
 	return int(round(POWER_PRICE * harm)) + mini(15, d.voxels.size() / 4) + extra
 
-static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, sell: String, main_hand := false) -> Dictionary:
+static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, sell: String, main_hand := false, hands := {}) -> Dictionary:
 	var arms := sanitize(a)
 	# A two-handed weapon goes in the main hand and leaves the other alone: with nothing in the
 	# off hand both hands take it, with a dagger or a shield there it is held in one (user: any
 	# weapon in the off hand).
 	var two := bool(d.get("twoHanded", false))
+	# Only a hand he has holds what he buys (user: with a blade arm on one arm he could still buy a weapon for that hand): one hand
+	# left, everything goes in it, whatever it was bought for.
+	var can_r: bool = hands.get("R", true)
+	var can_l: bool = hands.get("L", true)
+	if not can_r and not can_l:
+		return {"error": "You have no hand to hold it"}
+	if not can_l:
+		off_hand = false
+		main_hand = true
+	elif not can_r:
+		off_hand = true
+		main_hand = false
 	var r_free := is_stick(arms.main)
 	var l_free: bool = arms.off == null
 	var side := ""

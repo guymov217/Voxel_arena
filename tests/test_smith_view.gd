@@ -30,7 +30,7 @@ func _screen(menu: Control) -> SmithScreen:
 			return n
 	return null
 
-func test_keyboard_selection_previews_only_and_double_confirmation_pays_once() -> void:
+func test_the_job_card_previews_when_reached_and_pays_once_when_pressed() -> void:
 	Save.set_value("coins", 250)
 	Save.set_value("arms", _arms())
 	var menu = load("res://scripts/ui/menu.gd").new()
@@ -48,30 +48,31 @@ func test_keyboard_selection_previews_only_and_double_confirmation_pays_once() -
 	t.check(job != null and job.focus_mode == Control.FOCUS_ALL, "job accepts keyboard and pad")
 	if job != null:
 		job.grab_focus()
+		for i in 3:
+			await get_tree().process_frame
+		t.eq(sm.service, "whetstone", "reached by the keys, it previews")
+		t.eq([menu.coins(), menu.arms().main.sharpness], [250, 0.8], "and nothing is paid")
+		var cost := Arms.upgrade_price("whetstone", menu.arms().main)
+		var note := sm.footer.find_child("ProjectedBalance", true, false) as Label
+		t.check(note != null and note.text.contains(str(250 - cost)), "projected purse")
+		t.eq(sm.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree() and String(b.text).contains("Hone")).size(), 0, "one button for it: the card, no second one")
 		var ev := InputEventKey.new()
 		ev.keycode = KEY_ENTER
 		ev.pressed = true
 		job.gui_input.emit(ev)
-		for i in 5:
-			await get_tree().process_frame
-		t.eq(sm.service, "whetstone", "Enter previews")
-		t.eq([menu.coins(), menu.arms().main.sharpness], [250, 0.8], "no automatic payment")
-		var cost := Arms.upgrade_price("whetstone", menu.arms().main)
-		var note := sm.footer.find_child("ProjectedBalance", true, false) as Label
-		t.check(note != null and note.text.contains(str(250 - cost)), "projected purse")
-		sm.commit.pressed.emit()
-		sm.commit.pressed.emit()
+		job.gui_input.emit(ev)
 		for i in 400:
 			if not is_instance_valid(sm) or not sm.busy:
 				break
 			await get_tree().process_frame
-		t.eq(menu.coins(), 250 - cost, "one payment")
+		t.eq(menu.coins(), 250 - cost, "pressed twice, paid once")
 		t.eq(menu.arms().wear.R, range(10, 22), "honing did not repair the blade")
 		t.check(is_equal_approx(menu.arms().main.sharpness, 0.9), "one upgrade")
 	Save.set_value("coins", 0)
 	menu.show_screen("yard")
 	sm = _screen(menu)
-	t.check(sm.commit.disabled, "no money, no charge")
+	var jobs: Array = sm.find_children("*", "PanelContainer", true, false).filter(func(n): return n.has_meta("job"))
+	t.check(not jobs.is_empty() and jobs.all(func(n): return not bool(n.get_meta("ok")) or String(n.get_meta("job")) == ""), "no money, nothing to press")
 	sm._pick({"kind": "arm", "side": "L"})
 	t.check(sm.service != "whetstone", "selection did not carry over to the shield")
 	menu.queue_free()

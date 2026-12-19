@@ -20,7 +20,7 @@ signal closed
 
 const VIEW := Vector2i(376, 300)
 const VIEW_ALONE := Vector2i(600, 330)   # a lone card's (a boss's day): the one fight, seen bigger
-const MOST_SHOWN := 4    # foes stood in a card's view (all of them are named under it)
+const MOST_SHOWN := 6    # foes stood in a card's view, in two rows past three (more: a "+N" on the picture; all are named under it)
 const SETTLE := 1.6      # seconds a foe has to take his stance before he is held still
 const STAND := 0.5       # seconds a card's foes stand in their places before its gate is drawn up
 const BUILD_US := 10000  # the share of a frame (us) the foes are built in while the cards are up
@@ -60,6 +60,7 @@ var lead_to := -1          # the card the party is led to (a room)
 var _t := 0.0
 var _refresh_t := 0.0
 var _votes_shown := []
+var votes_row: Label = null   # (a party's) one short line: who is still choosing
 var _was_3d_off := false
 var _budgeted := false
 var _was_budget := 0
@@ -221,6 +222,13 @@ func _build() -> void:
 	if _dragon_choice():
 		sub.text += "   ·   " + Loc.t("Same opponent, same prize. Choose your ground.")
 	col.add_child(sub)
+	if party:
+		# Who in the party is for which fight, and who has not chosen yet (user: everyone should see what each player voted for).
+		votes_row = UIStyle.label("", 13, UIStyle.MUTED)
+		votes_row.name = "GateVotes"
+		votes_row.autowrap_mode = TextServer.AUTOWRAP_OFF
+		votes_row.visible = false
+		col.add_child(votes_row)
 	col.add_child(_gap(10))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -497,6 +505,10 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	tags.add_theme_constant_override("v_separation", 4)
 	for tg in tags_of(o, specs):
 		tags.add_child(_chip(Loc.t(String(tg)), UIStyle.GOLD_LIGHT, Color(0.1, 0.07, 0.05, 0.82)))
+	if specs.size() > MOST_SHOWN:
+		var more := _chip(Loc.t("+%d more not shown") % (specs.size() - MOST_SHOWN), UIStyle.GOLD_LIGHT, Color(0.45, 0.12, 0.08))
+		more.name = "MoreFoes"
+		tags.add_child(more)
 	if o.has("rival"):
 		tags.add_child(_chip(Loc.t("Rematch · %s") % String(o.rival.name), UIStyle.GOLD_LIGHT, Color("602e1c")))
 	if o.get("evolution") == true:
@@ -596,6 +608,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	info.add_child(go)
 	c["chips"] = chips
 	c["go"] = go
+	c["title"] = Loc.t(String(k.title))
 	panel.mouse_entered.connect(func(): _hover(i, true))
 	panel.mouse_exited.connect(func(): _hover(i, false))
 	panel.gui_input.connect(func(e: InputEvent):
@@ -882,6 +895,10 @@ func _foes(c: Dictionary) -> void:
 		built.append(w)
 		c.foes = built.duplicate()
 		_fit(c, side)
+	if built.size() > 3 and not done:
+		# A pack of more than three in one row was wider than the view can draw from the middle of the arena (user: of five wolves
+		# the fifth was cut off the card): two rows, the second a step behind the first and half a body along, between them.
+		_two_rows(built, side, dir)
 	if built.size() > 1 and not done:
 		# All of them in: the row's middle on the card's place.
 		var all := _row_box(built, side)
@@ -895,6 +912,33 @@ func _foes(c: Dictionary) -> void:
 		for w: Fighter in built:
 			if is_instance_valid(w):
 				PortraitStage.shadow(w, side, _box_of(w, side))
+
+## The foes stood in two rows (the first the larger), each row close side by side and centred on the card's place, the back row
+## behind the front one by its depth and half a body along.
+func _two_rows(built: Array, side: Vector3, dir: Vector3) -> void:
+	var n := built.size()
+	var rows := [built.slice(0, (n + 1) / 2), built.slice((n + 1) / 2)]
+	var front_depth := 0.0
+	var step := 0.0
+	for r in rows.size():
+		var cursor := 0.0
+		for w in rows[r]:
+			if not is_instance_valid(w):
+				continue
+			var bx := _box_of(w, side)
+			_shift(w, side * (cursor - bx.position.x))
+			cursor += bx.size.x + 0.35
+			if r == 0:
+				front_depth = maxf(front_depth, bx.size.z)
+				step = maxf(step, bx.size.x)
+		var box := _row_box(rows[r], side)
+		var to_mid := -(box.position.x + box.size.x * 0.5) + (step * 0.5 if r == 1 else 0.0)
+		for w in rows[r]:
+			if is_instance_valid(w):
+				_shift(w, side * to_mid + (dir * (front_depth + 0.3) if r == 1 else Vector3.ZERO))
+	for w in built:
+		if is_instance_valid(w):
+			w.set_meta("anchor", w.torso.global_position)
 
 ## A foe moved where he stands by `by` (all of him: his parts, what he holds).
 func _shift(w: Fighter, by: Vector3) -> void:
@@ -1240,11 +1284,18 @@ func _go(i: int) -> void:
 	ft.tween_callback(func(): chosen.emit(i))
 
 ## The party's picks on their cards (`by`: names a card), and the card the host leads them to.
-func set_votes(by: Array, lead_to_ := -1) -> void:
-	if _votes_shown == [by, lead_to_]:
+## `roster`: [[name, card or -1], ...] for every one of the party (shown above the cards: who is for what, who is still choosing).
+func set_votes(by: Array, lead_to_ := -1, roster := []) -> void:
+	if _votes_shown == [by, lead_to_, roster]:
 		return
-	_votes_shown = [by.duplicate(true), lead_to_]
+	_votes_shown = [by.duplicate(true), lead_to_, roster.duplicate(true)]
 	lead_to = lead_to_
+	if votes_row != null and is_instance_valid(votes_row):
+		# One short line, not a row of boxes (user: "the others' choices should not take much of the screen: small and concise"):
+		# who is for which fight is on the cards (a small name on each), and here only who is still choosing.
+		var waiting: Array = roster.filter(func(r): return int(r[1]) < 0 or int(r[1]) >= cards.size()).map(func(r): return String(r[0]))
+		votes_row.text = "" if roster.is_empty() else (Loc.t("Still choosing: %s") % ", ".join(PackedStringArray(waiting)) if not waiting.is_empty() else Loc.t("Everyone has voted"))
+		votes_row.visible = not roster.is_empty()
 	for j in cards.size():
 		var box: HFlowContainer = cards[j].chips
 		for ch in box.get_children():
@@ -1252,11 +1303,20 @@ func set_votes(by: Array, lead_to_ := -1) -> void:
 			ch.queue_free()
 		var names: Array = by[j] if j < by.size() and by[j] is Array else []
 		if j == lead_to and party:
-			var leader := _chip(Loc.t("The party's pick"), UIStyle.GOLD_LIGHT, Color(0.42, 0.3, 0.1))
+			var leader := _chip(Loc.t("The party's pick · %d of %d") % [names.size(), maxi(names.size(), roster.size())] if not roster.is_empty() else Loc.t("The party's pick"), UIStyle.GOLD_LIGHT, Color(0.42, 0.3, 0.1))
 			leader.name = "PartyLeader"
 			box.add_child(leader)
 		for n in names.slice(0, Net.CAMPAIGN_PLAYERS):
 			box.add_child(_chip(String(n), UIStyle.TEXT, Color(0.18, 0.13, 0.09)))
+
+## A card as a vote reads: its title, with its number when two cards share one.
+func vote_title(j: int) -> String:
+	var t := String(cards[j].get("title", ""))
+	var same := 0
+	for c in cards:
+		if String(c.get("title", "")) == t:
+			same += 1
+	return t + (" (%d)" % (j + 1) if same > 1 else "")
 
 ## Back to the yard.
 func close() -> void:

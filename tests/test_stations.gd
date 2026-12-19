@@ -310,10 +310,12 @@ func test_the_smith_mends_a_weapon_and_the_armour_rack_sells_and_takes_back() ->
 			mend = c
 	t.check(mend != null and bool(mend.get_meta("ok")), "the smith offers to mend it")
 	if mend:
+		# (The card is the one button: reached by the keys it shows its work, pressed it is paid for.)
+		mend.grab_focus()
+		await _steps(2)
+		t.eq(menu.coins(), 1000, "reaching the job is free")
+		t.eq(Arms.repair_cost(menu.arms(), "R"), rc, "and leaves the sword untouched")
 		await _accept(mend)
-		t.eq(menu.coins(), 1000, "previewing a job is free")
-		t.eq(Arms.repair_cost(menu.arms(), "R"), rc, "preview leaves the sword untouched")
-		await _enter(menu, "smith_commit")
 		var sm: SmithScreen = _screen(menu, SmithScreen)
 		var guard := 0
 		while sm != null and is_instance_valid(sm) and sm.busy and guard < 600:

@@ -153,6 +153,24 @@ func test_a_party_picks_its_fight() -> void:
 	t.check(not h.done, "not even with the keys")
 	await _gone(h)
 
+## Every one of the party sees what each of them is for, and who is still choosing (user: "I want everyone to see, at every stage's
+## choice, what each player voted for, and not only THE PARTY'S PICK"); a guest is told it with the picks, made safe.
+func test_everyone_sees_each_ones_vote() -> void:
+	var g := _screen({"party": true, "host": false, "mine": 0})
+	g.set_votes([["Ann"], [], ["Bob", "Cy"]], 2, [["Ann", 0], ["Bob", 2], ["Cy", 2], ["Dio", -1]])
+	var line := g.find_child("GateVotes", true, false) as Label
+	t.check(line != null and line.text == Loc.t("Still choosing: %s") % "Dio", "one short line: only who is still choosing (%s)" % (line.text if line else "none"))
+	t.check(line != null and line.get_combined_minimum_size().y < 24.0, "and it is small")
+	var on_cards: Array = [0, 1, 2].map(func(j): return (g.cards[j].chips as Node).find_children("*", "Label", true, false).map(func(l): return String(l.text)))
+	t.check(on_cards[0].has("Ann") and on_cards[2].has("Bob") and on_cards[2].has("Cy"), "each vote is a small name on its card (%s)" % str(on_cards))
+	g.set_votes([["Ann"], [], ["Bob", "Cy", "Dio"]], 2, [["Ann", 0], ["Bob", 2], ["Cy", 2], ["Dio", 2]])
+	t.eq(line.text, Loc.t("Everyone has voted"), "all in")
+	var lead := g.find_child("PartyLeader", true, false)
+	t.check(lead != null and (lead.find_children("*", "Label", true, false)[0] as Label).text.contains("3 of 4"), "the party's pick says how many of them are for it")
+	var seen := YardPlay.clean_picks({"v": [["Ann"], [], ["Bob"]], "l": 2, "r": [["Ann", 0], ["Bob", 2], ["Dio", -1], ["X", 99], "junk"]})
+	t.eq(seen.r, [["Ann", 0], ["Bob", 2], ["Dio", -1], ["X", YardPlay.MOST_FIGHTS - 1]], "a guest's copy: names and fights made safe, junk dropped")
+	await _gone(g)
+
 ## The host's own pick on a card is the way through for the party: no button of its own for it any more.
 func test_the_hosts_pick_leads_the_party() -> void:
 	var h := _screen({"party": true, "host": true})

@@ -945,13 +945,13 @@ func _gate_open() -> void:
 			_gate_seen()
 		elif yard:
 			gate_screen.refresh = func(g: GateScreen):
-				g.set_votes(yard.pick_names(), GateChoice.majority(yard.stands(), offers.size()))
+				g.set_votes(yard.pick_names(), GateChoice.majority(yard.stands(), offers.size()), yard.pick_roster())
 
 ## (A guest's) the party's picks on his cards, as the host told them.
 func _gate_seen() -> void:
 	var yard: YardPlay = match_.yard if match_ and is_instance_valid(match_) else null
 	if gate_screen and is_instance_valid(gate_screen) and yard and not yard.picks_seen.is_empty():
-		gate_screen.set_votes(yard.picks_seen.v, int(yard.picks_seen.l))
+		gate_screen.set_votes(yard.picks_seen.v, int(yard.picks_seen.l), yard.picks_seen.get("r", []))
 
 ## The gate's cards gone (through the gate, back to the yard, the match over).
 func _gate_shut() -> void:
@@ -2678,9 +2678,9 @@ func _scratch_forge(hand := "") -> void:
 		show_screen("yard")
 		if design == null:
 			return
-		var r := Arms.buy_design(arms(), design, "", -1, hand)
+		var r := Arms.buy_design(arms(), design, "", -1, hand, Arms.hands_of(body()))
 		if r.has("choose"):
-			_sell_choice(str(design.get("name", "it")), func(sd): return Arms.buy_design(arms(), design, sd, -1, hand), r.choose, Callable(), design)
+			_sell_choice(str(design.get("name", "it")), func(sd): return Arms.buy_design(arms(), design, sd, -1, hand, Arms.hands_of(body())), r.choose, Callable(), design)
 		else:
 			_pay(r))
 	f._show_mode("voxels")

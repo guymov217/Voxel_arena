@@ -206,3 +206,21 @@ func test_the_friends_in_the_room_are_noted_as_the_group_that_plays() -> void:
 	Net.transport = ""
 	Net.room_kind = Net.KIND_CAMPAIGN
 	Net.coop_run = 0
+
+## "Begin a new run" opened empty campaigns without end (user: "I can open endless ones and it is not clear to a new player what it
+## is"): an open campaign nobody has fought yet is new already, so a new one is not opened beside it, and the empty ones put away
+## before are cleared when a new one is begun.
+func test_a_new_campaign_is_not_opened_beside_an_empty_one() -> void:
+	Save.data["coop_run"] = 3000
+	Save.set_value("coop_stage", 1)
+	t.check(Save.coop_untouched(3000), "a campaign at its first bout with nobody in it is empty")
+	t.eq(Save.coop_begin_new(), 3000, "begun again and again, the empty one is the new one")
+	t.eq(Save.coop_begin_new(), 3000, "")
+	Save.set_value("coop_stage", 4)
+	Save.coop_note_members(["Ann"])
+	t.check(not Save.coop_untouched(3000), "fought in, it is not")
+	var other := Save.coop_begin_new()
+	t.check(other != 3000, "and only then is a new one opened")
+	var third := Save.coop_begin_new()
+	t.eq(third, other, "the new one empty, pressing again opens nothing")
+	t.eq(Save.coop_slots().size(), 2, "the one played and the new one, no empty cards")

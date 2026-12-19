@@ -357,6 +357,15 @@ func coop_open(run: int) -> void:
 
 ## A new campaign, for a new group: a number of its own, begun as a campaign begins (the others are kept as they are).
 func coop_begin_new() -> int:
+	# (An open campaign not begun yet is already a new one: no second, and no empty cards piling up, user: "I can open endless
+	# ones and a new player cannot tell what it is".)
+	if coop_untouched(int(data.get("coop_run", 0))):
+		return int(data.get("coop_run", 0))
+	# (Campaigns put away before a bout was fought are nothing to go back to: gone.)
+	var slots := _slots()
+	for rk in slots.keys():
+		if int(rk) != int(data.get("coop_run", 0)) and coop_untouched(int(rk)):
+			slots.erase(rk)
 	var run := randi_range(1, 2147483000)
 	while _slots().has(str(run)) or int(data.get("coop_run", 0)) == run:
 		run = randi_range(1, 2147483000)
@@ -403,6 +412,20 @@ func coop_restart(new_run: int) -> void:
 	save()
 
 ## Past COOP_KEPT campaigns the one played longest ago goes (never the open one).
+## A campaign nobody has played yet: at its first bout of the first lap, no friend noted in it.
+func coop_untouched(run: int) -> bool:
+	if run <= 0:
+		return false
+	var cur := int(data.get("coop_run", 0))
+	var slot = _slots().get(str(run), {})
+	var s: Dictionary = (slot as Dictionary) if slot is Dictionary else {}
+	var members: Array = (s.get("members") as Array) if s.get("members") is Array else []
+	var stage := int(data.get("coop_stage", 1)) if run == cur else int(s.get("stage", 1))
+	var lap := int(data.get("coop_lap", 1)) if run == cur else int(((s.get("state", {}) as Dictionary) if s.get("state") is Dictionary else {}).get("coop_lap", 1))
+	var gladiators = data.get(COOP_KEY, {})
+	var kept: bool = gladiators is Dictionary and (gladiators as Dictionary).has(str(run))
+	return stage <= 1 and lap <= 1 and members.is_empty() and not kept
+
 func _trim_slots() -> void:
 	var slots := _slots()
 	var cur := int(data.get("coop_run", 0))

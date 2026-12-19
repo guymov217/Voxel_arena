@@ -282,6 +282,16 @@ func pick_names() -> Array:
 			(out[b] as Array).append(String(hs[j].f.display_name))
 	return out
 
+## Every one of the party and the fight he is for (-1: still choosing), the host first: [[name, fight], ...].
+func pick_roster() -> Array:
+	var out := []
+	var st := stands()
+	var hs: Array = m.humans()
+	for j in hs.size():
+		if is_instance_valid(hs[j].f):
+			out.append([String(hs[j].f.display_name), int(st[j])])
+	return out
+
 ## The party's picks told to the guests when they change (their cards show them).
 func _send_picks(dt: float) -> void:
 	_picks_t -= dt
@@ -289,11 +299,11 @@ func _send_picks(dt: float) -> void:
 		return
 	_picks_t = 0.5
 	_picks_age += 0.5
-	var now := [pick_names(), GateChoice.majority(stands(), board_texts_now.size())]
+	var now := [pick_names(), GateChoice.majority(stands(), board_texts_now.size()), pick_roster()]
 	if now != _picks_sent or _picks_age >= 4.0:
 		_picks_sent = now
 		_picks_age = 0.0
-		Net.send_all("gate_picks", {"v": now[0], "l": now[1]})
+		Net.send_all("gate_picks", {"v": now[0], "l": now[1], "r": now[2]})
 
 ## The fights on offer as a guest is told them (the host's yard_next): the stage, the time round
 ## and [bout, kind] a fight ([bout, kind, map] for one on a map), made safe; {} when there is nothing to choose (the demo's end).
@@ -326,7 +336,12 @@ static func clean_picks(v) -> Dictionary:
 	for x in (v.v as Array).slice(0, MOST_FIGHTS):
 		by.append((x as Array).slice(0, Net.CAMPAIGN_PLAYERS).map(func(n): return Net.clean_name(n)) if x is Array else [])
 	var l = v.get("l", -1)
-	return {"v": by, "l": clampi(int(l), -1, MOST_FIGHTS - 1) if (l is int or l is float) and is_finite(float(l)) else -1}
+	var roster := []
+	if v.get("r") is Array:
+		for x in (v.r as Array).slice(0, Net.CAMPAIGN_PLAYERS):
+			if x is Array and (x as Array).size() == 2 and (x[1] is int or x[1] is float) and is_finite(float(x[1])):
+				roster.append([Net.clean_name(x[0]), clampi(int(x[1]), -1, MOST_FIGHTS - 1)])
+	return {"v": by, "l": clampi(int(l), -1, MOST_FIGHTS - 1) if (l is int or l is float) and is_finite(float(l)) else -1, "r": roster}
 
 ## A stall keeper at his work, facing his workplace (`work_yaw`), or turned to a man who comes up.
 func _keeper_input(e, work: String, home: Vector3, work_yaw: float, ph: float) -> Dictionary:

@@ -408,6 +408,8 @@ func _fill_saves(list: Array) -> void:
 			here.append(String(r.name))
 	var open_card: Control = null
 	for sv in Save.coop_slots():
+		if not bool(sv.active) and Save.coop_untouched(int(sv.run)):
+			continue   # (an empty one, from before they were cleared away)
 		var names: Array = (sv.members as Array).duplicate()
 		if bool(sv.active):
 			for n in here:
@@ -417,13 +419,15 @@ func _fill_saves(list: Array) -> void:
 		_saves.add_child(card)
 		if bool(sv.active):
 			open_card = card
-	var nb := _save_button("LobbyNewSave", _card_style("guest"), func(): _act("new_slot"))
-	nb.tooltip_text = Loc.t("Begin a new run")
-	nb.accessibility_name = nb.tooltip_text
-	nb.text = nb.tooltip_text
-	nb.add_theme_font_override("font", UIStyle.body("medium"))
-	nb.add_theme_font_size_override("font_size", 16 if _compact else 19)
-	_saves.add_child(nb)
+	# A new campaign only once the open one has been played (an empty one is new already): one card, said plainly.
+	if not Save.coop_untouched(Net.coop_run if Net.coop_run > 0 else int(Save.get_value("coop_run", 0))):
+		var nb := _save_button("LobbyNewSave", _card_style("guest"), func(): _act("new_slot"))
+		nb.text = Loc.t("+ New campaign")
+		nb.tooltip_text = Loc.t("Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.")
+		nb.accessibility_name = nb.tooltip_text
+		nb.add_theme_font_override("font", UIStyle.body("medium"))
+		nb.add_theme_font_size_override("font_size", 16 if _compact else 19)
+		_saves.add_child(nb)
 	if open_card != null:
 		_show_card.call_deferred(open_card)
 

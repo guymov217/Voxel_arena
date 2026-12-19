@@ -951,8 +951,9 @@ func test_the_smith_refits_a_prosthetic_in_the_yard() -> void:
 	menu.smith_sel = {"kind": "pro", "part": "forearmR"}
 	menu.show_screen("yard")
 	await get_tree().process_frame
-	var last := _job(menu, "Nothing finer can be made")
-	t.check(last != null and not bool(last.get_meta("ok")), "a master's work: nothing more offered")
+	var offered: Array = menu.find_children("*", "Control", true, false).filter(func(c): return c.has_meta("job"))
+	var said: bool = menu.find_children("*", "Label", true, false).any(func(l): return l.is_visible_in_tree() and l.text == Loc.t("Nothing finer can be made"))
+	t.check(offered.is_empty() and said, "a master's work: nothing more offered, and the smith says so")
 	var start: int = menu.START_COINS
 	menu._end_match()
 	menu.queue_free()

@@ -226,9 +226,10 @@ static func shop_footer(parent: Control, balance: int, cost: int, action: Button
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(note)
-	action.custom_minimum_size = Vector2(200, 38) if compact else Vector2(310, 55)
-	shrink(action, 15 if compact else 20, 12 if compact else 24, 5 if compact else 10)
-	row.add_child(action)
+	if action != null:
+		action.custom_minimum_size = Vector2(200, 38) if compact else Vector2(310, 55)
+		shrink(action, 15 if compact else 20, 12 if compact else 24, 5 if compact else 10)
+		row.add_child(action)
 	return row
 
 ## A purse as it reads: the number, or an infinity for the friends' (an Arena room's) which has no limit.

@@ -1,7 +1,7 @@
 class_name SmithScreen
 extends VBoxContainer
 
-## A service selection is a quote. Only the footer sends work to the anvil.
+## A service is a card: pointed at, it shows its quote on the anvil; pressed, it is paid for (one button for one thing).
 ## The smith's catalogue, armour rack and design bench keep their own transactions.
 
 const GROUPS := [["arms", "Your arms", ""], ["sale", "For sale", ""], ["works", "Masterworks", ""], ["designs", "Your designs", ""]]
@@ -147,7 +147,9 @@ func _sync_selection() -> void:
 			"designs":
 				var designs := _design_rows()
 				sel = designs[0] if not designs.is_empty() else {"kind": "empty"}
-			_: sel = {"kind": "arm", "side": "R"}
+			_:
+				var rows := _arm_rows()
+				sel = rows[0] if not rows.is_empty() else {"kind": "empty"}
 		menu.smith_sel = sel
 
 func _pills() -> void:
@@ -171,7 +173,12 @@ func _stage() -> int:
 
 ## His arms: the two hands, what hangs on the smith's rack, his prosthetics.
 func _arm_rows() -> Array:
-	var rows: Array = [{"kind": "arm", "side": "R"}, {"kind": "arm", "side": "L"}]
+	# (Only the hands he has: a hand lost, or with a prosthetic in its place, is not a hand to fill: its prosthetic is below.)
+	var hands: Dictionary = Arms.hands_of(menu.body())
+	var rows: Array = []
+	for side in ["R", "L"]:
+		if hands[side]:
+			rows.append({"kind": "arm", "side": side})
 	for i in (a.rack as Array).size():
 		rows.append({"kind": "rack", "i": i})
 	var pros: Dictionary = Body.smith_prosthetics(menu.body())
@@ -183,13 +190,13 @@ func _design_rows() -> Array:
 	var out: Array = []
 	var designs: Array = load("res://scripts/ui/forge.gd").gallery()
 	for i in designs.size():
-		if not Arms.buy_design(a, designs[i]).has("error"):
+		if not Arms.buy_design(a, designs[i], "", -1, "", Arms.hands_of(menu.body())).has("error"):
 			out.append({"kind": "design", "i": i})
 	return out
 
 func _valid(s: Dictionary) -> bool:
 	match String(s.get("kind", "")):
-		"arm": return ["R", "L"].has(String(s.get("side", "")))
+		"arm": return ["R", "L"].has(String(s.get("side", ""))) and bool(Arms.hands_of(menu.body()).get(String(s.get("side", "")), false))
 		"rack": return int(s.get("i", -1)) >= 0 and int(s.get("i", -1)) < (a.rack as Array).size()
 		"base": return not Arms.base(String(s.get("key", ""))).is_empty()
 		"odd": return int(s.get("i", -1)) >= 0 and int(s.get("i", -1)) < Arms.oddities(menu.run_seed(), _stage()).size()
@@ -255,7 +262,9 @@ func _list() -> void:
 		hands.columns = 2
 		box.add_child(hands)
 		for r in _arm_rows():
-			hands.add_child(_hand(r) if r.kind == "arm" else _row(r))
+			var cell: Control = _hand(r) if r.kind == "arm" else _row(r)
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # (beside the one hand, the prosthetic as wide as a hand: it was squeezed to its icon)
+			hands.add_child(cell)
 		return
 	# Keep the selected ware and its actions above a long catalogue.
 	var scroll := ScrollContainer.new()
@@ -489,7 +498,7 @@ func _sale_tile(b: Dictionary) -> Control:
 ## What a base costs him now: whether he can pay, the trade-in on what he hands over.
 func _base_cost(key: String) -> Dictionary:
 	var b := Arms.base(key)
-	var pre := Arms.buy(a, key)
+	var pre := Arms.buy(a, key, "", "", Arms.hands_of(menu.body()))
 	var choose: bool = pre.has("choose")
 	var trade := 0
 	if choose:
@@ -801,7 +810,12 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 		var cost := _roman(str(q.cost), 19 if compact else 26, StationKit.BAD if not ok else UIStyle.TEXT)
 		cost.size_flags_vertical = SIZE_SHRINK_CENTER
 		row.add_child(cost)
-		StationKit.pickable(card, func(): _select_service(id), "job:" + q.title)
+		# One button for one thing (user: "why are there two buttons to buy the same thing? the master's work did nothing"):
+		# the card is the purchase. Pointed at or reached by the keys it shows on the anvil what it would make; pressed, it is paid for.
+		StationKit.pickable(card, func(): _buy_job(id, q, ok, cb), "job:" + q.title)
+		card.mouse_entered.connect(func(): _preview_service(id, q))
+		card.focus_entered.connect(func(): _preview_service(id, q))
+		card.tooltip_text = (Loc.t("%s · %d denarii") % [Loc.t(q.title), q.cost]) if ok else Loc.t("You have %d · this costs %d (%d more needed)") % [menu.coins(), q.cost, q.cost - menu.coins()]
 	else:
 		card.modulate = Color(1, 1, 1, 0.73)
 	card.set_meta("job", q.title)
@@ -809,11 +823,30 @@ func _job(id: String, q: Dictionary, cb: Callable) -> Control:
 	card.set_meta("cb", cb)
 	if active:
 		quote = q
-		commit = StationKit.button(Loc.t(q.title) + " · " + Loc.t("%d denarii") % q.cost, cb, true)
-		commit.disabled = not ok
-		commit.set_meta("key", "smith_commit")
-		StationKit.shop_footer(footer, menu.coins(), q.cost, commit, compact)
+		_footer_note(q)
 	return card
+
+## The card pointed at: its work shown on the anvil, and the purse after it, nothing paid.
+func _preview_service(id: String, q: Dictionary) -> void:
+	if busy or id == service:
+		return
+	service = id
+	quote = q
+	_footer_note(q)
+	_model()
+
+## The card pressed: paid for, once, if the purse holds it.
+func _buy_job(id: String, q: Dictionary, ok: bool, cb: Callable) -> void:
+	if busy or not ok:
+		return
+	if service != id:
+		service = id
+		quote = q
+	cb.call()
+
+func _footer_note(q: Dictionary) -> void:
+	_empty(footer)
+	StationKit.shop_footer(footer, menu.coins(), q.cost, null, compact)
 
 func _commit(id: String, side: String, price: int) -> void:
 	if busy or price > menu.coins() or price <= 0 or service != id:
@@ -912,15 +945,15 @@ func _detail_base(col: VBoxContainer) -> void:
 	var row := _flow()
 	col.add_child(row)
 	var buy := StationKit.button("Buy", func():
-		var r := Arms.buy(menu.arms(), key)
+		var r := Arms.buy(menu.arms(), key, "", "", Arms.hands_of(menu.body()))
 		if r.has("choose"):
-			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd), r.choose, Callable(), Data.preset(key))
+			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd, "", Arms.hands_of(menu.body())), r.choose, Callable(), Data.preset(key))
 		else:
 			menu._pay(r), bool(c.afford))
 	buy.disabled = not bool(c.afford)
 	buy.tooltip_text = "" if c.afford else "Not enough in your purse"
 	row.add_child(buy)
-	if Arms.off_hand_ok(key):
+	if Arms.off_hand_ok(key) and Arms.hands_of(menu.body()).L and Arms.hands_of(menu.body()).R:
 		var pre_l := Arms.buy(a, key, "", "L")
 		var afford_l: bool = Arms.base_price(b) <= menu.coins() + int(pre_l.get("trade_in", 0))
 		var buy_l := StationKit.button("For the off hand", func(): menu._pay(Arms.buy(menu.arms(), key, "", "L")), afford_l)
@@ -960,9 +993,9 @@ func _detail_odd(col: VBoxContainer) -> void:
 			all[key] = got
 			Save.set_value("oddities_sold", all)
 		var buy := StationKit.button("Buy", func():
-			var r := Arms.buy_design(menu.arms(), d, "", price)
+			var r := Arms.buy_design(menu.arms(), d, "", price, "", Arms.hands_of(menu.body()))
 			if r.has("choose"):
-				menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, price), r.choose, mark_sold, d)
+				menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, price, "", Arms.hands_of(menu.body())), r.choose, mark_sold, d)
 			else:
 				if not (r.has("error") or int(r.get("cost", 0)) > menu.coins()):
 					mark_sold.call()
@@ -987,9 +1020,9 @@ func _detail_design(col: VBoxContainer) -> void:
 	_head(col, "Your design · made to order", str(d.get("name", "?")), Loc.t("%d blocks · made to order") % d.voxels.size())
 	_cost_lines(col, price)
 	var buy := StationKit.button("Have it made", func():
-		var r := Arms.buy_design(menu.arms(), d)
+		var r := Arms.buy_design(menu.arms(), d, "", -1, "", Arms.hands_of(menu.body()))
 		if r.has("choose"):
-			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd), r.choose, Callable(), d)
+			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, -1, "", Arms.hands_of(menu.body())), r.choose, Callable(), d)
 		else:
 			menu._pay(r), true)
 	buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
