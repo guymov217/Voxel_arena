@@ -15,16 +15,20 @@ static var use_native := true:
 		nc = native if v and _checked else null
 static var arm_ok := false   # the loaded core has the arms' natives (an older build does not: the script keeps the arms out)
 static var arm_drive_ok := false   # and the arm's drive itself, as far as it has been moved there (VoxelCore.arm_plain; docs/PERF_RESEARCH.md, section 20)
+static var arm_input_ok := false   # API 6 reads the input dictionary inside the combined arm drive
 static var two_ok := false   # and a two-handed weapon's arms: the hand on a haft below the guard hand (VoxelCore.arm_off_two) and the guard hand's own drive (arm_armed's two-handed mode)
 static var leg_ok := false   # and the end of a leg's step (VoxelCore.leg_tail)
 static var plant_ok := false  # and a standing leg's whole step (VoxelCore.leg_plant)
+static var control_ok := false  # and both feet's horizontal walking impulse (VoxelCore.ground_impulse)
 static var ride_ok := false   # and the height his hips ride at over the ground (VoxelCore.ground_ride)
 static var bulk_ok := false   # and what is asked of every body in one go (VoxelCore.pack_parts, record_vel)
 static var cells_ok := false  # and a search of a part's voxels over the cells round the point only (VoxelCore.within_cells)
 static var flip_ok := false   # and the armour plates an arm's clip is to change, named in one call (VoxelCore.clip_plates_flip)
 static var vel_all_ok := false   # and the velocities of every body the combat lists, in one call (VoxelCore.record_vel_all)
 static var draw_ok := false   # and the men's drawn arms' searches (VoxelCore.off_clear, swivel; docs/PERF_RESEARCH.md, section 31)
-const DRIVE_API := 5   # the arguments the arms' and the legs' calls take, as this script hands them over (VoxelCore.drive_api: a library of another build is not asked)
+# API 5 accepts the previous scalar packet. API 6 also decodes the original
+# inputs in the combined arm call. Keep old binaries on the packed path.
+const DRIVE_API := 6
 
 static func core() -> Object:
 	if not _checked:
@@ -32,11 +36,14 @@ static func core() -> Object:
 		if ClassDB.class_exists("VoxelCore"):
 			native = ClassDB.instantiate("VoxelCore")
 			arm_ok = native.has_method("keep_arm_out") and native.has_method("keep_hand_front") and native.has_method("keep_elbow_low") and native.has_method("clear_body") and native.has_method("elbow_off") and native.has_method("hand_off")
-			var api_ok: bool = native.has_method("drive_api") and int(native.drive_api()) == DRIVE_API
+			var api := int(native.drive_api()) if native.has_method("drive_api") else 0
+			var api_ok := api == 5 or api == DRIVE_API
+			arm_input_ok = api == DRIVE_API
 			arm_drive_ok = arm_ok and api_ok and native.has_method("arm_plain") and native.has_method("arm_blade") and native.has_method("arm_elbow") and native.has_method("arm_free") and native.has_method("arm_armed")
 			two_ok = arm_ok and api_ok and native.has_method("arm_off_two")
 			leg_ok = arm_ok and api_ok and native.has_method("leg_tail")
 			plant_ok = leg_ok and native.has_method("leg_plant")
+			control_ok = api_ok and native.has_method("ground_impulse")
 			ride_ok = leg_ok and native.has_method("ground_ride")
 			bulk_ok = native.has_method("pack_parts") and native.has_method("record_vel")
 			cells_ok = native.has_method("within_cells")

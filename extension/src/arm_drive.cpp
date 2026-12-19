@@ -13,6 +13,7 @@
 #include <godot_cpp/variant/basis.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -144,7 +145,13 @@ double VoxelCore::arm_plain(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *
 	if (upper == nullptr || fore == nullptr || torso == nullptr || k.size() < 26) {
 		return 0.0;
 	}
-	const double *kk = k.ptr();
+	return arm_plain_impl(upper, fore, torso, shield, target_w, shoulder_w, dir, t_pos, t_rot, yaw_q, hand_w, hand_vel, target_vel, sculpt, o_up, k.ptr());
+}
+
+double VoxelCore::arm_plain_impl(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *torso, RigidBody3D *shield, const Vector3 &target_w, const Vector3 &shoulder_w, const Vector3 &dir, const Vector3 &t_pos, const Quaternion &t_rot, const Quaternion &yaw_q, const Vector3 &hand_w, const Vector3 &hand_vel, const Vector3 &target_vel, const Dictionary &sculpt, const Dictionary &o_up, const double *kk) const {
+	if (upper == nullptr || torso == nullptr || fore == nullptr || kk == nullptr) {
+		return 0.0;
+	}
 	const double S = kk[0], MS = kk[1], af = kk[2], strength = kk[3], hnd = kk[4], m_eff = kk[5], dt = kk[6], gravity = kk[7], body_mass = kk[8], mods_strength = kk[9];
 	const bool left = kk[10] != 0.0;
 	const double fist_home = kk[11];
@@ -232,15 +239,17 @@ double VoxelCore::arm_plain(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *
 // 26 lf (FORE_LEN * S), 27 the weapon's reach, 28 welded (1/0), 29 its holder is this man (1/0), 30 the trunk severed (1/0), 31 the head (1/0),
 // 32 behind_t as it stands. behind_t[side] and arm_strain[side] are written as the script writes them.
 void VoxelCore::arm_blade(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *torso, RigidBody3D *head, RigidBody3D *w, const Quaternion &fore_q, const Quaternion &aim_fore_q, const Quaternion &w_aim, const Quaternion &aim_q, const Quaternion &grip_q, const Vector3 &aim_w, const Vector3 &hand_goal, const Vector3 &hand_w, const Vector3 &hand_vel, const Vector3 &target_vel, const Vector3 &t_pos, const Quaternion &t_rot, const Quaternion &yaw_q, Dictionary behind_t, Dictionary arm_strain, const String &side, const PackedFloat64Array &k) const {
-	arm_blade_impl(upper, fore, torso, head, w, fore_q, aim_fore_q, w_aim, aim_q, grip_q, aim_w, hand_goal, hand_w, hand_vel, target_vel, t_pos, t_rot, yaw_q, behind_t, arm_strain, side, k, nullptr, nullptr);
-}
-
-// (arm_blade, and with both hands on one haft (haft_io: the haft drive's memory, its three vectors, then where the hands' middle is and whether it is driven: 13 doubles, the first nine written back) the same from VoxelCore.arm_armed.)
-void VoxelCore::arm_blade_impl(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *torso, RigidBody3D *head, RigidBody3D *w, const Quaternion &fore_q, const Quaternion &aim_fore_q, const Quaternion &w_aim, const Quaternion &aim_q, const Quaternion &grip_q, const Vector3 &aim_w, const Vector3 &hand_goal, const Vector3 &hand_w, const Vector3 &hand_vel, const Vector3 &target_vel, const Vector3 &t_pos, const Quaternion &t_rot, const Quaternion &yaw_q, Dictionary behind_t, Dictionary arm_strain, const String &side, const PackedFloat64Array &k, double *haft_io, RigidBody3D *other_upper) const {
 	if (upper == nullptr || fore == nullptr || torso == nullptr || head == nullptr || w == nullptr || k.size() < 33) {
 		return;
 	}
-	const double *kk = k.ptr();
+	arm_blade_impl(upper, fore, torso, head, w, fore_q, aim_fore_q, w_aim, aim_q, grip_q, aim_w, hand_goal, hand_w, hand_vel, target_vel, t_pos, t_rot, yaw_q, behind_t, arm_strain, side, k.ptr(), k.size() >= 40, nullptr, nullptr);
+}
+
+// (arm_blade, and with both hands on one haft (haft_io: the haft drive's memory, its three vectors, then where the hands' middle is and whether it is driven: 13 doubles, the first nine written back) the same from VoxelCore.arm_armed.)
+void VoxelCore::arm_blade_impl(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *torso, RigidBody3D *head, RigidBody3D *w, const Quaternion &fore_q, const Quaternion &aim_fore_q, const Quaternion &w_aim, const Quaternion &aim_q, const Quaternion &grip_q, const Vector3 &aim_w, const Vector3 &hand_goal, const Vector3 &hand_w, const Vector3 &hand_vel, const Vector3 &target_vel, const Vector3 &t_pos, const Quaternion &t_rot, const Quaternion &yaw_q, Dictionary behind_t, Dictionary arm_strain, const String &side, const double *kk, bool line_data, double *haft_io, RigidBody3D *other_upper) const {
+	if (upper == nullptr || torso == nullptr || fore == nullptr || head == nullptr || w == nullptr || kk == nullptr) {
+		return;
+	}
 	const double S = kk[0], MS = kk[1], af = kk[2], strength = kk[3], hnd = kk[4], m_eff = kk[5], dt = kk[6], gravity = kk[7], body_mass = kk[8], mods_strength = kk[9];
 	const double fist_home = kk[11];
 	const bool power = kk[12] != 0.0, on_ground = kk[13] != 0.0;
@@ -250,7 +259,7 @@ void VoxelCore::arm_blade_impl(RigidBody3D *upper, RigidBody3D *fore, RigidBody3
 	const double w_mass = w->get_mass();
 	const Variant side_key = side;
 	// (A thrust along the blade's line, VoxelCore.arm_armed's alone: k 33 on, the line's start at 34 to 36 and its way at 37 to 39, in the body's frame.)
-	const bool line = k.size() >= 40 && kk[33] != 0.0;
+	const bool line = line_data && kk[33] != 0.0;
 	const bool two = haft_io != nullptr;
 
 	// --- Fighter._drive_forearm ---
@@ -581,12 +590,17 @@ Vector3 VoxelCore::arm_elbow(RigidBody3D *upper, RigidBody3D *torso, const Vecto
 	if (upper == nullptr || torso == nullptr || k.size() < 35) {
 		return Vector3();
 	}
-	const double *kk = k.ptr();
+	return arm_elbow_impl(upper, torso, target_w, shoulder_w, fore_dir, t_rot, e_was, sculpt, o_up, elbow_face, torso_half, k.ptr(), k.size() > 35 && k[35] != 0.0);
+}
+
+Vector3 VoxelCore::arm_elbow_impl(RigidBody3D *upper, RigidBody3D *torso, const Vector3 &target_w, const Vector3 &shoulder_w, const Vector3 &fore_dir, const Quaternion &t_rot, const Vector3 &e_was, const Dictionary &sculpt, const Dictionary &o_up, const Dictionary &elbow_face, const Vector3 &torso_half, const double *kk, bool two) const {
+	if (upper == nullptr || torso == nullptr || kk == nullptr) {
+		return Vector3();
+	}
 	const double S = kk[0], MS = kk[1], af = kk[2], dt = kk[6];
 	const bool left = kk[10] != 0.0;
 	const double w_mass = kk[16], fo_nominal = kk[18];
 	const double lu = kk[23], lf = kk[26];
-	const bool two = k.size() > 35 && kk[35] != 0.0; // (both hands on one haft: the elbow is let go less toward its own place, the load's scale held lower)
 	const double side_sign = left ? 1.0 : -1.0;
 	Vector3 e_local = t_rot.inverse().xform(target_w - fore_dir * (real_t)lf - shoulder_w);
 	if ((double)e_local.length_squared() < 1e-6) {
@@ -994,28 +1008,95 @@ bool VoxelCore::arm_mark_core(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D
 	return true;
 }
 
+namespace {
+struct ArmInputKeys {
+	String k_left = String("L");
+	Variant k_main = String("main"), k_off = String("off"), k_x = String("x"), k_y = String("y");
+	Variant thrust = String("thrust"), off_thrust = String("offThrust"), jab_l = String("jabL"), jab_r = String("jabR"), charging = String("charging");
+	Variant depth_on = String("depthOn"), depth = String("depth"), aim_at = String("aimAt");
+	Variant look = String("look"), pitch = String("pitch"), yaw = String("yaw"), twist = String("twist"), off_twist = String("offTwist"), power = String("power");
+};
+
+// API 6 takes the input dictionary directly in place of the hand mark. Slot 98
+// identifies the hand (+1 main, -1 off). API 5 packets have a zero or absent
+// slot and already contain every scalar. Never write to the caller's packet.
+Dictionary ad_drive_inputs(const Dictionary &input, const String &side, RigidBody3D *item, bool blade,
+		const PackedFloat64Array &k, double (&scratch)[100], const double *&kk) {
+	kk = k.ptr();
+	if (k.size() < 100 || kk[98] == 0.0) {
+		return input;
+	}
+	// Like LineKeys, avoid calling the engine from a static destructor.
+	static const ArmInputKeys *keys = new ArmInputKeys;
+	std::copy_n(kk, 100, scratch);
+	kk = scratch;
+	const bool main = kk[98] > 0.0, left = side == keys->k_left;
+	scratch[10] = left ? 1.0 : 0.0;
+	scratch[15] = item != nullptr ? 1.0 : 0.0;
+	scratch[16] = item != nullptr ? item->get_mass() : 0.0;
+	scratch[27] = input.get(main ? keys->thrust : keys->off_thrust, 0.0);
+	scratch[33] = input.get(left ? keys->jab_l : keys->jab_r, false).booleanize() ? 1.0 : 0.0;
+	scratch[34] = input.get(keys->charging, 0.0);
+	if (kk[27] > 0.5) {
+		scratch[67] = input.get(keys->depth_on, false).booleanize() ? 1.0 : 0.0;
+		scratch[68] = input.get(keys->depth, 0.0);
+		const Variant aim = input.get(keys->aim_at, Variant());
+		scratch[69] = aim.get_type() == Variant::VECTOR3 ? 1.0 : 0.0;
+		if (scratch[69] != 0.0) {
+			const Vector3 point = aim;
+			scratch[70] = point.x; scratch[71] = point.y; scratch[72] = point.z;
+		}
+	}
+	if (blade) {
+		scratch[36] = 1.0; // _drive_blade_plain already checked the weapon joint.
+		scratch[47] = 0.0;
+		if (kk[46] != 0.0) {
+			const Variant lk = input.get(keys->look, Variant());
+			if (lk.get_type() == Variant::DICTIONARY) {
+				const Dictionary view = lk;
+				scratch[47] = 1.0;
+				scratch[48] = view.get(keys->pitch, 0.0);
+				scratch[49] = view.get(keys->yaw, 0.0);
+			}
+		}
+		scratch[51] = input.get(main ? keys->twist : keys->off_twist, 0.0);
+		scratch[54] = input.get(keys->power, false).booleanize() ? 1.0 : 0.0;
+	}
+	const Variant mark = input.get(main ? keys->k_main : keys->k_off, Variant());
+	if (mark.get_type() == Variant::DICTIONARY) {
+		return mark;
+	}
+	// hand_input keeps this dictionary. Each missing mark needs its own copy.
+	Dictionary fallback;
+	fallback[keys->k_x] = left ? -0.35 : 0.1;
+	fallback[keys->k_y] = 0.1;
+	return fallback;
+}
+} // namespace
+
 // The whole drive of a shield's or an empty hand's arm in the plain case: its mark (arm_mark_core), then its bones and the pull (arm_plain).
 bool VoxelCore::arm_free(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *torso, RigidBody3D *head, RigidBody3D *shield, const Dictionary &hp_in, const Vector3 &t_pos, const Quaternion &t_rot, const Quaternion &yaw_q, const Vector3 &shoulder_l, const Vector3 &hand_point, const Vector3 &torso_half, const Vector3 &head_half, const Dictionary &sculpt, const Dictionary &o_up, const Dictionary &o_fo, const Array &refs, const String &side, const Vector3 &up_half, const Vector3 &up_pa, const Vector3 &up_ca, const Vector3 &fo_pa, const Vector3 &fo_ca, const PackedFloat64Array &k) const {
 	if (upper == nullptr || fore == nullptr || torso == nullptr || head == nullptr || k.size() < 67 || refs.size() < 24) {
 		return false;
 	}
-	const double *kk = k.ptr();
+	double scratch[100];
+	const double *kk;
+	const Dictionary mark = ad_drive_inputs(hp_in, side, shield, false, k, scratch, kk);
 	if ((kk[15] != 0.0) != (shield != nullptr)) {
 		return false;
 	}
 	ArmMark m;
-	if (!arm_mark_core(upper, fore, torso, head, false, nullptr, false, hp_in, t_pos, t_rot, yaw_q, shoulder_l, hand_point, torso_half, head_half, sculpt, o_fo, refs, side, kk, m)) {
+	if (!arm_mark_core(upper, fore, torso, head, false, nullptr, false, mark, t_pos, t_rot, yaw_q, shoulder_l, hand_point, torso_half, head_half, sculpt, o_fo, refs, side, kk, m)) {
 		return false;
 	}
 	const bool has_w = shield != nullptr;
-	PackedFloat64Array k2;
-	k2.resize(26);
-	double *q = k2.ptrw();
+	// These packets never leave the drive. Keep them on the stack in the combined path.
+	double q[26];
 	q[0] = kk[0]; q[1] = kk[1]; q[2] = kk[2]; q[3] = m.strength; q[4] = m.hnd; q[5] = m.m_eff; q[6] = kk[6]; q[7] = kk[7]; q[8] = kk[8]; q[9] = kk[9];
 	q[10] = kk[10]; q[11] = m.fist_home; q[12] = kk[11]; q[13] = kk[13]; q[14] = 0.0; q[15] = has_w ? 1.0 : 0.0; q[16] = has_w ? kk[16] : 0.0;
 	q[17] = kk[17]; q[18] = kk[18]; q[19] = kk[19]; q[20] = kk[20]; q[21] = kk[21]; q[22] = kk[22]; q[23] = kk[23]; q[24] = kk[24]; q[25] = kk[25];
 	Dictionary d_arm_strain = refs[22];
-	d_arm_strain[Variant(side)] = arm_plain(upper, fore, torso, shield, m.target_w, m.shoulder_w, m.dir, t_pos, t_rot, yaw_q, m.hand_w, m.hand_vel, m.target_vel, sculpt, o_up, k2);
+	d_arm_strain[Variant(side)] = arm_plain_impl(upper, fore, torso, shield, m.target_w, m.shoulder_w, m.dir, t_pos, t_rot, yaw_q, m.hand_w, m.hand_vel, m.target_vel, sculpt, o_up, q);
 	arm_keep(upper, fore, torso, head, hand_point, torso_half, head_half, sculpt, o_up, o_fo, up_half, up_pa, up_ca, fo_pa, fo_ca, kk, false);
 	return true;
 }
@@ -1357,7 +1438,9 @@ Array VoxelCore::arm_armed(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *t
 	if (upper == nullptr || fore == nullptr || torso == nullptr || head == nullptr || w == nullptr || k.size() < 67 || refs.size() < 35) {
 		return r;
 	}
-	const double *kk = k.ptr();
+	double scratch[100];
+	const double *kk;
+	const Dictionary mark = ad_drive_inputs(hp_in, side, w, true, k, scratch, kk);
 	if (kk[15] == 0.0) {
 		return r;
 	}
@@ -1376,7 +1459,7 @@ Array VoxelCore::arm_armed(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *t
 	}
 	ArmMark m;
 	m.two = two;
-	if (!arm_mark_core(upper, fore, torso, head, true, w, k.size() >= 73, hp_in, t_pos, t_rot, yaw_q, shoulder_l, hand_point, torso_half, head_half, sculpt, o_fo, refs, side, kk, m)) {
+	if (!arm_mark_core(upper, fore, torso, head, true, w, k.size() >= 73, mark, t_pos, t_rot, yaw_q, shoulder_l, hand_point, torso_half, head_half, sculpt, o_fo, refs, side, kk, m)) {
 		return r;
 	}
 	const double S = kk[0], dt = kk[6], lu = kk[23], lf = kk[57];
@@ -1477,17 +1560,13 @@ Array VoxelCore::arm_armed(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *t
 	const Vector3 fore_dir = fore_q.xform(Vector3(0, -1, 0));
 
 	// The elbow's way, and the upper arm driven there.
-	PackedFloat64Array k_el;
-	k_el.resize(36);
+	double k_el[36] = {};
 	{
-		double *q = k_el.ptrw();
-		for (int i = 0; i < 36; i++) {
-			q[i] = 0.0;
-		}
+		double *q = k_el;
 		q[0] = S; q[1] = kk[1]; q[2] = kk[2]; q[6] = dt; q[10] = kk[10]; q[16] = kk[16]; q[18] = kk[18]; q[19] = kk[19]; q[20] = kk[20]; q[21] = kk[21];
-		q[22] = kk[22]; q[23] = lu; q[24] = kk[24]; q[25] = kk[25]; q[26] = lf; q[33] = kk[55]; q[34] = kk[56]; q[35] = two ? 1.0 : 0.0;
+		q[22] = kk[22]; q[23] = lu; q[24] = kk[24]; q[25] = kk[25]; q[26] = lf; q[33] = kk[55]; q[34] = kk[56];
 	}
-	const Vector3 elbow_dir = arm_elbow(upper, torso, target_w, m.shoulder_w, fore_dir, t_rot, e_was, sculpt, o_up, refs[34], torso_half, k_el);
+	const Vector3 elbow_dir = arm_elbow_impl(upper, torso, target_w, m.shoulder_w, fore_dir, t_rot, e_was, sculpt, o_up, refs[34], torso_half, k_el, two);
 	const Vector3 elbow = m.shoulder_w + elbow_dir * (real_t)lu;
 	Vector3 hand_goal = elbow + fore_dir * (real_t)lf;
 	d_elbow_prev[side_key] = elbow_dir;
@@ -1537,13 +1616,9 @@ Array VoxelCore::arm_armed(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *t
 		}
 	}
 
-	PackedFloat64Array k_bl;
-	k_bl.resize(40);
+	double k_bl[40] = {};
 	{
-		double *q = k_bl.ptrw();
-		for (int i = 0; i < 40; i++) {
-			q[i] = 0.0;
-		}
+		double *q = k_bl;
 		if (m.line) {
 			q[33] = 1.0;
 			q[34] = m.line_o.x; q[35] = m.line_o.y; q[36] = m.line_o.z;
@@ -1564,7 +1639,7 @@ Array VoxelCore::arm_armed(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *t
 		haft_io[11] = mid.y;
 		haft_io[12] = mid.z;
 	}
-	arm_blade_impl(upper, fore, torso, head, w, fore_q, fore_q, w_aim, w_aim_asked, grip_q, aim_w, hand_goal, m.hand_w, m.hand_vel, m.target_vel, t_pos, t_rot, yaw_q, d_behind_t, refs[22], side, k_bl, two ? haft_io : nullptr, other_upper);
+	arm_blade_impl(upper, fore, torso, head, w, fore_q, fore_q, w_aim, w_aim_asked, grip_q, aim_w, hand_goal, m.hand_w, m.hand_vel, m.target_vel, t_pos, t_rot, yaw_q, d_behind_t, refs[22], side, k_bl, true, two ? haft_io : nullptr, other_upper);
 	arm_keep(upper, fore, torso, head, hand_point, torso_half, head_half, sculpt, o_up, o_fo, up_half, up_pa, up_ca, fo_pa, fo_ca, kk, two);
 	r.resize(two ? 10 : 3);
 	r[0] = hand_goal;
@@ -2171,5 +2246,5 @@ void VoxelCore::arm_off_two(RigidBody3D *upper, RigidBody3D *fore, RigidBody3D *
 // Which arguments the arms' and the legs' calls take (the script asks before it uses them: a library left over from an older build would be called
 // with the wrong ones).
 int VoxelCore::drive_api() const {
-	return 5;
+	return 6;
 }

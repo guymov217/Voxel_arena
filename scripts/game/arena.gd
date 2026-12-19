@@ -1091,7 +1091,7 @@ func _build_walls() -> void:
 			add_child(tier)
 	_build_crowd()
 
-## A crowd of voxel people in the stands (one MultiMesh per visible section): heads,
+## A crowd of voxel people in the stands (batched per visible section): heads,
 ## tunics, arms that go up when the fight is worth watching.
 var crowd_mat: ShaderMaterial
 var excitement := 0.2
@@ -1389,9 +1389,35 @@ static func _voxel_crowd_mesh(cells: Dictionary, V: float) -> ArrayMesh:
 					st.set_uv2(Vector2(float(key[0]), float(key[1])))
 					st.add_vertex(q[idx])
 	st.index()
-	return st.commit()
+	# Keep the same vertices, baked shade and triangle order. Only skip indices
+	# which crowd.gdshader always collapses to a point for the selected seats.
+	# Do this once, before upload, without reading mesh data back from the GPU.
+	var arrays := st.commit_to_arrays()
+	var full := ArrayMesh.new()
+	full.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var tags: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var no_props := PackedInt32Array()
+	var plain := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var tag := tags[indices[i]].x  # uniform per face
+		if tag > 10.5:  # the sign, pole and vendor's basket
+			continue
+		for j in range(i, i + 3):
+			no_props.append(indices[j])
+			if tag < 5.5 or tag > 6.5:  # also omit the wreath
+				plain.append(indices[j])
+	_fine_no_props = ArrayMesh.new()
+	arrays[Mesh.ARRAY_INDEX] = no_props
+	_fine_no_props.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_fine_plain = ArrayMesh.new()
+	arrays[Mesh.ARRAY_INDEX] = plain
+	_fine_plain.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return full
 
 static var _fine_mesh: ArrayMesh
+static var _fine_no_props: ArrayMesh
+static var _fine_plain: ArrayMesh
 static var _box_mesh: ArrayMesh
 ## The crowd in the fine grain unless the men are drawn as the classic blocks (Options, Graphics;
 ## low graphics).
@@ -1416,6 +1442,10 @@ static func _seat_free(a: float, rr: float) -> bool:
 	return true
 
 func _build_crowd() -> void:
+	_seat_crowd(_bowl_seats())
+	_build_upper()
+
+func _bowl_seats() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
 	var skins := [Color(0.88, 0.71, 0.55), Color(0.78, 0.56, 0.37), Color(0.6, 0.39, 0.25), Color(0.43, 0.27, 0.16), Color(0.95, 0.79, 0.65)]
@@ -1459,8 +1489,7 @@ func _build_crowd() -> void:
 			var vt := Color(0.62, 0.48, 0.3, 0.25)
 			var vs := skins[k % skins.size()] as Color
 			list.append([Transform3D(vb, Vector3(p.x, 2.6 + t * 0.7 - 0.05, p.y)), vt, Color(vs.r, vs.g, vs.b, fposmod(k * 0.137, 1.0))])
-	_seat_crowd(list)
-	_build_upper()
+	return list
 
 const CROWD_NEAR := 26.0
 const CROWD_SECTORS := 16
@@ -1516,8 +1545,10 @@ func _seat_crowd(items: Array, circus := false) -> void:
 		for item in section:
 			c += (item[0] as Transform3D).origin
 		c /= float(section.size())
-		var near := _crowd_part(section, _fine_mesh, c, 0.0, radius)
-		near.material_override = crowd_mat
+		if circus:
+			_crowd_part(section, _fine_mesh, c, 0.0, radius).material_override = crowd_mat
+		else:
+			_seat_bowl_section(section, c)
 		var far := _crowd_part(section, _box_mesh, c, radius, 0.0)
 		far.material_override = crowd_far_mat
 		# Keep the existing lightweight shadow pass in the bowl. The circus
@@ -1529,6 +1560,40 @@ func _seat_crowd(items: Array, circus := false) -> void:
 			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			sh.position = c
 			add_child(sh)
+
+## A sign can appear as excitement rises, so only test the immutable phase,
+## never today's cheer level. Leave both sides of each fract boundary to the
+## shader, including half precision custom data and arithmetic on mobile/GL.
+static func _bowl_mesh(role: float, phase: float, guard: float) -> ArrayMesh:
+	var sign_roll := fposmod(phase * 47.3, 1.0)
+	if role < 0.35 or sign_roll <= 0.12 + guard or sign_roll >= 1.0 - guard:
+		return _fine_mesh
+	var wreath_roll := fposmod(phase * 19.3, 1.0)
+	if wreath_roll <= 0.24 + guard or wreath_roll >= 1.0 - guard:
+		return _fine_no_props
+	return _fine_plain
+
+func _seat_bowl_section(section: Array, centre: Vector3) -> void:
+	var guard := 0.0001 if RenderingServer.get_current_rendering_method() == "forward_plus" else 0.08
+	var groups := {}
+	var original := _fine_mesh.get_aabb()
+	var bounds := AABB()
+	for item in section:
+		var mesh := _bowl_mesh(item[1].a, item[2].a, guard)
+		if not groups.has(mesh):
+			groups[mesh] = []
+		groups[mesh].append(item)
+		# Visibility ranges use the AABB centre. Keep the original complete
+		# section bounds on every group so all switch at exactly the same time.
+		var xform: Transform3D = item[0]
+		xform.origin -= centre
+		var seat := xform * original
+		bounds = bounds.merge(seat) if bounds.has_volume() else seat
+	for mesh: ArrayMesh in groups:
+		var near := _crowd_part(groups[mesh], mesh, centre, 0.0, CROWD_NEAR)
+		near.multimesh.custom_aabb = bounds
+		near.custom_aabb = bounds
+		near.material_override = crowd_mat
 
 ## One MultiMesh of spectators (`items`: [transform, tunic, custom]) drawn with `mesh`, placed at
 ## `at` (the instances relative to it), seen from `begin` m to `end` m off (0: no limit). Casting no
@@ -1585,7 +1650,23 @@ func _build_upper() -> void:
 	# The velarium: striped cloth slanting in from the top of the arcade, rippling.
 	var flag_shader: Shader = load("res://shaders/flag.gdshader")
 	_build_velarium(top_r)
-	# Flags on poles along the top.
+	# Identical pennants can be instanced together in Forward+. The phase
+	# still comes from each node's position, and each is culled individually.
+	var flags: Array[PlaneMesh] = []
+	for field in [Color(0.62, 0.12, 0.1), Color(0.45, 0.2, 0.5), Color(0.8, 0.62, 0.2)]:
+		var fm := ShaderMaterial.new()
+		fm.shader = flag_shader
+		fm.set_shader_parameter("color_a", field)
+		fm.set_shader_parameter("color_b", Color(0.95, 0.8, 0.35))
+		fm.set_shader_parameter("wave", 0.15)
+		if voxel:
+			fm.set_shader_parameter("cells", Vector2(12, 7))
+		var fq := PlaneMesh.new()
+		fq.size = Vector2(1.2, 0.7)
+		fq.subdivide_width = 6
+		fq.orientation = PlaneMesh.FACE_Z
+		fq.material = fm
+		flags.append(fq)
 	for i in 16:
 		var a := float(i) / 16.0 * TAU
 		var base := Vector3(sin(a) * (top_r + 0.3), 10.7, cos(a) * (top_r + 0.3))
@@ -1598,20 +1679,8 @@ func _build_upper() -> void:
 			pole.mesh = pmesh
 			add_child(pole)
 			pole.position = base
-		var fm := ShaderMaterial.new()
-		fm.shader = flag_shader
-		fm.set_shader_parameter("color_a", [Color(0.62, 0.12, 0.1), Color(0.45, 0.2, 0.5), Color(0.8, 0.62, 0.2)][i % 3])
-		fm.set_shader_parameter("color_b", Color(0.95, 0.8, 0.35))
-		fm.set_shader_parameter("wave", 0.15)
-		if voxel:
-			fm.set_shader_parameter("cells", Vector2(12, 7))
 		var fl := MeshInstance3D.new()
-		var fq := PlaneMesh.new()
-		fq.size = Vector2(1.2, 0.7)
-		fq.subdivide_width = 6
-		fq.orientation = PlaneMesh.FACE_Z
-		fq.material = fm
-		fl.mesh = fq
+		fl.mesh = flags[i % flags.size()]
 		add_child(fl)
 		fl.position = base + Vector3(0.6 * cos(a), 0.9, -0.6 * sin(a))
 		fl.rotation.y = a + PI / 2.0
@@ -1793,20 +1862,23 @@ func _build_velarium(top_r: float) -> void:
 	add_child(masts_mi)
 	# The banners, clear of the gates (east and west) and the Emperor's box (north).
 	var bm := _cloth_strip(1.25, 3.4, 3, 10)
-	var k := 0
-	for deg in [27.0, 56.0, 124.0, 153.0, 207.0, 236.0, 304.0, 333.0]:
-		var a := deg_to_rad(deg)
+	var banners: Array[ShaderMaterial] = []
+	for field in [Color(0.62, 0.11, 0.09), Color(0.36, 0.1, 0.36)]:
 		var bmat := ShaderMaterial.new()
 		bmat.shader = cloth
 		bmat.set_shader_parameter("hanging", true)
 		bmat.set_shader_parameter("wave", 0.16)
-		bmat.set_shader_parameter("field", Color(0.62, 0.11, 0.09) if k % 2 == 0 else Color(0.36, 0.1, 0.36))
+		bmat.set_shader_parameter("field", field)
 		bmat.set_shader_parameter("trim", Color(0.92, 0.72, 0.3))
 		if voxel:
 			bmat.set_shader_parameter("cells", 10.0)
+		banners.append(bmat)
+	var k := 0
+	for deg in [27.0, 56.0, 124.0, 153.0, 207.0, 236.0, 304.0, 333.0]:
+		var a := deg_to_rad(deg)
 		var ban := MeshInstance3D.new()
 		ban.mesh = bm
-		ban.material_override = bmat
+		ban.material_override = banners[k % banners.size()]
 		ban.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(ban)
 		var rr := top_r - 0.55

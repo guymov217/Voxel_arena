@@ -2153,6 +2153,8 @@ static func _expose(p: VoxelPart, i: int, write := true) -> void:
 	if wound.has(i):
 		return
 	inner_flesh_on(p)
+	if wound.is_empty() and fine.has("wmi"):
+		(fine.wmi as MultiMeshInstance3D).visible = true
 	var slot := -1
 	var free: Array = fine.wfree
 	if not free.is_empty():
@@ -2188,6 +2190,12 @@ static func _cover(p: VoxelPart, i: int) -> void:
 		var none := Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
 		for k in 8:
 			wm.set_instance_transform(slot * 8 + k, none)
+		# Trim only the released end. Leave interior holes in place: the
+		# free stack reuses them in order and the shader uses their slot IDs.
+		if wm.visible_instance_count == slot * 8 + 8:
+			wm.visible_instance_count = slot * 8
+		if wound.is_empty() and fine.has("wmi"):
+			(fine.wmi as MultiMeshInstance3D).visible = false
 	if int((fine.hid as PackedByteArray)[i]) == 0 and p.shape_xf.size() > i:
 		p.shape_xf[i] = mapped(p, fine.d, p.local_positions()[i])
 		if p.mm != null and p.alive[i] == 1 and p._boxes():
@@ -2288,7 +2296,8 @@ static func _wounds(p: VoxelPart, voxels: PackedInt32Array, mode: int) -> void:
 		if grown:
 			(wm as MultiMesh).visible_instance_count = mini((wm as MultiMesh).instance_count, int(fine.wn) * 8)
 			voxels = PackedInt32Array(wound.keys())
-		(wm as MultiMesh).visible_instance_count = maxi((wm as MultiMesh).visible_instance_count, mini((wm as MultiMesh).instance_count, int(fine.wn) * 8))
+		elif top * 8 + 8 > (wm as MultiMesh).visible_instance_count:
+			(wm as MultiMesh).visible_instance_count = top * 8 + 8
 	elif top * 8 + 8 > (wm as MultiMesh).instance_count:
 		for i in voxels:
 			_write_wound_glow(p, i, mode == 2)
@@ -2326,7 +2335,8 @@ static func _write_wound(p: VoxelPart, i: int) -> void:
 	if slot * 8 + 8 > wm.instance_count:
 		_grow(p)
 		wm = fine.wmm
-	wm.visible_instance_count = maxi(wm.visible_instance_count, mini(wm.instance_count, int(fine.wn) * 8))
+	if slot * 8 + 8 > wm.visible_instance_count:
+		wm.visible_instance_count = slot * 8 + 8
 	var code: int = (fine.code as PackedInt32Array)[i]
 	var fsz: float = fine.fsz
 	var c := p.local_positions()[i]

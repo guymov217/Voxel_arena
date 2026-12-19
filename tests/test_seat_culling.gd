@@ -69,3 +69,66 @@ func test_lightweight_sections_cull_offscreen_seats_without_a_second_pass() -> v
 			t.check(excluded_front >= total / 4 and excluded_back >= total / 4, "at least a quarter of the seats entirely behind each camera")
 			arena.free()
 	Physique.forced = old
+
+func test_bowl_omits_only_always_collapsed_faces() -> void:
+	var old := Physique.forced
+	Physique.forced = "human"
+	var arena := Arena.new()
+	arena.voxel = true
+	var seats := arena._bowl_seats()
+	arena._seat_crowd(seats)
+	Physique.forced = old
+	var full := Arena._fine_mesh.surface_get_arrays(0)
+	var tags: PackedVector2Array = full[Mesh.ARRAY_TEX_UV2]
+	for mesh: ArrayMesh in [Arena._fine_no_props, Arena._fine_plain]:
+		var actual := mesh.surface_get_arrays(0)
+		for field in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_COLOR, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV2]:
+			t.check(full[field] == actual[field], "identical vertices, normals, tint, tags and baked shading")
+		var expected := PackedInt32Array()
+		for i in full[Mesh.ARRAY_INDEX]:
+			var tag := tags[i].x
+			if tag <= 10.5 and (mesh == Arena._fine_no_props or tag < 5.5 or tag > 6.5):
+				expected.append(i)
+		t.check(expected == actual[Mesh.ARRAY_INDEX], "every visible triangle in the original order")
+	# A raised sign is possible even if the crowd is currently quiet. Include
+	# the vendor role and phases immediately around both sides of fract().
+	for guard in [0.0001, 0.08]:
+		for phase in [0.0, 0.12 / 47.3, 0.999999 / 47.3, 1.000001 / 47.3]:
+			t.check(Arena._bowl_mesh(1.0, phase, guard) == Arena._fine_mesh, "keep ambiguous sign")
+		for row in seats:
+			var ph: float = row[2].a
+			var variant := Arena._bowl_mesh(row[1].a, ph, guard)
+			if row[1].a < 0.35 or fposmod(ph * 47.3, 1.0) < 0.12:
+				t.check(variant == Arena._fine_mesh, "baskets and possible signs retained")
+			if fposmod(ph * 19.3, 1.0) < 0.24:
+				t.check(variant != Arena._fine_plain, "wreath retained")
+	var sections := Arena._crowd_sections(seats, false)
+	var submitted := 0
+	var draws := 0
+	for section: Array in sections:
+		var centre := Vector3.ZERO
+		for row in section:
+			centre += (row[0] as Transform3D).origin
+		centre /= section.size()
+		var bounds := AABB()
+		for row in section:
+			var xform: Transform3D = row[0]
+			xform.origin -= centre
+			var box := xform * Arena._fine_mesh.get_aabb()
+			bounds = box if not bounds.has_volume() else bounds.merge(box)
+		var count := 0
+		for node: MultiMeshInstance3D in arena.get_children():
+			if node.position != centre or node.visibility_range_end == 0:
+				continue
+			var mm := node.multimesh
+			t.eq(node.custom_aabb, bounds, "same bounding box and distance centre for every batch")
+			t.eq(node.visibility_range_end, Arena.CROWD_NEAR, "same detail transition")
+			t.eq(node.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "no extra shadow draw")
+			count += mm.instance_count
+			submitted += mm.instance_count * mm.mesh.surface_get_array_index_len(0)
+			draws += 1
+		t.eq(count, section.size(), "full section in the near pass")
+	var original := seats.size() * Arena._fine_mesh.surface_get_array_index_len(0)
+	print("Bowl near pass (all %d seats), triangles %d -> %d, draws %d -> %d" % [seats.size(), original / 3, submitted / 3, sections.size(), draws])
+	t.check(submitted < original and draws <= sections.size() * 3, "fewer triangles, at most two extra draws per visible near section")
+	arena.free()

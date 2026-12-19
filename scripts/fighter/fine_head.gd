@@ -279,6 +279,15 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	fine.mi = mi
 	p.draw_with.append(mi)
 	p.fine = fine
+	# The coarse head still draws its interior and neck. Stop before the
+	# permanently masked tail, keeping every slot index for hits and repairs.
+	# Commit only after the last staged wait, so cancellation cannot leave a cap.
+	if p.mm != null and p.mm.instance_count == hid.size():
+		var limit := hid.rfind(0) + 1
+		var prior := p.mm.visible_instance_count
+		if limit < (hid.size() if prior < 0 else prior):
+			fine["coarse_limit"] = prior
+			p.mm.visible_instance_count = limit
 	if p.blood_dry < 1.0:
 		FineBody.blood_finish(p)
 	if skin != null:
@@ -423,8 +432,12 @@ static func outline(p: VoxelPart, d: Vector3) -> float:
 
 ## Taken off (the look that drew it puts the head's own voxels back: Physique.dress).
 static func clear(p: VoxelPart) -> void:
-	if p.fine.is_empty():
+	# Physique.dress calls both clear functions on each part. Leave the body
+	# and its wound, jaw and dangling meshes for FineBody.clear to retire.
+	if p.fine.is_empty() or p.fine.has("body"):
 		return
+	if p.mm != null and p.fine.has("coarse_limit"):
+		p.mm.visible_instance_count = p.fine.coarse_limit
 	# (A look taken off takes its shells with it: FineBody shells, laid by the body's look.)
 	if not p.skin_shapes.is_empty():
 		p.skin_set([])

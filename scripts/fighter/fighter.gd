@@ -4763,6 +4763,104 @@ func _leg_end(side: String, thigh: VoxelPart, shin: VoxelPart, thigh_q: Quaterni
 			var jy := m_f * (minf(pen, 0.2 * S) * (0.3 + 0.3 * clampf((0.8 - leg_f) / 0.5, 0.0, 1.0)) / dt - minf(0.0, vy_f) * (0.8 + 0.2 * clampf((0.8 - leg_f) / 0.5, 0.0, 1.0)))
 			shin.apply_impulse(Vector3(0, maxf(0.0, jy), 0), r_f)
 
+static func _walk_factor(move_local: Vector3) -> float:
+	return (1.0 + 0.35 * move_local.z if move_local.z < 0.0 else 1.0) * (1.0 - 0.15 * absf(move_local.x))
+
+## Walk using the feet already planted on the previous step. Mutates their slip and
+## the player's centering integral. Both paths return the same impulse to control.
+static var _ground_rules := PackedFloat64Array([V, ANCHOR_K, STANCE_K, CENTER_K, CENTER_NEAR, CENTER_KI, CENTER_LEAK, CENTER_MAX])
+func _ground_impulse(t_pos: Vector3, yaw_q: Quaternion, move_local: Vector3, world_dir: Vector3, lv: Vector3,
+		speed: float, rising: bool, wants_move: bool, stand_f: float, heavy: float, one_leg: bool, hop_k: float, total_mass: float, dt: float) -> Vector3:
+	if Greedy.control_ok and Greedy.nc != null:
+		var left: VoxelPart = _legs.L[1]
+		var right: VoxelPart = _legs.R[1]
+		var kick_stand := -1
+		if kick_timer > KICK_TIME - 0.12 and stomp_at == null and punt_at == null:
+			kick_stand = 0 if kick_side == "R" else 1
+		var center_ok := player and not rising and stagger < 0.05 and shove_t <= 0.0 and not is_instance_valid(grabbed_by)
+		var hop := 0.2 + 2.2 * hop_k if one_leg and hop_phase > 0.0 else 1.0
+		return Greedy.nc.ground_impulse(self, null if left.severed else left, null if right.severed else right, feet.L, feet.R,
+				t_pos, yaw_q, move_local, world_dir, lv, v_smooth, speed, PUSH_STILL if _push_planted() else 1.0, S, dt, total_mass,
+				stand_f, float(mods.accel), heavy, hop, 1.0 if rising else map_ground_brake, not rising and S < 1.3 and wants_move,
+				kick_stand, player, center_ok, center_i, _ground_rules)
+	var dir_f := _walk_factor(move_local)
+	var move_world = world_dir * speed * dir_f
+	if _push_planted():
+		move_world *= PUSH_STILL
+	var planted := 0
+	var anchor_v := Vector3.ZERO
+	for side in _LEFT_FIRST:
+		var ft = feet[side]
+		var shin: VoxelPart = _legs[side][1]
+		if ft == null or ft.swing or shin.severed:
+			continue
+		var foot := shin.global_transform * Vector3(0, -4 * V * S, 0)
+		ft.slip = Vector2(ft.anchor.x - foot.x, ft.anchor.z - foot.z).length()
+		anchor_v.x += (ft.anchor.x - foot.x) * ANCHOR_K
+		anchor_v.z += (ft.anchor.z - foot.z) * ANCHOR_K
+		planted += 1
+	if planted > 0:
+		move_world += PD.clamp_len(anchor_v / planted, 1.5)
+	# The weight sits over the feet: with both planted, the hips are drawn over the point
+	# between them (standing still, every way; walking, only sideways, which also keeps the
+	# walk straight). Godot's joint torques, unlike Rapier's motors, let the body creep off
+	# its feet and glide as if it hovered.
+	# On one foot the weight goes over it: the hips swing across to stand above it.
+	if planted == 1 and move_local.length_squared() > 0.01:
+		for sd in _LEFT_FIRST:
+			var fs = feet[sd]
+			if fs and not fs.swing and not _legs[sd][1].severed:
+				var side_w2 := yaw_q * Vector3(1, 0, 0)
+				var off1 := Vector3(fs.anchor.x - t_pos.x, 0, fs.anchor.z - t_pos.z)
+				move_world += PD.clamp_len(side_w2 * off1.dot(side_w2) * 0.6 * STANCE_K, 0.25)
+	# As the knee comes up the weight goes over the standing foot (sideways only, and only
+	# then: drawn on over it through the kick, the body went into the kick with the foot and
+	# it landed half as hard again).
+	var k_stand := "L" if kick_side == "R" else "R"   # (the foot that stands: the other than the kicking leg's)
+	if kick_timer > KICK_TIME - 0.12 and stomp_at == null and punt_at == null and feet[k_stand] and not feet[k_stand].swing and not by_name["shin" + k_stand].severed:
+		var side_k := yaw_q * Vector3(1, 0, 0)
+		var off_k := Vector3(feet[k_stand].anchor.x - t_pos.x, 0, feet[k_stand].anchor.z - t_pos.z)
+		move_world += PD.clamp_len(side_k * off_k.dot(side_k) * STANCE_K, 0.2)
+	if planted == 2 and feet.L and feet.R:
+		var mid: Vector3 = ((feet.L.anchor as Vector3) + (feet.R.anchor as Vector3)) * 0.5
+		var off := Vector3(mid.x - t_pos.x, 0, mid.z - t_pos.z)
+		var side_w := yaw_q * Vector3(1, 0, 0)
+		if move_local.length_squared() > 0.01:
+			off = side_w * off.dot(side_w)
+		if player:
+			# (A player's man: the sideways part of what the hips stand off the feet's middle by is held and asked for as well, see CENTER_KI.)
+			var off_x := off.dot(side_w)
+			var asked_c: float = move_local.length() * speed * dir_f
+			if not rising and stagger < 0.05 and shove_t <= 0.0 and not is_instance_valid(grabbed_by) and absf(off_x) < CENTER_NEAR and absf(lv.dot(side_w)) < 0.1 and not (asked_c > 0.5 and Vector2(v_smooth.x, v_smooth.z).length() < 0.4 * asked_c):
+				center_i = clampf((center_i + off_x * (CENTER_KI * dt)) * exp(-CENTER_LEAK * dt), -CENTER_MAX, CENTER_MAX)
+			else:
+				center_i *= exp(-3.0 * dt)
+			off += side_w * center_i
+		move_world += PD.clamp_len(off * CENTER_K, 1.0)
+	# The trunk goes no farther than a long stride past the foremost foot: feet caught on what lies
+	# in the way, it was driven on past them, leaning, till he fell over it. Held back there, the
+	# feet catch up (step over) and he goes on. (A man's: a giant leans far out over a man on the
+	# sand to reach him, and held back he never did.)
+	if not rising and S < 1.3 and wants_move and move_world.length_squared() > 0.01:
+		var mdir := Vector3(move_world.x, 0, move_world.z).normalized()
+		var front := -INF
+		for sd in _LEFT_FIRST:
+			var shf: VoxelPart = _legs[sd][1]
+			if not shf.severed:
+				front = maxf(front, (shf.global_transform * Vector3(0, -4 * V * S, 0) - t_pos).dot(mdir))
+		if front > -INF and front < -0.45 * S:
+			var hold := clampf((-front - 0.45 * S) / (0.25 * S), 0.0, 1.0)
+			move_world -= mdir * move_world.dot(mdir) * hold
+	# He moves himself by pushing off the sand: with no foot down there is next to nothing to push on.
+	var accel := (2.5 + 18.5 * minf(1, planted)) * stand_f * float(mods.accel) * (0.55 + 0.45 * heavy)
+	if one_leg:
+		accel *= (0.2 + 2.2 * hop_k) if hop_phase > 0.0 else 1.0
+	var change := Vector2(move_world.x - lv.x, move_world.z - lv.z).limit_length(6.0)
+	if map_ground_brake < 1.0 and not rising:
+		change = map_braking(change, Vector2(lv.x, lv.z), map_ground_brake)
+	var ix := change * accel * total_mass * dt
+	return Vector3(ix.x, 0, ix.y)
+
 func control(dt: float, inp_in: Dictionary) -> void:
 	time += dt
 	if petrified:
@@ -5123,87 +5221,11 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	if grounded and standing and not rising:
 		speed *= map_ground_speed
 	pace_now = speed / (3.8 if sprint else 2.1)
-	var dir_f = (1.0 + 0.35 * move_local.z if move_local.z < 0.0 else 1.0) * (1.0 - 0.15 * abs(move_local.x))
-	var move_world = yaw_q * move_local * speed * dir_f
-	if _push_planted():
-		move_world *= PUSH_STILL
-	last_move = yaw_q * move_local if live else Vector3.ZERO
-	var planted := 0
-	var anchor_v := Vector3.ZERO
-	if standing and grounded:
-		for side in _LEFT_FIRST:
-			var ft = feet[side]
-			var shin: VoxelPart = _legs[side][1]
-			if ft == null or ft.swing or shin.severed:
-				continue
-			var foot := shin.global_transform * Vector3(0, -4 * V * S, 0)
-			ft.slip = Vector2(ft.anchor.x - foot.x, ft.anchor.z - foot.z).length()
-			anchor_v.x += (ft.anchor.x - foot.x) * ANCHOR_K
-			anchor_v.z += (ft.anchor.z - foot.z) * ANCHOR_K
-			planted += 1
-		if planted > 0:
-			move_world += PD.clamp_len(anchor_v / planted, 1.5)
-		# The weight sits over the feet: with both planted, the hips are drawn over the point
-		# between them (standing still, every way; walking, only sideways, which also keeps the
-		# walk straight). Godot's joint torques, unlike Rapier's motors, let the body creep off
-		# its feet and glide as if it hovered.
-		# On one foot the weight goes over it: the hips swing across to stand above it.
-		if planted == 1 and move_local.length_squared() > 0.01:
-			for sd in _LEFT_FIRST:
-				var fs = feet[sd]
-				if fs and not fs.swing and not _legs[sd][1].severed:
-					var side_w2 := yaw_q * Vector3(1, 0, 0)
-					var off1 := Vector3(fs.anchor.x - t_pos.x, 0, fs.anchor.z - t_pos.z)
-					move_world += PD.clamp_len(side_w2 * off1.dot(side_w2) * 0.6 * STANCE_K, 0.25)
-		# As the knee comes up the weight goes over the standing foot (sideways only, and only
-		# then: drawn on over it through the kick, the body went into the kick with the foot and
-		# it landed half as hard again).
-		var k_stand := "L" if kick_side == "R" else "R"   # (the foot that stands: the other than the kicking leg's)
-		if kick_timer > KICK_TIME - 0.12 and stomp_at == null and punt_at == null and feet[k_stand] and not feet[k_stand].swing and not by_name["shin" + k_stand].severed:
-			var side_k := yaw_q * Vector3(1, 0, 0)
-			var off_k := Vector3(feet[k_stand].anchor.x - t_pos.x, 0, feet[k_stand].anchor.z - t_pos.z)
-			move_world += PD.clamp_len(side_k * off_k.dot(side_k) * STANCE_K, 0.2)
-		if planted == 2 and feet.L and feet.R:
-			var mid: Vector3 = ((feet.L.anchor as Vector3) + (feet.R.anchor as Vector3)) * 0.5
-			var off := Vector3(mid.x - t_pos.x, 0, mid.z - t_pos.z)
-			var side_w := yaw_q * Vector3(1, 0, 0)
-			if move_local.length_squared() > 0.01:
-				off = side_w * off.dot(side_w)
-			if player:
-				# (A player's man: the sideways part of what the hips stand off the feet's middle by is held and asked for as well, see CENTER_KI.)
-				var off_x := off.dot(side_w)
-				var asked_c: float = move_local.length() * speed * dir_f
-				if not rising and stagger < 0.05 and shove_t <= 0.0 and not is_instance_valid(grabbed_by) and absf(off_x) < CENTER_NEAR and absf(lv.dot(side_w)) < 0.1 and not (asked_c > 0.5 and Vector2(v_smooth.x, v_smooth.z).length() < 0.4 * asked_c):
-					center_i = clampf((center_i + off_x * (CENTER_KI * dt)) * exp(-CENTER_LEAK * dt), -CENTER_MAX, CENTER_MAX)
-				else:
-					center_i *= exp(-3.0 * dt)
-				off += side_w * center_i
-			move_world += PD.clamp_len(off * CENTER_K, 1.0)
+	var world_dir := yaw_q * move_local
+	last_move = world_dir if live else Vector3.ZERO
 	on_ground = grounded
-	# The trunk goes no farther than a long stride past the foremost foot: feet caught on what lies
-	# in the way, it was driven on past them, leaning, till he fell over it. Held back there, the
-	# feet catch up (step over) and he goes on. (A man's: a giant leans far out over a man on the
-	# sand to reach him, and held back he never did.)
-	if grounded and standing and not rising and S < 1.3 and wants_move and move_world.length_squared() > 0.01:
-		var mdir := Vector3(move_world.x, 0, move_world.z).normalized()
-		var front := -INF
-		for sd in _LEFT_FIRST:
-			var shf: VoxelPart = _legs[sd][1]
-			if not shf.severed:
-				front = maxf(front, (shf.global_transform * Vector3(0, -4 * V * S, 0) - t_pos).dot(mdir))
-		if front > -INF and front < -0.45 * S:
-			var hold := clampf((-front - 0.45 * S) / (0.25 * S), 0.0, 1.0)
-			move_world -= mdir * move_world.dot(mdir) * hold
 	if grounded and standing:
-		# He moves himself by pushing off the sand: with no foot down there is next to nothing to push on.
-		var accel := (2.5 + 18.5 * minf(1, planted)) * stand_f * float(mods.accel) * (0.55 + 0.45 * heavy)
-		if one_leg:
-			accel *= (0.2 + 2.2 * hop_k) if hop_phase > 0.0 else 1.0
-		var change := Vector2(move_world.x - lv.x, move_world.z - lv.z).limit_length(6.0)
-		if map_ground_brake < 1.0 and not rising:
-			change = map_braking(change, Vector2(lv.x, lv.z), map_ground_brake)
-		var ix := change * accel * total_mass * dt
-		torso.apply_central_impulse(Vector3(ix.x, 0, ix.y))
+		torso.apply_central_impulse(_ground_impulse(t_pos, yaw_q, move_local, world_dir, lv, speed, rising, wants_move, stand_f, heavy, one_leg, hop_k, total_mass, dt))
 		if sprint:
 			var discount := 0.0
 			if evo_skills != null:
@@ -5293,7 +5315,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		if player:
 			var fwd_ax := yaw_q * Vector3(0, 0, 1)
 			var e_roll := err.dot(fwd_ax)
-			var asked: float = move_local.length() * speed * dir_f   # (what he asks of his feet, m/s; and he is held back if he goes at under two fifths of it)
+			var asked: float = move_local.length() * speed * _walk_factor(move_local)   # (what he asks of his feet, m/s; and he is held back if he goes at under two fifths of it)
 			if not rising and grounded and stagger < 0.05 and shove_t <= 0.0 and not is_instance_valid(grabbed_by) and absf(e_roll) < UPRIGHT_NEAR and not (asked > 0.5 and h_speed < 0.4 * asked):
 				var calm := clampf(1.0 - torso.angular_velocity.length() / UPRIGHT_CALM, 0.0, 1.0)
 				upright_roll = clampf((upright_roll + e_roll * (UPRIGHT_KI * calm * dt)) * exp(-UPRIGHT_LEAK * dt), -UPRIGHT_MAX, UPRIGHT_MAX)
@@ -6776,7 +6798,7 @@ var _arm_f := PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 var _arm_k := PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # the step's scalars for VoxelCore.arm_plain, arm_elbow and arm_blade, in the order they read them
 var _off_k := PackedFloat64Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])   # the step's scalars for VoxelCore.arm_off_two
 ## The step's scalars for VoxelCore.arm_free and arm_armed, in the order they read them (extension/src/arm_drive.cpp), and the fields they keep.
-func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore: VoxelPart, af: float, af_now: float, power: bool, stam_f: float, blood_f: float, dt: float, on_f: bool, rec_f: Array, b_f: Array, keep_dt: float, arm_carry: float) -> void:
+func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore: VoxelPart, af: float, af_now: float, power: bool, stam_f: float, blood_f: float, dt: float, on_f: bool, rec_f: Array, b_f: Array, keep_dt: float, arm_carry: float) -> Dictionary:
 	if _arm_refs.is_empty():
 		_arm_refs = [jab_t, jab_next, fist_home, throwing, thrust_amt, throw_pose, throw_hold, throw_loose, hand_input, swing_reach, mark_was, fist_swing, wedged, thrust_aim, thrust_ext,
 			thrust_line, hand_lead, lead_vel, handling, target_vel, prev_target, mark_eased, arm_strain, swing_hold,
@@ -6793,13 +6815,10 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 	# A normal native drive uses the item already weighed by _drive_arm. A direct
 	# call from a drive probe supplies no share and does the same calculation here.
 	_arm_f[9] = float(mods.get("strength", 1.0)) * arm_carry if arm_carry >= 0.0 else arm_str(w)
-	_arm_f[10] = 1.0 if side == "L" else 0.0
 	_arm_f[11] = 1.0 if power else 0.0
 	_arm_f[12] = 1.0 if enraged else 0.0
 	_arm_f[13] = 1.0 if on_ground else 0.0
 	_arm_f[14] = daze_t
-	_arm_f[15] = 1.0 if w else 0.0
-	_arm_f[16] = w.mass if w else 0.0
 	_arm_f[17] = upper.nominal_mass
 	_arm_f[18] = fore.nominal_mass
 	_arm_f[19] = b_f[0]
@@ -6810,16 +6829,14 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 	_arm_f[24] = LIMB_PLATE
 	_arm_f[25] = 1.0 if on_f else 0.0
 	_arm_f[26] = 1.0 if rec_f[3] else 0.0
-	_arm_f[27] = float(inp.get("thrust", 0.0) if side == two_side else inp.get("offThrust", 0.0))
 	_arm_f[28] = stamina
 	_arm_f[29] = concussion
 	_arm_f[30] = 1.0 if player else 0.0
 	_arm_f[31] = time
 	_arm_f[32] = slot
-	_arm_f[33] = 1.0 if inp.get("jabR" if side == "R" else "jabL", false) else 0.0
-	_arm_f[34] = float(inp.get("charging", 0.0))
 	_arm_f[35] = float(w.stats.get("inertia", 0.0)) if w else 0.0
-	_arm_f[36] = 1.0 if w != null and weapon_joints[side] != null and is_instance_valid(weapon_joints[side]) else 0.0
+	# A non-shield weapon was already checked by _drive_blade_plain.
+	_arm_f[36] = 1.0 if w != null and (not w.is_shield or (weapon_joints[side] != null and is_instance_valid(weapon_joints[side]))) else 0.0
 	_arm_f[37] = arm_reach
 	_arm_f[38] = 1.0 if fixed_hand[side] else 0.0
 	_arm_f[39] = fore.pro_level
@@ -6830,6 +6847,29 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 	_arm_f[44] = jab_twist_was
 	_arm_f[45] = float(w.reach) if w else 0.0
 	_arm_f[55] = 1.0 if elbow_low_on else 0.0
+	# (The arm kept out of his body after its drive, in the same call: what _keep_hand_front and _keep_elbow_low ask of him before they push.)
+	_arm_f[64] = keep_dt
+	if keep_dt >= 0.0:
+		var upright: bool = (state == "stand" and stagger <= 0.35) or state == "rising"
+		var pinned: bool = pinned_arm == side and is_instance_valid(grabbed_by)
+		_arm_f[60] = 1.0 if upright else 0.0
+		_arm_f[61] = 1.0 if pinned else 0.0
+		_arm_f[62] = 1.0 if upright and not pinned and _beast_has_me() else 0.0
+		_arm_f[63] = 1.0 if alive and not limp else 0.0
+		_arm_f[65] = 1.0 if upper.joint != null else 0.0
+		_arm_f[66] = 1.0 if fore.joint != null else 0.0
+	# The new core takes the whole input, with the main/off selector in slot 98.
+	# Older libraries expect a single hand mark and the controls as scalars.
+	if Greedy.arm_input_ok:
+		_arm_f[98] = 1.0 if side == two_side else -1.0
+		return inp
+	_arm_f[98] = 0.0
+	_arm_f[10] = 1.0 if side == "L" else 0.0
+	_arm_f[15] = 1.0 if w else 0.0
+	_arm_f[16] = w.mass if w else 0.0
+	_arm_f[27] = float(inp.get("thrust", 0.0) if side == two_side else inp.get("offThrust", 0.0))
+	_arm_f[33] = 1.0 if inp.get("jabR" if side == "R" else "jabL", false) else 0.0
+	_arm_f[34] = float(inp.get("charging", 0.0))
 	# (A thrust along the blade's line: how the player's mouse drives it in depth, and the crosshair its line is laid on. Read only for such a step.)
 	if _arm_f[27] > 0.5:
 		_arm_f[67] = 1.0 if inp.get("depthOn", false) else 0.0
@@ -6842,17 +6882,7 @@ func _arm_fill(side: String, inp: Dictionary, w: Weapon, upper: VoxelPart, fore:
 			_arm_f[72] = aim_at.z
 		else:
 			_arm_f[69] = 0.0
-	# (The arm kept out of his body after its drive, in the same call: what _keep_hand_front and _keep_elbow_low ask of him before they push.)
-	_arm_f[64] = keep_dt
-	if keep_dt >= 0.0:
-		var upright: bool = (state == "stand" and stagger <= 0.35) or state == "rising"
-		var pinned: bool = pinned_arm == side and is_instance_valid(grabbed_by)
-		_arm_f[60] = 1.0 if upright else 0.0
-		_arm_f[61] = 1.0 if pinned else 0.0
-		_arm_f[62] = 1.0 if upright and not pinned and _beast_has_me() else 0.0
-		_arm_f[63] = 1.0 if alive and not limp else 0.0
-		_arm_f[65] = 1.0 if upper.joint != null else 0.0
-		_arm_f[66] = 1.0 if fore.joint != null else 0.0
+	return _input_mark(inp, side)
 
 # A provided mark is the common case. Only allocate a fallback when
 # missing, and give it to this hand alone (hand_input retains it).
@@ -6882,22 +6912,23 @@ func _drive_blade_plain(side: String, inp: Dictionary, w: Weapon, upper: VoxelPa
 	var sc = _trunk_sculpt(side)
 	var on: bool = sc != null
 	var rec: Array = _arm_rec(side) if on else _NO_REC
-	_arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on, rec, _plate_band_now() if on else _NO_BAND, keep_dt, arm_carry)
+	var arm_input := _arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on, rec, _plate_band_now() if on else _NO_BAND, keep_dt, arm_carry)
 	var spear := is_spear(w)
 	_arm_f[46] = 1.0 if spear else 0.0
-	_arm_f[47] = 0.0
-	if spear:
-		var lk = inp.get("look")
-		if lk is Dictionary:
-			_arm_f[47] = 1.0
-			_arm_f[48] = float(lk.get("pitch", 0.0))
-			_arm_f[49] = float(lk.yaw)
+	if not Greedy.arm_input_ok:
+		_arm_f[47] = 0.0
+		if spear:
+			var lk = inp.get("look")
+			if lk is Dictionary:
+				_arm_f[47] = 1.0
+				_arm_f[48] = float(lk.get("pitch", 0.0))
+				_arm_f[49] = float(lk.yaw)
+		_arm_f[51] = float(inp.get("twist" if side == two_side else "offTwist", 0.0))
+		_arm_f[54] = 1.0 if inp.get("power", false) else 0.0
 	_arm_f[50] = ground_level
-	_arm_f[51] = float(inp.get("twist" if side == two_side else "offTwist", 0.0))
 	var leads: bool = is_bot and not spear and w.bites()
 	_arm_f[52] = 1.0 if leads else 0.0
 	_arm_f[53] = w.edge_side() if leads else 0.0
-	_arm_f[54] = 1.0 if inp.get("power", false) else 0.0
 	_arm_f[56] = 1.0 if e_was != null else 0.0
 	_arm_f[57] = FORE_LEN * S
 	_arm_f[58] = 1.0 if w.welded else 0.0
@@ -6935,7 +6966,7 @@ func _drive_blade_plain(side: String, inp: Dictionary, w: Weapon, upper: VoxelPa
 	else:
 		_arm_f[73] = 0.0
 	# (hold_q and grip_q for a weapon that is no bow, which this one is not: asked above.)
-	var res: Array = nc.arm_armed(upper, fore, torso, head, w, fore.joint if fore.joint is Generic6DOFJoint3D else null, _input_mark(inp, side),
+	var res: Array = nc.arm_armed(upper, fore, torso, head, w, fore.joint if fore.joint is Generic6DOFJoint3D else null, arm_input,
 			(e_was as Vector3) if e_was != null else Vector3.ZERO, MIRROR_GRIP_Q if side == "L" and two_side == "L" else GRIP_Q, GRIP_Q, t_pos, t_rot, yaw_q, shoulder[side], hand_point, torso.half_ext, head.half_ext,
 			sc if on else _NO_SCULPT, rec[0], rec[2], _arm_refs, side, upper.half_ext, upper.pa, upper.ca, fore.pa, fore.ca, _arm_f)
 	if res.is_empty():
@@ -7156,8 +7187,8 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 				var sc_f = _trunk_sculpt(side)
 				var on_f: bool = sc_f != null
 				var rec_f: Array = _arm_rec(side) if on_f else _NO_REC
-				_arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on_f, rec_f, _plate_band_now() if on_f else _NO_BAND, keep_dt, arm_carry)
-				if nc_f.arm_free(upper, fore, torso, head, w, _input_mark(inp, side), t_pos, t_rot, yaw_q, shoulder[side], hand_point, torso.half_ext, head.half_ext,
+				var arm_input := _arm_fill(side, inp, w, upper, fore, af, af_now, power, stam_f, blood_f, dt, on_f, rec_f, _plate_band_now() if on_f else _NO_BAND, keep_dt, arm_carry)
+				if nc_f.arm_free(upper, fore, torso, head, w, arm_input, t_pos, t_rot, yaw_q, shoulder[side], hand_point, torso.half_ext, head.half_ext,
 						sc_f if on_f else _NO_SCULPT, rec_f[0], rec_f[2], _arm_refs, side, upper.half_ext, upper.pa, upper.ca, fore.pa, fore.ca, _arm_f):
 					_arm_kept = keep_dt >= 0.0
 					return
