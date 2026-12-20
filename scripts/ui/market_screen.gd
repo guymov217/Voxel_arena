@@ -45,7 +45,8 @@ static func build(m: Control, v: VBoxContainer) -> MarketScreen:
 
 func setup(leave: Button) -> void:
 	inner = StationKit.shop_size(menu.panel, menu.get_viewport_rect().size)
-	compact = inner.y < 640.0 or inner.x < 1140.0
+	# Leave space for all five starting wares above a full bag at Large UI scale.
+	compact = inner.y < 750.0 or inner.x < 1260.0
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 5 if compact else 12)
@@ -71,7 +72,7 @@ func setup(leave: Button) -> void:
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.28
-	left.add_theme_constant_override("separation", 7 if compact else 14)
+	left.add_theme_constant_override("separation", 5 if compact else 14)
 	body.add_child(left)
 	grid_host = VBoxContainer.new()
 	grid_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -420,7 +421,10 @@ func _road() -> void:
 	card.add_child(col)
 	var road: Array = Market.road(open)
 	var head := HBoxContainer.new()
-	head.add_child(StationKit.kicker("The trader's road · a new ware after every boss", UIStyle.GOLD, 14 if compact else 17, true))
+	var title := StationKit.kicker("The trader's road · a new ware after every boss", UIStyle.GOLD, 14 if compact else 17)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
 	var brought := UIStyle.label(Loc.t("%d of %d brought") % [open, road.size()], 14 if compact else 17, UIStyle.MUTED)
 	brought.autowrap_mode = TextServer.AUTOWRAP_OFF
 	head.add_child(brought)
@@ -472,9 +476,6 @@ func _road_tile(r: Dictionary, px: float) -> Control:
 	slot.accessibility_name = slot.tooltip_text
 	var nm := UIStyle.label(title, 15 if compact else 18, UIStyle.GOLD_LIGHT if active else (UIStyle.TEXT if brought else UIStyle.MUTED))
 	nm.mouse_filter = MOUSE_FILTER_IGNORE
-	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
-	nm.clip_text = true
-	nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	nm.size_flags_horizontal = SIZE_EXPAND_FILL
 	nm.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var line := HBoxContainer.new()

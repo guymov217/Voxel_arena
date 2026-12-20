@@ -235,7 +235,18 @@ func test_the_co_op_campaign_takes_four_at_most() -> void:
 		t.eq(held.call("The co-op campaign"), [true], "held back at the yard's gate too")
 	menu.show_screen("fights")
 	await get_tree().process_frame
-	var cards: Array = menu.find_children("*", "Button", true, false).filter(func(b): return b.custom_minimum_size == Vector2(262, 104))
+	# Only the selected tab lays out its cards. Visit every tab and check
+	# real mode keys instead of counting controls with a particular height.
+	var buttons: Array = menu.panel.find_children("*", "Button", true, false)
+	var cards := []
+	for tab in buttons:
+		if not String(tab.get_meta("key", "")).begins_with("group:"):
+			continue
+		tab.pressed.emit()
+		await get_tree().process_frame
+		var visible_cards := buttons.filter(func(b): return b.is_visible_in_tree() and String(b.get_meta("key", "")).begins_with("mode:"))
+		t.check(not visible_cards.is_empty(), "the Arena tab offers fights: %s" % tab.text)
+		cards.append_array(visible_cards)
 	t.check(cards.size() > 8, "the fights for the room (%d)" % cards.size())
 	t.eq(cards.filter(func(b): return b.disabled).size(), 0, "no fight of the Arena is held back: the co-op campaign is not among them (it is the campaign room's)")
 	t.eq(menu.find_children("*", "Button", true, false).filter(func(b): return String(b.text).begins_with("The co-op campaign")).size(), 0, "there is no card for it in the Arena")
@@ -768,11 +779,11 @@ func test_in_a_party_a_man_bleeds_to_death_as_he_does_alone() -> void:
 	await get_tree().physics_frame
 	t.check(not a.alive and a.dying <= 0.0 and a.state == "dead", "bled white beside a friend, he is dead (dying %.1f)" % a.dying)
 	t.check(pair[2].f.alive, "and his friend stands")
-	# The same rule in every mode of a room: the blood gone is never spared, a beating is (while a friend stands).
-	for mode in ["campaign", "endless", "ffa", "pvp", "hunt", "teams", "king", "duel", "bo3", "lastLimb", "hill"]:
+	# Bleeding out is always final. A beaten player can be rescued only in co-op.
+	for mode in Modes.ALL + ["campaign", "training", "yard"]:
 		m.mode = mode
 		t.check(not m._may_spare(a, "bleed"), "%s: bleeding to death is final" % mode)
-		t.check(m._may_spare(a, "wounds") == (mode != "yard" and mode != "training"), "%s: a beating leaves a man at the door while his friend stands" % mode)
+		t.eq(m._may_spare(a, "wounds"), mode in ["campaign", "coop", "hunt", "endless"], "%s: death's door is a cooperative rule" % mode)
 	m.mode = "yard"
 	t.check(not m._may_spare(a, "wounds"), "yard: nobody stays dead there, no door")
 	m.queue_free()

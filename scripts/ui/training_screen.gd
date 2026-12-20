@@ -192,13 +192,11 @@ func _cards(column: Control) -> void:
 		card.button_group = group
 		var plain := StationKit.plate(Color("#756248"), 1, 0, 0, Color("#15110f"))
 		var selected := StationKit.plate(Color("#ffce74"), 2, 0, 0, Color("#3c2b18"))
-		selected.set_expand_margin_all(4)
 		card.add_theme_stylebox_override("normal", plain)
 		card.add_theme_stylebox_override("hover", StationKit.plate(GOLD, 1, 0, 0, Color("#261e15")))
 		card.add_theme_stylebox_override("pressed", selected)
 		card.add_theme_stylebox_override("hover_pressed", selected)
 		var ring := StationKit.plate(IVORY, 2, 0, 0, Color.TRANSPARENT)
-		ring.set_expand_margin_all(6)
 		card.add_theme_stylebox_override("focus", ring)
 		strip.add_child(card)
 		var photo := TextureRect.new()
@@ -206,9 +204,10 @@ func _cards(column: Control) -> void:
 		_fill(card, photo)
 		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		photo.offset_left = 1
-		photo.offset_right = -1
-		photo.offset_top = 1
+		# Leave the focus and selection borders inside the tile.
+		photo.offset_left = 2
+		photo.offset_right = -2
+		photo.offset_top = 2
 		photo.offset_bottom = -49
 		var folder := "courts" if id in ["twilight_forest", "frozen_lake", "dragon_lair"] else "training"
 		photo.texture = Arena.load_texture("res://art/%s/%s.jpg" % [folder, id])
@@ -259,6 +258,7 @@ func _pick(parent: Control, label: String, key: String, keys: Array, names: Arra
 	pick.accessibility_name = Loc.t(label)
 	pick.fit_to_longest_item = false
 	pick.clip_text = true
+	pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pick.custom_minimum_size = Vector2(width, 48)
 	pick.size_flags_horizontal = SIZE_EXPAND_FILL
 	pick.add_theme_font_size_override("font_size", 22)
@@ -388,6 +388,8 @@ func _check(column: Control, key: String, words: String) -> void:
 	var option := CheckBox.new()
 	option.name = "Check_" + key
 	option.text = words
+	# Match the neighbouring pickers even after scaling the 1600 px canvas.
+	option.custom_minimum_size.y = 48
 	option.button_pressed = training[key]
 	option.toggled.connect(func(on): training[key] = on)
 	option.add_theme_font_size_override("font_size", 23)

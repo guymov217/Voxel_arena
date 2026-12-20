@@ -1676,7 +1676,7 @@
 "scripts/ui/forge_lesson.gd:21",
 "scripts/ui/armour_bench.gd:103"
 ],
-"Pick a material on the left: steel keeps an edge, iron is cheap and strong, wood light, lead heavy, gold makes the crowd roar. Build a block of another one.": [
+"Pick a material below the weapon. Steel keeps an edge, iron is cheap and strong, wood light, lead heavy, gold makes the crowd roar. Build a block of another one.": [
 "scripts/ui/forge_lesson.gd:21"
 ],
 "Mirror": [
@@ -4238,7 +4238,7 @@
 "More keys": [
 "scripts/game/tutorial.gd:31"
 ],
-"Hold %s to play dead. Hold %s by a fallen friend to lift him. With friends in a room, hold %s to talk. %s starts the round again. Esc pauses; the options change any key.": [
+"Hold %s to play dead. In co-op, hold %s beside a fallen teammate to help them up. Hold %s to talk in a room. %s restarts the round. Press Esc to pause. Change keys in Settings.": [
 "scripts/game/tutorial.gd:31"
 ],
 "Blood and breath": [

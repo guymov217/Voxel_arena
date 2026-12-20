@@ -77,3 +77,73 @@ func test_full_bag_inside_equipment_and_market() -> void:
 	yard.queue_free()
 	viewport.queue_free()
 	await get_tree().process_frame
+
+## A shop draws its own focus treatment over the menu theme. Even at the
+## edge of a scrolling shelf, the complete ring must stay inside the card.
+func test_stall_focus_stays_inside_each_control() -> void:
+	var prev := StationKit.keys_on
+	StationKit.keys_on = true
+	var box := VBoxContainer.new()
+	add_child(box)
+	var button := StationKit.button("Buy", func(): pass, true)
+	var card := StationKit.card()
+	card.custom_minimum_size = Vector2(210, 48)
+	StationKit.pickable(card, func(): pass, "sample")
+	box.add_child(button)
+	box.add_child(card)
+	await get_tree().process_frame
+	for control: Control in [button, card]:
+		var before := control.get_global_rect()
+		control.grab_focus()
+		await get_tree().process_frame
+		var edge := control.get_theme_stylebox("focus" if control == button else "panel") as StyleBoxFlat
+		t.check(control.has_focus() and edge != null, "keyboard focus is visible")
+		if edge:
+			t.check(edge.border_width_top >= 2 and edge.shadow_size == 0, "high-contrast focus without overlap")
+			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				t.check(edge.get_expand_margin(side) <= 0, "ring stays inside the control")
+		t.eq(control.get_global_rect(), before, "no movement when focus changes")
+	StationKit.keys_on = prev
+	box.free()
+
+func test_long_names_fit_the_bag_and_weapon_cards() -> void:
+	Save.reset()
+	var custom := Data.preset("gladius").duplicate(true)
+	custom.name = "W".repeat(32)
+	Save.set_value("arms", {"main": custom, "off": Data.preset("dagger"), "rack": [custom], "wear": {}})
+	Save.set_value("kit", {"oliveOil": 1, "mystery": 1, "chickens": 1, "darts": 1, "bigNet": 1,
+		"telekinesis": 1, "poisonArrow": 1, "blastArrow": 1, "bodkinArrow": 1})
+	var vp := SubViewport.new()
+	vp.disable_3d = true
+	add_child(vp)
+	var menu := preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	var yard := Match.new()
+	yard.mode = "yard"
+	add_child(yard)
+	menu.match_ = yard
+	for setup in [["market", Vector2i(1348, 772)], ["market", Vector2i(1066, 600)], ["yard", Vector2i(1066, 600)]]:
+		var page: String = setup[0]
+		vp.size = setup[1]
+		await get_tree().process_frame
+		menu.show_screen(page)
+		for frame in 10:
+			await get_tree().process_frame
+		if page == "market":
+			var shelf := menu.panel.find_child("Wares", true, false) as ScrollContainer
+			t.check(shelf.get_child(0).size.y <= shelf.size.y, "the last row is visible above the bag at %s (%s of %s)" % [vp.size, shelf.get_child(0).size.y, shelf.size.y])
+		var tested := 0
+		for label: Label in menu.panel.find_children("*", "Label", true, false):
+			if not label.is_visible_in_tree() or (label.text != custom.name and label.name != "ItemName"):
+				continue
+			tested += 1
+			t.check(label.get_visible_line_count() >= label.get_line_count() and not label.clip_text, "complete name: " + label.text)
+			if label.text == custom.name:
+				t.check(label.get_line_count() > 1, "long weapon name wraps")
+			t.check(label.get_parent().get_global_rect().grow(1).encloses(label.get_global_rect()), "label fits its card")
+		t.check(tested >= (9 if page == "market" else 2), "the full bag, equipped weapon and rack were checked")
+		t.check(menu.panel.get_viewport_rect().grow(1).encloses(menu.panel.get_global_rect()), "shop remains on screen")
+	menu.match_ = null
+	yard.free()
+	vp.free()

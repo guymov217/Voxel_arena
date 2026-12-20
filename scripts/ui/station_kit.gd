@@ -488,7 +488,7 @@ static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxC
 	var list := GridContainer.new()
 	list.columns = clampi(bar.size(), 1, 3)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("h_separation", 10 if compact else 22)
+	list.add_theme_constant_override("h_separation", 7 if compact else 22)
 	list.add_theme_constant_override("v_separation", 1 if compact else 3)
 	col.add_child(list)
 	for i in bar.size():
@@ -498,7 +498,7 @@ static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxC
 		var slot := HBoxContainer.new()
 		slot.name = "BagSlot%d" % (i + 1)
 		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		slot.add_theme_constant_override("separation", 3 if compact else 6)
+		slot.add_theme_constant_override("separation", 2 if compact else 6)
 		slot.tooltip_text = "%d   %s   ×%d" % [i + 1, item, quantity]
 		slot.accessibility_name = slot.tooltip_text
 		list.add_child(slot)
@@ -511,13 +511,12 @@ static func bag_strip(kit: Dictionary, size := 54, show_labels := true) -> HBoxC
 			label.name = ["Hotkey", "ItemName", "Quantity"][idx]
 			label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-			label.autowrap_mode = TextServer.AUTOWRAP_OFF
 			label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if idx == 1:
-				label.clip_text = true
-				label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				# Long item names can wrap within the slot. Keep the key and count on one line.
 				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			else:
+				label.autowrap_mode = TextServer.AUTOWRAP_OFF
 				label.add_theme_font_override("font", UIStyle.body("bold"))
 			slot.add_child(label)
 	row.set_meta("slots", slots)
@@ -571,8 +570,7 @@ static func note_input(e: InputEvent) -> void:
 		for c in tree.get_nodes_in_group("pick_card"):
 			_ring(c as Control)
 
-## The ring round a card the keys have reached: a thicker, lighter border with a glow, drawn only
-## while he uses the keys (the mouse shows where it is by itself).
+## A keyboard focus border stays inside its card, even on a scroll boundary.
 static func _ring(c: Control) -> void:
 	if c == null or not is_instance_valid(c) or not c.has_meta("plain"):
 		return
@@ -581,8 +579,7 @@ static func _ring(c: Control) -> void:
 		var st := (plain as StyleBoxFlat).duplicate() as StyleBoxFlat
 		st.border_color = UIStyle.GOLD_LIGHT
 		st.set_border_width_all(maxi(3, (plain as StyleBoxFlat).border_width_left + 1))
-		st.shadow_color = Color(UIStyle.GOLD_LIGHT, 0.45)
-		st.shadow_size = 6
+		st.shadow_size = 0
 		c.add_theme_stylebox_override("panel", st)
 	else:
 		c.add_theme_stylebox_override("panel", plain)
@@ -618,9 +615,6 @@ static func _ring_box() -> StyleBoxFlat:
 	r.border_color = UIStyle.GOLD_LIGHT
 	r.set_border_width_all(3)
 	r.set_corner_radius_all(4)
-	r.set_expand_margin_all(3)
-	r.shadow_color = Color(UIStyle.GOLD_LIGHT, 0.35)
-	r.shadow_size = 5
 	return r
 
 const MIN_BUTTON_H := 32.0

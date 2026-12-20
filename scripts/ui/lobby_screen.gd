@@ -13,6 +13,8 @@ extends VBoxContainer
 ## room's host also has LobbySaves (the row of his campaigns), LobbySave<run> for each and LobbyNewSave.
 ## (LobbyCampaign is the campaign room's way into the yard; LobbyYard is gone.)
 
+signal density_changed
+
 ## (The places a room has: four in a campaign room, eight in an Arena room: Net.room_cap.)
 ## The seats' colours, one for each place (cloth dyes: crimson, indigo, olive, purple, ochre, teal, rust, slate).
 const RoomUI := preload("res://scripts/ui/room_browser.gd")
@@ -141,11 +143,16 @@ func _ready() -> void:
 	# The buttons.
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 8 if _compact else 14)
+	density_changed.connect(func(): bar.add_theme_constant_override("separation", 8 if _compact else 14))
 	add_child(bar)
 	var first := _build_bar(bar, arena, host)
 	_sig = _signature(list)
 	_rebuild(list)
 	_refresh_lines(list)
+	# Wrapped headings can initially report a many-line minimum before the
+	# parent assigns their width. Release that space as layout settles.
+	minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
+	get_viewport().size_changed.connect(_reflow)
 	_fit()
 	_fit.call_deferred()
 	if first != null:
@@ -211,6 +218,24 @@ func _row_figure(text: String, node_name: String, size: int) -> Label:
 static func small_cards() -> bool:
 	return Net.room_cap() > 4
 
+## Keep chat, selectors and ready state intact on a live UI scale change.
+## Only the player cards depend on the density of the grid.
+func _reflow() -> void:
+	if not is_inside_tree():
+		return
+	var canvas := get_viewport_rect().size
+	var slim := canvas.x < 1200
+	var compact := slim or canvas.y < 760
+	_grid.columns = 4 if canvas.x >= 990 else (3 if canvas.x >= 810 else 2)
+	if slim != _slim or compact != _compact:
+		_slim = slim
+		_compact = compact
+		add_theme_constant_override("separation", 6 if compact else 12)
+		_grid.add_theme_constant_override("h_separation", 8 if slim else 14)
+		density_changed.emit()
+		_rebuild(Net.room_list())
+	_fit()
+
 ## The room is never taller than the screen it is on: what is above the places and below them is kept, and the places scroll between them if there is not room for
 ## all (the phrases of the talk in a longer language, a campaign host's row of saves, a window made small by the UI scale). It was 1038 high on a screen 900 high, and its
 ## buttons below the edge.
@@ -261,7 +286,13 @@ func _action(text: String, cb: Callable, button_name: String, primary: bool) -> 
 	b.text = Loc.t(text).to_upper()
 	b.name = button_name
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	b.custom_minimum_size = Vector2((218 if primary else 160) if _compact else (335 if primary else 248), 41 if _compact else 56)
+	var fit := func():
+		var width := (218 if primary else 160) if _compact else (335 if primary else 248)
+		b.custom_minimum_size = Vector2(220 if button_name == "LobbyReady" else width, 41 if _compact else 56)
+	fit.call()
+	density_changed.connect(func():
+		StationKit.shrink(b, 16 if _compact else 20, 10 if _compact else 15, 7 if _compact else 10)
+		fit.call())
 	b.size_flags_horizontal = Control.SIZE_FILL
 	return b
 
@@ -305,7 +336,6 @@ func _build_bar(bar: HBoxContainer, arena: bool, host: bool) -> Button:
 		tw.tween_property(wait, "modulate:a", 0.4, 0.9).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(wait, "modulate:a", 1.0, 0.9).set_trans(Tween.TRANS_SINE)
 		_ready_btn = _action("I'm ready", func(): Net.set_ready(not Net.my_ready), "LobbyReady", false)
-		_ready_btn.custom_minimum_size.x = 220
 		bar.add_child(_ready_btn)
 	if host and Net.transport == "steam" and Net.room_number() <= 0:
 		bar.add_child(_visibility_box())
@@ -335,16 +365,19 @@ func _visibility_box() -> Control:
 	ob.select(maxi(0, order.find(Net.room_visibility)))
 	ob.item_selected.connect(func(i): Net.set_room_visibility(order[i]))
 	ob.tooltip_text = l.text
-	_selector(ob, 218 if _compact else 275)
+	_selector(ob, 218, 275)
 	box.add_child(ob)
 	return box
 
-func _selector(ob: OptionButton, w: int) -> void:
-	ob.custom_minimum_size = Vector2(w, 40 if _compact else 48)
+func _selector(ob: OptionButton, small: int, full: int) -> void:
 	ob.fit_to_longest_item = false
 	ob.clip_text = true
 	ob.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	StationKit.shrink(ob, 15 if _compact else 18, 9, 6)
+	var fit := func():
+		ob.custom_minimum_size = Vector2(small if _compact else full, 40 if _compact else 48)
+		StationKit.shrink(ob, 15 if _compact else 18, 9, 6)
+	fit.call()
+	density_changed.connect(fit)
 
 func _campaign_bar(bar: HBoxContainer) -> Button:
 	var cs := int(Save.get_value("coop_stage", 1))
@@ -357,13 +390,13 @@ func _campaign_bar(bar: HBoxContainer) -> Button:
 		mo.item_selected.connect(func(i):
 			CampaignRun.begin(["legionary", "ironman"][i], true)
 			Net.set_plan({"st": cs, "md": CampaignRun.mode(true)}))
-		_selector(mo, 138 if _compact else 174)
+		_selector(mo, 138, 174)
 		mo.name = "LobbyDeath"
 		bar.add_child(mo)
 	var enter: Callable = acts.enter
 	if cs == 1 and int(Save.get_value("coop_lap", 1)) == 1 and not Save.data.has("coop_evolution"):
 		var rules := preload("res://scripts/ui/menu_page.gd").campaign_rules(true)
-		_selector(rules, 145 if _compact else 198)
+		_selector(rules, 145, 198)
 		bar.add_child(rules)
 		enter = func():
 			if not Save.data.has("coop_evolution"):

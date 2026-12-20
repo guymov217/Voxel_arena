@@ -35,7 +35,7 @@ func test_quick_start_and_tool_palette() -> void:
 		t.check(f._shortcut(key) and f.tool == Forge.TOOLS[i][0], "key and active tool match")
 		var b: Button = ui.tools.get_child(1).get_child(i)
 		t.check(b.button_pressed and b.get_child(0).text == OS.get_keycode_string(key.keycode), "palette and shortcut badge match")
-	t.check(ui.more is MenuButton and ui.more.get_popup().item_count == 2, "More retains clear and random")
+	t.check(ui.more is MenuButton and ui.more.get_popup().item_count == 5, "More retains clear and random")
 	f._sel_all()
 	await _settle()
 	var context: Control = f.tool_bar.get_child(0).get_child(1)
@@ -74,7 +74,8 @@ func test_paid_clear_has_no_plus_shortcut() -> void:
 	var key := InputEventKey.new()
 	key.keycode = KEY_PLUS
 	var count: int = f.cells.size()
-	t.check(not f._shortcut(key) and count == f.cells.size(), "plus never invokes paid Clear")
+	t.check(f._shortcut(key) and count == f.cells.size(), "plus opens More without invoking paid Clear")
+	f.layout.more.get_popup().hide()
 	f.free()
 
 func test_lesson_leaves_model_visible() -> void:
@@ -86,7 +87,8 @@ func test_lesson_leaves_model_visible() -> void:
 	f._sel_all()
 	f.start_lesson()
 	await _settle()
-	t.check(not f.layout.materials.visible, "the long selection toolbar and lesson share the compact centre")
+	t.check(f.layout.materials.is_visible_in_tree(), "the only material picker stays available in lessons")
+	t.check(not f.layout.materials.get_global_rect().intersects(f.lesson_card.get_global_rect()), "lesson clears the material shelf")
 	var context: Control = f.tool_bar.get_child(0).get_child(1)
 	var upper: float = context.get_global_rect().end.y - f.global_position.y
 	var lower: float = f.lesson_card.position.y

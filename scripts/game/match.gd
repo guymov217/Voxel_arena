@@ -2997,6 +2997,8 @@ func _fair_update(dt: float) -> void:
 
 ## One man's hands for this tick, after the wait (his own: the host's by 1, a guest's by his peer id).
 func _fair_input(e: Dictionary, inp: Dictionary) -> Dictionary:
+	# An older guest may still send the bit. Filter before it enters the delay queue.
+	_filter_lift_input(inp)
 	var hold := float(_fair_hold.get(1 if e.kind == "local" else int(e.peer), 0.0))
 	var line = _fair_lines.get(e.id)
 	if hold <= 0.0 and line == null:
@@ -3039,6 +3041,7 @@ func _player_input(f, dt: float) -> Dictionary:
 	var inp: Dictionary = input.sample(dt) if input else {}
 	if not probe_input.is_empty():
 		inp = probe_input.duplicate()   # (a test's hands for the host's own man too: tests/net_lat_host.gd)
+	_filter_lift_input(inp)
 	if yard and inp.get("kick", false) and yard.station_here(f.torso.global_position) != "":
 		inp.kick = false
 		inp.talk = true
@@ -4538,10 +4541,20 @@ func _check_round(dt: float) -> void:
 ## torn through, the heart torn, the trunk a wreck (Fighter.beyond_saving; user): he dies where he falls and no one lifts him.
 ## Alone, or the last one up, he dies as he always did.
 var deaths_door := true
+
+## Only cooperative fights have rescues. Even players on the same side of a
+## competitive team fight are out on a fatal blow. Timed respawns are separate.
+func party_lifts_allowed() -> bool:
+	return deaths_door and (mode == "campaign" or mode == "endless" or Modes.coop_like(mode))
+
+func _filter_lift_input(inp: Dictionary) -> void:
+	if inp.get("revive", false) and not party_lifts_allowed():
+		inp.revive = false
+
 func _may_spare(f: Fighter, cause: String) -> bool:
-	if not deaths_door or role == "guest" or mode == "yard" or mode == "training" or cause == "bleed":
+	if role == "guest" or cause == "bleed" or not party_lifts_allowed():
 		return false
-	return humans().any(func(x): return x.f != f and x.f is Fighter and x.f.alive and x.f.dying <= 0.0 and not x.f.is_beaten())
+	return humans().any(func(x): return x.team == f.team and x.f != f and x.f is Fighter and x.f.alive and x.f.dying <= 0.0 and not x.f.is_beaten())
 
 ## A man of the party's tally (PartyGlory; alone, his run's scroll: RunScroll): `k` (kills, lifts,
 ## limbs lost, cut: limbs he cut off, RunScroll.WEAPON and a weapon's name: its kills) by `n`. The
@@ -4701,7 +4714,7 @@ func party_favour() -> Dictionary:
 
 ## A friend beside a man at death's door holds the revive key LIFT_T seconds to lift him.
 func _lift_tick(dt: float) -> void:
-	if role == "guest":
+	if role == "guest" or not party_lifts_allowed():
 		return
 	for e in humans():
 		var f = e.f
@@ -4728,11 +4741,13 @@ func _lift_tick(dt: float) -> void:
 
 ## The nearest friend at death's door within reach of `e`, if any.
 func dying_friend_of(e: Dictionary):
+	if not party_lifts_allowed():
+		return null
 	var p: Vector3 = e.f.torso.global_position
 	var best = null
 	var bd := 1.8 * float(e.f.S)
 	for o in humans():
-		if o == e or not (o.f is Fighter) or not o.f.alive or o.f.dying <= 0.0 or o.f.beyond_saving():
+		if o == e or o.team != e.team or not (o.f is Fighter) or not o.f.alive or o.f.dying <= 0.0 or o.f.beyond_saving():
 			continue
 		var d: float = o.f.torso.global_position.distance_to(p)
 		if d < bd:
@@ -6877,6 +6892,7 @@ func _send_guest_input(dt: float) -> void:
 	if gi.is_empty():
 		return
 	var gs := gi.duplicate()   # (a test's hands are one dictionary, used again)
+	_filter_lift_input(gs)
 	gs.seq = predictor.sent(time - dt, gs)   # (in force from the start of this step, as the host's walks by it)
 	Net.send_host("input", PlayerInput.pack(gs), PlayerInput.has_one_shot(gs))
 

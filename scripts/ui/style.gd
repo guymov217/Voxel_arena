@@ -169,7 +169,6 @@ static func theme() -> Theme:
 	foc.border_color = Color("fff2c7")
 	foc.set_border_width_all(2)
 	foc.set_corner_radius_all(2)
-	foc.set_expand_margin_all(2)
 	var none := StyleBoxEmpty.new()
 	for kind in ["Button", "OptionButton", "MenuButton", "CheckBox", "CheckButton"]:
 		var plated: bool = kind == "Button" or kind == "OptionButton" or kind == "MenuButton"
@@ -456,7 +455,8 @@ static func frame_over(p: Control, pad := Vector2(28, 22)) -> void:
 	f.name = "Frame"
 	p.add_child(f)
 
-## Every button anywhere in the game lifts a little under the mouse and ticks when pressed.
+## The theme highlights hover and draws keyboard focus inside the button.
+## Press feedback always stays within the layout, even for full-width rows.
 ## Hooked once, on the tree: buttons made later are caught as they are added.
 static func hook(tree: SceneTree) -> void:
 	if _hooked:
@@ -469,17 +469,11 @@ static func _on_node_added(n: Node) -> void:
 		return
 	var b: BaseButton = n
 	b.set_meta("ui_hooked", true)
-	b.mouse_entered.connect(func(): _lift(b, 1.015))
-	b.mouse_exited.connect(func(): _lift(b, 1.0))
 	b.pressed.connect(func():
 		Sfx.ui("tick")
-		_lift(b, 0.97, 0.06))
-
-static func _lift(b: BaseButton, to: float, back_after := 0.0) -> void:
-	if not is_instance_valid(b) or not b.is_inside_tree() or b.disabled:
-		return
-	b.pivot_offset = b.size * 0.5
-	var tw := b.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(b, "scale", Vector2.ONE * to, 0.12 if back_after <= 0.0 else back_after)
-	if back_after > 0.0:
-		tw.tween_property(b, "scale", Vector2.ONE * (1.015 if b.is_hovered() else 1.0), 0.1)
+		if not is_instance_valid(b) or not b.is_inside_tree() or b.disabled:
+			return
+		b.pivot_offset = b.size * 0.5
+		var tw := b.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE * 0.97, 0.06)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.1))

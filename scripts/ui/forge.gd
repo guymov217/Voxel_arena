@@ -24,7 +24,6 @@ var tool := "build"
 var hand_pick := ""         # Move hand: "main"/"off" picked with its button (a click puts it there)
 var mirror := true          # left and right alike (across the blade's flat)
 var mirror_z := false        # front and back alike (across its edge)
-var material_list_open := false
 const ERASE_EVERY := 0.18    # a held right button takes a block off no faster than this (s)
 var mode := "cards"
 var base_key := ""
@@ -818,8 +817,6 @@ func _from_cards() -> void:
 ## What a block does, in the words a player thinks in: it cuts, it stabs, it crushes, it is
 ## held. (The job names stay the game's own: edge, point, blunt, grip.)
 const JOB_PICK := [["edge", "Cut", "sharp edge"], ["point", "Stab", "point"], ["blunt", "Crush", "head, body"], ["grip", "Hold", "grip"]]
-## The materials in three rows, the way a smith sorts them.
-const MAT_GROUPS := [["Metals", ["steel", "iron", "bronze", "gold", "lead"]], ["Wood, bone, stone", ["wood", "bone", "stone"]], ["Gems", ["ruby", "sapphire", "emerald"]]]
 const KEEN := 0.5   # a material softer than this holds no edge worth the name
 
 static func _swatch(c: Color, px := 18) -> ImageTexture:
@@ -837,12 +834,12 @@ static func _swatch(c: Color, px := 18) -> ImageTexture:
 ## weapon is new anyway (training, the workshop, a new one at the smith); reshaping your own
 ## weapon at the smith, a new weapon of its own (yours is left as it was, the new one paid for
 ## as made). Null where neither can be.
-func _from_nothing_button() -> Button:
+func _from_nothing() -> Array:
 	if free_build or scratch:
-		return UIStyle.button("Blank anvil · build from nothing", _blank)
+		return ["Blank anvil · build from nothing", _blank]
 	if get_parent() and get_parent().has_method("scratch_from_forge"):
-		return UIStyle.button("Forge a new weapon from nothing", func(): get_parent().scratch_from_forge(self))
-	return null
+		return ["Forge a new weapon from nothing", func(): get_parent().scratch_from_forge(self)]
+	return []
 
 ## The slider's reading: how sharp, and what each Cut or Stab block costs at that.
 ## The Cut and Stab blocks on the anvil (the only ones honed).
@@ -864,6 +861,32 @@ func _jobs_now() -> Array:
 	return cells.values().map(func(c): return String(c[1]))
 
 func _voxels_ui() -> void:
+	# How it is held, and where: one hand or two, and each hand put on its block with a click
+	# (the gold ring is the main hand, the bronze one the other).
+	var held := HFlowContainer.new()
+	held.add_theme_constant_override("separation", 4)
+	mode_box.add_child(layout.heading("HANDLING"))
+	var two_now: bool = design.get("twoHanded", false)
+	for hk in [[false, "One hand"], [true, "Two hands"]]:
+		var want: bool = hk[0]
+		var hb := UIStyle.button(hk[1], _change_hands.bind(want, held))
+		layout.choice(hb)
+		hb.toggle_mode = true
+		hb.button_pressed = two_now == want
+		hb.tooltip_text = "Swung in both hands: slower to start, much more behind each blow" if want else "In one hand: quick, the other hand free for a shield"
+		held.add_child(hb)
+	mode_box.add_child(held)
+	# Only building and changing a selection use block functions.
+	if tool in ["hand", "erase"]:
+		if tool == "hand" and two_now:
+			var slot := VBoxContainer.new()
+			slot.name = "HandSlot"
+			mode_box.add_child(slot)
+		var hint := UIStyle.label(_hand_hint() if tool == "hand" else Loc.t(TOOL_HINT.erase), 17, UIStyle.MUTED)
+		hint.name = "ToolHint"
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		mode_box.add_child(hint)
+		return
 	mode_box.add_child(layout.heading("BLOCK FUNCTION"))
 	var jr := HFlowContainer.new()
 	jr.add_theme_constant_override("h_separation", 6)
@@ -923,105 +946,33 @@ func _voxels_ui() -> void:
 	var no_edge := UIStyle.label("Sharpness: only for Cut and Stab blocks (none on it yet)", 13, UIStyle.MUTED)
 	no_edge.set_meta("sharp_none", true)
 	mode_box.add_child(no_edge)
-	# How it is held, and where: one hand or two, and each hand put on its block with a click
-	# (the gold ring is the main hand, the bronze one the other).
-	var held := HFlowContainer.new()
-	held.add_theme_constant_override("separation", 4)
-	mode_box.add_child(layout.heading("HANDLING"))
-	var two_now: bool = design.get("twoHanded", false)
-	for hk in [[false, "One hand"], [true, "Two hands"]]:
-		var want: bool = hk[0]
-		var hb := UIStyle.button(hk[1], func():
-			if bool(design.get("twoHanded", false)) == want:
-				return
-			if want:
-				var two_d := _design_now()
-				two_d.twoHanded = true
-				if ForgeLib.two_hand_points(two_d) == null:
-					cost_label.text = "The grip is too short for two hands: two fists need a grip of 5 blocks or more"
-					return
-			design.twoHanded = want
-			hand_pick = "main" if not want and hand_pick == "off" else hand_pick
-			_rebuild()
-			_update_texts()
-			_show_mode("voxels"))
-		layout.choice(hb)
-		hb.toggle_mode = true
-		hb.button_pressed = two_now == want
-		hb.tooltip_text = "Swung in both hands: slower to start, much more behind each blow" if want else "In one hand: quick, the other hand free for a shield"
-		held.add_child(hb)
-	mode_box.add_child(held)
-	var opts := HBoxContainer.new()
-	var thr := CheckBox.new()
-	thr.text = "Throwable"
-	thr.add_theme_font_size_override("font_size", 22)
-	thr.button_pressed = design.get("throwable", false)
-	thr.toggled.connect(func(x):
-		design.throwable = x
-		_update_texts())
-	opts.add_child(thr)
-	mode_box.add_child(opts)
-	mode_box.add_child(HSeparator.new())
-	# 2. What they are made of: swatches by kind, the price on each.
-	var list_button := layout._link("All materials", func(): pass)
-	list_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	list_button.toggle_mode = true
-	list_button.button_pressed = material_list_open
-	mode_box.add_child(list_button)
-	var mg := GridContainer.new()
-	mg.columns = 2
-	mg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mg.add_theme_constant_override("h_separation", 8)
-	mg.add_theme_constant_override("v_separation", 4)
-	for grp in MAT_GROUPS:
-		var gl := UIStyle.label(String(grp[0]), 14, UIStyle.MUTED)
-		gl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		gl.custom_minimum_size = Vector2(78, 0)
-		mg.add_child(gl)
-		# The swatches of a kind wrap at the panel's edge: five metals in one row were wider than the panel and Lead lay off the screen (user).
-		var row := HFlowContainer.new()
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_theme_constant_override("h_separation", 4)
-		row.add_theme_constant_override("v_separation", 4)
-		for m in grp[1]:
-			if not MATS.has(m):
-				continue
-			var key: String = m
-			var b := Button.new()
-			b.text = m.capitalize()   # (no price a block on it: what the weapon costs is on show over the anvil, user)
-			b.icon = _swatch(Weapon.voxel_color(m, "blunt"))
-			b.tooltip_text = material_text(m)
-			b.toggle_mode = true
-			b.button_pressed = mat == key
-			b.add_theme_font_override("font", UIStyle.body("medium"))
-			b.add_theme_font_size_override("font_size", 15)
-			b.add_theme_constant_override("h_separation", 6)
-			# A soft stuff cannot be an edge: dimmed while Cut or Stab is chosen.
-			if (job == "edge" or job == "point") and float(Data.material(m).get("hardness", 0.5)) < KEEN:
-				b.modulate = Color(1, 1, 1, 0.45)
-				b.tooltip_text += "  (soft: a poor edge)"
-			b.pressed.connect(func():
-				mat = key
-				_show_mode("voxels"))
-			row.add_child(b)
-		mg.add_child(row)
-	mode_box.add_child(mg)
-	var md := UIStyle.label(material_stats(mat), 14, UIStyle.TEXT)
-	md.tooltip_text = material_text(mat)
-	md.mouse_filter = Control.MOUSE_FILTER_PASS
-	mode_box.add_child(md)
-	var cl := UIStyle.label("", 13, UIStyle.MUTED)
+	var cl := UIStyle.label("", 16, UIStyle.MUTED)
 	cl.set_meta("checklist", true)
 	cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mode_box.add_child(cl)
-	# The entire palette is already visible below the model. Open the
-	# named groups and the detailed material values only on request.
-	for part in [mg, md, cl]:
-		part.visible = material_list_open
-	list_button.toggled.connect(func(opened: bool):
-		material_list_open = opened
-		for part in [mg, md, cl]:
-			part.visible = opened)
+
+func _change_hands(want: bool, held: HFlowContainer) -> void:
+	var was := bool(design.get("twoHanded", false))
+	# A toggle changes before its pressed signal. Keep the current choice
+	# selected on a second click or if the new grip cannot be fitted.
+	for b in held.get_children():
+		b.set_pressed_no_signal(b.get_index() == int(was))
+	if want == was:
+		return
+	var d := _design_now()
+	if want and not ForgeLib.fit_two_hands(d):
+		cost_label.text = Loc.t("The grip is too short for two hands: two fists need a grip of 5 blocks or more")
+		return
+	_push_undo()
+	if want:
+		if d.has("grips"):
+			design.grips = d.grips
+		else:
+			design.erase("grips")
+	design.twoHanded = want
+	hand_pick = ""
+	_rebuild()
+	_show_mode("voxels")
 
 ## The tools over the view (shaping by hand only): what a click does, Mirror, and the fix-ups.
 func _toolbar_ui() -> void:
@@ -1042,13 +993,7 @@ func _toolbar_ui() -> void:
 	var grid: GridContainer = layout.palette(main)
 	for td in TOOLS:
 		var key: String = td[0]
-		var b := UIStyle.button(td[1], func():
-			tool = key
-			hand_pick = ""
-			line_from = null
-			_show_line([])
-			_toolbar_ui()
-			cost_label.text = "")
+		var b := UIStyle.button(td[1], _choose_tool.bind(key))
 		b.toggle_mode = true
 		b.button_pressed = tool == key
 		b.tooltip_text = td[2]
@@ -1056,11 +1001,25 @@ func _toolbar_ui() -> void:
 	layout.add_tool(grid, _more_menu(), "+")
 	layout.history(main, _mirror_menu())
 	_history_buttons()
+	# Keep the hand controls next to Handling. In Focus view the side
+	# panel is hidden, so the same controls move above the model.
+	var slot := mode_box.get_node_or_null("HandSlot")
+	if slot:
+		for c in slot.get_children():
+			slot.remove_child(c)
+			c.queue_free()
 	var under := _tool_row()
 	if under != null:
-		rows.add_child(under)
+		var target := slot if slot and not layout.focused and tool == "hand" else rows
+		target.add_child(under)
 	layout.reflow()
 	_show_marks()
+
+func _choose_tool(key: String) -> void:
+	tool = key
+	hand_pick = ""
+	layout.scroll.scroll_vertical = 0
+	_show_mode("voxels")
 
 ## Both mirrors in one pull-down (they were two boxes): off, left and right alike, front and back alike, both. M and Shift+M turn them one at a time.
 const MIRRORS := [["Off", false, false], ["Left and right", true, false], ["Front and back", false, true], ["Both directions", true, true]]
@@ -1081,16 +1040,29 @@ func _mirror_menu() -> OptionButton:
 		cost_label.text = Loc.t("Mirror") + "   " + Loc.t(MIRRORS[_mirror_index()][0]))
 	return ob
 
-## What is asked for seldom, behind one button: Clear and, in training, Surprise me (Clear alone is a button of its own).
-func _more_menu() -> Control:
+## Keep resets away from the everyday tools. Only offer actions that
+## exist at this bench (e.g. random weapons in free build).
+func _more_menu() -> MenuButton:
 	var items: Array = [["Clear", _clear_blocks]]
 	if free_build:
 		items.append(["Surprise me", _surprise_me])
-	if items.size() == 1:
-		var only := UIStyle.button(items[0][0], items[0][1])
-		only.tooltip_text = "Take every block off but the grip"
-		return only
-	return _pull_menu("More", "Take every block off but the grip, or let the forge surprise you", items.map(func(it): return it[0]), func(id): (items[id][1] as Callable).call())
+	var fresh := _from_nothing()
+	if not fresh.is_empty():
+		items.append(fresh)
+	var menu := _pull_menu("More", "", items.map(func(it): return Loc.t(it[0])), func(id):
+		if id == items.size():
+			_push_undo()
+			design.throwable = not design.get("throwable", false)
+			_update_texts()
+		else:
+			(items[id][1] as Callable).call())
+	var popup := menu.get_popup()
+	popup.set_item_tooltip(0, Loc.t("Take every block off but the grip"))
+	popup.add_separator()
+	popup.add_check_item(Loc.t("Throwable"), items.size())
+	popup.about_to_popup.connect(func():
+		popup.set_item_checked(popup.item_count - 1, design.get("throwable", false)))
+	return menu
 
 func _clear_blocks() -> void:
 	_push_undo()
@@ -1114,6 +1086,7 @@ func _surprise_me() -> void:
 	name_edit.text = d.name
 	framed = false
 	_rebuild()
+	_show_mode("voxels")
 
 ## A button that opens a short list: its caption (and a ▾), a tip and the lines; `pick` gets the number of the line chosen.
 func _pull_menu(caption: String, tip: String, lines: Array, pick: Callable) -> MenuButton:
@@ -1137,23 +1110,33 @@ func _tool_row() -> Control:
 		return _hands_row()
 	return null
 
-## The two hands of a two-handed weapon (the Move hand tool): a button for each puts that hand on the next block clicked, wherever its ring is; neither pressed, the click takes the hand whose ring is nearest.
+func _hand_hint() -> String:
+	if hand_pick == "off":
+		return Loc.t("Click the block where the other hand holds it (its ring: bronze)")
+	if hand_pick == "main" or not design.get("twoHanded", false):
+		return Loc.t("Click the block where the main hand holds it (its ring: gold)")
+	return Loc.t(TOOL_HINT.hand)
+
+## Without a selection, dragging a ring moves whichever hand was closer.
 func _hands_row() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 6)
 	for hd in [["main", "Main hand", UIStyle.GOLD], ["off", "Other hand", UIStyle.BRONZE]]:
 		var which: String = hd[0]
 		var pb := UIStyle.button(hd[1], func():
 			hand_pick = "" if hand_pick == which else which
-			line_from = null
-			_show_line([])
-			_toolbar_ui()
-			cost_label.text = Loc.t("Click the block where the main hand holds it (its ring: gold)" if which == "main" else "Click the block where the other hand holds it (its ring: bronze)") if hand_pick == which else TOOL_HINT.hand)
+			for b in row.get_children():
+				b.set_pressed_no_signal(b.name == hand_pick)
+			var hint := mode_box.get_node_or_null("ToolHint") as Label
+			if hint:
+				hint.text = _hand_hint()
+			cost_label.text = _hand_hint() if layout.focused else "")
+		layout.choice(pb)
+		pb.name = which
 		pb.toggle_mode = true
 		pb.button_pressed = hand_pick == which
-		pb.focus_mode = Control.FOCUS_NONE
-		pb.add_theme_color_override("font_color", hd[2])
-		pb.add_theme_color_override("font_pressed_color", hd[2])
+		pb.add_theme_font_size_override("font_size", 19)
+		pb.add_theme_color_override("font_color", hd[2].lightened(0.25))
 		pb.tooltip_text = Loc.t("Put the main hand on a block: click it on the weapon" if which == "main" else "Put the other hand on a block: click it on the weapon")
 		row.add_child(pb)
 	return row
@@ -1482,7 +1465,9 @@ func _update_texts() -> void:
 	verdict.text = Loc.t("The dummy: %s  ·  %d voxels") % [Loc.t(ForgeLib.dummy_verdict(d, st)), cells.size()]
 	for c in mode_box.get_children():
 		if c.has_meta("checklist"):
-			c.text = "\n".join(ForgeLib.checklist(d, st).map(func(i): return Loc.t(String(i.text)) + ("    " + Loc.t("Done") if i.done else "")))
+			var pending := ForgeLib.checklist(d, st).filter(func(i): return not i.done)
+			c.text = Loc.t(pending[0].text) if not pending.is_empty() else ""
+			c.visible = not pending.is_empty()
 	# (What he has and what it costs is the badge's, over this line: here only what the badge does not say.)
 	cost_label.text = ""
 	layout.update(d)
@@ -1642,7 +1627,7 @@ func _rebuild() -> void:
 	weapon_root.set_meta("centre", centre)
 	# Where the hands hold it: a gold ring for the main hand, a bronze one for the other (drawn
 	# again only when a hand moves or the grip changes).
-	var g = ForgeLib.grip_points(_design_now())
+	var g = _preview_grips(_design_now())
 	var two_h: bool = design.get("twoHanded", false)
 	var rk := "%s|%s|%s" % [str(g.main) if g != null else "-", str(g.off) if g != null else "-", str(two_h)]
 	if rk != ring_key or ring_nodes.any(func(n): return not is_instance_valid(n)):
@@ -1862,7 +1847,7 @@ func _process(dt: float) -> void:
 		# (What the weapon is, read once at the start of the swing, not every frame of it.)
 		if swing_t == 0.0 or swing_st.is_empty():
 			var d := _preview_design()
-			var g0 = ForgeLib.grip_points(d)
+			var g0 = _preview_grips(d)
 			swing_st = {"speed": float(ForgeLib.compute_stats(d).swingSpeed), "pivot": (g0.main if g0 != null else Vector3.ZERO) * Data.weapon_voxel}
 		var dur := clampf(6.0 / maxf(1.0, float(swing_st.speed)), 0.25, 1.6)
 		swing_t += dt
@@ -1982,7 +1967,11 @@ func _show_line(list: Array) -> void:
 	if line_ghost == null:
 		return
 	var mm := line_ghost.multimesh
-	mm.instance_count = list.size()
+	# Keep the buffer alive when the first and second clicks arrive
+	# before the renderer uploads the preview.
+	if list.size() > mm.instance_count:
+		mm.instance_count = list.size()
+	mm.visible_instance_count = list.size()
 	for i in list.size():
 		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(list[i]) * Data.weapon_voxel))
 	(line_ghost.multimesh.mesh.material as StandardMaterial3D).albedo_color = Color(Weapon.voxel_color(mat, job), 0.4)
@@ -2065,6 +2054,14 @@ func _apply(a: Dictionary) -> void:
 				_place(_mirrored(list))
 				cost_label.text = TOOL_HINT.line
 
+## The fighter spreads the hands on long polearms. Use the same positions
+## for the rings, picking and test swing. Keep short grips editable.
+static func _preview_grips(d: Dictionary) -> Variant:
+	var grips = ForgeLib.grip_points(d)
+	if grips != null and d.get("twoHanded", false):
+		return ForgeLib.spread_hands(d.voxels, grips)
+	return grips
+
 ## Move hand: hand `which` ("main" or "off") goes onto block `c`, any block of the weapon. The
 ## fighter holds the weapon there.
 func _set_hand(c: Vector3i, which := "main") -> void:
@@ -2072,19 +2069,22 @@ func _set_hand(c: Vector3i, which := "main") -> void:
 		return
 	var at := [c.x, c.y, c.z]
 	var two: bool = design.get("twoHanded", false)
-	var g = ForgeLib.grip_points(_design_now())
+	var g = _preview_grips(_design_now())
 	var now := {"main": [c.x, c.y, c.z], "off": [c.x, c.y - 2, c.z]}
 	if g != null:
 		now = {"main": [roundi(g.main.x), roundi(g.main.y), roundi(g.main.z)], "off": [roundi(g.off.x), roundi(g.off.y), roundi(g.off.z)]}
 	if not two:
-		design.grips = {"main": at, "off": [c.x, c.y - 2, c.z]}
+		now = {"main": at, "off": [c.x, c.y - 2, c.z]}
 	else:
 		var other: Array = now["off" if which == "main" else "main"]
 		if Vector3(c).distance_to(Vector3(other[0], other[1], other[2])) < ForgeLib.HANDS_APART - 0.01:
 			cost_label.text = "Too close to the other hand: two fists need 3 blocks between them"
 			return
 		now[which] = at
-		design.grips = now
+	if now == design.get("grips"):
+		return
+	_push_undo()
+	design.grips = now
 	_rebuild()
 	cost_label.text = Loc.t("The main hand holds it here" if which == "main" else "The other hand holds it here") if two else Loc.t("The hand holds it here")
 
@@ -2092,7 +2092,7 @@ func _set_hand(c: Vector3i, which := "main") -> void:
 func _nearest_hand(c: Vector3i) -> String:
 	if not design.get("twoHanded", false):
 		return "main"
-	var g = ForgeLib.grip_points(_design_now())
+	var g = _preview_grips(_design_now())
 	if g == null:
 		return "main"
 	return "off" if Vector3(c).distance_to(g.off) < Vector3(c).distance_to(g.main) else "main"
@@ -2287,13 +2287,13 @@ func _select_row() -> Control:
 	row.add_child(VSeparator.new())
 	var turn := _pull_menu("Turn", "Turn the picked blocks a quarter (Shift: the other way)", TURNS.map(func(tn): return tn[0]), func(id): _sel_turn(int(TURNS[id][1]), -1 if Input.is_key_pressed(KEY_SHIFT) else 1))
 	var flip := _pull_menu("Flip", "Flip the picked blocks over: left for right, upside down or front for back", FLIPS.map(func(fl): return fl[0] + "    " + Loc.t(fl[2])), func(id): _sel_flip(int(FLIPS[id][1])))
-	var change := _pull_menu("Change", "Remake the picked blocks: of the material picked on the left, or with the job picked there",
+	var change := _pull_menu("Change", Loc.t("Change"),
 		[Loc.t("Make them %s") % Loc.t(mat.capitalize()), Loc.t("Make them %s") % Loc.t(_job_name(job))], _make_pick)
 	for i in TURNS.size():
 		turn.get_popup().set_item_tooltip(i, TURNS[i][2])
 	for i in FLIPS.size():
 		flip.get_popup().set_item_tooltip(i, FLIPS[i][2])
-	change.get_popup().set_item_tooltip(0, Loc.t("Every picked block becomes %s, the material picked on the left") % Loc.t(mat.capitalize()))
+	change.get_popup().set_item_tooltip(0, Loc.t("Make them %s") % Loc.t(mat.capitalize()))
 	change.get_popup().set_item_tooltip(1, Loc.t("Every picked block gets the job %s, the one picked on the left") % Loc.t(_job_name(job)))
 	for m in [turn, flip, change]:
 		row.add_child(m)
@@ -2302,7 +2302,7 @@ func _select_row() -> Control:
 			(c as Button).focus_mode = Control.FOCUS_NONE
 	return row
 
-## Change, the line chosen: the picked blocks made of the material picked on the left, or given the job picked there.
+## Change, the line chosen: apply the selected material or block function.
 func _make_pick(id: int) -> void:
 	if id == 0:
 		_sel_make(mat, "")
@@ -2554,7 +2554,7 @@ func _input(e: InputEvent) -> void:
 
 func _push_undo() -> void:
 	if not stroke.is_empty():
-		if stroke.undo:
+		if stroke.get("undo", false):
 			return
 		stroke.undo = true
 	undo_stack.append([cells.duplicate(true), design.duplicate(true), sel.duplicate()])
@@ -2574,25 +2574,24 @@ func _undo() -> void:
 	if undo_stack.is_empty():
 		return
 	redo_stack.append([cells.duplicate(true), design.duplicate(true), sel.duplicate()])
-	var s: Array = undo_stack.pop_back()
-	cells = s[0]
-	design = s[1]
-	sel = s[2] if s.size() > 2 else {}
-	_rebuild()
-	if tool == "select":
-		_toolbar_ui()
-	_history_buttons()
+	_restore_edit(undo_stack.pop_back())
 
 func _redo() -> void:
 	if redo_stack.is_empty():
 		return
 	undo_stack.append([cells.duplicate(true), design.duplicate(true), sel.duplicate()])
-	var s: Array = redo_stack.pop_back()
+	_restore_edit(redo_stack.pop_back())
+
+func _restore_edit(s: Array) -> void:
+	var was_two := bool(design.get("twoHanded", false))
 	cells = s[0]
 	design = s[1]
 	sel = s[2] if s.size() > 2 else {}
 	_rebuild()
-	if tool == "select":
+	if mode == "voxels" and was_two != bool(design.get("twoHanded", false)):
+		hand_pick = ""
+		_show_mode("voxels")
+	elif tool == "select":
 		_toolbar_ui()
 	_history_buttons()
 
@@ -2636,12 +2635,7 @@ func _shortcut(k: InputEventKey) -> bool:
 			return true
 		return false
 	if TOOL_KEYS.has(code):
-		tool = TOOL_KEYS[code]
-		hand_pick = ""
-		line_from = null
-		_show_line([])
-		_toolbar_ui()
-		cost_label.text = ""
+		_choose_tool(TOOL_KEYS[code])
 		return true
 	if JOB_KEYS.has(code):
 		job = JOB_KEYS[code]

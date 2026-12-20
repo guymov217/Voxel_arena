@@ -45,8 +45,6 @@ func _ready() -> void:
 	poor_button.toggle_mode = true
 	row.add_child(poor_button)
 	_refresh()
-	# (Placed once its buttons are in it, for its size to be the one the corner is worked out for.)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 
 func _button(text: String, what: String, key: String) -> Button:
 	var b := UIStyle.button(text, func(): act(what))
@@ -82,6 +80,8 @@ func _refresh() -> void:
 	names_label.tooltip_text = names_label.text
 	var font := names_label.get_theme_font("font")
 	names_label.custom_minimum_size.x = minf(370, ceilf(font.get_string_size(names_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 2)
-	panel.reset_size()
+	# Recompute both offsets when the names change. Resizing at the old left
+	# edge pushes all four buttons off screen as soon as the strip grows.
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	if poor_button:
 		poor_button.set_pressed_no_signal(friends.poor)

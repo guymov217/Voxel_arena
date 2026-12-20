@@ -108,7 +108,13 @@ func test_more_holds_clear_and_surprise_me() -> void:
 		f.queue_free()
 		return
 	var pm := more.get_popup()
-	t.eq(pm.item_count, 2, "two lines")
+	t.eq(pm.item_count, 5, "three actions, a divider and a throwable toggle")
+	t.check(pm.get_item_text(2).begins_with("Blank anvil") and not f.layout.blank.is_visible_in_tree(), "only one blank action in manual mode")
+	t.check(pm.is_item_checkable(4) and pm.get_item_text(4) == "Throwable", "throwing option retained")
+	pm.id_pressed.emit(pm.get_item_id(4))
+	t.check(f.design.get("throwable", false), "throwing enabled")
+	f._undo()
+	t.check(not f.design.get("throwable", false), "throwing change is reversible")
 	t.eq(pm.get_item_text(0), "Clear", "Clear")
 	t.eq(pm.get_item_text(1), "Surprise me", "and Surprise me")
 	t.check(f.cells.size() > 5, "a weapon on the anvil")
@@ -122,15 +128,25 @@ func test_more_holds_clear_and_surprise_me() -> void:
 	f.queue_free()
 	await get_tree().process_frame
 
-func test_where_there_is_no_surprise_clear_is_a_button_of_its_own() -> void:
+func test_paid_more_keeps_clear_without_free_build_actions() -> void:
 	var f = _forge(Data.preset("gladius"), false)
 	await get_tree().process_frame
-	t.check(_find_button(f.tool_bar, "More ▾") == null, "no list for the one line")
-	var clear := _find_button(f.tool_bar, "Clear")
-	t.check(clear != null, "Clear, a button")
-	if clear:
-		clear.pressed.emit()
-		t.check(f.cells.values().all(func(c): return c[1] == "grip"), "and it clears")
+	var popup: PopupMenu = f.layout.more.get_popup()
+	t.eq(popup.item_count, 3, "Clear, divider and Throwable")
+	t.eq(popup.get_item_text(0), "Clear", "paid clear stays available")
+	popup.id_pressed.emit(0)
+	t.check(f.cells.values().all(func(c): return c[1] == "grip"), "Clear retains the grip")
+	f.queue_free()
+	await get_tree().process_frame
+
+func test_only_show_relevant_block_controls() -> void:
+	var f = _forge(_axe())
+	for tool in ["hand", "erase", "build", "select", "line"]:
+		f._choose_tool(tool)
+		var edits: bool = tool in ["build", "select", "line"]
+		t.eq(_find_button(f.mode_box, "Cut") != null, edits, "%s block functions" % tool)
+		t.check(_find_button(f.mode_box, "Two hands") != null, "two hands always available")
+		t.check(f.layout.materials.visible, "single shelf remains available")
 	f.queue_free()
 	await get_tree().process_frame
 

@@ -44,15 +44,14 @@ func build(bench: Control) -> void:
 	filter.name = "LibraryFilter"
 	filter.fit_to_longest_item = false
 	filter.clip_text = true
-	filter.custom_minimum_size.x = 124
 	filter.add_theme_font_size_override("font_size", 18)
 	for family in types:
 		filter.add_item(Loc.t("All types" if family == "" else String(family).capitalize()) + ("   ·   %d" % counts[family] if family != "" else ""))
 	f.layout.style_popup(filter.get_popup())
-	filter.custom_minimum_size.x = 150 if f.size.x >= 1310 else 115
 	filter.select(types.find(category))
 	filter.item_selected.connect(func(i): set_filter(types[i]))
-	_attach(f.layout.left.get_node("Heading"), filter)
+	# A separate row leaves space for the translated type and count.
+	_attach(f.layout.left, filter, 1)
 	_columns()
 
 func _attach(parent: Node, child: Control, at := -1) -> void:
@@ -65,7 +64,10 @@ func _columns() -> void:
 	if is_instance_valid(grid):
 		grid.columns = 2 if grid.size.x >= 355 or f.layout.left.size.x >= 390 else 1
 		for card in grid.get_children():
-			card.custom_minimum_size.y = 136 if grid.columns == 1 else 181
+			_card_height(card, card.get_child(0))
+
+func _card_height(card: Button, col: VBoxContainer) -> void:
+	card.custom_minimum_size.y = maxf(136 if grid.columns == 1 else 181, col.get_combined_minimum_size().y + 20)
 
 func _card(d: Dictionary, i: int, family: String) -> void:
 	var card := Button.new()
@@ -85,6 +87,10 @@ func _card(d: Dictionary, i: int, family: String) -> void:
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var title := _text(card.tooltip_text, 18, UIStyle.TEXT)
 	title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.clip_text = false
+	title.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	col.minimum_size_changed.connect(_card_height.bind(card, col))
 	title.add_theme_font_override("font", UIStyle.serif(0))
 	col.add_child(title)
 	var stats := ForgeLib.compute_stats(d)

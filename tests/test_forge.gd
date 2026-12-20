@@ -477,7 +477,7 @@ func test_the_trick_blocks_are_set_aside_for_now() -> void:
 	for m in ForgeLib.SET_ASIDE:
 		if forge.MATS.has(m):
 			bad.append("%s on the anvil" % m)
-		if forge.MAT_GROUPS.any(func(g): return (g[1] as Array).has(m)):
+		if preload("res://scripts/ui/forge_layout.gd").MATERIALS.has(m):
 			bad.append("%s in a row of swatches" % m)
 		if ForgeLib.SIMPLE_MATERIALS.has(m) or ForgeLib.WILD.has(m):
 			bad.append("%s in the random stock" % m)
@@ -491,7 +491,7 @@ func test_the_trick_blocks_are_set_aside_for_now() -> void:
 				if ForgeLib.SET_ASIDE.has(k):
 					bad.append("%s dealt on %s" % [k, base])
 	t.check(bad.is_empty(), "the tricks are out of the forge %s" % [bad.slice(0, 6)])
-	t.check(forge.MAT_GROUPS.size() == 3, "three rows of swatches: metals, wood bone stone, gems")
+	t.eq(preload("res://scripts/ui/forge_layout.gd").MATERIALS.size(), forge.MATS.size(), "one palette with all available materials")
 	# A weapon made with one still holds it: the smith's Magnetic Personality.
 	var magnet := Data.preset("magnet")
 	t.check(magnet.voxels.any(func(v): return String(v[3]) == "magnet"), "a weapon made with a trick keeps it")
@@ -705,11 +705,11 @@ func test_a_line_any_way_with_its_path_shown() -> void:
 	var top: Vector3i = f.cells.keys().reduce(func(a, b): return a if a.y > b.y else b)
 	var n0: int = f.cells.size()
 	f._apply({"hit": top, "place": top + Vector3i(0, 1, 0)})
-	t.check(f.line_from != null and f.line_ghost.multimesh.instance_count >= 1, "the start is shown")
+	t.check(f.line_from != null and f.line_ghost.multimesh.visible_instance_count >= 1, "the start is shown")
 	f._show_line(f._mirrored(ForgeLib.line_path(f.line_from, top + Vector3i(5, 5, 0))))
-	t.check(f.line_ghost.multimesh.instance_count >= 10, "and the path to where the mouse is")
+	t.check(f.line_ghost.multimesh.visible_instance_count >= 10, "and the path to where the mouse is")
 	f._apply({"hit": null, "place": top + Vector3i(5, 5, 0)})
-	t.check(f.cells.size() - n0 >= 10 and f.line_ghost.multimesh.instance_count == 0, "the slanting line is built (%d blocks)" % (f.cells.size() - n0))
+	t.check(f.cells.size() - n0 >= 10 and f.line_ghost.multimesh.visible_instance_count == 0, "the slanting line is built (%d blocks)" % (f.cells.size() - n0))
 	f.queue_free()
 
 ## At the smith, from nothing: a saved design can be bought straight from My designs.
@@ -1375,8 +1375,7 @@ func test_a_weapon_tried_in_the_arena_brings_its_score_back() -> void:
 	get_tree().paused = false
 	await get_tree().process_frame
 
-## The material swatches of the block's stuff are all in the panel (user: Lead lay off the screen): in every language, a kind's swatches wrap at the panel's edge instead of running out of it,
-## and no kind's row is wider than one swatch at the least, so the panel is never made wider to take it.
+## The centre shelf is the only material picker in every language.
 func test_every_material_swatch_fits_the_panel() -> void:
 	var was := Loc.code()
 	for lang in ["en", "de", "ru", "fr", "ja", "es"]:
@@ -1389,29 +1388,14 @@ func test_every_material_swatch_fits_the_panel() -> void:
 		f._show_mode("voxels")
 		for i in 3:
 			await get_tree().process_frame
-		var scroll: ScrollContainer = null
-		var n: Node = f.mode_box
-		while n != null and not (n is ScrollContainer):
-			n = n.get_parent()
-		scroll = n as ScrollContainer
-		var swatches := []
-		var stack := [f.mode_box]
-		while not stack.is_empty():
-			var c: Node = stack.pop_back()
-			for k in c.get_children():
-				stack.append(k)
-			if c is Button and c.get_parent() != null and c.get_parent().get_parent() is GridContainer and (c.get_parent().get_parent() as GridContainer).columns == 2:
-				swatches.append(c)
-		t.check(scroll != null and swatches.size() == 11, "%s: the panel and its eleven swatches (%d)" % [lang, swatches.size()])
-		var rows := {}
-		for b in swatches:
-			rows[(b as Node).get_parent()] = true
-		for row in rows:
-			t.check(row is HFlowContainer and (row as Control).get_combined_minimum_size().x < 150.0, "%s: a kind's swatches wrap (a row of %d wants %.0f px)" % [lang, row.get_child_count(), (row as Control).get_combined_minimum_size().x])
-		if scroll != null:
-			var edge := scroll.get_global_rect().end.x
-			var out := swatches.filter(func(b): return (b as Control).get_global_rect().end.x > edge + 1.0 or (b as Control).get_global_rect().position.x < scroll.get_global_rect().position.x - 1.0)
-			t.check(out.is_empty(), "%s: every swatch inside the panel (%d outside it, right edge %.0f: %s)" % [lang, out.size(), edge, str(out.map(func(b): return "%s %.0f" % [b.text, (b as Control).get_global_rect().end.x]))])
+		var shelf: Rect2 = f.layout.materials.get_global_rect()
+		t.check(f.layout.materials.is_visible_in_tree() and f.get_global_rect().encloses(shelf), "%s shelf fits" % lang)
+		t.eq(f.layout.chips.get_child_count(), 11, "%s all materials" % lang)
+		for key in f.MATS:
+			var chip: Button = f.layout.chips.get_node(key)
+			t.check(shelf.encloses(chip.get_global_rect()) and chip.tooltip_text.contains(f.material_text(key)), "%s visible material with stats %s" % [lang, key])
+		for b in f.mode_box.find_children("*", "Button", true, false):
+			t.check(b.text != Loc.t("All materials") and b.icon == null, "%s no duplicate side palette" % lang)
 		f.queue_free()
 		await get_tree().process_frame
 	Loc.apply(was)

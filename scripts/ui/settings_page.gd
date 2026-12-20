@@ -241,9 +241,11 @@ func setting(key: String, ctl: Control, note := "") -> PanelContainer:
 	if ctl is OptionButton:
 		var pick := ctl as OptionButton
 		options[key] = pick
-		pick.custom_minimum_size.x = clampf(get_viewport_rect().size.x * 0.176, 156.0, 290.0)
+		# Leave enough room for the arrow and a translated value. A longer
+		# choice can take a second line without widening the scrolling list.
+		pick.custom_minimum_size.x = clampf(get_viewport_rect().size.x * 0.22, 220.0, 340.0)
 		pick.fit_to_longest_item = false
-		pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pick.tooltip_text = pick.get_item_text(pick.selected) if pick.selected >= 0 else ""
 		pick.item_selected.connect(func(i): pick.tooltip_text = pick.get_item_text(i))
 		pick.alignment = HORIZONTAL_ALIGNMENT_RIGHT

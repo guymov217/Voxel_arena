@@ -41,12 +41,16 @@ func _label(text: String, px: int, tint: Color) -> Label:
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
 	return l
 
+func _measure() -> Vector2:
+	var inner := StationKit.shop_size(menu.panel, get_viewport_rect().size)
+	# Below this width two cards leave barely 116 px for the comparison text.
+	narrow = inner.x < 1140
+	compact = inner.y < 640 or narrow
+	return inner
+
 func _setup() -> void:
-	var inner := StationKit.shop_size(menu.panel, menu.get_viewport_rect().size)
-	compact = inner.y < 640 or inner.x < 1140
-	narrow = inner.x < 1050
+	_measure()
 	size_flags_vertical = SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 6 if compact else 13)
 	var loadout: Dictionary = menu._endless_kit() if arena else menu._training_loadout()
 	worn = Armory.sanitize(loadout.get("armor", []))
 	hands = Stats.hand_kg({"main": menu._endless_arm("R"), "off": menu._endless_arm("L")} if arena else loadout)
@@ -87,7 +91,6 @@ func _setup() -> void:
 	stock.add_theme_constant_override("separation", 10)
 	body.add_child(stock)
 	var guide := _label("Nothing is paid for here. Click Wear on a piece; a piece that covers the same place takes the other off.", 14 if compact else 17, UIStyle.MUTED)
-	guide.custom_minimum_size.x = inner.x * 0.44
 	stock.add_child(guide)
 	slots = HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 7)
@@ -101,15 +104,12 @@ func _setup() -> void:
 
 	body.add_child(VSeparator.new())
 	var view := VBoxContainer.new()
-	view.custom_minimum_size.x = maxf(295, inner.x * 0.365)
 	view.add_theme_constant_override("separation", 6 if compact else 10)
 	body.add_child(view)
 	status = StationKit.heading("You wear", 17 if compact else 24)
-	status.custom_minimum_size.x = view.custom_minimum_size.x
 	view.add_child(status)
 	man_stage = Stats.fitting()
 	add_child(man_stage)
-	man_stage.frame.custom_minimum_size.y = 125 if compact else 220
 	view.add_child(man_stage.frame)
 	fitted = menu._smith_scroll(view)
 	fitted.size_flags_vertical = SIZE_FILL
@@ -129,7 +129,6 @@ func _setup() -> void:
 	footer.add_child(weight)
 	footer.add_child(VSeparator.new())
 	effect = _label("", 16 if compact else 20, UIStyle.TEXT)
-	effect.custom_minimum_size.x = inner.x * 0.4
 	footer.add_child(effect)
 	clear_all = StationKit.button("Take it all off", _set_worn.bind([], ""))
 	StationKit.shrink(clear_all, 15 if compact else 18, 14, 7)
@@ -139,6 +138,28 @@ func _setup() -> void:
 	clear_all.focus_exited.connect(_reset.bind("*"))
 	footer.add_child(clear_all)
 	_redraw_rack("")
+	get_viewport().size_changed.connect(_fit.bind(guide, view))
+	_fit(guide, view)
+
+# Fit the existing rack and fitting room in place. Rebuilding the page on a
+# resize would discard the preview angle and the player's place in the list.
+func _fit(guide: Label, view: VBoxContainer) -> void:
+	if not is_inside_tree():
+		return
+	var inner := _measure()
+	add_theme_constant_override("separation", 6 if compact else 13)
+	guide.custom_minimum_size.x = inner.x * 0.44
+	view.custom_minimum_size.x = maxf(295, inner.x * 0.365)
+	status.custom_minimum_size.x = view.custom_minimum_size.x
+	man_stage.frame.custom_minimum_size.y = 125 if compact else 220
+	effect.custom_minimum_size.x = inner.x * 0.4
+	_fit_worn()
+	for section in shelves.get_children():
+		if section is GridContainer:
+			section.columns = 1 if narrow else 2
+
+func _fit_worn() -> void:
+	fitted.custom_minimum_size.y = minf((29 if compact else 37) * worn.size(), 68 if compact else 152)
 
 func _back() -> void:
 	if arena:
@@ -204,7 +225,7 @@ func _redraw_rack(keep: String) -> void:
 		pieces.add_child(row)
 	clear_all.visible = not worn.is_empty()
 	fitted.visible = clear_all.visible
-	fitted.custom_minimum_size.y = minf((29 if compact else 37) * worn.size(), 68 if compact else 152)
+	_fit_worn()
 	status.text = Loc.t("You wear") + " · " + str(worn.size())
 	_preview("")
 	man_stage.dress(worn)

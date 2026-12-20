@@ -32,6 +32,7 @@ var materials: PanelContainer
 var chips: HBoxContainer
 var chosen: Label
 var sample: Label
+var blank: Button
 var all_bases: Button
 var counter: Label
 var note: Label
@@ -73,8 +74,8 @@ func build(bench: Control) -> void:
 	controls_hint = UIStyle.label("Middle drag to rotate   ·   Shift to pan   ·   Wheel to zoom", 17, UIStyle.MUTED)
 	controls_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	controls_hint.autowrap_mode = TextServer.AUTOWRAP_OFF
-	controls_hint.clip_text = true
+	controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	controls_hint.minimum_size_changed.connect(reflow)
 	f.add_child(controls_hint)
 	_left_panel()
 	_stats()
@@ -219,11 +220,12 @@ func _left_panel() -> void:
 	f.side_box = _column(scroll, 10)
 	f.side_box.theme = f._compact_theme()
 	f.mode_box = _column(f.side_box, 8)
-	var fresh: Button = f._from_nothing_button()
-	if fresh:
-		fresh.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		fresh.custom_minimum_size.y = 42
-		f.side_box.add_child(fresh)
+	var fresh: Array = f._from_nothing()
+	if not fresh.is_empty():
+		blank = UIStyle.button(fresh[0], fresh[1])
+		blank.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		blank.custom_minimum_size.y = 42
+		f.side_box.add_child(blank)
 	all_bases = _link("All bases", func():
 		expanded = not expanded
 		refresh()
@@ -385,7 +387,10 @@ func set_focus_view(show: bool) -> void:
 	if f.name_edit.has_focus():
 		f.name_edit.release_focus()
 	f.cost_label.text = ""
-	reflow()
+	if f.tool == "hand":
+		f._toolbar_ui()
+	else:
+		reflow()
 
 func refresh() -> void:
 	if f.mode != "voxels" or f.lesson_card:
@@ -394,6 +399,8 @@ func refresh() -> void:
 	left.get_node("Heading").visible = f.mode != "voxels"
 	left.get_node("TwistRow").visible = f.mode == "cards"
 	left.get_node("Divider").visible = quick
+	if blank:
+		blank.visible = f.mode != "voxels"
 	all_bases.visible = quick
 	all_bases.text = Loc.t("Back") if expanded else Loc.t("All bases")
 	counter.visible = quick
@@ -406,6 +413,9 @@ func refresh() -> void:
 		_material_name(f.mat)
 		for b in chips.get_children():
 			b.button_pressed = b.name == f.mat
+			var soft: bool = f.job in ["edge", "point"] and float(Data.material(b.name).get("hardness", 0.5)) < f.KEEN
+			b.modulate.a = 0.55 if soft and not b.button_pressed else 1.0
+			b.tooltip_text = f.material_text(b.name) + ("  " + Loc.t("(soft: a poor edge)") if soft else "")
 	if f.mode == "gallery":
 		section.text = Loc.t("MY DESIGNS")
 	elif f._twists_open:
@@ -525,26 +535,24 @@ func reflow() -> void:
 	if editing and is_instance_valid(tools) and f.tool_bar.get_child_count():
 		view_top = _arrange_tools(sz, margin, top, left_width, small)
 		left_top = tools.global_position.y - f.global_position.y + tools.size.y + (9 if small else 21)
-		end = mirror_row.global_position.y - f.global_position.y - 7
-		# On a short display the expanded selection toolbar and lesson card
-		# need the same space as the quick swatches. The full named material
-		# list remains available in the left column throughout the lesson.
-		materials.visible = not (small and f.lesson_card and f.tool_bar.get_child(0).get_child_count() > 1)
-		if materials.visible:
-			_palette_rect(sz, margin, left_width, width, small)
+		if mirror_row.visible:
+			end = mirror_row.global_position.y - f.global_position.y - 7
+		_palette_rect(sz, margin, left_width, width, small)
 		if focused:
 			var shelf_x := materials.position.x
 			controls_hint.add_theme_font_size_override("font_size", 14 if small else 18)
-			controls_hint.position = Vector2(shelf_x, materials.position.y - (24 if small else 30))
-			controls_hint.size = Vector2(materials.size.x, 22 if small else 26)
+			controls_hint.size = Vector2(materials.size.x, 0)
+			controls_hint.position = Vector2(shelf_x, materials.position.y - controls_hint.size.y - 6)
 	elif f.mode == "cards" and not f._twists_open:
 		left_top += 12 if not small else 0
 		end -= 38 if not small and not expanded else 0
 	left.add_theme_constant_override("separation", 6 if small else 12)
 	left.position = Vector2(margin, left_top)
 	left.size = Vector2(left_width, end - left_top)
-	readout.position = Vector2(sz.x - margin - width, top)
-	readout.size = Vector2(width + 6, 0 if focused else rule.position.y - top - 12)
+	# A selection toolbar can wrap below the tabs in translation.
+	var readout_top := maxf(top, view_top)
+	readout.position = Vector2(sz.x - margin - width, readout_top)
+	readout.size = Vector2(width + 6, 0 if focused else rule.position.y - readout_top - 12)
 	if focused:
 		readout.position.y = sz.y - readout.size.y - 24
 	note.add_theme_font_size_override("font_size", 16 if small else 21)
@@ -605,15 +613,19 @@ func add_twist(cards: VBoxContainer, b: Button, effects: Array, selected: bool) 
 	cards.add_child(b)
 	var summary := UIStyle.label(description, 15, UIStyle.MUTED)
 	summary.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	summary.autowrap_mode = TextServer.AUTOWRAP_OFF
-	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	summary.clip_text = true
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	summary.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	b.add_child(summary)
 	summary.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	summary.offset_left = 10
 	summary.offset_right = -8
 	summary.offset_top = -25
 	summary.offset_bottom = -4
+	summary.minimum_size_changed.connect(func():
+		var h := maxf(21, summary.get_combined_minimum_size().y)
+		summary.offset_top = -4 - h
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.get_theme_stylebox(state).content_margin_bottom = h + 8)
 
 func add_ware(list: VBoxContainer, b: Button, selected: bool, design := {}) -> void:
 	b.toggle_mode = true
@@ -796,7 +808,7 @@ func _arrange_tools(sz: Vector2, margin: float, top: float, width: float, small:
 		b.add_theme_font_size_override("font_size", fs)
 	tools.size = Vector2((160 if small else 198) if focused else width - 4, 0)
 	tools.global_position = root + Vector2(margin, roundf((sz.y - tools.size.y) * 0.5) if focused else top)
-	mirror_row.visible = not focused
+	mirror_row.visible = not focused and f.tool in ["build", "line", "erase"]
 	mirror_row.size = Vector2(width - 4, 0)
 	mirror_row.global_position = root + Vector2(margin, rule.position.y - mirror_row.size.y - 10)
 	var rows: Control = f.tool_bar.get_child(0)
@@ -863,7 +875,6 @@ func _materials() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.accessibility_name = Loc.t(key.capitalize())
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.tooltip_text = f.material_text(key)
 		b.mouse_entered.connect(_material_name.bind(key))
 		b.mouse_exited.connect(func(): _material_name(f.mat))
 		b.focus_entered.connect(_material_name.bind(key))

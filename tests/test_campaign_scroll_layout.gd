@@ -68,3 +68,40 @@ func test_campaign_scroll_and_rudis_actions_fit_at_largest_ui_scale() -> void:
 		Net.transport = old_transport
 		vp.queue_free()
 	Loc.apply(language)
+
+func test_open_pages_follow_viewport_changes_without_losing_choices() -> void:
+	var vp := SubViewport.new()
+	vp.disable_3d = true
+	vp.size = Vector2i(1600, 900)
+	add_child(vp)
+	var m := Menu.new()
+	m.backdrop_off = true
+	vp.add_child(m)
+	Save.set_value("circus_run", Circus.new_run(m.ludus()))
+	for i in PartyGlory.MOST:
+		m.scroll_shown["Maximilianus Augustus %d" % i] = {"bouts": 64, "kills": i + 1, "lifts": 6, "limbs": 8, "fav": 29}
+	for route in ["campaign_mode", "missions", "scroll", "campaign_end", "rudis", "circus", "circus_market"]:
+		m.show_screen(route)
+		var rules := m.panel.find_child("CampaignRules", true, false) as OptionButton
+		if rules:
+			rules.select(1)
+		for size in [Vector2i(1600, 900), Vector2i(1066, 600), Vector2i(1600, 900)]:
+			vp.size = size
+			for i in 8:
+				await get_tree().process_frame
+			var canvas := m.panel.get_viewport_rect().grow(1)
+			t.check(canvas.encloses(m.panel.get_global_rect()), "%s at %s fits %s" % [route, size, m.panel.get_global_rect()])
+			if rules:
+				t.check(rules.is_inside_tree() and rules.selected == 1, "resizing keeps the chosen rules")
+			for b: Button in m.panel.find_children("*", "Button", true, false):
+				if not b.is_visible_in_tree():
+					continue
+				var parent := b.get_parent()
+				while parent != m.panel and not parent is ScrollContainer:
+					parent = parent.get_parent()
+				if parent is ScrollContainer:
+					parent.ensure_control_visible(b)
+					await get_tree().process_frame
+					t.check(parent.get_global_rect().grow(1).encloses(b.get_global_rect()), "%s scroll reaches %s" % [route, b.text])
+				else:
+					t.check(canvas.encloses(b.get_global_rect()), "%s keeps %s on screen" % [route, b.text])

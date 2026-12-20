@@ -43,7 +43,7 @@ static func kind_card(menu, k: String) -> Button:
 		var box := StationKit.plate(edge, 2 if active else 1, 0, 2, Color("211910"))
 		if state == "focus":
 			box.draw_center = false
-			box.set_expand_margin_all(3)
+			box.set_border_width_all(3)
 		b.add_theme_stylebox_override(state, box)
 	var art := TextureRect.new()
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -106,10 +106,6 @@ static func fill(menu, v: VBoxContainer) -> void:
 	var canvas: Vector2 = menu.get_viewport_rect().size
 	var compact := canvas.y < 760 or canvas.x < 1200
 	var steam := Net.steam_available()
-	var inset := 76 if canvas.x < 1220 else 144
-	var width := minf(1490, canvas.x - inset)
-	menu.panel.custom_minimum_size = Vector2(width, minf(850, canvas.y - 82))
-	v.add_theme_constant_override("separation", 8 if compact else 18)
 	var head := Page.heading(v, "Multiplayer", 30 if compact else 46)
 	head.add_child(StationKit.kicker("Steam" if steam else "Host by address", UIStyle.GOLD, 15 if compact else 19))
 	head.add_child(Page.back(func(): menu.show_screen("main")))
@@ -117,9 +113,9 @@ static func fill(menu, v: VBoxContainer) -> void:
 	var body := Page.scroll(v, "MpScroll")
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.alignment = BoxContainer.ALIGNMENT_CENTER
-	var split := width >= (1050 if steam else 834)
+	var threshold := 1050 if steam else 834
+	var split: bool = menu.panel.custom_minimum_size.x >= threshold
 	var columns := GridContainer.new()
-	columns.columns = 2 if split else 1
 	columns.add_theme_constant_override("h_separation", 28)
 	columns.add_theme_constant_override("v_separation", 22)
 	body.add_child(columns)
@@ -127,8 +123,19 @@ static func fill(menu, v: VBoxContainer) -> void:
 	var join := VBoxContainer.new()
 	for col in [host, join]:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 9 if compact else 14)
 		columns.add_child(col)
+	# Make room for both bottom actions when scaling an open page down.
+	# Retain the existing controls so the typed address and passwords survive.
+	var fit := func():
+		var vp: Vector2 = menu.get_viewport_rect().size
+		var small := vp.y < 760 or vp.x < 1200
+		columns.columns = 2 if menu.panel.custom_minimum_size.x >= threshold else 1
+		v.add_theme_constant_override("separation", 8 if small else 18)
+		head.get_child(0).add_theme_font_size_override("font_size", 30 if small else 46)
+		for col in [host, join]:
+			col.add_theme_constant_override("separation", 9 if small else 14)
+	fit.call()
+	v.resized.connect(fit)
 	Page.heading(host, "OPEN A ROOM", 21 if compact else 27)
 	Page.heading(join, "JOIN A ROOM", 21 if compact else 27)
 	var kinds := HBoxContainer.new()

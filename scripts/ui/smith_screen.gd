@@ -346,8 +346,7 @@ func _hand(r: Dictionary) -> PanelContainer:
 	row.add_child(col)
 	col.add_child(_small("Main hand" if r.side == "R" else "Off hand"))
 	var title := _roman(String(d.get("name", "?")) if d else "Empty", 18 if compact else 25)
-	title.clip_text = true
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(title)
 	card.tooltip_text = title.text
 	if d:
@@ -424,16 +423,14 @@ func _row(r: Dictionary) -> Control:
 			full = Loc.t("%s · works %d%% as well as a limb of your own") % [step, pct]
 			sub = "%d%% · %s" % [pct, step] if compact else full
 	row.add_child(col)
-	col.add_child(StationKit.kicker(title, UIStyle.BRONZE, 12, true))
+	# The rack already scrolls vertically. Wrap the entire label instead of
+	# cutting off translated headings or player-made weapon names.
+	var heading := StationKit.kicker(title, UIStyle.BRONZE, 12)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(heading)
 	var n := UIStyle.label(name_, 16 if compact else 18, UIStyle.TEXT)
-	n.autowrap_mode = TextServer.AUTOWRAP_OFF
-	n.clip_text = true
-	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(n)
 	var sl := UIStyle.label(sub, 12, UIStyle.MUTED)
-	sl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	sl.clip_text = true
-	sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	col.add_child(sl)
 	card.tooltip_text = n.text + " · " + (full if full != "" else sl.text)
 	card.accessibility_name = card.tooltip_text

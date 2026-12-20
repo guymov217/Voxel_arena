@@ -16,12 +16,7 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 	var margins := MarginContainer.new()
 	margins.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(margins)
-	for side in ["left", "right"]:
-		margins.add_theme_constant_override("margin_" + side, 32 if compact else 76)
-	margins.add_theme_constant_override("margin_top", 22 if compact else 70)
-	margins.add_theme_constant_override("margin_bottom", 22 if compact else 42)
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 12 if compact else 20)
 	margins.add_child(page)
 	var title := _line(Loc.t("Campaign"), 28, PAPER)
 	title.add_theme_font_override("font", UIStyle.serif(2))
@@ -71,7 +66,7 @@ func build(info: Dictionary, rep: Dictionary, me: String, practice: VBoxContaine
 		if focused:
 			book.grab_focus())
 	_rule(page)
-	_footer(page, practice, verdict, go, compact)
+	_footer(page, practice, verdict, go)
 
 func _summary(col: VBoxContainer, info: Dictionary, rep: Dictionary, me: String) -> void:
 	var time := BoutReport.clock(float(rep.get("secs", 0.0))).lpad(5, "0")
@@ -186,7 +181,7 @@ func _detail(page: VBoxContainer, back: LinkButton) -> PanelContainer:
 	box.hide()
 	return box
 
-func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go: Button, compact: bool) -> void:
+func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go: Button) -> void:
 	# The saved verdict is applied by Menu. Keep a fixed outline so changing
 	# the vote never moves the practice or continue actions.
 	for i in BoutFeedback.LABELS.size():
@@ -199,10 +194,6 @@ func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go:
 			selected.content_margin_bottom = 8
 			b.add_theme_stylebox_override(state, selected)
 		b.add_theme_color_override("font_pressed_color", UIStyle.GOLD_LIGHT)
-	var stacked := compact and practice.get_child_count() > 0
-	if stacked:
-		verdict.size_flags_horizontal = SIZE_SHRINK_CENTER
-		page.add_child(verdict)
 	var actions := _row(page, 24)
 	practice.size_flags_horizontal = SIZE_EXPAND_FILL
 	practice.size_flags_vertical = SIZE_SHRINK_CENTER
@@ -220,15 +211,36 @@ func _footer(page: VBoxContainer, practice: VBoxContainer, verdict: Control, go:
 			child.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			child.add_theme_font_size_override("font_size", 18)
 	actions.add_child(practice)
-	if not stacked:
-		verdict.size_flags_vertical = SIZE_SHRINK_CENTER
-		actions.add_child(verdict)
+	verdict.size_flags_vertical = SIZE_SHRINK_CENTER
+	actions.add_child(verdict)
 	go.set_meta("start", true)
 	go.add_theme_font_size_override("font_size", 21)
 	go.custom_minimum_size = Vector2(292, 64)
-	go.size_flags_horizontal = SIZE_SHRINK_END if stacked else SIZE_EXPAND | SIZE_SHRINK_END
 	go.size_flags_vertical = SIZE_SHRINK_CENTER
 	actions.add_child(go)
+	# Keep the current report, verdict and scroll position when the window
+	# changes. On a small screen feedback gets its own row above practice.
+	var fit := func():
+		var vp := get_viewport_rect().size
+		var compact := vp.y < 810 or vp.x < 1360
+		var margins := page.get_parent() as MarginContainer
+		for side in ["left", "right"]:
+			margins.add_theme_constant_override("margin_" + side, 32 if compact else 76)
+		margins.add_theme_constant_override("margin_top", 22 if compact else 70)
+		margins.add_theme_constant_override("margin_bottom", 22 if compact else 42)
+		page.add_theme_constant_override("separation", 12 if compact else 20)
+		var stacked := compact and practice.get_child_count() > 0
+		var target: Container = page if stacked else actions
+		if verdict.get_parent() != target:
+			var focused := get_viewport().gui_get_focus_owner()
+			verdict.reparent(target, false)
+			target.move_child(verdict, actions.get_index() if stacked else 1)
+			if focused and verdict.is_ancestor_of(focused):
+				focused.grab_focus()
+		verdict.size_flags_horizontal = SIZE_SHRINK_CENTER if stacked else SIZE_FILL
+		go.size_flags_horizontal = SIZE_SHRINK_END if stacked else SIZE_EXPAND | SIZE_SHRINK_END
+	resized.connect(fit)
+	fit.call()
 
 func _row(parent: Control, gap: int) -> HBoxContainer:
 	var row := HBoxContainer.new()

@@ -18,7 +18,7 @@ const STEPS := [
 	{"id": "build", "title": "Build", "text": "Click a face of the weapon: a block goes on it. Hold the button and drag to lay a row."},
 	{"id": "erase", "title": "Take a block off", "text": "Right click a block to take it off (hold and drag for more). X is the eraser, B builds again."},
 	{"id": "job", "title": "What a block does", "text": "Every block has a job: 1 Cut makes an edge, 2 Stab a point, 3 Crush a heavy head, 4 Hold the grip. Press 2 and build a point."},
-	{"id": "mat", "title": "Material", "text": "Pick a material on the left: steel keeps an edge, iron is cheap and strong, wood light, lead heavy, gold makes the crowd roar. Build a block of another one."},
+	{"id": "mat", "title": "Material", "text": "Pick a material below the weapon. Steel keeps an edge, iron is cheap and strong, wood light, lead heavy, gold makes the crowd roar. Build a block of another one."},
 	{"id": "mirror", "title": "Mirror", "text": "M turns the mirror on and off (Shift+M the other one): while it is on, a block built on one side goes on the other side too."},
 	{"id": "hand", "title": "Where it is held", "text": "H is the hand: click a block (or drag the gold ring) and the fighter holds the weapon there. A long grip takes two hands."},
 	{"id": "undo", "title": "Undo", "text": "Ctrl+Z takes back the last change, Ctrl+Y puts it back. Take one back."},

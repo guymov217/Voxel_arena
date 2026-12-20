@@ -88,3 +88,74 @@ func test_saved_designs_use_exact_models_in_cards_and_gear() -> void:
 		t.check(equipped != null and equipped.get_meta("preview_key") == "weapon:" + str(second.hash()), "gear uses the selected design")
 		t.check(not off.has_node("ModelPreview"), "empty slot has no dummy weapon")
 	viewport.free()
+
+func test_resizing_open_training_pages_keeps_controls_and_selection() -> void:
+	var viewport := SubViewport.new()
+	viewport.disable_3d = true
+	viewport.size = Vector2i(2048, 1080)
+	add_child(viewport)
+	var menu := preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	viewport.add_child(menu)
+	Save.data.forge_gallery = ["gladius", "axe", "mace", "spear"].map(func(id): return Data.preset(id).duplicate(true))
+	Save.data.forge_gallery[0].name = "Amber Fang of the Evening Storm"
+	Save.data.training_weapon = Save.data.forge_gallery[0]
+	menu.training.my_main = "built"
+	menu.training.armor = Armory.sanitize(["helmet", "leatherJerkin", "vambraces", "pauldrons", "cuisses", "greaves"])
+	menu.training.bag = {}
+	for item in Data.shop.throwables.keys().slice(-Throwables.BAG_KINDS):
+		menu.training.bag[item] = 1
+	for id in ["training", "training_designs", "training_armour"]:
+		menu.show_screen(id)
+		for i in 5:
+			await get_tree().process_frame
+		var page := menu.panel.get_child(0)
+		var filter := page.find_child("TrainingDesignFilter", true, false) as OptionButton
+		if id == "training_designs" and t.check(filter != null, "multi-family filter exists"):
+			filter.select(1)
+			filter.item_selected.emit(1)
+		var rack = page.find_child("TrainingArmour", true, false)
+		if rack:
+			rack._preview("steelLorica")
+		for dim in [Vector2i(1066, 600), Vector2i(1280, 720), Vector2i(2048, 1080)]:
+			viewport.size = dim
+			for i in 5:
+				await get_tree().process_frame
+			var canvas := menu.panel.get_viewport_rect().grow(1)
+			t.check(canvas.encloses(menu.panel.get_global_rect()), "%s fits after resize to %s" % [id, dim])
+			if not t.check(menu.panel.get_child(0) == page, "resize keeps the same page"):
+				break
+			for button: Button in page.find_children("*", "Button", true, false):
+				if not button.is_visible_in_tree():
+					continue
+				var box := button.get_global_rect()
+				var parent := button.get_parent()
+				while parent != page and not parent is ScrollContainer:
+					parent = parent.get_parent()
+				if parent is ScrollContainer:
+					var clip: Rect2 = parent.get_global_rect().grow(1)
+					t.check(box.position.x >= clip.position.x and box.end.x <= clip.end.x, "%s fits the list at %s" % [button.text, dim])
+				else:
+					t.check(canvas.encloses(box), "%s remains visible at %s" % [button.text, dim])
+			if filter:
+				t.eq(filter.selected, 1, "the active weapon family survives a resize")
+			if rack:
+				t.eq(rack.preview_item, "steelLorica", "the fitting keeps its preview")
+				t.eq(rack.worn, menu.training.armor, "previewing a swap does not change the kit")
+				for grid: GridContainer in rack.shelves.find_children("*", "GridContainer", true, false):
+					t.eq(grid.columns, 1 if dim.x <= 1280 else 2, "comparison text has room at %s" % dim)
+			if id == "training":
+				await _press(menu, "TrainingOptions")
+				for toggle: CheckBox in page.find_children("*", "CheckBox", true, false):
+					t.check(toggle.get_global_rect().size.y >= 24, "checkbox easy to target at %s" % dim)
+				await _press(menu, "Close_options")
+				await _press(menu, "TrainingEquipment")
+				var bag: ScrollContainer = page.find_child("TrainingScreen", true, false).bag.get_child(1)
+				var last: Button = bag.find_children("*", "Button", true, false)[-2]
+				t.check(last.text == "−" and not last.disabled, "last stack can be removed")
+				last.grab_focus()
+				for i in 3:
+					await get_tree().process_frame
+				t.check(bag.get_global_rect().grow(1).encloses(last.get_global_rect()), "keyboard reaches end of full bag at %s" % dim)
+				await _press(menu, "Close_equipment")
+	viewport.free()

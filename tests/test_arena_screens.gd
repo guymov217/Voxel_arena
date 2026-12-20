@@ -121,6 +121,33 @@ func test_native_pages_fit_large_and_small_viewports() -> void:
 		m.get_parent().queue_free()
 	Loc.apply(lang)
 
+func test_resizing_open_pages_keeps_navigation_and_typed_address() -> void:
+	var m := _menu()
+	var vp := m.get_parent() as SubViewport
+	for page in ["mp", "fights", "fight_setup", "endless", "ff_setup"]:
+		m.fight_pick = "bo3"
+		m.show_screen(page)
+		await _steps()
+		var address := m.panel.find_child("RoomNumber", true, false) as LineEdit
+		if page == "mp":
+			address.text = "127.0.0.1"
+		for dim in [Vector2i(1066, 600), Vector2i(1600, 900)]:
+			vp.size = dim
+			await _steps()
+			var bounds := vp.get_visible_rect().grow(1)
+			t.check(bounds.encloses(m.panel.get_global_rect()), "%s fits after resize to %s" % [page, dim])
+			if page == "mp":
+				t.check(is_instance_valid(address) and address.text == "127.0.0.1", "the address is not lost during a resize")
+				if not Net.steam_available() and Loc.code() == "en":
+					var area := m.panel.find_child("MpScroll", true, false) as ScrollContainer
+					for action in ["Host by address", "Join"]:
+						var button := _find(m, action)
+						t.check(button != null and area.get_global_rect().grow(1).encloses(button.get_global_rect()), "%s fully visible after resize to %s" % [action, dim])
+			for button: Button in m.panel.find_children("*", "Button", true, false):
+				if button.is_visible_in_tree() and button.text in ["Back", "Begin", "To the forges!"]:
+					t.check(bounds.encloses(button.get_global_rect()), "%s: %s on screen at %s" % [page, button.text, dim])
+	vp.queue_free()
+
 func test_rewards_and_duel_decision_use_real_controls() -> void:
 	var row := HBoxContainer.new()
 	add_child(row)

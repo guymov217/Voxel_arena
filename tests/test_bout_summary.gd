@@ -67,3 +67,30 @@ func test_old_unread_loss_keeps_its_advice_at_large_ui_scale() -> void:
 	var view: Rect2 = menu.panel.get_viewport_rect()
 	for button in menu.panel.find_children("*", "Button", true, false):
 		t.check(view.encloses(button.get_global_rect()), "large UI keeps " + button.text + " visible")
+
+func test_resizing_a_loss_keeps_the_report_open_and_continue_visible() -> void:
+	var menu = _menu(Vector2i(1600, 900))
+	var vp := menu.get_viewport() as SubViewport
+	Save.set_value(preload("res://scripts/game/story_lesson.gd").KEY, {"signature":"retired"})
+	var rep := BoutReport.build(["Livia"], {}, {}, {}, {}, 20.0, false)
+	menu.report_info = {"title":"You fall", "practice":true, "report":rep, "fb_id":55}
+	menu.report_wait = true
+	menu.show_screen("report")
+	await _settle()
+	var rating := menu.find_child("Verdict1", true, false) as Button
+	var go := menu.find_child("ContinueReport", true, false) as Button
+	var book := menu.find_child("FullReport", true, false) as LinkButton
+	rating.pressed.emit()
+	book.pressed.emit()
+	await _settle()
+	var details := menu.find_child("ReportDetails", true, false) as ReportScreen
+	for size in [Vector2i(1066, 600), Vector2i(1600, 900)]:
+		vp.size = size
+		await _settle()
+		var canvas := go.get_viewport_rect().grow(1)
+		for action in [rating, go, details]:
+			t.check(action.is_visible_in_tree() and canvas.encloses(action.get_global_rect()), "%s fits at %s" % [action.name, size])
+		t.check(rating.button_pressed and menu.report_wait, "no lost feedback or dismissed report")
+		t.check(not rating.get_global_rect().intersects(go.get_global_rect()), "feedback clears Continue")
+	go.pressed.emit()
+	t.check(not menu.report_wait, "the same Continue still works")

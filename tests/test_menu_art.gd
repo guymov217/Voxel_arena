@@ -15,6 +15,11 @@ func test_menu_actions_use_labels_and_native_selection() -> void:
 		t.check(not controls.is_empty(), "found controls for " + route)
 		for b: Button in controls:
 			t.check(b.icon == null, "%s action has no pictogram: %s" % [route, b.name])
+			for state in ["focus", "hover", "pressed", "hover_pressed"]:
+				var st := b.get_theme_stylebox(state) as StyleBoxFlat
+				if st:
+					for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
+						t.check(st.get_expand_margin(side) <= 0, "%s %s %s border stays inside button" % [route, b.name, state])
 			if b is OptionButton:
 				for i in b.item_count:
 					t.check(b.get_item_icon(i) == null, "%s option %s" % [route, b.get_item_text(i)])
@@ -95,3 +100,27 @@ func test_escape_follows_the_same_route_as_back() -> void:
 		t.eq(menu.screen, pair[1], "Esc from %s" % pair[0])
 	view.queue_free()
 	await get_tree().process_frame
+
+func test_full_width_button_feedback_stays_inside_its_row() -> void:
+	UIStyle.hook(get_tree())
+	var row := Control.new()
+	row.size = Vector2(700, 52)
+	row.theme = UIStyle.theme()
+	add_child(row)
+	var b := UIStyle.button("Continue", func(): pass)
+	row.add_child(b)
+	b.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.mouse_entered.emit()
+	for i in 24:
+		await get_tree().process_frame
+	t.check(row.get_global_rect().encloses(b.get_global_rect()), "hover keeps a full width row inside its bounds")
+	b.pressed.emit()
+	for i in 30:
+		await get_tree().process_frame
+		t.check(row.get_global_rect().grow(0.1).encloses(b.get_global_rect()), "press and release stay inside the row")
+	t.check(b.scale.is_equal_approx(Vector2.ONE), "release restores the full button")
+	for kind in ["Button", "CheckButton", "CheckBox", "MenuButton", "OptionButton"]:
+		var focus := row.theme.get_stylebox("focus", kind) as StyleBoxFlat
+		for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
+			t.eq(focus.get_expand_margin(side), 0.0, "%s focus stays inside the frame" % kind)
+	row.free()

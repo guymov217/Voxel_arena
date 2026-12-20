@@ -779,6 +779,35 @@ func test_the_places_scroll_when_the_screen_is_short() -> void:
 		sv.queue_free()
 		await _steps(2)
 
+func test_resizing_the_open_room_keeps_the_chat_draft_and_actions() -> void:
+	for kind in [Net.KIND_ARENA, Net.KIND_CAMPAIGN]:
+		var sv := SubViewport.new()
+		sv.size = Vector2i(1600, 900)
+		sv.disable_3d = true
+		add_child(sv)
+		var pair := _room_menu(kind, sv)
+		var menu: Node = pair[0]
+		menu.match_ = null
+		for i in Net.room_cap() - 1:
+			Net.peers[i + 2] = {"name": "Friend %d" % i, "loadout": {"main": "gladius"}}
+		menu.show_screen("room")
+		await _steps(10)
+		var chat := _named(menu, "LobbyChatIn") as LineEdit
+		chat.text = "On my way"
+		for dim in [Vector2i(1066, 600), Vector2i(1600, 900)]:
+			sv.size = dim
+			await _steps(12)
+			_sits(menu, "%s after resizing to %s" % [kind, dim])
+			t.check(is_instance_valid(chat) and chat.text == "On my way", "chat draft survives resizing")
+			var places := _named(menu, "LobbyPlaces") as ScrollContainer
+			t.check(places.get_child(0).size.x <= places.size.x + 1, "no part of a player card is cut off at the right")
+			if dim.y == 900:
+				t.check(not places.get_v_scroll_bar().visible, "all players' buttons visible at full size")
+		menu.match_ = pair[1]
+		_leave_room_menu(pair)
+		sv.queue_free()
+		await _steps(2)
+
 ## The four places of a campaign room keep their large cards, the eight of an Arena room have the small ones, and names are shown directly.
 func test_a_room_of_four_has_large_cards_and_a_room_of_eight_small_ones() -> void:
 	Net.room_kind = Net.KIND_CAMPAIGN

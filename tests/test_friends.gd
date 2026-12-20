@@ -130,6 +130,26 @@ func test_the_strip_has_its_buttons_and_keys() -> void:
 	strip.queue_free()
 	await get_tree().process_frame
 
+func test_strip_keeps_its_buttons_on_screen_as_friends_join_and_leave() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1000, 562)
+	add_child(viewport)
+	var strip := FriendsStrip.new()
+	viewport.add_child(strip)
+	strip.friends.set_process(false)
+	for count in [0, 2, Friends.MAX_FRIENDS, 1, 0]:
+		strip.friends.friends.clear()
+		for i in count:
+			strip.friends.friends.append({"pid": 0, "persona": i, "name": Friends.PERSONAS[i].name, "at": 0})
+		strip.friends.changed.emit()
+		for frame in 3:
+			await get_tree().process_frame
+		var rect := strip.panel.get_global_rect()
+		t.check(viewport.get_visible_rect().encloses(rect) and absf(rect.end.x - (viewport.size.x - 12)) < 1.0, "%d friends: panel stays at the right inset (%s)" % [count, rect])
+		for button: Button in strip.row.find_children("*", "Button", true, false):
+			t.check(button.is_visible_in_tree() and rect.encloses(button.get_global_rect()), "%d friends: %s on screen" % [count, button.name])
+	viewport.queue_free()
+
 ## What the host's word makes a friend do: a stall means he goes to it, a quarrel means he picks one now.
 func test_a_friend_obeys_the_hosts_word() -> void:
 	var pilot := FriendPilot.new()

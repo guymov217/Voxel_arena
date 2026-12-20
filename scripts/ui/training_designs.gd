@@ -8,7 +8,6 @@ const Page := preload("res://scripts/ui/menu_page.gd")
 static func build(menu, v: VBoxContainer) -> void:
 	var vp: Vector2 = menu.get_viewport_rect().size
 	var small := vp.x < 1280 or vp.y < 760
-	menu.panel.custom_minimum_size = Vector2(minf(1330, vp.x - 144), vp.y - 80)
 	v.add_theme_constant_override("separation", 12 if small else 20)
 	var head := Page.heading(v, "My designs", 31 if small else 42)
 	head.add_child(Page.link("Back", menu.return_to_training_gear))
@@ -65,19 +64,31 @@ static func build(menu, v: VBoxContainer) -> void:
 		filter.name = "TrainingDesignFilter"
 		filter.fit_to_longest_item = false
 		filter.clip_text = true
+		filter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		filter.custom_minimum_size.x = 148
 		for family in families:
 			filter.add_item(Loc.t("All types" if family == "" else String(family).capitalize()))
+		filter.tooltip_text = filter.get_item_text(0)
 		filter.item_selected.connect(func(i):
+			filter.tooltip_text = filter.get_item_text(i)
 			for card in grid.get_children():
 				card.visible = i == 0 or card.get_meta("family") == families[i]
 			scroll.scroll_vertical = 0)
 		bar.add_child(filter)
 	columns.add_child(VSeparator.new())
 	var side := VBoxContainer.new()
-	side.custom_minimum_size.x = 250 if small else 330
 	side.add_theme_constant_override("separation", 14)
 	columns.add_child(side)
+	# Keep the selected filter, card focus and scroll position when resizing.
+	# This builder is static, so disconnect its callback when the page closes.
+	var changed: Signal = menu.get_viewport().size_changed
+	var fit := func():
+		var room := v.get_viewport_rect().size
+		menu.panel.custom_minimum_size = Vector2(minf(1330, room.x - 144), room.y - 80)
+		side.custom_minimum_size.x = 250 if room.x < 1280 or room.y < 760 else 330
+	changed.connect(fit)
+	v.tree_exiting.connect(func(): changed.disconnect(fit), CONNECT_ONE_SHOT)
+	fit.call()
 	var rail := Page.scroll(side, "CurrentTrainingGear")
 	rail.add_theme_constant_override("separation", 7 if small else 14)
 	var stats := preload("res://scripts/ui/armour_stats.gd")
@@ -110,7 +121,6 @@ static func build(menu, v: VBoxContainer) -> void:
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.add_theme_font_override("font", UIStyle.body("medium"))
 		b.add_theme_font_size_override("font_size", 18 if small else 21)
-		b.custom_minimum_size.x = side.custom_minimum_size.x
 		side.add_child(b)
 
 static func _card(menu, d: Dictionary, gear: Dictionary, small: bool) -> PanelContainer:
@@ -152,6 +162,7 @@ static func _card(menu, d: Dictionary, gear: Dictionary, small: bool) -> PanelCo
 			menu.training["my_" + hand] = "built"
 			menu.return_to_training_gear())
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		action.accessibility_name = Loc.t(action.text) + " · " + title.text
 		action.add_theme_font_override("font", UIStyle.body("medium"))
 		action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		StationKit.shrink(action, 17 if small else 19, 5, 7)

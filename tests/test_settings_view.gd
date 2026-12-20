@@ -77,6 +77,46 @@ func test_settings_and_their_nested_lists_fit_and_keep_the_original_model() -> v
 	vp.queue_free()
 	await _settle()
 
+# A control can fit the page and still cut off the caption inside its own frame.
+func _check_caption(b: Button) -> void:
+	var space := b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x
+	if b is OptionButton:
+		space -= b.get_theme_icon("arrow").get_width() + b.get_theme_constant("h_separation")
+	var px := b.get_theme_font_size("font_size")
+	var width := b.get_theme_font("font").get_string_size(Loc.t(b.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	t.check(width <= space, "full caption fits %s in %s" % [b.text, Loc.code()])
+
+func test_compact_translated_settings_and_appearance_tabs() -> void:
+	var previous := Loc.code()
+	var vp := SubViewport.new()
+	vp.disable_3d = true
+	vp.size = Vector2i(1066, 600)
+	add_child(vp)
+	var menu := Menu.new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	for lang in ["ru", "pl", "uk"]:
+		Loc.apply(lang)
+		menu.show_screen("options")
+		var stance: OptionButton = menu.settings_sheet.options["Fighting stance"]
+		stance.select(0)
+		await _settle()
+		_check_caption(stance)
+		for size in [Vector2i(1000, 562), Vector2i(1066, 600), Vector2i(1270, 730)]:
+			vp.size = size
+			menu.show_screen("gladiator")
+			await _settle()
+			var portrait = menu.panel.find_child("PortraitEditor", true, false)
+			for tab: Button in portrait.buttons:
+				_check_caption(tab)
+			portrait.buttons.back().pressed.emit()
+			await _settle()
+			_check_caption(portrait.buttons.back())
+		vp.size = Vector2i(1066, 600)
+	Loc.apply(previous)
+	vp.queue_free()
+	await _settle()
+
 func test_apply_and_swap_by_keyboard() -> void:
 	var keys := StationKit.keys_on
 	var menu := Menu.new()

@@ -1244,6 +1244,8 @@ func _prompt_for(f) -> Array:
 	if not f.alive:
 		return []
 	if f.dying > 0.0:
+		if not match_.party_lifts_allowed():
+			return []
 		return [[], Loc.t("At death's door: a friend can lift you · %d s") % ceili(f.dying)]
 	var me_e = match_.entity_of(f)
 	var dying_friend = match_.dying_friend_of(me_e) if me_e else null

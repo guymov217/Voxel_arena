@@ -8,9 +8,6 @@ const WASH := Color("1d1711c9")
 
 static func header(m, v: VBoxContainer, title: String) -> HBoxContainer:
 	var vp: Vector2 = m.get_viewport_rect().size
-	var inset := 26 if vp.x < 1220 else 62
-	m.menu_side.add_theme_constant_override("margin_left", inset)
-	m.panel.custom_minimum_size = Vector2(minf(1430.0, vp.x - inset * 2), minf(802.0, vp.y - 80))
 	v.add_theme_constant_override("separation", 10 if vp.y < 710 else 17)
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", 15)

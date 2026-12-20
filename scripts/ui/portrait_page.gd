@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Keep the live fighter outside the panel. Each tab owns its controls, so
 ## changing colour or turning the preview never discards focus or scroll.
 const Page = preload("res://scripts/ui/menu_page.gd")
+const TAB_PADDING := 7
 const GROUPS := [
 	["Skin", "palette", ["skin", "cloth", "cape"]],
 	["Face", "face", ["face", "eyes", "eye_colour", "mouth", "nose", "scar"]],
@@ -55,9 +56,9 @@ func build(menu) -> void:
 		var tab := UIStyle.button(g[0], _show_group.bind(i))
 		tab.name = "Look_" + g[1]
 		Page.mark_tab(tab, false)
-		StationKit.shrink(tab, 16 if compact else 20, 7, 7)
+		StationKit.shrink(tab, 16 if compact else 20, TAB_PADDING, TAB_PADDING)
+		# Reserve each translated caption before sharing the remaining space.
 		tab.size_flags_horizontal = SIZE_EXPAND_FILL
-		tab.clip_text = true
 		tab.tooltip_text = Loc.t(g[0])
 		nav.add_child(tab)
 		buttons.append(tab)
@@ -121,8 +122,7 @@ func _choice(col: VBoxContainer, key: String) -> void:
 		else:
 			ob.add_item(nm)
 	ob.fit_to_longest_item = false
-	ob.clip_text = true
-	ob.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ob.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ob.select(selected)
 	ob.tooltip_text = ob.get_item_text(selected)
 	ob.custom_minimum_size = Vector2(198 if compact else 280, 36 if compact else 44)
@@ -142,7 +142,7 @@ func _show_group(index: int) -> void:
 		groups[i].visible = i == index
 		buttons[i].set_pressed_no_signal(i == index)
 		buttons[i].add_theme_color_override("font_color", UIStyle.GOLD if i == index else UIStyle.TEXT)
-		buttons[i].add_theme_stylebox_override("pressed", StationKit.plate(UIStyle.GOLD, 1, 6, 3, Color("#55391d")))
+		buttons[i].add_theme_stylebox_override("pressed", StationKit.plate(UIStyle.GOLD, 1, TAB_PADDING, 3, Color("#55391d")))
 	scroll.scroll_vertical = 0
 	host._frame_hero()
 

@@ -172,6 +172,83 @@ static func two_hand_points(d: Dictionary) -> Variant:
 				far = p
 	return {"main": g.main, "off": far} if fd >= HANDS_APART - 0.01 else null
 
+## A one-handed design stores a dummy off-hand point two cells below the
+## main hand. Never test that placeholder as if it were a second fist.
+## Fit only when changing the grip in the editor. Combat keeps its existing
+## constraints and receives the same integer positions that the rings show.
+static func fit_two_hands(d: Dictionary) -> bool:
+	var saved = d.get("grips")
+	var held := {}
+	var shaft := {}
+	var cells := {}
+	for v in d.voxels:
+		var p := Vector3i(v[0], v[1], v[2])
+		cells[p] = v
+		if v[4] == "grip":
+			held[p] = true
+			shaft[p] = true
+		elif v[4] == "blunt" and v[3] in ["wood", "bone", "leather"]:
+			shaft[p] = true
+	var anchor = null
+	if saved is Dictionary and saved.has("main") and saved.has("off"):
+		var main := Vector3i(saved.main[0], saved.main[1], saved.main[2])
+		var off := Vector3i(saved.off[0], saved.off[1], saved.off[2])
+		if cells.has(main):
+			anchor = main
+			if cells.has(off) and main.distance_to(off) >= HANDS_APART:
+				return true # A deliberate pair, e.g. after switching back to one hand.
+			# A hand explicitly placed on a metal haft can use the same
+			# material along the haft. Never auto-place a hand on a blade.
+			if cells[main][4] == "blunt":
+				for p in cells:
+					if cells[p][4] == "blunt" and cells[p][3] == cells[main][3]:
+						shaft[p] = true
+	# Prefer the actual Hold blocks. An ordinary wooden shaft also works
+	# when the player built it with Crush after the starter Hold block.
+	for blocks in [held, shaft]:
+		var pair := _fit_haft(blocks, anchor)
+		if not pair.is_empty():
+			d.grips = pair
+			return true
+	# Preserve support for irregular handles without a straight five-cell
+	# run. Use the existing automatic grip, never the one-hand placeholder.
+	if held.size() < 5:
+		return false
+	var pair = grip_points({"twoHanded": true, "voxels": d.voxels})
+	if pair == null or pair.main.distance_to(pair.off) < HANDS_APART:
+		return false
+	d.erase("grips")
+	return true
+
+## Scan each uninterrupted row once in each axis, including rotated designs.
+## Preserve the chosen main hand if there is room below it. At the butt,
+## slide it just enough to leave the second fist behind it.
+static func _fit_haft(blocks: Dictionary, anchor: Variant) -> Dictionary:
+	var best := {}
+	var best_distance := INF
+	var longest := 0
+	for axis: Vector3i in [Vector3i.UP, Vector3i.RIGHT, Vector3i.BACK]:
+		for start: Vector3i in blocks:
+			if blocks.has(start - axis):
+				continue
+			var n := 1
+			while blocks.has(start + axis * n):
+				n += 1
+			if n < 5:
+				continue
+			var gap := clampi(ceili(n * 0.2), int(HANDS_APART), 11)
+			var pos := maxi(gap, n / 3)
+			if anchor != null:
+				pos = clampi(int(Vector3(anchor - start).dot(Vector3(axis))), int(HANDS_APART), n - 1)
+			var m := start + axis * pos
+			var distance := float(m.distance_squared_to(anchor)) if anchor != null else 0.0
+			if distance < best_distance or (distance == best_distance and n > longest):
+				var o := m - axis * mini(pos, gap)
+				best_distance = distance
+				longest = n
+				best = {"main": [m.x, m.y, m.z], "off": [o.x, o.y, o.z]}
+	return best
+
 ## The counterweight the builder set with the balance tool (weaponDesign.js ballast).
 static func ballast(d: Dictionary) -> Variant:
 	var want = d.get("balance")

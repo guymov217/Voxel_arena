@@ -162,6 +162,7 @@ func _ready() -> void:
 	ps.content_margin_left = 32; ps.content_margin_right = 32; ps.content_margin_top = 26; ps.content_margin_bottom = 26
 	panel_style = ps
 	menu_column.add_child(panel)
+	resized.connect(_fit_scroll_page)
 	var ver := UIStyle.label("v%s" % ProjectSettings.get_setting("application/config/version", "0.1"), 12, Color(1, 1, 1, 0.45))
 	ver.anchor_left = 1.0; ver.anchor_right = 1.0
 	ver.offset_left = -420; ver.offset_right = -20; ver.offset_top = 12; ver.offset_bottom = 34
@@ -488,6 +489,34 @@ func _fit_menu_side() -> void:
 	if menu_column.size.y > maxf(inner, menu_column.get_combined_minimum_size().y) + 1.0:
 		menu_side.queue_sort()
 
+# Fit the open page in place when the UI scale or available space changes.
+# Rebuilding it would discard the current choice and keyboard focus.
+const ARENA_PAGES := ["fights", "fight_setup", "ff_setup", "ff_contest", "endless"]
+const SCROLL_PAGES := {"missions": Vector2(860, 650), "campaign_mode": Vector2(1050, 630),
+	"circus": Vector2(1000, 680), "circus_market": Vector2(1000, 630),
+	"room": Vector2(1460, 0), "mp": Vector2(1490, 850)}
+
+func _fit_scroll_page() -> void:
+	if not is_inside_tree() or not is_instance_valid(panel):
+		return
+	if screen in ["scroll", "campaign_end", "rudis"]:
+		var record := panel.find_child("RunDetails", true, false) as ScrollContainer
+		if record:
+			_fit_run(record)
+		return
+	var vp := get_viewport_rect().size
+	var inset := 38 if vp.x < 1220 else 72
+	var limit: Vector2
+	if screen in ARENA_PAGES:
+		inset = 26 if vp.x < 1220 else 62
+		limit = Vector2(1430, 802)
+	elif SCROLL_PAGES.has(screen):
+		limit = SCROLL_PAGES[screen]
+	else:
+		return
+	menu_side.add_theme_constant_override("margin_left", inset)
+	panel.custom_minimum_size = limit.min(vp - Vector2(2 * inset, 2 * PANEL_MARGIN_Y))
+
 func _layout_screen(id: String, v: VBoxContainer) -> void:
 	var open := id in OPEN_SCREENS
 	var coach := id == "evo_skills"
@@ -498,14 +527,7 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL if open else Control.SIZE_FILL
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL if open else Control.SIZE_FILL
 	panel.custom_minimum_size = Vector2.ZERO if open else Vector2(1180 if id in WIDE_SCREENS else 760, 0)
-	# Pages with long lists have their own scroll area and a fixed navigation row.
-	var pages := {"mp": Vector2(1340, 620),
-		"missions": Vector2(860, 650), "fights": Vector2(1340, 712), "campaign_mode": Vector2(1050, 630)}
-	if pages.has(id):
-		var vp := get_viewport_rect().size
-		var inset := 38.0 if vp.x < 1220.0 else 72.0
-		menu_side.add_theme_constant_override("margin_left", int(inset))
-		panel.custom_minimum_size = (pages[id] as Vector2).min(vp - Vector2(inset * 2.0, 80.0))
+	_fit_scroll_page()
 	var plate: StyleBox = StyleBoxEmpty.new() if open or coach else (_lobby_style() if id == "room" else panel_style)
 	var counter := id in ["endless_armour", "campaign_mode", "fights", "ff_setup", "fight_setup", "ff_contest", "endless", "mp", "room", "market", "yard", "trainer", "physician", "training_designs", "training_armour"]
 	if counter:
@@ -2330,8 +2352,10 @@ func ludus() -> Dictionary:
 
 const ROMAN := ["I", "II", "III", "IV", "V", "VI", "VII"]
 
-func _circus(v: VBoxContainer) -> void:
-	panel.custom_minimum_size.x = 820
+func _circus(page: VBoxContainer) -> void:
+	# A long Hall of Fame or a translated blessing can fill the screen.
+	# Scroll the record and keep the navigation outside of it.
+	var v := Page.scroll(page, "CircusRecord")
 	v.add_child(UIStyle.label("SEVEN DAYS · THE EMPEROR'S GAMES", 13, UIStyle.BRONZE))
 	var t := UIStyle.title("BREAD & CIRCUSES", 40)
 	t.add_theme_font_override("font", UIStyle.serif(3))
@@ -2340,6 +2364,7 @@ func _circus(v: VBoxContainer) -> void:
 	var run = circus_run()
 	if run == null:
 		_circus_lobby(v)
+		page.add_child(UIStyle.button("Main menu", func(): show_screen("main")))
 		return
 	if not run.get("pending_blessing", []).is_empty():
 		v.add_child(UIStyle.title("The gods are watching", 26))
@@ -2352,6 +2377,7 @@ func _circus(v: VBoxContainer) -> void:
 				Save.set_value("circus_run", r2)
 				show_screen("circus", Loc.t("%s blesses you") % Loc.t(String(b.get("name", id)))), true)
 			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(btn)
 		return
 	var day: Dictionary = Circus.days()[int(run.day)]
@@ -2370,7 +2396,7 @@ func _circus(v: VBoxContainer) -> void:
 			inv.append("%s ×%d" % [Loc.t(String(Data.shop.get("throwables", {}).get(id, {}).get("name", id))), int(run.inventory[id])])
 	v.add_child(UIStyle.label(Loc.t("Gold: %d · blessings: %s · kit: %s%s") % [int(run.gold), ", ".join(bl) if not bl.is_empty() else Loc.t("none yet"),
 		", ".join(inv) if not inv.is_empty() else Loc.t("nothing yet"), Loc.t(" · DAILY GAMES") if run.get("daily", false) else ""], 14, UIStyle.BRONZE))
-	_row(v, [UIStyle.button(Loc.t("Fight: %s") % Loc.t(String(bout.get("name", ""))), _circus_fight, true), UIStyle.button("The market", func(): show_screen("circus_market")),
+	_flow(page, [UIStyle.button(Loc.t("Fight: %s") % Loc.t(String(bout.get("name", ""))), _circus_fight, true), UIStyle.button("The market", func(): show_screen("circus_market")),
 		UIStyle.button("Give up the run", func():
 			var r2 = circus_run()
 			r2.over = true
@@ -2381,7 +2407,7 @@ func _circus(v: VBoxContainer) -> void:
 func _circus_lobby(v: VBoxContainer) -> void:
 	var lu := ludus()
 	v.add_child(UIStyle.label("Seven days of bouts, beasts and bosses for the Emperor. Gold buys pots between bouts; after each day a god offers a blessing. Fall once and the run is over.", 15, UIStyle.TEXT))
-	_row(v, [UIStyle.button("Begin a new run", func():
+	_flow(v, [UIStyle.button("Begin a new run", func():
 		Save.set_value("circus_run", Circus.new_run(ludus()))
 		show_screen("circus", "Day I begins"), true),
 		UIStyle.button(Loc.t("The Daily Games · %s") % Circus.daily_label(), func():
@@ -2399,14 +2425,17 @@ func _circus_lobby(v: VBoxContainer) -> void:
 			show_screen("circus", why if why != null else Loc.t("%s bought") % Loc.t(String(u.name))))
 		b.tooltip_text = u.get("desc", "")
 		b.disabled = maxed
-		_row(v, [b, UIStyle.label(String(u.get("desc", "")), 13, UIStyle.MUTED)])
+		var row := _row(v, [b])
+		var summary := UIStyle.label(String(u.get("desc", "")), 15, UIStyle.MUTED)
+		summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(summary)
 	var hall: Array = Save.get_value("hall", [])
 	if not hall.is_empty():
 		v.add_child(UIStyle.title("Hall of Fame", 24))
 		for i in mini(5, hall.size()):
 			var h: Dictionary = hall[i]
 			v.add_child(UIStyle.label(Loc.t("%d. %s · %s · %d bouts, %d kills%s") % [i + 1, h.name, Loc.t("won the rudis" if h.get("campaign", false) else "crowned by the Emperor") if h.won else Loc.t("fell on day %s to %s") % [ROMAN[clampi(int(h.day) - 1, 0, 6)], Loc.t(String(h.get("fate", "the arena")))], int(h.bouts), int(h.kills), Loc.t(" · daily") if h.get("daily", false) else (Loc.t(" · the campaign") if h.get("campaign", false) else "")], 14, UIStyle.GOLD if h.won else UIStyle.TEXT))
-	_row(v, [UIStyle.button("Main menu", func(): show_screen("main"))])
 
 func _circus_market(v: VBoxContainer) -> void:
 	var run = circus_run()
@@ -2415,13 +2444,11 @@ func _circus_market(v: VBoxContainer) -> void:
 		return
 	v.add_child(UIStyle.title("The market", 32))
 	v.add_child(UIStyle.label(Loc.t("Gold: %d · what you buy is used in the next bouts (keys 1 to 8)") % int(run.gold), 15, UIStyle.BRONZE))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(780, 400)
-	v.add_child(scroll)
+	var stock := Page.scroll(v, "CircusStock")
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 16)
-	scroll.add_child(grid)
+	stock.add_child(grid)
 	var table: Dictionary = Data.shop.get("throwables", {})
 	for id in table:
 		var it: Dictionary = table[id]
@@ -2431,7 +2458,8 @@ func _circus_market(v: VBoxContainer) -> void:
 		var carry := StationKit.carry_of(run.inventory, id)
 		var none := String(carry.why) != ""
 		var lbl := UIStyle.label("%s  %d/%d" % [Loc.t(String(it.name)), have, int(carry.max)], 15, StationKit.BAD if none else UIStyle.TEXT)
-		lbl.custom_minimum_size = Vector2(190, 0)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		lbl.tooltip_text = it.get("desc", "")
 		lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 		var b := UIStyle.button(StationKit.carry_short(carry) if none else Loc.t("Buy · %d gold") % price, func():
@@ -2449,10 +2477,12 @@ func _circus_market(v: VBoxContainer) -> void:
 		b.disabled = none
 		b.tooltip_text = StationKit.carry_line(carry)
 		var row := HBoxContainer.new()
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		Thumbs.preview_item(row, id, 38)
 		row.add_child(lbl)
 		row.add_child(b)
 		grid.add_child(row)
+	stock.resized.connect(func(): grid.columns = 2 if stock.size.x >= 800 else 1)
 	_row(v, [UIStyle.button("Back to the games", func(): show_screen("circus"), true)])
 
 func _circus_fight() -> void:
@@ -3112,10 +3142,6 @@ func _on_lobbies(list: Array) -> void:
 var _party_report_button: Button
 
 func _room(v: VBoxContainer) -> void:
-	var vp := get_viewport_rect().size
-	var inset := 38 if vp.x < 1220 else 72
-	menu_side.add_theme_constant_override("margin_left", inset)
-	panel.custom_minimum_size.x = minf(1460.0, vp.x - 2 * inset)
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(LobbyScreen.new({
 		"overlay": over_match,
@@ -5467,28 +5493,34 @@ func _scroll_open(why: String, announce := true) -> void:
 ## The run may include a single tally or eight names, honours and an award.
 ## Fit short records to their content and scroll long ones above the actions.
 func _run_details(v: VBoxContainer, title: String, title_size: int) -> VBoxContainer:
+	var small := get_viewport_rect().size.y < 700
+	v.add_theme_constant_override("separation", 10 if small else 14)
+	Page.heading(v, title, 30 if small else title_size)
+	var body := Page.scroll(v, "RunDetails")
+	body.add_theme_constant_override("separation", 9 if small else 12)
+	var sc := body.get_parent() as ScrollContainer
+	sc.get_v_scroll_bar().focus_mode = Control.FOCUS_ALL
+	var fit := _fit_run.bind(sc)
+	body.minimum_size_changed.connect(fit)
+	v.minimum_size_changed.connect(fit)
+	sc.resized.connect(fit)
+	_fit_run(sc)
+	return body
+
+func _fit_run(sc: ScrollContainer) -> void:
+	if not sc.is_inside_tree():
+		return
 	var vp := get_viewport_rect().size
 	var inset := 38 if vp.x < 1220 else 72
 	menu_side.add_theme_constant_override("margin_left", inset)
 	panel.custom_minimum_size.x = minf(1000.0, vp.x - 2 * inset)
-	v.add_theme_constant_override("separation", 10 if vp.y < 700 else 14)
-	Page.heading(v, title, 30 if vp.y < 700 else title_size)
-	var body := Page.scroll(v, "RunDetails")
-	body.add_theme_constant_override("separation", 9 if vp.y < 700 else 12)
-	var sc := body.get_parent() as ScrollContainer
-	sc.get_v_scroll_bar().focus_mode = Control.FOCUS_ALL
-	var fit := func():
-		if not is_instance_valid(sc) or not sc.is_inside_tree():
-			return
-		var room := get_viewport_rect().size.y - 2 * PANEL_MARGIN_Y - panel.get_theme_stylebox("panel").get_minimum_size().y
-		for sibling in v.get_children():
-			if sibling != sc and sibling.visible:
-				room -= sibling.get_combined_minimum_size().y + v.get_theme_constant("separation")
-		sc.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(room, 1.0))
-	body.minimum_size_changed.connect(fit)
-	v.minimum_size_changed.connect(fit)
-	sc.resized.connect(fit)
-	return body
+	var room := vp.y - 2 * PANEL_MARGIN_Y - panel.get_theme_stylebox("panel").get_minimum_size().y
+	var column := sc.get_parent() as VBoxContainer
+	for sibling in column.get_children():
+		if sibling != sc and sibling.visible:
+			room -= sibling.get_combined_minimum_size().y + column.get_theme_constant("separation")
+	var body := sc.get_child(0) as Control
+	sc.custom_minimum_size.y = minf(body.get_combined_minimum_size().y, maxf(room, 1.0))
 
 func _scroll(v: VBoxContainer) -> void:
 	var body := _run_details(v, "THE SCROLL OF THE GAMES", 36)
