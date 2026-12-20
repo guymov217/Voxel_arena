@@ -41,7 +41,7 @@ func test_compact_gate_has_a_reachable_action_and_honest_checkpoint() -> void:
 		var action: Button = gate.cards[0].go
 		t.check(action.icon == null and not gate.find_child("GateBack", true, false).text.contains("◀"), "gate actions are text labels")
 		t.check(bounds.encloses(action.get_global_rect()) and bounds.encloses(scene.get_global_rect()), "both sides fit")
-		t.check(action.get_global_rect().position.x > scene.get_global_rect().end.x, "a solo boss has a separate action column")
+		t.check(action.get_global_rect().end.x < scene.get_global_rect().position.x, "the campaign standard keeps the action to the left of the boss")
 		gate.free()
 	var gate := GateScreen.open(view, GateChoice.offers(3, 7, []), 3, 3, {"previews":false, "party":true, "host":false})
 	gate.set_votes([["Livia"], ["Cassia", "Calpurnia"], []], 1)

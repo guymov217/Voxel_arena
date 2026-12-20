@@ -310,3 +310,33 @@ func test_overwrite_preview_tracks_matching_name_and_preserves_current_model() -
 	t.check(not dialog.overwrite.visible and not dialog.overwrite.has_node("ModelPreview"), "new name clears stale preview")
 	dialog.canceled.emit()
 	f.get_parent().free()
+
+func test_workshop_navigation_and_handling_by_pointer() -> void:
+	var f = _open(Data.preset("longsword"))
+	for sz in [Vector2(1600, 900), Vector2(1066, 600)]:
+		f.get_parent().size = sz
+		await _settle()
+		for index in [0, 2, 1]:
+			var tab: Button = f.mode_row.get_child(index)
+			_click(tab.get_global_rect().get_center())
+			await _settle()
+			t.eq(f.mode, tab.get_meta("mode"), "banner tab opens its own workspace")
+		var ui = f.layout
+		t.check(ui.standard.get_global_rect().encloses(ui.tools.get_global_rect()), "all six tools stay on the standard")
+		t.check(ui.tools.get_child(1).columns == 1, "one tool per row")
+		t.check(ui.scroll.global_position.x >= ui.workspace.end.x, "handling leaves the middle free")
+		for i in [0, 1]:
+			var hand: Button = f.mode_box.get_child(1).get_child(i)
+			t.check(ui.scroll.get_global_rect().grow(1).encloses(hand.get_global_rect()), "handling is visible without scrolling")
+			_click(hand.get_global_rect().get_center())
+			await _settle()
+			t.eq(f.design.twoHanded, i == 1, "pointer changes handling")
+		_click(ui.tools.get_child(1).get_child(3).get_global_rect().get_center())
+		await _settle()
+		t.check(f.tool == "hand" and f.mode_box.has_node("HandSlot"), "move hand reveals the second grip")
+		_click(ui.tools.get_child(1).get_child(0).get_global_rect().get_center())
+		await _settle()
+		_click(ui.chips.get_node("bronze").get_global_rect().get_center())
+		await _settle()
+		t.check(f.tool == "build" and f.mat == "bronze", "the central palette selects the active material")
+	f.get_parent().free()

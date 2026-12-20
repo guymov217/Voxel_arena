@@ -16,9 +16,14 @@ func test_compact_fit() -> void:
 	menu.backdrop_off = true
 	vp.add_child(menu)
 	await frames()
-	for language in ["en", "de", "ru"]:
+	var previous := Loc.code()
+	for locale in Loc.LANGS:
+		var language: String = locale[0]
 		Loc.apply(language)
-		for sz in [Vector2i(1067,600),Vector2i(1280,720),Vector2i(1600,900)]:
+		var sizes := [Vector2i(1067, 600)]
+		if language in ["en", "de", "ru"]:
+			sizes.append_array([Vector2i(1280, 720), Vector2i(1600, 900)])
+		for sz in sizes:
 			vp.size = sz
 			menu.training.armor = Armory.sanitize(["helmet","leatherJerkin","vambraces","greaves"])
 			menu.show_screen("training_armour")
@@ -32,6 +37,15 @@ func test_compact_fit() -> void:
 				return
 			t.check(area.encloses(page.clear_all.get_global_rect()),"clear visible")
 			t.eq(page.actions.size(), Armory.SHOP.size(), "every item available")
+			_check_tabs(page)
+			t.check(area.encloses(page.turn_hint.get_global_rect()), "rotation hint fits the canvas")
+			t.check(not page.turn_hint.get_global_rect().intersects(page.man_stage.frame.get_global_rect()), "rotation hint clears the footwear")
+			for id in page.actions:
+				var line: Label = page.actions[id].get_node("Protection")
+				var reduction := (1.0 - Fighter.armour_pass("blunt", Armory.protection(id), 0.0, 1)) * 100.0
+				var expected := (Loc.t("%.2f kg") % Armory.kg(id)) + "  ·  " + Loc.t("Blunt") + (" −%.1f%%" % reduction)
+				t.eq(line.text, expected, "row shows the mass and actual blunt protection of " + id)
+				t.check(_ink_width(line) <= line.size.x + 1, "full protection fits " + id)
 			t.eq(page.shelves.find_children("ModelPreview", "TextureRect", true, false).size(), Armory.SHOP.size(), "every stock card has a fitted photo")
 			t.eq(page.pieces.find_children("ModelPreview", "TextureRect", true, false).size(), menu.training.armor.size(), "worn rows show their models")
 			_plain_controls(page)
@@ -45,13 +59,62 @@ func test_compact_fit() -> void:
 			page.actions["leatherCap"].pressed.emit()
 			await frames()
 			t.check(menu.training.armor.has("leatherCap") and not menu.training.armor.has("helmet"), "compatible swap")
+			_check_tabs(page)
 			_fitted(page.man_stage, menu.training.armor)
 			page.clear_all.pressed.emit()
 			await frames(2)
 			t.eq(menu.training.armor, [], "removed")
-	Loc.apply("en")
+			_check_tabs(page)
+	Loc.apply(previous)
 	vp.queue_free()
 	await frames(2)
+
+func _ink_width(control: Control) -> float:
+	return control.get_theme_font("font").get_string_size(control.text, HORIZONTAL_ALIGNMENT_LEFT, -1, control.get_theme_font_size("font_size")).x
+
+func _check_tabs(page) -> void:
+	for button: Button in page.slots.get_children():
+		var region := String(button.get_meta("key")).trim_prefix("slot:")
+		var n := 0
+		for id in page.worn:
+			if page.menu._armour_region(id) == region:
+				n += 1
+		t.eq(button.text, Loc.t(region) + (" · %d" % n if n else ""), "worn count in " + region)
+		t.check(_ink_width(button) <= button.size.x - 7, "tab fits " + region)
+
+func test_saved_armour_controls_do_not_overlap() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1067, 600)
+	vp.disable_3d = true
+	add_child(vp)
+	var design := Armory.design_piece("head", "steel", 0.4, 1.0, false, true, "Winter training headpiece")
+	var prior = Data.armor.get(Armory.design_id(design))
+	var id: String = Armory.register([design])[0]
+	Save.set_value("armor_designs", Armory.defs_of([id]))
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	menu.training.armor = [id, "greaves", "cuisses"]
+	menu.show_screen("training_armour")
+	await frames()
+	var page = menu.panel.find_child("TrainingArmour", true, false)
+	_check_tabs(page)
+	var wear: Button = page.actions[id]
+	var row := wear.get_parent()
+	var remove := row.get_child(-1) as Button
+	if t.check(remove and remove.text == "Delete the design", "separate action for deleting a saved design"):
+		t.check(not wear.get_global_rect().intersects(remove.get_global_rect()), "take off and delete have separate targets")
+		t.check(not row.get_node("Protection").get_global_rect().intersects(remove.get_global_rect()), "custom stats clear the delete action")
+		remove.pressed.emit()
+		await frames()
+		t.check(not page.actions.has(id) and not page.worn.has(id), "deleted piece removed from both lists")
+		_check_tabs(page)
+	vp.queue_free()
+	await frames(2)
+	if prior == null:
+		Data.armor.erase(id)
+	else:
+		Data.armor[id] = prior
 
 func _plain_controls(root: Control) -> void:
 	for button: Button in root.find_children("*", "Button", true, false):
@@ -84,6 +147,7 @@ func test_item_stats_follow_combat_and_wear() -> void:
 		var id: String = spec[0]
 		var h := Armory.protection(id)
 		var actual := (1.0 - Fighter.armour_pass("blunt", h, 0.0, 1)) * 100.0
+		t.check(is_equal_approx(100.0 * Stats.blocked(id), actual), "blunt reduction matches the combat calculation: " + id)
 		t.check(Stats.protection(id).contains("%.1f" % actual), "single plate, blunt impact: " + id)
 		var details := Stats.details(id)
 		t.check(details.contains(Loc.t(String(Data.armor[id].mat).capitalize())), "material: " + id)

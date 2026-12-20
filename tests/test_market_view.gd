@@ -71,11 +71,17 @@ func test_preview_and_selection_for_every_ware_including_locks() -> void:
 			await _press("tile:" + id)
 			t.eq(market.sel, id, "the selected product drives the details")
 			var listing := _control("tile:" + id)
-			var preview := listing.find_child("ModelPreview", true, false) as TextureRect
-			if t.check(preview != null, "listing shows the model for " + id):
-				t.eq(preview.get_meta("preview_key"), "item:" + id, "model matches listing")
-				t.eq(preview.mouse_filter, Control.MOUSE_FILTER_IGNORE, "model cannot intercept selection")
-				t.check(listing.get_global_rect().encloses(preview.get_global_rect()), "model fits its listing")
+			t.check(listing.get_global_rect().grow(1).encloses(stage.get_global_rect()), "the live model stays on its own turntable")
+			for other in tab[2]:
+				if other == id:
+					continue
+				var side := _control("tile:" + other)
+				var preview := side.find_child("ModelPreview", true, false) as TextureRect
+				if t.check(preview != null, "listing shows the model for " + other):
+					t.eq(preview.get_meta("preview_key"), "item:" + other, "model matches listing")
+					t.eq(preview.mouse_filter, Control.MOUSE_FILTER_IGNORE, "model cannot intercept selection")
+					t.check(side.get_global_rect().grow(1).encloses(preview.get_global_rect()), "model fits its listing")
+					t.check(not side.get_global_rect().grow(-1).intersects(stage.get_global_rect()), "no live model covers other wares")
 			t.check(not seen.has(id), "one listing per product")
 			seen[id] = true
 			t.check(market.stage == stage and stage.model != null and stage.box.has_volume(), "one shared stage and a nonempty model for " + id)
@@ -199,8 +205,57 @@ func test_models_fit_a_full_bag_and_the_next_unlock() -> void:
 						t.check(strip.get_global_rect().grow(1).encloses(pic.get_global_rect()), "complete model at %s" % size_)
 				t.eq(visible_models.size(), 3, "three complete products on the road at %s" % size_)
 				t.check("item:" + Market.AFTER_BOSS[market.open] in visible_models, "next unlock in view")
+			var bounds := market.shelf.get_global_rect().grow(1)
+			for ware: Control in market.shelf_rows.get_children():
+				var thumb := ware.find_child("ModelPreview", true, false) as TextureRect
+				var image := thumb.get_global_rect() if thumb else market.stage.get_global_rect()
+				t.check(bounds.encloses(image), "the model fits the stall at %s" % size_)
+				for caption: Label in ware.find_children("*", "Label", true, false):
+					var text := caption.get_global_rect()
+					t.check(bounds.encloses(text) and text.position.y >= image.end.y - 1, "complete caption below the model at %s" % size_)
+			t.check(market.foot.get_global_rect().end.y < size_.y * 0.85, "purchase fits on the cloth at %s" % size_)
 			t.check(market.shelf_rows.size.y <= market.shelf.size.y, "all five listings with %s at %s, need %d have %d" % [mode, size_, market.shelf_rows.size.y, market.shelf.size.y])
 	menu.match_ = null
 	yard.queue_free()
 	viewport.queue_free()
 	await _settle()
+
+func _pointer(point: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) -> void:
+	var click := InputEventMouseButton.new()
+	click.position = point
+	click.global_position = point
+	click.button_index = button
+	click.pressed = pressed
+	menu.get_viewport().push_input(click, true)
+
+func test_click_on_counter_then_drag_on_turntable() -> void:
+	await _open(1, 250)
+	var product := _control("tile:nailPot")
+	var thumb := product.find_child("ModelPreview", true, false) as TextureRect
+	if not t.check(thumb != null, "the nail pot is displayed on the counter"):
+		await _close()
+		return
+	var point := thumb.get_global_rect().get_center()
+	_pointer(point, true)
+	_pointer(point, false)
+	await _settle()
+	t.eq(market.sel, "nailPot", "clicking the model moves it to the turntable")
+	var stage := market.stage
+	stage.spin = 0
+	var start := stage.yaw
+	point = stage.get_global_rect().get_center()
+	_pointer(point, true)
+	var drag := InputEventMouseMotion.new()
+	drag.relative = Vector2(34, 0)
+	drag.position = point + drag.relative
+	drag.global_position = drag.position
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	menu.get_viewport().push_input(drag, true)
+	_pointer(drag.position, false)
+	_pointer(point, true, MOUSE_BUTTON_WHEEL_UP)
+	_pointer(point, false, MOUSE_BUTTON_WHEEL_UP)
+	await _settle()
+	t.check(absf(stage.yaw - start) > 0.2 and not stage.dragging, "a drag turns only the selected model")
+	t.check(stage.zoom < 1.0, "the wheel zooms the turntable")
+	t.eq(menu.coins(), 250, "inspection never charges the purse")
+	await _close()

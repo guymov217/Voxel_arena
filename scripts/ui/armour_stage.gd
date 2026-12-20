@@ -14,6 +14,7 @@ var body: Dictionary = {}   # his wounds, lost limbs and eyes (the physician's v
 var man: Fighter = null     # the man now standing on it
 var _token := 0
 var spin := 0.35
+var on_sand := false
 var _wait: Label
 var _busy := false          # a man is being made (over the frames that follow, MenuMan): what is asked meanwhile waits for him
 var _again := false         # and something else was asked meanwhile: the last asked for is made when he is whole
@@ -66,7 +67,9 @@ func dress(new_ids: Array) -> void:
 				continue
 			break
 		man = made
-		stage.show_model(man, {"box": MAN_BOX, "centre": false, "orbit": true, "stand": "plinth", "yaw": yaw, "pitch": 0.08, "k": 1.12, "lift": -0.02, "spin": spin, "turn_only": true})
+		stage.show_model(man, {"box": MAN_BOX, "centre": false, "orbit": true,
+			"stand": "none" if on_sand else "plinth", "yaw": yaw, "pitch": 0.08,
+			"k": 1.04 if on_sand else 1.12, "lift": -0.02, "spin": spin, "turn_only": true})
 		_wait.visible = false
 		built.emit()
 		break

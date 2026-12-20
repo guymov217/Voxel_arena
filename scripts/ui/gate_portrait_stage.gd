@@ -4,11 +4,13 @@ extends RefCounted
 
 static var _shadow_material: StandardMaterial3D
 
-static func for_offer(offer: Dictionary) -> String:
+static func for_offer(offer: Dictionary, stage := 0) -> String:
 	var map_id := String(offer.get("arena", ""))
-	if offer.get("evolution") == true and (map_id == "temple" or ArenaMap.is_evolution(map_id)):
-		return map_id
-	return ""
+	if not offer.has("arena") and stage > 0:
+		map_id = Match.campaign_arena(stage, int(offer.get("bout", stage)))
+	# A standard campaign can draw the Temple Court or Hippodrome too.
+	# The Colosseum alone uses the shared live stands.
+	return map_id if ArenaMap.has(map_id) else ""
 
 static func build(view: SubViewport, map_id: String, spot: Vector3, direction: Vector3) -> Node3D:
 	view.own_world_3d = true
@@ -25,7 +27,8 @@ static func build(view: SubViewport, map_id: String, spot: Vector3, direction: V
 	stage.add_child(landscape)
 	var picture := TextureRect.new()
 	picture.name = "CourtView"
-	picture.texture = load("res://art/courts/%s.jpg" % map_id) as Texture2D
+	var path := "res://art/training/hippodrome.jpg" if map_id == "hippodrome" else "res://art/courts/%s.jpg" % map_id
+	picture.texture = Arena.load_texture(path)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_SCALE
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -92,18 +92,17 @@ func test_gate_names_an_evolved_arena_without_a_miniature() -> void:
 	for frame in 5:
 		await get_tree().process_frame
 	for i in gate.cards.size():
-		var portrait: Control = gate.cards[i].svc
-		var nameplate := portrait.get_node("ArenaOverlay/ArenaBanner") as PanelContainer
-		var title := nameplate.get_node("ArenaTitle") as Label
+		gate._focus(i, false)
+		var title := gate.sheet.court
 		var map_name := Loc.t(ArenaMap.name_of(offers[i].arena))
-		t.eq(title.text, map_name, "every Evolution card names its actual arena")
-		t.eq(nameplate.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the banner leaves card interaction to its panel")
+		t.eq(title.text, map_name, "each selection names its actual arena")
+		t.eq(gate.find_children("*", "Label", true, false).filter(func(l): return l.text == map_name).size(), 1, "only one arena heading")
 		t.eq(title.mouse_filter, Control.MOUSE_FILTER_IGNORE, "the arena title leaves card interaction to its panel")
 		t.check(not GateScreen.tags_of(offers[i], []).has(ArenaMap.name_of(offers[i].arena)), "the banner is the only map heading")
 		t.eq((gate.cards[i].panel as Control).find_child("ArenaMiniature", true, false), null, "no small map on the card (user: not needed)")
 	var classic := {"bout": 3, "kind": "ladder", "arena": "temple"}
 	var classic_gate := GateScreen.open(holder, [classic], 3, 1, {"previews": false})
-	t.eq(classic_gate.find_child("ArenaBanner", true, false), null, "Original cards have no dedicated map banner")
+	t.eq(classic_gate.sheet.court.text, Loc.t(ArenaMap.name_of("temple")), "the standard campaign also labels the real court")
 	t.eq(classic_gate.find_child("ArenaMiniature", true, false), null, "the Classic Temple card keeps the legacy surface")
 	t.check(GateScreen.tags_of(classic, []).has(ArenaMap.name_of("temple")), "the map still appears in the Original card's chips")
 	holder.queue_free()
@@ -128,20 +127,21 @@ func test_gate_arena_banner_preserves_long_localized_names_at_960_by_540() -> vo
 	var gate := GateScreen.open(holder, offers, 9, 1, {"previews": false})
 	for frame in 5:
 		await get_tree().process_frame
-	var default_title := (gate.cards[0].svc as Control).get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
-	t.eq(default_title.text, Loc.t(ArenaMap.COLOSSEUM_NAME), "a card without a map override names the default court")
-	var portrait: Control = gate.cards[2].svc
-	var title := portrait.get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
-	var italian := Loc.t("Twilight Forest")
-	t.eq(title.text, italian, "the full Italian arena title is used")
+	var title := gate.sheet.court
+	t.eq(title.text, Loc.t(ArenaMap.COLOSSEUM_NAME), "a card without a map override names the default court")
+	gate._focus(2, false)
+	t.eq(title.text, Loc.t("Twilight Forest"), "the full Italian arena title is used")
 	t.check(title.get_theme_font_size("font_size") * (float(viewport.size.x) / holder.size.x) >= 15.0,
 		"the main title stays at least 15 pixels at 960 x 540")
-	# Stress the wrap without introducing a fake localized entry into the catalog.
-	title.text = italian + " · " + italian
-	for frame in 5:
-		await get_tree().process_frame
-	t.check(title.get_line_count() >= 2 and title.get_visible_line_count() == title.get_line_count(), "the long title wraps without losing a line")
-	t.check(portrait.get_global_rect().encloses(title.get_global_rect()), "wrapped text stays inside the existing portrait")
+	for language in Loc.LANGS:
+		Loc.apply(language[0])
+		for map_id in gate.sheet.COURTS:
+			gate.sheet.choose((gate.sheet.selected+1)%3, map_id)
+			var expected := Loc.t(ArenaMap.name_of(map_id))
+			var px := title.get_theme_font_size("font_size")
+			var width := title.get_theme_font("font").get_string_size(expected, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+			t.eq(title.text, expected, "full localized court name")
+			t.check(width <= 530 and px >= 20, "legible heading fits on the parchment at %s / %s" % [language[0], map_id])
 	for card in gate.cards:
 		t.check(holder.get_global_rect().encloses(card.panel.get_global_rect()), "card stays onscreen at 960 x 540")
 	viewport.queue_free()
@@ -155,9 +155,9 @@ func test_gate_portraits_use_court_plates_in_isolated_worlds() -> void:
 	only_evolved.offers = [{"evolution": true, "arena": "twilight_forest"}]
 	only_evolved._build_world()
 	t.eq(only_evolved.arena, null, "all-themed offers skip even the shared Colosseum build")
-	for id: String in ArenaMap.EVOLUTION_MAPS + ["temple"]:
+	for id: String in ArenaMap.EVOLUTION_MAPS + ["temple", "hippodrome"]:
 		t.eq(PortraitStage.for_offer({"evolution": true, "arena": id}), id, "each Evolution court has a portrait plate")
-		t.eq(PortraitStage.for_offer({"arena": id}), "", "Classic offers preserve the existing portrait")
+		t.eq(PortraitStage.for_offer({"arena": id}), id, "the court determines its portrait, independent of campaign rules")
 		var view := SubViewport.new()
 		view.size = GateScreen.VIEW
 		view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -179,7 +179,8 @@ func test_gate_portraits_use_court_plates_in_isolated_worlds() -> void:
 		var picture := set.get_node_or_null("Landscape/CourtView") as TextureRect
 		t.check(picture != null and picture.texture != null, id + " has an imported court image")
 		if picture != null and picture.texture != null:
-			t.eq(picture.texture.resource_path, "res://art/courts/%s.jpg" % id, id + " uses its own court image")
+			var expected := "res://art/training/hippodrome.jpg" if id == "hippodrome" else "res://art/courts/%s.jpg" % id
+			t.eq(picture.texture.resource_path, expected, id + " uses its own court image")
 			_check_court_plate_framing(picture, id)
 		var bodies := set.find_children("*", "CollisionObject3D", true, false)
 		t.eq(bodies.map(func(body): return String(body.name)), ["PortraitFloor"], id + " keeps one stance collider")
@@ -219,14 +220,11 @@ func test_original_temple_evolution_card_names_its_real_cover_hazards_and_art() 
 	var gate := GateScreen.open(holder, [offer], 21, 1, {"previews": false})
 	var card: Dictionary = gate.cards[0]
 	t.eq((card.panel as Control).find_child("ArenaMiniature", true, false), null, "no small map on the card")
-	var title := (card.svc as Control).get_node("ArenaOverlay/ArenaBanner/ArenaTitle") as Label
+	var title := gate.sheet.court
 	t.eq(title.text, Loc.t("The Temple Court"), "an evolved original Temple card carries the classic title")
-	var description := (card.panel as Control).find_child("CourtDescription", true, false) as Label
-	var footing: float = ArenaMap.info("temple").mods.footing
-	t.eq(description.text, "%s · %s · %s ×%.2f" % [Loc.t("Floor traps"), Loc.t("Fire"), Loc.t("Footing"), footing],
-		"the compact localized rules identify classic traps, fire and marble footing")
+	t.check(card.detail.find_child("CourtDescription", true, false) == null, "the banner leaves the traps for players to discover")
 	t.eq(PortraitStage.for_offer(offer), "temple", "the Evolution card uses an original Temple backdrop")
-	t.eq(PortraitStage.for_offer({"arena": "temple"}), "", "a Classic Temple card keeps its old shared view")
+	t.eq(PortraitStage.for_offer({"arena": "temple"}), "temple", "a Classic Temple card also shows the temple instead of the stands")
 	t.eq(PortraitStage.for_offer({"arena": "ruined_temple", "evolution": true}), "ruined_temple", "legacy Ruined Temple cards retain their own backdrop")
 	holder.queue_free()
 	Loc.apply(locale)

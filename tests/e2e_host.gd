@@ -200,18 +200,16 @@ func _yard() -> void:
 		var e = _guest_entity()
 		return e != null and is_instance_valid(e.f) and not e.f.untouchable, 10.0, "the friend out of it")
 	k.check("stall.left", left, "and when he leaves it he can be hurt again")
-	k.cue("respawn")
 	ge = _guest_entity()
-	var old_f = ge.f if ge != null else null
-	var up: bool = await k.until(func():
-		var e = _guest_entity()
-		return e != null and is_instance_valid(e.f) and e.f != old_f and e.f.alive, 15.0, "the friend up again")
+	var old_id := Kit.live_id(ge.f) if ge != null else 0
+	k.cue("respawn")
+	var up: bool = await k.until(func(): return Kit.respawned(_guest_entity(), old_id), 15.0, "the friend up again")
 	k.check("respawn.guest", up, "R brings the friend up again by the gate")
 	ge = _guest_entity()
-	var again_f = ge.f if ge != null else null
+	var again_id := Kit.live_id(ge.f) if ge != null else 0
 	await k.wait_line("guest", "DONE", "respawn", 30.0)
 	ge = _guest_entity()
-	k.check("respawn.cooldown", ge != null and ge.f == again_f, "and a second R at once changes nothing: ten seconds between")
+	k.check("respawn.cooldown", again_id != 0 and ge != null and Kit.live_id(ge.f) == again_id, "and a second R at once changes nothing: ten seconds between")
 	# The pause menu's door to the room, over the yard.
 	menu._toggle_pause()
 	await k.pause(0.3)
@@ -244,9 +242,9 @@ func _ffa() -> void:
 	k.cue("ffa.start")
 	k.check("ffa.guest_start", await k.wait_line("guest", "DONE", "ffa.start", 40.0), "the friend is in the same fight, drawn from the host's snapshots")
 	# The round is won: the next begins, and when the match is decided everyone is back in the yard.
-	var first = m()
+	var first_id := Kit.live_id(m())
 	_kill_others()
-	var next: bool = await k.until(func(): return m() != first and m() != null and not m().hold and m().mode == "ffa" and int(m().series.get("p", 0)) == 1, 40.0, "round 2")
+	var next: bool = await k.until(func(): return m() != null and m().get_instance_id() != first_id and not m().hold and m().mode == "ffa" and int(m().series.get("p", 0)) == 1, 40.0, "round 2")
 	k.check("ffa.round2", next, "a round won, the next begins with the score carried", "series %s" % str(m().series) if m() else "")
 	k.cue("ffa.round2")
 	k.check("ffa.guest_round2", await k.wait_line("guest", "DONE", "ffa.round2", 40.0), "the friend is brought into the next round")
@@ -268,15 +266,15 @@ func _ffa_timed() -> void:
 	k.cue("ffat.start")
 	k.check("ffat.guest", await k.wait_line("guest", "DONE", "ffat.start", 40.0), "the friend has the clock on his state line and the scoreboard the host sent")
 	# Every other man falls: they stand up again, the falls are counted, and the fight is not over.
-	var first = m()
+	var first_id := Kit.live_id(m())
 	var n0: int = m().entities.size()
 	_kill_others()
 	await k.pause(0.5)
 	var deaths := 0
 	for d in m().modes.dm.deaths.values():
 		deaths += int(d)
-	var back: bool = await k.until(func(): return m() == first and m().entities.size() == n0 and m().entities.all(func(e): return e.f.alive), 20.0, "everyone on his feet again")
-	k.check("ffat.respawn", back and deaths >= 3 and not first.over, "the fallen stand up again and the fight goes on", "%d falls counted, %d on the sand" % [deaths, m().entities.size() if m() else 0])
+	var back: bool = await k.until(func(): return m() != null and m().get_instance_id() == first_id and m().entities.size() == n0 and m().entities.all(func(e): return e.f.alive), 20.0, "everyone on his feet again")
+	k.check("ffat.respawn", back and deaths >= 3 and not m().over, "the fallen stand up again and the fight goes on", "%d falls counted, %d on the sand" % [deaths, m().entities.size() if m() else 0])
 	var yard := false
 	if await _call_back():
 		yard = await k.until(func(): return _in_yard_with(2), 40.0, "back in the yard")
@@ -337,13 +335,13 @@ func _tourney() -> void:
 	k.check("tourney.guest_saw", await k.wait_line("guest", "DONE", "tourney.start", 40.0), "the friend is in the room for it (in the bout or looking on)")
 	# One falls: the winner goes on. (With a screen the men of a bout come in over the frames that follow its start: all of them are in first.)
 	await k.until(func(): return m() != null and m().coming == 0 and not m().hold, 30.0, "the men of the bout in")
-	var first = m()
+	var first_id := Kit.live_id(m())
 	var fallen := 0
 	for e in m().entities.duplicate():
 		if fallen == 0 and e != m().me and is_instance_valid(e.f) and e.f.alive:
 			e.f.die("decap")
 			fallen += 1
-	var moved: bool = await k.until(func(): return m() != first or menu.tourney == null or m().over, 30.0, "the bout settled")
+	var moved: bool = await k.until(func(): return Kit.live_id(m()) != first_id or menu.tourney == null or m().over, 30.0, "the bout settled")
 	k.check("tourney.bout", moved, "a bout won, the tournament goes on")
 	if await _call_back():
 		await k.until(func(): return _in_yard_with(2), 40.0, "back in the yard")

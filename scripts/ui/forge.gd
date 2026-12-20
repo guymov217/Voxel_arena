@@ -102,7 +102,7 @@ const TAPER_NEAR := 2      # blocks this near a change have their taper worked o
 const TAPER_SETTLE := 0.25 # s after the last change, the whole weapon's
 
 var side_box: VBoxContainer
-var mode_row: HBoxContainer
+var mode_row: VBoxContainer
 var mode_box: VBoxContainer
 var tool_bar: PanelContainer
 var name_edit: LineEdit
@@ -324,12 +324,14 @@ func _build_smithy() -> void:
 	var glow := OmniLight3D.new()
 	glow.light_color = Color(1.0, 0.45, 0.15)
 	glow.light_energy = 1.8
+	glow.light_specular = 0.25
 	glow.omni_range = 4.0
 	glow.position = Vector3(-1.2, 0.2, 0.6)
 	viewport.add_child(glow)
 	var rim := OmniLight3D.new()
 	rim.light_color = Color(0.55, 0.7, 1.0)
 	rim.light_energy = 1.6
+	rim.light_specular = 0.25
 	rim.omni_range = 4.0
 	rim.position = Vector3(0.6, 1.2, -1.4)
 	viewport.add_child(rim)
@@ -821,13 +823,17 @@ const KEEN := 0.5   # a material softer than this holds no edge worth the name
 
 static func _swatch(c: Color, px := 18) -> ImageTexture:
 	var img := Image.create(px, px, false, Image.FORMAT_RGBA8)
-	img.fill(c)
-	for i in px:
-		for e in [0, px - 1]:
-			img.set_pixel(i, e, c.darkened(0.45))
-			img.set_pixel(e, i, c.darkened(0.45))
-	for i in range(2, px - 2):
-		img.set_pixel(i, 2, c.lightened(0.35))
+	# One block of the actual material, lit from above like the anvil.
+	for y in px:
+		for x in px:
+			var dx := absf(x + 0.5 - px * 0.5)
+			var cut := dx * 0.44
+			if y + 0.5 < cut or y + 0.5 > px - cut:
+				continue
+			var tone := c.lightened(0.24) if y < px * 0.44 - cut else c if x < px * 0.5 else c.darkened(0.24)
+			if (x * 19 + y * 7 + x * y) % 47 == 0:
+				tone = tone.darkened(0.11)
+			img.set_pixel(x, y, tone)
 	return ImageTexture.create_from_image(img)
 
 ## Building from nothing, under Quick start and Shape by hand alike: a blank anvil where the
@@ -1282,7 +1288,10 @@ func _draw_bars() -> void:
 		if feel_width + weight_width + font.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs-3).x + 20.0 < width:
 			layout.caption(bars, mt, feel_width + 10.0, y + 2, width - weight_width - feel_width - 20.0, fs - 3, Color(UIStyle.MUTED, fade))
 	y += line + 9.0
-	if not pv.is_empty():
+	if pv.is_empty():
+		bars.draw_line(Vector2(0, y - 5), Vector2(width, y - 5), layout.HAIR)
+		y += 9
+	else:
 		var dk := float(stat_now.get("mass", 0.0)) - float(pv.now.get("mass", 0.0))
 		var delta := Loc.t("%+.2f kg") % dk
 		var pw := font.get_string_size(delta, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 2).x
@@ -1297,6 +1306,12 @@ func _draw_bars() -> void:
 			layout.caption(bars, delta, width - pw, y, pw, fs - 2, UIStyle.MUTED)
 			y += line
 	var step := (bars.size.y - y) / bar_rows.size()
+	var start := roundf(width * 0.39)
+	for row in bar_rows:
+		var min_width := font.get_string_size(Loc.t(row[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 8
+		start = clampf(maxf(start, min_width), 0, width * 0.55)
+	# Reserve the same space on all five tracks during comparisons.
+	var reserve := 0.0 if pv.is_empty() and fade <= 0.0 else float(fs * 3 + 8)
 	for r in bar_rows:
 		var k: String = r[0]
 		var edge := width
@@ -1307,14 +1322,18 @@ func _draw_bars() -> void:
 		var dv := float(stat_delta.get(k, 0.0))
 		if fade > 0.0 and absf(dv) >= 1.0:
 			edge = layout.delta(bars, edge, y + 1, dv, fs - 3, fade)
-		layout.caption(bars, label, 0.0, y, edge, fs, UIStyle.TEXT)
-		var track := Rect2(0, y + step * 0.70, width, 6 if step >= 48.0 else 4)
-		bars.draw_rect(track, Color("493d33ad"))
-		track.size.x *= clampf(float(bar_vals.get(k, 0)), 0, 1)
-		if track.size.x > 0.0:
-			bars.draw_texture_rect(layout.gold, track, false)
+		layout.caption(bars, label, 0.0, y, start - 7, fs, UIStyle.TEXT)
+		var track := Rect2(start, roundf(y + fs * 0.55), maxf(6, minf(edge, width - reserve) - start), 7 if step >= 34 else 5)
+		var value := clampf(float(bar_vals.get(k, 0)), 0, 1)
+		var count := maxi(1, floori(track.size.x / 6))
+		for i in count:
+			var frac := float(i) / count
+			var begin := roundf(frac * track.size.x)
+			var end := roundf(float(i + 1) / count * track.size.x)
+			var tint := Color("dda142").lerp(Color("ffdb94"), frac) if frac < value else Color("493220")
+			bars.draw_rect(Rect2(start + begin, track.position.y, end - begin - 1, track.size.y), tint)
 		if not pv.is_empty():
-			var at := clampf(width * float(pv.bars.get(k, 0.0)), 1.0, width - 1)
+			var at := start + clampf(track.size.x * float(pv.bars.get(k, 0.0)), 1.0, track.size.x - 1)
 			bars.draw_rect(Rect2(at - 1, track.position.y - 4, 2, track.size.y + 8), Color("fff7ed"))
 		y += step
 

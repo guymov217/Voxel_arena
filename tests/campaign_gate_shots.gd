@@ -63,6 +63,15 @@ func _capture(stage: int, target: String, output: String) -> bool:
 	print("GATE staged stage=", stage, " foes=", gate.cards.map(func(c): return c.foes.size()), " opened_and_settled=", opened)
 	var verified := opened and selected < gate.cards.size() and _report_selected(stage, gate.cards[selected])
 	for card in gate.cards:
+		if card.foes.size() >= 2 and card.foes.size() <= GateScreen.INDIVIDUALS:
+			# A single row should read in the order of its caption at rest.
+			var last := -INF
+			for actor in card.foes:
+				var x := (card.cam as Camera3D).unproject_position(actor.torso.global_position).x
+				if x <= last:
+					push_error("Portrait order disagrees with caption for bout %s" % card.offer.bout)
+					verified = false
+				last = x
 		# The opening animation runs normally above. Make the first-frame loading veil transparent
 		# so it doesn't spend several additional frames on its opacity fade during the capture.
 		card.svc.modulate.a = 1.0

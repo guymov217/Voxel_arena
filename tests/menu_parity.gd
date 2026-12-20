@@ -192,6 +192,8 @@ func _home() -> void:
 		if await _click(menu.panel, link):
 			_check(menu.screen == links[link], "route for " + link)
 			_visit(links[link], menu.panel, links[link] != "training")
+			if links[link] == "options":
+				await _settings_shortcut("options")
 			if links[link] == "fights" and _find(menu.panel, "group:Single combat"):
 				# Compare all the visible cards by actually opening each section.
 				choices.fights = visits.fights.filter(func(b): return b == "Button back")
@@ -529,15 +531,17 @@ func _coach() -> void:
 	for action in ["Unequip", "Equip"]:
 		await _click(menu, "skill:" + id + ":" + action)
 		_check(menu.evo_skill_session.profile().equipped.has(id) == (action == "Equip"), action)
-	if _find(menu, "CoachPreference"):
-		await _click(menu, "CoachPreference")
 	_visit("skills/preferences", menu)
+	for skill in Skills.SKILLS:
+		if await _click(menu, "Skill_" + skill):
+			_check(_find(menu, "Skill_" + skill).button_pressed, "inspect " + skill)
 	for style in Skills.STYLES:
 		await _click(menu, "family:" + style)
 		_check(menu.evo_skill_session.profile().style == style, "set " + style)
-		if _find(menu, "CoachPreference"):
-			await _click(menu, "CoachPreference")
-	await _click(menu, "No preference")
+	var preference := _find(menu, "CoachPreference") as OptionButton
+	if _check(preference != null and preference.item_count == 5, "four families and No preference"):
+		preference.item_selected.emit(0)
+		await _settle()
 	_check(menu.evo_skill_session.profile().style.is_empty(), "clear specialization")
 	# A one-slot profile with two unlocked skills exercises the replacement menu.
 	var second: String = pending.pending[0].offer[1]
@@ -549,6 +553,7 @@ func _coach() -> void:
 	if _find(menu, "CoachCollection"):
 		await _click(menu, "CoachCollection")
 	_visit("skills/full", menu)
+	await _click(menu, "Skill_" + second)
 	var swap = _find(menu, "skill:" + second + ":Equip…")
 	if _check(swap is MenuButton, "full collection has swap menu"):
 		choices["skills/replace"] = _items(swap.get_popup())
@@ -580,7 +585,9 @@ func _general() -> void:
 		menu.show_screen(screen)
 		await _settle()
 		_visit(screen, menu.panel, true)
-		if screen == "trainer":
+		if screen == "market":
+			await _starter_market()
+		elif screen == "trainer":
 			await _locked_sessions()
 		elif screen == "yard":
 			await _starter_smith()
@@ -589,6 +596,7 @@ func _general() -> void:
 		menu.show_screen("options")
 		await _settle()
 		_visit("options/" + tab[0], menu.panel, true)
+		await _settings_shortcut("options/" + tab[0])
 	for group in Menu.FIGHT_GROUPS:
 		for mode in group[1]:
 			if not FightOpts.offers(mode).is_empty() and mode != "forgefight":
@@ -596,6 +604,44 @@ func _general() -> void:
 				menu.show_screen("fight_setup")
 				await _settle()
 				_visit("fight/" + mode, menu.panel, true)
+
+# Keep the raw captions in visits. Only alias one enabled button in this
+# exact group after exercising its action. Repeated names still count.
+func _alias_button(key: String, current: String, previous: String) -> void:
+	var actions: Array = choices[key].duplicate()
+	var token := "Button " + _normal(current)
+	if _check(actions.count(token) == 1, "unique " + token + " on " + key):
+		actions[actions.find(token)] = "Button " + _normal(previous)
+		actions.sort()
+		choices[key] = actions
+
+const SETTINGS_SHORTCUTS := {
+	"options": "Language", "options/game": "Language",
+	"options/graphics": "Graphics", "options/access": "Text and menus",
+}
+
+func _settings_shortcut(key: String) -> void:
+	if not SETTINGS_SHORTCUTS.has(key):
+		return
+	var target: String = SETTINGS_SHORTCUTS[key]
+	var sheet := menu.settings_sheet
+	var picker := _find(menu.panel, "option:" + target) as OptionButton
+	var choose := _find(menu.panel, "Choose") as Button
+	# The earlier labelled shortcut was in the footer. Searching the entire
+	# page for Graphics could click its identically named navigation tab.
+	var button := choose if choose else _find(sheet.foot, target) as Button
+	if not _check(picker != null and not picker.disabled, "settings field " + target):
+		return
+	if not await _activate(button, key + " shortcut"):
+		return
+	if not _check(sheet.origin == picker and sheet.picker and sheet.picker.is_visible_in_tree(), "shortcut opens " + target):
+		return
+	var entries := _controls(sheet.picker).filter(func(b): return b.has_meta("choice"))
+	_check(entries.size() == picker.item_count, "all choices for " + target)
+	await _click(sheet.picker, "Back")
+	_check(sheet.picker == null and picker.is_visible_in_tree(), "return from " + target)
+	if choose:
+		_alias_button(key, "Choose", target)
 
 # The early trainer shows a disabled quote for each ability, either on
 # individual cards or in the shared footer. Record each result exactly once.
@@ -661,6 +707,75 @@ func _stock(key: String, prefixes: Array, empty := false) -> void:
 func _tab(id: String) -> void:
 	await _click(menu, ("tab:" if _find(menu, "tab:" + id) else "pill:") + id)
 
+# Check the trading stall at the start of a run as well as the later
+# inventory below. Count each real shelf and verify its displayed unlocks.
+func _starter_market() -> void:
+	await _market_road(true)
+	for tab in Market.TABS:
+		var id: String = tab[0]
+		var title: String = tab[1]
+		var b := _find(menu.panel, "tab:" + id) as Button
+		if not _check(b != null, "starter market tab " + id):
+			continue
+		# Selecting a tab rebuilds all the buttons.
+		var caption := _normal(b.text)
+		var hint := _normal(b.tooltip_text)
+		var accessible := _normal(b.accessibility_name)
+		if not await _activate(b, "starter market " + id):
+			continue
+		_check(menu.market_tab == id, "starter market opens " + id)
+		var stock := []
+		var unlocked := 0
+		for tile in _controls(menu.panel, "Control"):
+			var action := String(tile.get_meta("key", ""))
+			if not action.begins_with("tile:"):
+				continue
+			var item := action.trim_prefix("tile:")
+			stock.append(item)
+			var locked: bool = "After the boss of bout " in tile.tooltip_text
+			_check(locked != Market.is_open(item, 0), "starter availability " + item)
+			if not locked:
+				unlocked += 1
+		stock.sort()
+		var expected: Array = tab[2].duplicate()
+		expected.sort()
+		_check(stock == expected, "starter market stock " + id)
+		var counted := _normal("%s %d/%d" % [title, unlocked, stock.size()])
+		if caption == _normal(title):
+			if _check(hint == counted and accessible == counted, "starter tab count " + id):
+				_alias_button("market", title, counted)
+		else:
+			_check(caption == counted, "starter tab count " + id)
+
+func _market_road(starter: bool) -> void:
+	var b := _find(menu.panel, "market:road") as Button
+	if not _check(b != null, "trader progression button"):
+		return
+	var market := b.get_parent()
+	while market != null and not market is MarketScreen:
+		market = market.get_parent()
+	if not _check(market is MarketScreen, "trader progression host"):
+		return
+	var previous := "The trader's road · a new ware after every boss"
+	var renamed := _normal(b.text) == "trader's road"
+	_check(_normal(b.tooltip_text if renamed else b.text) == _normal(previous), "trader progression caption")
+	if not await _activate(b, "trader progression"):
+		return
+	_check(market.road_host.is_visible_in_tree() and not market.bag_host.is_visible_in_tree(), "inspect trader progression")
+	var milestones := []
+	for entry in Market.road(market.open):
+		var title := Loc.t(String(market.table[entry.id].name))
+		milestones.append(title if entry.brought else title + " · after bout %d" % int(entry.bout))
+	var shown := []
+	for tile in _controls(market.road_host, "PanelContainer"):
+		if not tile.tooltip_text.is_empty():
+			shown.append(tile.tooltip_text)
+	_check(not shown.is_empty() and shown == milestones, "trader progression lists each unlock in order")
+	await _click(menu, "market:road")
+	_check(not market.road_host.is_visible_in_tree() and market.bag_host.is_visible_in_tree(), "return to bag")
+	if starter and renamed:
+		_alias_button("market", "Trader's road", previous)
+
 func _stores() -> void:
 	Save.reset()
 	Save.data.merge({"coins":9999, "stage":41, "evolution":true, "evolution_run":17, "ironman_won":true,
@@ -672,14 +787,7 @@ func _stores() -> void:
 	menu.match_ = yard
 	menu.show_screen("market")
 	await _settle()
-	if _find(menu, "market:road"):
-		var market = _find(menu, "market:road").get_parent()
-		while market != null and not market is MarketScreen:
-			market = market.get_parent()
-		await _click(menu, "market:road")
-		_check(market.road_host.is_visible_in_tree() and not market.bag_host.is_visible_in_tree(), "inspect trader progression")
-		await _click(menu, "market:road")
-		_check(not market.road_host.is_visible_in_tree() and market.bag_host.is_visible_in_tree(), "return to bag")
+	await _market_road(false)
 	for tab in Market.TABS:
 		await _tab(tab[0])
 		_check(menu.market_tab == tab[0], "opened " + tab[0])

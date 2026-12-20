@@ -5,7 +5,9 @@ extends RefCounted
 const IVORY := Color("fff2d7")
 const HAIR := Color("e0b57160")
 var f
+var standard: TextureRect
 var title: Label
+var inset := 0.0
 var back: HBoxContainer
 var left: VBoxContainer
 var section: Label
@@ -23,7 +25,6 @@ var amount: Label
 var rule: ColorRect
 var bottom: HBoxContainer
 var submit: Button
-var gold: GradientTexture2D
 var tools: VBoxContainer
 var history_row: HBoxContainer
 var mirror_row: HBoxContainer
@@ -51,10 +52,15 @@ var shade: TextureRect
 func build(bench: Control) -> void:
 	f = bench
 	f.mouse_filter = Control.MOUSE_FILTER_STOP
-	shade = UIStyle.gradient(bench, [Color("0d0b0bf2"), Color("100c0bc9"), Color("100c0b00"),
-			Color("100c0b00"), Color("0e0b0adb"), Color("100c0bf7")], [0, 0.20, 0.40, 0.60, 0.80, 1])
-	UIStyle.gradient(bench, [Color("0c0809e8"), Color("0c0809a0"), Color("0c080900"), Color("0c080900"), Color("0b0909f0")],
-			[0, 0.08, 0.22, 0.75, 1], true)
+	shade = UIStyle.gradient(bench, [Color("100803db"), Color("10080366"), Color("10080300"),
+			Color("10080300"), Color("100803eb"), Color("100803fa")], [0, 0.18, 0.32, 0.63, 0.79, 1])
+	UIStyle.gradient(bench, [Color("100806ed"), Color("10080670"), Color("10080600"), Color("10080600"), Color("100806ec"), Color("100806ff")],
+			[0, 0.08, 0.18, 0.64, 0.84, 1], true)
+	standard = preload("res://scripts/ui/arena_standard.gd").new()
+	standard.name = "ForgeStandard"
+	standard.mouse_filter = Control.MOUSE_FILTER_STOP
+	bench.add_child(standard)
+	standard.draw.connect(_embroidery)
 	_header()
 	navigation = HBoxContainer.new()
 	navigation.name = "ForgeViewControls"
@@ -71,6 +77,7 @@ func build(bench: Control) -> void:
 	frame_button.accessibility_name = Loc.t("Frame model")
 	frame_button.focus_mode = Control.FOCUS_NONE
 	navigation.add_child(frame_button)
+	navigation.move_child(frame_button, 0)
 	controls_hint = UIStyle.label("Middle drag to rotate   ·   Shift to pan   ·   Wheel to zoom", 17, UIStyle.MUTED)
 	controls_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -120,8 +127,9 @@ static func _link(text: String, action: Callable) -> Button:
 
 func _header() -> void:
 	title = UIStyle.label("The forge", 62, UIStyle.GOLD_LIGHT)
-	title.add_theme_font_override("font", UIStyle.serif(0))
-	title.add_theme_color_override("font_shadow_color", Color.BLACK)
+	title.add_theme_font_override("font", UIStyle.serif(-1, 860))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_shadow_color", Color("64210d"))
 	title.add_theme_constant_override("shadow_offset_y", 3)
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	f.add_child(title)
@@ -151,7 +159,7 @@ func _header() -> void:
 		b.tooltip_text = "Leave it as it was"
 		key.tooltip_text = b.tooltip_text
 	back.add_child(b)
-	f.mode_row = HBoxContainer.new()
+	f.mode_row = VBoxContainer.new()
 	f.mode_row.name = "ForgeTabs"
 	f.add_child(f.mode_row)
 	for m in [["cards", "Quick start", "Pick a base weapon and up to two twists: done in two clicks."],
@@ -170,6 +178,48 @@ func _header() -> void:
 		armour.tooltip_text = "Make a piece of armour, plate by plate: where it goes, what it is made of"
 		armour.set_meta("mode", "armour")
 		f.mode_row.add_child(armour)
+	for tab: Button in f.mode_row.get_children():
+		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tab.add_theme_color_override("font_pressed_color", UIStyle.GOLD_LIGHT)
+		for state in ["normal", "pressed", "hover", "hover_pressed"]:
+			var style := tab.get_theme_stylebox(state)
+			style.content_margin_top = 2
+			style.content_margin_bottom = 2
+			style.content_margin_left = 22
+			style.border_width_bottom = 0
+
+## Thin dividers, a small woven laurel and a pointer on the selected row.
+func _embroidery() -> void:
+	var origin: Vector2 = f.mode_row.position - standard.position
+	var width: float = f.mode_row.size.x
+	var line := Color("efb56e70")
+	var gap := 16 if f.mode == "voxels" and standard.size.y > 690 else 8
+	standard.draw_rect(Rect2(origin.x, origin.y - gap, width, 1), line)
+	standard.draw_rect(Rect2(origin.x, origin.y + f.mode_row.size.y + gap, width, 1), line)
+	for tab: Button in f.mode_row.get_children():
+		if tab.button_pressed:
+			var y := origin.y + tab.get_rect().get_center().y
+			for i in 4:
+				standard.draw_rect(Rect2(origin.x + i * 3, y - 8 + i * 2, 3, 16 - i * 4), UIStyle.GOLD_LIGHT)
+	if f.mode != "voxels":
+		return
+	if is_instance_valid(mirror_row) and mirror_row.visible:
+		var y: float = mirror_row.global_position.y - standard.global_position.y - 8
+		standard.draw_rect(Rect2(origin.x, y, width, 1), line)
+	var center := Vector2(standard.size.x * 0.5, title.position.y - 10)
+	standard.draw_set_transform(center, 0, Vector2.ONE * clampf(standard.size.y / 1100, 0.45, 1.0))
+	for side in [-1, 1]:
+		for i in 7:
+			var x: int = side * (i + 1) * 6
+			var y := -int(pow(i * 0.62, 2))
+			standard.draw_rect(Rect2(x, y, 4, 3), Color("bb763a"))
+			standard.draw_rect(Rect2(x + side * 3, y - 2, 4, 3), UIStyle.GOLD)
+			if i % 2:
+				standard.draw_rect(Rect2(x - side * 2, y - 7, 4, 6), UIStyle.GOLD)
+				standard.draw_rect(Rect2(x + side * 5, y + 2, 6, 4), UIStyle.GOLD)
+	standard.draw_rect(Rect2(-3, -14, 8, 8), UIStyle.GOLD)
+	standard.draw_set_transform(Vector2.ZERO)
+
 
 static func _scroll(parent: Control) -> ScrollContainer:
 	var s := ScrollContainer.new()
@@ -281,13 +331,6 @@ func _stats() -> void:
 	chart = MarginContainer.new()
 	chart.add_child(f.bars)
 	right.add_child(chart)
-	gold = GradientTexture2D.new()
-	gold.width = 256
-	gold.height = 2
-	gold.fill_to = Vector2.RIGHT
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color("9e6b3a"), Color("fbcc80")])
-	gold.gradient = gradient
 	f.pin_button = _link("Pin it", f._pin_toggle)
 	f.pin_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	f.pin_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -343,7 +386,7 @@ func _footer() -> void:
 	bottom.name = "ForgeActions"
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
 	f.add_child(bottom)
-	var save := _link("Save design", f._ask_save)
+	var save := UIStyle.button("Save design", f._ask_save, true) if f.workshop else _link("Save design", f._ask_save)
 	save.name = "ForgeSave"
 	bottom.add_child(save)
 	amount = UIStyle.label("", 21, UIStyle.MUTED)
@@ -356,7 +399,7 @@ func _footer() -> void:
 	shape = _link("Shape by hand", func(): f._show_mode("voxels"))
 	bottom.add_child(shape)
 	tip = UIStyle.label("", 22, IVORY)
-	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(tip)
 	var trial: VBoxContainer = f._try_row()
@@ -364,13 +407,14 @@ func _footer() -> void:
 	trial.remove_child(run)
 	run.name = "ForgeTry"
 	details.add_child(trial)
+	bottom.add_child(UIStyle.quiet(run))
+	run.add_theme_font_override("font", UIStyle.body("medium"))
 	if f.workshop:
 		submit = run
+		bottom.move_child(save, -1)
 	else:
-		bottom.add_child(UIStyle.quiet(run))
-		run.add_theme_font_override("font", UIStyle.body("medium"))
 		submit = UIStyle.button("Take it" if f.free_build else "Pay and take it", f._take, true)
-	bottom.add_child(submit)
+		bottom.add_child(submit)
 
 func show_details(show: bool) -> void:
 	details.visible = show
@@ -442,7 +486,7 @@ func _size_name() -> void:
 		f.name_edit.add_theme_font_size_override("font_size", px)
 
 func _feedback() -> void:
-	var width: float = f.size.x - 2.0 * (left.position.x + left.size.x + 16)
+	var width: float = f.size.x - 2.0 * inset
 	f.cost_label.size = Vector2(maxf(140, width), 0)
 	var above: float = f.lesson_card.position.y if f.lesson_card else _view_bottom()
 	f.cost_label.position = Vector2((f.size.x - f.cost_label.size.x) * 0.5, above - f.cost_label.size.y - 12)
@@ -452,7 +496,7 @@ func _feedback() -> void:
 func place_lesson() -> void:
 	var card: PanelContainer = f.lesson_card
 	if card:
-		var room: float = f.size.x - 2.0 * (left.position.x + left.size.x + 10)
+		var room: float = f.size.x - 2.0 * inset
 		card.size = Vector2(minf(556, room), 0)
 		card.position = Vector2((f.size.x - card.size.x) * 0.5, _view_bottom() - card.size.y - 12)
 		_feedback()
@@ -460,7 +504,7 @@ func place_lesson() -> void:
 func _size_wares() -> void:
 	var list := f.mode_box.get_node_or_null("Wares") as VBoxContainer
 	if list:
-		var height := 45.0 if expanded else maxf(42, floorf(scroll.size.y / 5))
+		var height := 45.0 if expanded else maxf(56, floorf(scroll.size.y / 5))
 		var px := clampf(height - 4.0, 36, 70)
 		for row: Button in list.get_children():
 			row.custom_minimum_size.y = height
@@ -474,38 +518,41 @@ func _size_wares() -> void:
 					if box.content_margin_left != px + 16:
 						box.content_margin_left = px + 16
 
-func reflow() -> void:
-	if not is_instance_valid(f.tool_bar):
-		return
-	var sz: Vector2 = f.size
-	var small := sz.y < 755 or sz.x < 1310
-	var margin := roundf(sz.x * (0.032 if small else 0.048))
-	var head := roundf(sz.y * (0.026 if small else 0.039))
-	var font_size := clampi(int(sz.y * 0.067), 36, 60)
-	title.add_theme_font_size_override("font_size", font_size)
-	title.position = Vector2(margin, head)
-	title.reset_size()
-	back.reset_size()
-	back.position = Vector2(sz.x - margin - back.size.x, head + (10 if small else 34))
-	f.mode_row.add_theme_constant_override("separation", 16 if small else 32)
-	for tab in f.mode_row.get_children():
-		tab.add_theme_font_size_override("font_size", 17 if small else 24)
-	f.mode_row.reset_size()
-	f.mode_row.position = Vector2(margin, head + title.size.y + (5 if small else 14))
-	var top: float = f.mode_row.position.y + f.mode_row.size.y + (14 if small else 30)
-	var editing: bool = f.mode == "voxels"
-	if not editing or f.lesson_card:
-		focused = false
-	for panel in [title, f.mode_row, left, bottom, back, rule, info]:
-		panel.visible = not focused
-	readout.visible = not focused or (not f.workshop and not f.free_build)
-	shade.modulate.a = 0.45 if focused else 1.0
-	navigation.visible = editing
-	focus_button.visible = not f.lesson_card
-	controls_hint.visible = focused
+func _arrange_standard(sz: Vector2, editing: bool, small: bool) -> float:
+	var x := roundf(sz.x * (0.016 if small else 0.024))
+	var span := maxf(257, roundf(sz.x * 0.214)) if editing else maxf(394, roundf(sz.x * 0.31))
+	standard.position = Vector2(x, 0)
+	standard.size = Vector2(span, rule.position.y + (0 if editing else 26))
+	var padding := roundf(span * (0.134 if editing else 0.086))
+	var inner := span - 2.0 * padding
+	var fs := clampi(roundi(sz.y * (0.049 if editing else 0.043)), 26, 48)
+	title.add_theme_font_size_override("font_size", fs)
+	while title.get_minimum_size().x > span * 0.86 and fs > 16:
+		fs -= 1
+		title.add_theme_font_size_override("font_size", fs)
+	title.size = Vector2(span, 0)
+	title.position = Vector2(x, roundf(sz.y * (0.07 if editing else 0.012)))
+	var tight: bool = not editing or f.mode_row.get_child_count() > 3
+	f.mode_row.add_theme_constant_override("separation", 1 if tight else 6 if small else 11)
+	for tab: Button in f.mode_row.get_children():
+		var active: bool = tab.get_meta("mode") == f.mode
+		var px := clampi(roundi(sz.y * (0.023 if tight else 0.027)), 16, 27)
+		tab.add_theme_font_override("font", UIStyle.serif(0, 720) if active else UIStyle.body("medium"))
+		tab.add_theme_font_size_override("font_size", px)
+		while tab.get_minimum_size().x > inner and px > 12:
+			px -= 1
+			tab.add_theme_font_size_override("font_size", px)
+	f.mode_row.size = Vector2(inner, 0)
+	f.mode_row.position = Vector2(x + padding, title.get_rect().end.y + (12 if small or not editing else 33))
+	standard.queue_redraw()
+	return f.mode_row.get_rect().end.y + (18 if small or not editing else 46)
+
+func _arrange_footer(sz: Vector2, margin: float, small: bool) -> void:
 	var fs := 17 if small else 22
 	tip.add_theme_font_size_override("font_size", fs)
-	submit.custom_minimum_size = Vector2(0 if small else 325, 52 if small else 64)
+	var primary: Button = bottom.get_node("ForgeSave") if f.workshop else submit
+	primary.custom_minimum_size = Vector2(0 if small else 248, 48 if small else 60)
+	submit.custom_minimum_size.y = primary.custom_minimum_size.y
 	for px in range(fs, 12, -1):
 		bottom.add_theme_constant_override("separation", clampi(12 + (px - 17) * 2, 4, 23))
 		for button in bottom.get_children():
@@ -515,73 +562,98 @@ func reflow() -> void:
 		amount.add_theme_font_size_override("font_size", px)
 		if bottom.get_combined_minimum_size().x <= sz.x - margin * 2.0:
 			break
-	var bottom_h := submit.custom_minimum_size.y
-	bottom.size = Vector2(sz.x - margin * 2.0, bottom_h)
-	bottom.position = Vector2(margin, sz.y - bottom.size.y - head - 2)
-	rule.position = Vector2(margin, bottom.position.y - (14 if small else 22))
+	bottom.size = Vector2(sz.x - margin * 2.0, submit.custom_minimum_size.y)
+	bottom.position = Vector2(margin, sz.y - bottom.size.y - roundf(sz.y * 0.022))
+	rule.position = Vector2(margin, bottom.position.y - (6 if small else 10))
 	rule.size = Vector2(sz.x - margin * 2, 1)
+	rule.visible = not focused and f.mode != "voxels"
 	if focused:
 		rule.position.y = sz.y - 6
-	var width := maxf(276, roundf(sz.x * (0.26 if small else 0.217)))
-	var left_width := width
-	if f.mode == "gallery":
-		left_width = roundf(sz.x * 0.297)
-	elif not small:
-		left_width = roundf(sz.x * (0.239 if editing else 0.234))
-	section.add_theme_font_size_override("font_size", 16 if small and f.mode == "gallery" else 18)
-	var end := rule.position.y - 12
-	var left_top := top
+
+func reflow() -> void:
+	if not is_instance_valid(f.tool_bar):
+		return
+	var sz: Vector2 = f.size
+	var small := sz.y < 755 or sz.x < 1310
+	var margin := roundf(sz.x * (0.032 if small else 0.045))
+	var head := roundf(sz.y * (0.024 if small else 0.039))
+	var editing: bool = f.mode == "voxels"
+	if not editing or f.lesson_card:
+		focused = false
+	for panel in [standard, title, f.mode_row, left, bottom, back, info]:
+		panel.visible = not focused
+	readout.visible = not focused or (not f.workshop and not f.free_build)
+	shade.modulate.a = 0.45 if focused else 1.0
+	navigation.visible = editing
+	focus_button.visible = not f.lesson_card
+	controls_hint.visible = focused
+	back.reset_size()
+	back.position = Vector2(sz.x - margin - back.size.x, head)
+	_arrange_footer(sz, margin, small)
+	var top := _arrange_standard(sz, editing, small)
+	var width := maxf(276, roundf(sz.x * 0.218))
+	var edge := standard.get_rect().end.x
+	inset = maxf(edge, width + margin) + 8
 	var view_top := 0.0
 	if editing and is_instance_valid(tools) and f.tool_bar.get_child_count():
-		view_top = _arrange_tools(sz, margin, top, left_width, small)
-		left_top = tools.global_position.y - f.global_position.y + tools.size.y + (9 if small else 21)
-		if mirror_row.visible:
-			end = mirror_row.global_position.y - f.global_position.y - 7
-		_palette_rect(sz, margin, left_width, width, small)
+		view_top = _arrange_tools(sz, margin, top, edge, small)
 		if focused:
-			var shelf_x := materials.position.x
+			inset = margin + tools.size.x + 16
+		_palette_rect(sz, margin, width, small)
+		if focused:
 			controls_hint.add_theme_font_size_override("font_size", 14 if small else 18)
 			controls_hint.size = Vector2(materials.size.x, 0)
-			controls_hint.position = Vector2(shelf_x, materials.position.y - controls_hint.size.y - 6)
-	elif f.mode == "cards" and not f._twists_open:
-		left_top += 12 if not small else 0
-		end -= 38 if not small and not expanded else 0
-	left.add_theme_constant_override("separation", 6 if small else 12)
-	left.position = Vector2(margin, left_top)
-	left.size = Vector2(left_width, end - left_top)
-	# A selection toolbar can wrap below the tabs in translation.
-	var readout_top := maxf(top, view_top)
-	readout.position = Vector2(sz.x - margin - width, readout_top)
-	readout.size = Vector2(width + 6, 0 if focused else rule.position.y - readout_top - 12)
+			controls_hint.position = Vector2(materials.position.x, materials.position.y - controls_hint.size.y - 6)
+	var fs := 17 if small else 21
+	section.add_theme_font_size_override("font_size", 16 if small else 18)
+	left.add_theme_constant_override("separation", 5 if small else 9)
+	f.mode_box.add_theme_constant_override("separation", 2 if small and editing else 8)
+	note.add_theme_font_size_override("font_size", 16 if small else 19)
+	for control in [all_bases, counter, about, f.pin_button, twists]:
+		control.add_theme_font_size_override("font_size", fs)
+	# The edit controls share the right rail with the stats. Both scroll
+	# independently so controls stay usable while comparing two designs.
+	var readout_top := maxf(roundf(sz.y * (0.116 if small else 0.16)), view_top)
+	var rail := sz.x - margin - width
+	var end := rule.position.y - 6
+	var stats_end := end
+	if editing:
+		var split := roundf(sz.y * (0.62 if small else 0.645))
+		if f.try_result.visible and details.visible:
+			split = maxf(split, readout_top + 278)
+		split = minf(split, end - 126)
+		for row in f.mode_box.get_children():
+			if row is HFlowContainer:
+				var gap := 8 if small else 24
+				var available := width - 12
+				for button: Button in row.get_children():
+					button.add_theme_font_size_override("font_size", fs if small else 22)
+					available -= button.get_minimum_size().x
+				row.add_theme_constant_override("h_separation", clampi(int(available / maxf(1.0, row.get_child_count() - 1)), 6, gap))
+		left.position = Vector2(rail, split + 6)
+		left.size = Vector2(width, end - left.position.y)
+		stats_end = split - 9
+	else:
+		left.position = Vector2(f.mode_row.position.x, top)
+		left.size = Vector2(f.mode_row.size.x, floorf(standard.size.y * 0.873) - top)
+	readout.position = Vector2(rail, readout_top)
+	readout.size = Vector2(width, 0 if focused else stats_end - readout_top)
 	if focused:
 		readout.position.y = sz.y - readout.size.y - 24
-	note.add_theme_font_size_override("font_size", 16 if small else 21)
-	all_bases.add_theme_font_size_override("font_size", fs)
-	counter.add_theme_font_size_override("font_size", fs)
-	about.add_theme_font_size_override("font_size", fs)
-	var pinned: bool = not f.pinned.is_empty()
-	anvil.visible = readout.size.y >= 350
+	anvil.visible = readout.size.y >= 345
 	_size_name()
-	var room := readout.size.y - (154 if small else 185)
-	var height := clampf(room, 213, 334) + ((72 if not small else 24) if pinned else 0)
-	if not anvil.visible:
-		height = clampf(readout.size.y - 94, 180 if pinned else 167, height)
-	chart.custom_minimum_size.y = height
-	f.pin_button.add_theme_font_size_override("font_size", fs)
-	twists.add_theme_font_size_override("font_size", fs)
+	var room := readout.size.y - (94 if not anvil.visible else 144)
+	if not f.workshop:
+		room -= 46 if not f.free_build else 24
+	chart.custom_minimum_size.y = clampf(room, 176 if f.pinned.is_empty() else 215, 315 if f.pinned.is_empty() else 388)
 	_size_wares()
 	place_lesson()
 	var view_end := _view_bottom()
 	if f.lesson_card:
-		# The lesson card and the Select toolbar can both be open. Reserve
-		# their actual heights so the blocks still have a clear edit area.
 		view_top = maxf(view_top, head + 20)
 		view_end = f.lesson_card.position.y
 	if focused:
 		view_end = controls_hint.position.y
-	var inset := margin + maxf(left_width, width) + 8
-	if focused:
-		inset = margin + tools.size.x + 16
 	workspace = Rect2(inset, view_top, sz.x - inset * 2, maxf(1.0, view_end - view_top - 8))
 	f._view_limits(view_top, workspace.end.y, workspace.size.x)
 	_feedback()
@@ -680,6 +752,7 @@ static func heading(text: String) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 14)
 	var dash := ColorRect.new()
 	dash.custom_minimum_size = Vector2(30, 2)
+	dash.visible = text == "CHOOSE A BASE"
 	dash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dash.color = Color(UIStyle.GOLD, 0.68)
 	row.add_child(dash)
@@ -697,13 +770,14 @@ static func choice(b: Button, boxed := false) -> void:
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
 		var st := StyleBoxFlat.new()
 		var selected: bool = state in ["pressed", "hover_pressed"]
-		st.bg_color = Color("ae74224d") if selected else Color("251d1488") if boxed or state == "hover" else Color.TRANSPARENT
-		st.border_color = UIStyle.GOLD if selected or state == "hover" else HAIR
-		st.set_border_width_all(1 if selected or boxed or state == "hover" else 0)
-		st.content_margin_left = 10
-		st.content_margin_right = 42 if boxed else 10
-		st.content_margin_top = 6
-		st.content_margin_bottom = 6
+		st.bg_color = Color("dfa04b30") if state == "hover" or (boxed and selected) else Color.TRANSPARENT
+		st.border_color = UIStyle.GOLD
+		st.border_width_bottom = 2 if selected and not boxed else 0
+		st.border_width_left = 3 if selected and boxed else 0
+		st.content_margin_left = 20 if boxed else 3
+		st.content_margin_right = 42 if boxed else 4
+		st.content_margin_top = 1 if boxed else 4
+		st.content_margin_bottom = 1 if boxed else 4
 		b.add_theme_stylebox_override(state, st)
 
 func palette(main: Control) -> GridContainer:
@@ -711,7 +785,7 @@ func palette(main: Control) -> GridContainer:
 	tools.name = "ForgeTools"
 	tools.add_child(heading("TOOLS"))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 5)
 	tools.add_child(grid)
@@ -729,7 +803,7 @@ func add_tool(grid: GridContainer, b: Button, key: String) -> void:
 	line.bg_color = Color("120f0cbb")
 	line.border_color = Color(UIStyle.GOLD, 0.5)
 	line.set_border_width_all(1)
-	line.set_corner_radius_all(3)
+	line.set_corner_radius_all(0)
 	cap.add_theme_stylebox_override("normal", line)
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -769,7 +843,7 @@ func history(main: Control, mirror: OptionButton) -> void:
 	mirror.add_theme_constant_override("outline_size", 0)
 	mirror.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
 	var pad := StyleBoxEmpty.new()
-	pad.content_margin_right = 18
+	pad.content_margin_right = 8
 	mirror.add_theme_stylebox_override("normal", pad)
 	mirror_row.add_child(mirror)
 	var captions := {"build": "Click a face to add a block", "erase": "Erase", "select": "Select", "hand": "Move hand", "line": "Line: click where it starts"}
@@ -777,54 +851,73 @@ func history(main: Control, mirror: OptionButton) -> void:
 	tip.tooltip_text = f.TOOL_HINT[f.tool]
 	tools.minimum_size_changed.connect(reflow)
 
-func _arrange_tools(sz: Vector2, margin: float, top: float, width: float, small: bool) -> float:
+func _arrange_tools(sz: Vector2, margin: float, top: float, edge: float, small: bool) -> float:
 	var root: Vector2 = f.global_position
-	var fs := 17 if small else 22
-	for control in [f.undo_button, f.redo_button, mirror_row.get_child(0), mirror_row.get_child(1)]:
+	var fs := 16 if small else 21
+	for control in [f.undo_button, f.redo_button]:
 		control.add_theme_font_size_override("font_size", fs)
 	history_row.reset_size()
 	f.tool_bar.size = history_row.size
-	var x_history: float = sz.x - margin if focused else back.position.x - 24
-	var top_y: float = (16 if small else 25) if focused else back.position.y
-	f.tool_bar.position = Vector2(x_history - history_row.size.x, top_y)
+	var top_y: float = back.position.y
+	var x_history: float = sz.x - margin - history_row.size.x if focused else edge + (20 if small else 48)
+	f.tool_bar.position = Vector2(x_history, top_y)
 	focus_button.text = Loc.t("Show panels" if focused else "Focus view")
 	focus_button.add_theme_font_size_override("font_size", fs)
 	frame_button.add_theme_font_size_override("font_size", fs)
 	frame_button.text = "F" if small and not focused else Loc.t("Frame model") + "  ·  F"
-	navigation.add_theme_constant_override("separation", 14 if small else 22)
+	navigation.add_theme_constant_override("separation", 14 if small else 48)
 	navigation.reset_size()
-	var nav_x: float = margin if focused else f.tool_bar.position.x - navigation.size.x - 30
-	if not focused and nav_x < title.get_rect().end.x + 8:
-		# Retain the focus label and the shortcut when a translation is wide.
+	var nav_x: float = margin if focused else back.position.x - navigation.size.x - (23 if small else 74)
+	if not focused and nav_x < f.tool_bar.get_rect().end.x + 8:
 		frame_button.text = "F"
 		navigation.reset_size()
-		nav_x = f.tool_bar.position.x - navigation.size.x - 14
+		nav_x = back.position.x - navigation.size.x - 14
 	navigation.position = Vector2(nav_x, top_y)
 	var grid := tools.get_child(1) as GridContainer
-	grid.columns = 1 if focused else 2
 	tools.get_child(0).visible = not focused
+	tools.add_theme_constant_override("separation", 5 if small else 12)
+	grid.add_theme_constant_override("v_separation", 2 if small else 5)
+	var width: float = f.mode_row.size.x if not focused else (175 if small else 210)
+	var x: float = f.mode_row.position.x if not focused else margin
+	var label: Label = mirror_row.get_child(0)
+	var mirror: OptionButton = mirror_row.get_child(1)
+	var font := mirror.get_theme_font("font")
+	# Size for the widest choice so toggling either mirror never clips the label.
+	for px in range(fs, 11, -1):
+		var need := font.get_string_size(Loc.t(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 43
+		var longest := 0.0
+		for entry in f.MIRRORS:
+			longest = maxf(longest, font.get_string_size(Loc.t(entry[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x)
+		if need + longest <= width or px == 12:
+			mirror.add_theme_font_size_override("font_size", px)
+			label.add_theme_font_size_override("font_size", px)
+			break
+	var mirror_y := floorf(standard.size.y * 0.835)
+	var height := clampf(floorf((mirror_y - top - (42 if small else 80)) / 6), 26, 44)
 	for b: Button in grid.get_children():
-		b.custom_minimum_size.y = 38 if small else 49
-		b.add_theme_font_size_override("font_size", fs)
-	tools.size = Vector2((160 if small else 198) if focused else width - 4, 0)
-	tools.global_position = root + Vector2(margin, roundf((sz.y - tools.size.y) * 0.5) if focused else top)
+		b.custom_minimum_size.y = height
+		var px := clampi(int(height * 0.60), 15, 24)
+		var face := b.get_theme_font("font")
+		while px > 12 and face.get_string_size(Loc.t(b.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width - 64:
+			px -= 1
+		b.add_theme_font_size_override("font_size", px)
+	tools.size = Vector2(width, 0)
+	tools.global_position = root + Vector2(x, roundf((sz.y - tools.size.y) * 0.5) if focused else top)
 	mirror_row.visible = not focused and f.tool in ["build", "line", "erase"]
-	mirror_row.size = Vector2(width - 4, 0)
-	mirror_row.global_position = root + Vector2(margin, rule.position.y - mirror_row.size.y - 10)
+	mirror_row.size = Vector2(width, 0)
+	mirror_row.global_position = root + Vector2(x, maxf(mirror_y, top + tools.size.y + 5))
 	var rows: Control = f.tool_bar.get_child(0)
 	var limit: float = f.tool_bar.get_rect().end.y + 10
 	if rows.get_child_count() > 1:
 		var context: Control = rows.get_child(1)
-		# Use the free half of the tabs row. The area over the model no
-		# longer has to accommodate three tiers of selection controls.
-		var x: float = margin + 90 if focused else f.mode_row.get_rect().end.x + 16
-		var y: float = limit if focused else f.mode_row.position.y
-		var available: float = sz.x - margin - x - (90 if focused else 0)
+		var start: float = margin + 90 if focused else edge + 12
+		var y: float = limit
+		var available: float = sz.x - margin - start - (90 if focused else 0)
 		for cmd in context.get_children():
 			if cmd is Button:
 				cmd.add_theme_font_size_override("font_size", 14 if small else 17)
 		context.size = Vector2(available, 0)
-		context.global_position = root + Vector2(x, y)
+		context.global_position = root + Vector2(start, y)
 		limit = y + context.size.y + 8
 		if not context.minimum_size_changed.is_connected(reflow):
 			context.minimum_size_changed.connect(reflow)
@@ -843,14 +936,11 @@ func _materials() -> void:
 	materials = PanelContainer.new()
 	materials.name = "ForgeMaterials"
 	var st := StyleBoxFlat.new()
-	st.bg_color = Color("130f0ce6")
-	st.border_color = HAIR
-	st.border_width_bottom = 1
-	st.border_width_top = 1
+	st.bg_color = Color("130f0c25")
 	st.set_content_margin_all(10)
 	materials.add_theme_stylebox_override("panel", st)
 	f.add_child(materials)
-	var v := _column(materials, 8)
+	var v := _column(materials, 6)
 	var row := HBoxContainer.new()
 	v.add_child(row)
 	chosen = _heading("")
@@ -862,6 +952,10 @@ func _materials() -> void:
 	sample = UIStyle.label("Q   " + Loc.t("Pick from model"), 21, UIStyle.MUTED)
 	sample.autowrap_mode = TextServer.AUTOWRAP_OFF
 	row.add_child(sample)
+	var line := ColorRect.new()
+	line.custom_minimum_size.y = 1
+	line.color = HAIR
+	v.add_child(line)
 	chips = HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 6)
 	v.add_child(chips)
@@ -888,15 +982,15 @@ func _materials() -> void:
 		chips.add_child(b)
 	materials.minimum_size_changed.connect(reflow)
 
-func _palette_rect(sz: Vector2, margin: float, left_w: float, right_w: float, small: bool) -> void:
-	var x := margin + left_w + (8 if small else 32)
-	var w := sz.x - x - margin - right_w - (8 if small else 24)
+func _palette_rect(sz: Vector2, margin: float, right_w: float, small: bool) -> void:
+	var w := minf(sz.x - 2.0 * inset, 650)
+	var x := roundf((sz.x - w) * 0.5)
 	if focused:
 		w = minf(650.0, sz.x * 0.54)
 		if not f.workshop and not f.free_build:
 			w = minf(w, sz.x - 2.0 * (margin + right_w + 12))
 		x = roundf((sz.x - w) * 0.5)
-	var side := clampi(floori((w - 80) / 11) - 10, 14, 34)
+	var side := clampi(floori((w - 80) / 11) - 10, 14, 36)
 	chips.add_theme_constant_override("separation", 2 if small else 6)
 	for b in chips.get_children():
 		if b.icon == null or b.icon.get_width() != side:
@@ -905,4 +999,4 @@ func _palette_rect(sz: Vector2, margin: float, left_w: float, right_w: float, sm
 	sample.add_theme_font_size_override("font_size", 15 if small else 21)
 	chosen.add_theme_font_size_override("font_size", 15 if small else 18)
 	materials.size = Vector2(w, 0)
-	materials.position = Vector2(x, rule.position.y - materials.size.y - (9 if small else 24))
+	materials.position = Vector2(x, rule.position.y - materials.size.y + 6)

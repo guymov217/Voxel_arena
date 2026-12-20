@@ -474,8 +474,9 @@ const STALL_SCREENS := ["market", "yard", "physician", "trainer", "circus_market
 
 ## The title, arena picker and fight report draw over the world. Reset every
 ## margin and size flag here so switching back to a stall can't inherit them.
-const OPEN_SCREENS := ["main", "training", "report", "options", "controls", "credits"]
-const WIDE_SCREENS := ["fights", "training_armour", "endless", "endless_armour", "room"]
+const OPEN_SCREENS := ["main", "training", "report", "options", "controls", "credits", "evo_skills",
+	"training_armour", "endless_armour", "market"]
+const WIDE_SCREENS := ["fights", "endless", "room"]
 
 func _fit_menu_side() -> void:
 	if not is_inside_tree():
@@ -518,18 +519,20 @@ func _fit_scroll_page() -> void:
 	panel.custom_minimum_size = limit.min(vp - Vector2(2 * inset, 2 * PANEL_MARGIN_Y))
 
 func _layout_screen(id: String, v: VBoxContainer) -> void:
+	if in_yard() and id in STALL_SCREENS:
+		# Keep the live yard behind the stall. The blank cover is for loading.
+		bg.visible = false
 	var open := id in OPEN_SCREENS
-	var coach := id == "evo_skills"
-	menu_side.add_theme_constant_override("margin_left", 0 if open or coach else 72)
+	menu_side.add_theme_constant_override("margin_left", 0 if open else 72)
 	menu_side.add_theme_constant_override("margin_top", 0 if open else PANEL_MARGIN_Y)
 	menu_side.add_theme_constant_override("margin_bottom", 0 if open else PANEL_MARGIN_Y)
-	menu_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL if open else (Control.SIZE_SHRINK_CENTER if coach else Control.SIZE_SHRINK_BEGIN)
+	menu_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL if open else Control.SIZE_SHRINK_BEGIN
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL if open else Control.SIZE_FILL
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL if open else Control.SIZE_FILL
 	panel.custom_minimum_size = Vector2.ZERO if open else Vector2(1180 if id in WIDE_SCREENS else 760, 0)
 	_fit_scroll_page()
-	var plate: StyleBox = StyleBoxEmpty.new() if open or coach else (_lobby_style() if id == "room" else panel_style)
-	var counter := id in ["endless_armour", "campaign_mode", "fights", "ff_setup", "fight_setup", "ff_contest", "endless", "mp", "room", "market", "yard", "trainer", "physician", "training_designs", "training_armour"]
+	var plate: StyleBox = StyleBoxEmpty.new() if open else (_lobby_style() if id == "room" else panel_style)
+	var counter := id in ["campaign_mode", "fights", "ff_setup", "fight_setup", "ff_contest", "endless", "mp", "room", "yard", "trainer", "physician", "training_designs"]
 	if counter:
 		# Retain the insets, but let the dimmed yard extend to all four edges.
 		var glass := panel_style.duplicate() as StyleBoxFlat
@@ -541,10 +544,10 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 	v.size_flags_vertical = panel.size_flags_vertical
 	v.size_flags_horizontal = panel.size_flags_horizontal
 	version_caption.visible = id == "main"
-	shade.visible = not coach
+	shade.visible = not open or id in ["main", "report"]
 	shade.modulate.a = 0.38 if id == "main" else 1.0
-	report_dim.visible = coach or counter or id == "report"
-	report_dim.color = Color(0.045, 0.032, 0.025, 0.84 if coach or counter else 0.24)
+	report_dim.visible = counter or id == "report"
+	report_dim.color = Color(0.045, 0.032, 0.025, 0.84 if counter else 0.24)
 
 func show_screen(s: String, msg := "") -> void:
 	_close_sale()
@@ -3217,7 +3220,7 @@ func _options(v: VBoxContainer) -> void:
 				show_screen("options"))
 		_:
 			var pick: String = {"game": "Language", "graphics": "Graphics", "access": "Text and menus"}[options_tab]
-			settings_sheet.footer(back_label, pick, settings_sheet.open_picker.bind(pick))
+			settings_sheet.footer(back_label, "Choose", settings_sheet.choose.bind(pick))
 
 ## Licence texts are read as written, in a scrollable text box with selection and copy.
 
@@ -3251,7 +3254,6 @@ func _credits(v: VBoxContainer) -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	view.body.add_child(box)
 	view.body.move_child(box, 0)
-	view.guide.get_parent().size_flags_stretch_ratio = 0.38
 	view.explain("Credits & licences", "Select a passage to copy it, or copy the whole section.")
 	view.footer("Back", "Copy", func():
 		DisplayServer.clipboard_set(box.get_selected_text() if box.has_selection() else box.text)
@@ -3321,9 +3323,9 @@ func _options_game(v: VBoxContainer, st: Dictionary) -> void:
 	_options_feedback(v)
 
 ## What the player has said of the campaign's bouts (BoutFeedback), by stage, to read, copy and send; and a way to start it again.
-func _options_feedback(v: VBoxContainer) -> void:
+func _options_feedback(page: VBoxContainer) -> void:
+	var v := settings_sheet.feedback_panel(page)
 	var list := BoutFeedback.clean(Save.get_value("bout_feedback", []))
-	v.add_child(UIStyle.label("HOW HARD THE BOUTS WERE", 13, UIStyle.BRONZE))
 	if list.is_empty():
 		v.add_child(UIStyle.label("After a campaign bout you can say whether it was too easy, just right or too hard. What you say stays on this computer, and is listed here to copy and send.", 14, UIStyle.MUTED))
 		return
@@ -3363,7 +3365,12 @@ func _options_controls(v: VBoxContainer, st: Dictionary) -> void:
 	_opt_row(v, "Mouse sensitivity", _slider(0.3, 2.5, 0.05, float(st.get("sensitivity", 1.0)), func(x): _set_opt("sensitivity", x)))
 	v.add_child(_check("Left-handed (the right button swings the main weapon)", bool(st.get("leftHanded", false)), func(on): _set_opt("leftHanded", on)))
 	v.add_child(_check("Invert vertical look", bool(st.get("invertY", false)), func(on): _set_opt("invertY", on)))
-	v.add_child(UIStyle.label("Mouse looks; hold the left button and move the mouse to swing the main hand, the right button for the shield. WASD move, Shift run, Space jump, Ctrl crouch, E kick, C thrust, the wheel turns the blade, H takes it in both hands, J swaps hands, Esc frees the mouse.", 15, UIStyle.MUTED))
+	var note := UIStyle.label("Mouse looks; hold the left button and move the mouse to swing the main hand, the right button for the shield. WASD move, Shift run, Space jump, Ctrl crouch, E kick, C thrust, the wheel turns the blade, H takes it in both hands, J swaps hands, Esc frees the mouse.", 16 if settings_sheet.compact else 20, UIStyle.MUTED)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top"]:
+		margin.add_theme_constant_override("margin_" + side, 24 if settings_sheet.compact else 40)
+	margin.add_child(note)
+	v.add_child(margin)
 
 var _chars_opt: OptionButton = null   # the Characters choice (the look Low graphics fall back to shows in it)
 func _options_graphics(v: VBoxContainer, st: Dictionary) -> void:
@@ -3866,7 +3873,15 @@ static func fight_mood(m: Match) -> String:
 	return ArenaMap.mood_of(theme, "fight")
 
 func _backdrop_on() -> void:
-	if backdrop or backdrop_off or match_ or not visible or DisplayServer.get_name() == "headless" or not world_root.is_inside_tree():
+	# Training and the armour rack have their own arena and fighters. Keep
+	# the main scene for a fast return, but stop its unused physics and draws.
+	var own_view := screen in ["training", "training_armour", "endless_armour"]
+	if backdrop:
+		backdrop.process_mode = Node.PROCESS_MODE_DISABLED if own_view else Node.PROCESS_MODE_INHERIT
+		backdrop.visible = not own_view
+		bg.visible = own_view
+		return
+	if own_view or backdrop_off or match_ or not visible or DisplayServer.get_name() == "headless" or not world_root.is_inside_tree():
 		return
 	backdrop = Match.new()
 	world_root.add_child(backdrop)
@@ -3879,7 +3894,6 @@ func _backdrop_on() -> void:
 	_stage_hero()
 	Sfx.backdrop_mul = 0.0   # the fight behind the menus is seen, not heard
 	bg.visible = false
-	shade.visible = true
 	_prewarm()
 
 var _prewarmed := false
@@ -4009,11 +4023,12 @@ func _hero_cam() -> Dictionary:
 	# at 70% of the screen width while the window changes aspect ratio.
 	var view := get_viewport_rect().size
 	var aspect := clampf(view.x / maxf(view.y, 1.0), 1.1, 2.5)
-	var close := screen == "main"
+	var reading := screen in ["options", "controls", "credits"]
+	var close := screen == "main" or reading
 	var fov := (38.0 if close else 55.0) * maxf(1.0, 1.54 / aspect)
 	var dist := 2.23 if close else 3.6
 	var dir := Vector3(sin(0.57), 0.0, cos(0.57))
-	var shift := 0.41 * aspect * dist * tan(deg_to_rad(fov * 0.5))
+	var shift := (0.68 if reading else 0.41) * aspect * dist * tan(deg_to_rad(fov * 0.5))
 	var eye := -HERO_POS + dir * dist + Vector3.UP * 1.34
 	var centre := -HERO_POS + Vector3.UP * (1.27 if close else 1.04)
 	return {"pos": eye, "look": centre - Vector3.UP.cross(dir) * shift, "fov": fov}

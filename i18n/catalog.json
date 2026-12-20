@@ -11067,5 +11067,212 @@
 ],
 "Yielding in %d s": [
 "scripts/ui/arena_choice.gd:51"
+],
+"Bout %d of %d": [
+"scripts/ui/gate_journey.gd:100"
+],
+"Previous": [
+"scripts/ui/training_screen.gd:218"
+],
+"One opponent": [
+"scripts/ui/training_screen.gd:440"
+],
+"Two opponents": [
+"scripts/ui/training_screen.gd:440"
+],
+"Three opponents": [
+"scripts/ui/training_screen.gd:440"
+],
+"1 armour piece": [
+"scripts/ui/training_screen.gd:573"
+],
+"%d armour pieces": [
+"scripts/ui/training_screen.gd:573"
+],
+"Trader's road": [
+"scripts/ui/market_screen.gd:145",
+"scripts/ui/market_screen.gd:558"
+],
+"Purse": [
+"scripts/ui/market_screen.gd:157"
+],
+"Blast radius": [
+"scripts/ui/market_screen.gd:406"
+],
+"%.1f m": [
+"scripts/ui/market_screen.gd:409"
+],
+"Boss defeated": [
+"scripts/ui/evolution_coach.gd:288"
+],
+"You unlocked a second slot. Your new skill will equip automatically.": [
+"scripts/ui/evolution_coach.gd:383"
+],
+"Equipped after your choice": [
+"scripts/ui/evolution_coach.gd:391"
+],
+"Learn & equip": [
+"scripts/ui/evolution_coach.gd:416"
+],
+"View skill tree": [
+"scripts/ui/evolution_coach.gd:319"
+],
+"Training yard": [
+"scripts/ui/evolution_coach.gd:432"
+],
+"Coach": [
+"scripts/ui/evolution_coach.gd:83",
+"scripts/ui/evolution_coach.gd:432"
+],
+"%d of %d equipped": [
+"scripts/ui/evolution_coach.gd:434"
+],
+"Only equipped skills are active": [
+"scripts/ui/evolution_coach.gd:436"
+],
+"First slot after boss 1": [
+"scripts/ui/evolution_coach.gd:439"
+],
+"Second slot after boss 2": [
+"scripts/ui/evolution_coach.gd:439"
+],
+"Third slot after boss 4": [
+"scripts/ui/evolution_coach.gd:439"
+],
+"Rank I": [
+"scripts/ui/evolution_coach.gd:545"
+],
+"Rank II": [
+"scripts/ui/evolution_coach.gd:545",
+"scripts/ui/evolution_coach.gd:550"
+],
+"Pick it again to upgrade.": [
+"scripts/ui/evolution_coach.gd:552"
+],
+"Review reward": [
+"scripts/ui/evolution_coach.gd:565",
+"scripts/ui/evolution_coach.gd:567"
+],
+"Claim boss reward": [
+"scripts/ui/evolution_coach.gd:609"
+],
+"Win a boss fight for a chance to learn this skill.": [
+"scripts/ui/evolution_coach.gd:569"
+],
+"Changes future offers only. You can mix all four families.": [
+"scripts/ui/evolution_coach.gd:607"
+],
+"Preferred family": [
+"scripts/ui/evolution_coach.gd:583",
+"scripts/ui/evolution_coach.gd:606"
+],
+"Available now": [
+"scripts/ui/evolution_coach.gd:511"
+],
+"Maximum rank": [
+"scripts/ui/evolution_coach.gd:351",
+"scripts/ui/evolution_coach.gd:548"
+],
+"Block with a shield": [
+"scripts/ui/evolution_coach.gd:26"
+],
+"Actively block an enemy hit with a working shield.": [
+"scripts/ui/evolution_coach.gd:26"
+],
+"Once every 5 seconds": [
+"scripts/ui/evolution_coach.gd:26"
+],
+"Low vitality": [
+"scripts/ui/evolution_coach.gd:27"
+],
+"Stand near an ally below half vitality. In solo fights, drop below half vitality yourself.": [
+"scripts/ui/evolution_coach.gd:27"
+],
+"Hold your ground": [
+"scripts/ui/evolution_coach.gd:28"
+],
+"Stand still for a second with a working shield.": [
+"scripts/ui/evolution_coach.gd:28"
+],
+"Diagonal sprint": [
+"scripts/ui/evolution_coach.gd:29"
+],
+"Sprint diagonally with at least as much sideways input as forward input.": [
+"scripts/ui/evolution_coach.gd:29"
+],
+"Keep your distance": [
+"scripts/ui/evolution_coach.gd:30"
+],
+"Go one second without sprinting or having an active enemy within 4 m.": [
+"scripts/ui/evolution_coach.gd:30"
+],
+"Two hits in 3 seconds": [
+"scripts/ui/evolution_coach.gd:31"
+],
+"Land two direct hits on the same enemy within 3 seconds.": [
+"scripts/ui/evolution_coach.gd:31"
+],
+"Once every 7 seconds": [
+"scripts/ui/evolution_coach.gd:31"
+],
+"Below 40% vitality": [
+"scripts/ui/evolution_coach.gd:32"
+],
+"Drop below 40% vitality for the first time in a bout.": [
+"scripts/ui/evolution_coach.gd:32"
+],
+"Once per bout": [
+"scripts/ui/evolution_coach.gd:32"
+],
+"Defeat an enemy": [
+"scripts/ui/evolution_coach.gd:33"
+],
+"Defeat an active enemy yourself. Recovery lasts 4 seconds.": [
+"scripts/ui/evolution_coach.gd:33"
+],
+"Once every 10 seconds": [
+"scripts/ui/evolution_coach.gd:33"
+],
+"Below 35% vitality": [
+"scripts/ui/evolution_coach.gd:34"
+],
+"While standing with less than 35% vitality.": [
+"scripts/ui/evolution_coach.gd:34"
+],
+"Direct hits only · before impact limits": [
+"scripts/ui/evolution_coach.gd:34"
+],
+"Boss weak points": [
+"scripts/ui/evolution_coach.gd:35"
+],
+"Spot a visible weak point when a boss signals an attack.": [
+"scripts/ui/evolution_coach.gd:35"
+],
+"Maximum highlight time": [
+"scripts/ui/evolution_coach.gd:35"
+],
+"Close the distance": [
+"scripts/ui/evolution_coach.gd:36"
+],
+"Sprint toward a visible beast or boss from over 5 m away.": [
+"scripts/ui/evolution_coach.gd:36"
+],
+"Boss openings": [
+"scripts/ui/evolution_coach.gd:37"
+],
+"Hit a boss during an opening. Recover stamina when it closes.": [
+"scripts/ui/evolution_coach.gd:37"
+],
+"Once every 8 seconds": [
+"scripts/ui/evolution_coach.gd:37"
+],
+"Total load": [
+"scripts/ui/training_armour.gd:302"
+],
+"Pace": [
+"scripts/ui/training_armour.gd:303"
+],
+"Stamina cost": [
+"scripts/ui/training_armour.gd:304"
 ]
 }

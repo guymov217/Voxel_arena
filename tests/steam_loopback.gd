@@ -296,4 +296,18 @@ static func install(folder: String, steam_id: int, name_: String, udp_port: int)
 	Net.steam = null
 	Net.steam_ready = false
 	Net._init_steam()
+	Net.tree_exiting.connect(_uninstall.bind(fake), CONNECT_ONE_SHOT)
 	return fake
+
+## Engine singletons do not own their backing Object. Release the test
+## lobby and its peer callbacks while the network autoload is still live.
+static func _uninstall(fake: Object) -> void:
+	if Net.steam == fake:
+		Net.leave(true)
+		Net._close_dying()
+		Net.steam_peer_factory = Callable()
+		Net.steam = null
+		Net.steam_ready = false
+	if Engine.has_singleton("Steam") and Engine.get_singleton("Steam") == fake:
+		Engine.unregister_singleton("Steam")
+	fake.free()

@@ -1,59 +1,94 @@
 extends Node
-## Campaign reward and collection captures for checking the menu at UI scale.
-## Launch with --probe coach_shots and SHOT_DIR in an isolated user-data profile.
+## --probe coach_shots --keep-window with SHOT_DIR in an isolated save.
+## Capture actual selections in the live yard, including a full loadout.
 const Skills := preload("res://scripts/game/evolution_skills.gd")
-var out: String
-var menu
+const Menu := preload("res://scripts/ui/menu.gd")
+var out := OS.get_environment("SHOT_DIR")
+var menu: Menu
 
 func _ready() -> void:
-	out = OS.get_environment("SHOT_DIR")
 	if out.is_empty() or DisplayServer.get_name() == "headless":
 		get_tree().quit(2)
 		return
-	DirAccess.make_dir_recursive_absolute(out)
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	RenderingServer.render_loop_enabled = false
+	DirAccess.make_dir_recursive_absolute(out)
 	Save.reset()
-	menu = preload("res://scripts/ui/menu.gd").new()
+	seed(317)
+	Loc.apply("en")
+	Save.data.settings.quality = "low"
+	Save.data.settings.aa = "off"
+	Save.data.settings.physique = "human"
+	Save.data.evolution = true
+	Save.data.evolution_run = 17
+	Save.data.stage = 9
+	Save.data.arms = {"main": Data.preset("gladius"), "off": Data.preset("roundShield")}
+	menu = Menu.new()
 	menu.backdrop_off = true
 	add_child(menu)
 	await get_tree().process_frame
-	Save.data.evolution = true
-	Save.data.evolution_run = 17
-	var state := Skills.award({}, 17, 1, 8, "lion", "a".repeat(32))
-	state.pending[0].offer = ["pressure", "reset_stance", "precision"]
+	var state := Skills.award({}, 17, 1, 4, "cyclops", "a".repeat(32))
+	state.pending[0].offer = ["shield_breath", "momentum", "approach"]
+	state = Skills.choose(state, 17, state.pending[0].id, "shield_breath")
+	state = Skills.set_style(state, 17, "berserker")
+	state = Skills.award(state, 17, 1, 8, "lion", "a".repeat(32))
+	state.pending[0].offer = ["pressure", "precision", "reset_stance"]
 	Save.data.evo_skills = state
-	menu.show_screen("evo_skills")
+	menu.enter_yard()
+	for i in 500:
+		await get_tree().process_frame
+		if not menu.match_.hold and not menu.world_root.has_node("StartVeil"):
+			break
+	print("YARD ", menu.match_.mode, " shield=", Menu.EvolutionCoach._has_shield(menu))
+	menu._open_evo_coach()
 	await _capture("reward")
-	menu.panel.find_child("CoachPreference", true, false).pressed.emit()
-	await _capture("preference")
-	state.ranks = {"cover": 1, "pressure": 1, "brace": 2}
-	state.equipped = ["cover"]
-	state.pending[0].offer = ["pressure", "brace", "silver"]
-	Save.data.evo_skills = state
-	menu.show_screen("evo_skills")
-	await _capture("swap")
-	menu.panel.find_child("CoachCollection", true, false).pressed.emit()
-	await _capture("collection")
-	state.pending[0].offer = ["brace", "shield_breath", "read_signs"]
-	state.ranks.clear()
-	state.equipped.clear()
+	# Actual button input, not a second fixture for the learned state.
+	await _click("RewardConfirm")
+	print("After choice: ", Save.data.evo_skills.equipped)
+	await _capture("tree")
+	await _click("SkillAction")
+	print("In reserve: ", Save.data.evo_skills.equipped)
+	await _click("SkillAction")
+	await _click("Skill_reset_stance")
+	print("Locked button: ", menu.panel.find_child("Skill_reset_stance", true, false).button_pressed)
+	state = Skills.award(Save.data.evo_skills, 17, 1, 12, "elephant", "a".repeat(32))
+	state.pending[0].offer = ["resolve", "spacing", "read_signs"]
 	Save.data.evo_skills = state
 	get_tree().root.content_scale_size = Vector2i(1067, 600)
-	await get_tree().process_frame
 	menu.show_screen("evo_skills")
 	await _capture("compact")
+	menu._end_match()
 	get_tree().quit()
 
+func _click(id: String) -> void:
+	var b := menu.panel.find_child(id, true, false) as Button
+	if not b or not b.is_visible_in_tree():
+		push_error("Button is missing: " + id)
+		return
+	var where := b.get_global_rect().get_center()
+	print("Click ", id, " ", where, " ", b.text)
+	var motion := InputEventMouseMotion.new()
+	motion.position = where
+	motion.global_position = where
+	get_viewport().push_input(motion, true)
+	await get_tree().process_frame
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		event.position = where
+		event.global_position = where
+		get_viewport().push_input(event, true)
+		await get_tree().process_frame
+	for frame in 4:
+		await get_tree().process_frame
+
 func _capture(file: String) -> void:
-	RenderingServer.render_loop_enabled = false
-	for i in 24:
+	for i in 18:
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
-	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	RenderingServer.render_loop_enabled = false
 	var pic := get_viewport().get_texture().get_image()
 	print("Capture ", file, " ", pic.get_size(), " ", pic.save_png(out.path_join(file + ".png")))
-	for node in menu.panel.find_children("*", "Control", true, false):
-		if node.is_visible_in_tree() and (node.name.begins_with("Reward") or node.name == "CoachScroll" or node.has_meta("leave")):
-			print("  ", node.name, " ", node.get_global_rect())

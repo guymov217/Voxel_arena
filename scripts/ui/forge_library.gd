@@ -14,7 +14,6 @@ var buy: Button
 var added := []
 var hidden := []
 var old_heading := ""
-var trial_styles := {}
 
 func build(bench: Control) -> void:
 	f = bench
@@ -160,16 +159,6 @@ func enter() -> void:
 	for child in layout.bottom.get_children():
 		if child is Label or child == layout.amount or child.name == "ForgeSave" or (child == layout.submit and not f.workshop):
 			_hide(child)
-	# Only the explicit Load commits the selection. Keep Try secondary here.
-	if f.workshop:
-		for state in ["normal", "hover", "pressed"]:
-			var style: StyleBoxFlat = layout.submit.get_theme_stylebox(state)
-			trial_styles[state] = style
-			var quiet := style.duplicate() as StyleBoxFlat
-			quiet.bg_color = Color("382a1d8c") if state != "normal" else Color("00000000")
-			quiet.set_border_width_all(0)
-			quiet.shadow_size = 0
-			layout.submit.add_theme_stylebox_override(state, quiet)
 	var save := UIStyle.quiet(UIStyle.button("Save current design", _save))
 	save.name = "LibrarySave"
 	save.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -180,7 +169,8 @@ func enter() -> void:
 	_attach(layout.left, save)
 	var hint := UIStyle.label("Select a design to compare it before loading.", 18, UIStyle.MUTED)
 	hint.size.x = layout.left.size.x
-	_attach(layout.left, hint)
+	# Give the names and model previews a complete first row at large UI scales.
+	_attach(f.side_box, hint)
 	_action("LibraryRename", "Rename", _rename, 0)
 	var copy := _action("LibraryDuplicate", "Duplicate", duplicate_selected, 1)
 	copy.disabled = entries.size() >= f.GALLERY_MAX
@@ -206,9 +196,6 @@ func leave() -> void:
 	if not active:
 		return
 	active = false
-	for state in trial_styles:
-		f.layout.submit.add_theme_stylebox_override(state, trial_styles[state])
-	trial_styles.clear()
 	f.pin_button.pressed.disconnect(_marks)
 	f.layout.anvil.text = old_heading
 	for control in hidden:

@@ -157,14 +157,14 @@ func _stall() -> void:
 
 ## R, the key: up again by the gate; a second press at once does nothing (a wait of ten seconds).
 func _respawn() -> void:
-	var old = m().me.f if m() != null and m().me != null else null
+	var old_id := Kit.live_id(m().me.f) if m() != null and m().me != null else 0
 	_press_r()
-	var ok: bool = await k.until(func(): return m() != null and m().me != null and is_instance_valid(m().me.f) and m().me.f != old and m().me.f.alive, 15.0, "himself again")
+	var ok: bool = await k.until(func(): return m() != null and Kit.respawned(m().me, old_id), 15.0, "himself again")
 	k.check("respawn.seen", ok, "R brings him up again by the gate, built anew here from the host's word")
-	var mid = m().me.f if m() != null and m().me != null else null
+	var mid_id := Kit.live_id(m().me.f) if m() != null and m().me != null else 0
 	_press_r()
 	await k.pause(1.5)
-	k.check("respawn.wait", m() != null and m().me != null and m().me.f == mid, "R again at once changes nothing: he waits ten seconds")
+	k.check("respawn.wait", mid_id != 0 and m() != null and m().me != null and Kit.live_id(m().me.f) == mid_id, "R again at once changes nothing: he waits ten seconds")
 
 func _press_r() -> void:
 	var ev := InputEventAction.new()

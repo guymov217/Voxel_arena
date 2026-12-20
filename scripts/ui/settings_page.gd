@@ -2,7 +2,8 @@ extends MarginContainer
 ## One scrollable sheet with a fixed route, navigation, contextual help and
 ## action footer. Pickers reuse the real OptionButton items and callbacks.
 const Page = preload("res://scripts/ui/menu_page.gd")
-const EDGE := Color("84653f")
+const Art = preload("res://scripts/ui/settings_art.gd")
+const Standard = preload("res://scripts/ui/arena_standard.gd")
 const IVORY := Color("fff0d4")
 const LOOK := {
 	"Language": ["Language", "Use the system language or choose your own."],
@@ -35,159 +36,271 @@ const LOOK := {
 }
 
 var compact := false
-var column := VBoxContainer.new()
-var title: Label
-var crumb: Label
-var tabs := HBoxContainer.new()
+var surface := Control.new()
+var cloth := Standard.new()
+var banner_title := Label.new()
+var tab_scroll := ScrollContainer.new()
+var tabs := VBoxContainer.new()
+var title := Label.new()
 var body := HBoxContainer.new()
-var guide := VBoxContainer.new()
-var hint_title: Label
-var hint: Label
+var column := VBoxContainer.new()
 var foot := HBoxContainer.new()
 var rows: VBoxContainer
 var back: Callable
+var primary: Button
 var current: PanelContainer
 var options: Dictionary = {}
 var picker: Control
 var origin: OptionButton
 var message: Label
-
+var help_text: Label
+var _rule := ColorRect.new()
+var _heading_font := UIStyle.serif(1, 720)
+var _margin: int
 
 func setup(parent: VBoxContainer, section: String, name_: String, close: Callable) -> void:
 	back = close
 	var vp := parent.get_viewport_rect().size
 	compact = vp.x < 1270 or vp.y < 730
+	_margin = 12 if compact else 20
 	size_flags_vertical = SIZE_EXPAND_FILL
 	parent.add_child(self)
 	name = "SettingsPage"
-	# Shade the live arena behind the list and the reading area.
-	var shade := UIStyle.gradient(self, [Color("0c0907a6"), Color("0c090790"), Color("0c0907dd"), Color("0c0907f8")], [0.0, 0.4, 0.79, 1.0], true)
-	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var inset := MarginContainer.new()
-	add_child(inset)
-	inset.add_theme_constant_override("margin_left", roundi(vp.x * 0.052))
-	inset.add_theme_constant_override("margin_right", roundi(vp.x * 0.052))
-	inset.add_theme_constant_override("margin_top", roundi(vp.y * (0.036 if compact else 0.055)))
-	inset.add_theme_constant_override("margin_bottom", roundi(vp.y * 0.045))
-	inset.add_child(column)
-	column.add_theme_constant_override("separation", 6 if compact else 12)
-	var path := HBoxContainer.new()
-	path.add_theme_constant_override("separation", 11)
-	column.add_child(path)
-	crumb = UIStyle.label(Loc.t(section).to_upper(), 15 if compact else 20, UIStyle.GOLD)
-	crumb.autowrap_mode = TextServer.AUTOWRAP_OFF
-	crumb.add_theme_font_override("font", UIStyle.body("bold"))
-	crumb.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	path.add_child(crumb)
-	title = UIStyle.label(name_, 32 if compact else 50, UIStyle.GOLD_LIGHT)
-	title.add_theme_font_override("font", UIStyle.serif(1, 600))
-	column.add_child(title)
-	column.add_child(_line(146 if compact else 230))
-	column.add_child(tabs)
-	body.add_theme_constant_override("separation", roundi(vp.x * 0.043))
-	body.size_flags_vertical = SIZE_EXPAND_FILL
-	column.add_child(body)
-	var guide_scroll := ScrollContainer.new()
-	guide_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	guide_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
-	guide_scroll.size_flags_stretch_ratio = 0.68
-	guide_scroll.follow_focus = true
-	body.add_child(guide_scroll)
-	guide.size_flags_horizontal = SIZE_EXPAND_FILL
-	guide.size_flags_vertical = SIZE_EXPAND_FILL
-	guide.add_theme_constant_override("separation", 9 if compact else 13)
-	guide_scroll.add_child(guide)
-	guide.add_child(StationKit.spacer(true))
-	guide.add_child(_line(80 if compact else 108))
-	hint_title = UIStyle.label("", 24 if compact else 34, UIStyle.GOLD_LIGHT)
-	hint_title.add_theme_font_override("font", UIStyle.serif(0, 600))
-	guide.add_child(hint_title)
-	hint = UIStyle.label("", 17 if compact else 23, IVORY)
-	hint.add_theme_font_override("font", UIStyle.body("medium"))
-	guide.add_child(hint)
-	guide.add_child(StationKit.spacer(true))
-	guide.get_child(0).size_flags_stretch_ratio = 5.0
-	column.add_child(HSeparator.new())
-	foot.add_theme_constant_override("separation", 12)
-	column.add_child(foot)
-	# Messages from key capture stay in the controls sheet, not above it.
+	add_child(surface)
+	var stop := 0.83 if compact else 0.69
+	UIStyle.gradient(surface, [Color("0f0b09f2"), Color("0f0b09f2"), Color("0f0b0973")], [0.0, stop, 0.96])
+	UIStyle.gradient(surface, [Color("09060500"), Color("09060500"), Color("0906056e")], [0.0, 0.67, 1.0], true)
+	cloth.name = "SettingsStandard"
+	surface.add_child(cloth)
+	cloth.draw.connect(Art.wreath.bind(cloth))
+	_set_title(banner_title, section, UIStyle.serif(0, 840))
+	banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cloth.add_child(banner_title)
+	tab_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab_scroll.follow_focus = true
+	cloth.add_child(tab_scroll)
+	tabs.size_flags_horizontal = SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = SIZE_EXPAND_FILL
+	tabs.add_theme_constant_override("separation", 0)
+	tab_scroll.add_child(tabs)
+	_set_title(title, name_, _heading_font)
+	surface.add_child(title)
+	_rule.color = Color("c98a464f")
+	surface.add_child(_rule)
+	var gold := ColorRect.new()
+	gold.color = Color("d99f54")
+	gold.position = Vector2(0, -1)
+	gold.size = Vector2(68 if compact else 92, 3)
+	_rule.add_child(gold)
+	surface.add_child(column)
+	column.add_theme_constant_override("separation", 8)
+	# Keep rebind results inside the sheet, including errors and swaps.
 	for c in parent.get_children():
 		if c is Label:
 			message = c
 			c.reparent(column)
-			column.move_child(c, body.get_index())
 			c.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
+	body.size_flags_vertical = SIZE_EXPAND_FILL
+	column.add_child(body)
+	foot.add_theme_constant_override("separation", 8)
+	surface.add_child(foot)
+	surface.resized.connect(_arrange)
+	# Wrapped instructions can momentarily measure as a single narrow column
+	# while the sheet is attached. Restore the viewport height after reflow.
+	column.minimum_size_changed.connect(_arrange, CONNECT_DEFERRED)
+	foot.minimum_size_changed.connect(_arrange, CONNECT_DEFERRED)
+	_arrange()
+
+static func _set_title(label: Label, caption: String, font: Font) -> void:
+	label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+	label.text = Loc.t(caption)
+	label.clip_text = true
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", font)
+	label.add_theme_color_override("font_color", Color("ffe8b7"))
+	label.add_theme_color_override("font_shadow_color", Color("210c07b0"))
+	label.add_theme_constant_override("shadow_offset_y", 2)
+
+## Keep native dimensions for text scaling. Short windows scroll the settings
+## and categories independently while Back and the current action stay fixed.
+func _arrange() -> void:
+	var size_ := surface.size
+	if size_.x < 1 or size_.y < 1:
+		return
+	var narrow := size_.x < 1320
+	var left := roundf(size_.x * (0.032 if narrow else 0.045))
+	var width := roundf(clampf(size_.x * 0.19, 236, 356))
+	var top := roundf(minf(size_.y * 0.197, 195))
+	var bottom := roundf(size_.y - (60 if size_.y < 730 else 85))
+	cloth.position = Vector2(left, 0)
+	cloth.size = Vector2(width, roundf(minf(795, size_.y * (0.84 if size_.y < 730 else 0.75))))
+	cloth.queue_redraw()
+	Art.fit(banner_title, banner_title.text, width * 0.78, 36 if compact else 42)
+	banner_title.position = Vector2(0, roundf(cloth.size.y * 0.111))
+	banner_title.size = Vector2(width, roundf(cloth.size.y * 0.134))
+	tab_scroll.position = Vector2(roundf(width * 0.1), roundf(cloth.size.y * 0.296))
+	tab_scroll.size = Vector2(width - 2 * tab_scroll.position.x, roundf(cloth.size.y * 0.535))
+	var x := roundf(left + width + (26 if narrow else 64))
+	var w := roundf(minf(870, size_.x * (0.92 if narrow else 0.716) - x))
+	w = maxf(w, minf(625, size_.x - x - 24))
+	Art.fit(title, title.text, w - 2 * _margin, 38 if compact else 55)
+	title.position = Vector2(x + _margin, roundf(top * 0.23))
+	title.size = Vector2(w - 2 * _margin, roundf(top * 0.61))
+	_rule.position = Vector2(x + _margin, top - (12 if compact else 19))
+	_rule.size = Vector2(w - 2 * _margin, 1)
+	column.position = Vector2(x, top)
+	column.size = Vector2(w, bottom - top)
+	foot.position = Vector2(left + 12, bottom + (4 if compact else 0))
+	foot.size = Vector2(x + _margin - foot.position.x - 20, 44 if compact else 48)
+	if primary:
+		primary.position = Vector2(x + _margin, foot.position.y)
+		primary.size = Vector2(w - _margin, foot.size.y)
 
 func list(name_: String) -> VBoxContainer:
 	rows = Page.scroll(body, name_)
-	body.move_child(rows.get_parent(), 0)
-	rows.add_theme_constant_override("separation", 4)
+	rows.add_theme_constant_override("separation", 4 if compact else 8)
 	return rows
 
-func navigation(items: Array, active: String, action: Callable) -> HFlowContainer:
-	var nav := StationKit.shop_tabs(items, active, action, compact)
-	nav.size_flags_horizontal = SIZE_EXPAND_FILL
-	tabs.add_child(nav)
-	return nav
+func navigation(items: Array, active: String, action: Callable) -> VBoxContainer:
+	for item in items:
+		var key: String = item[0]
+		var b := UIStyle.quiet(UIStyle.button(Loc.t(item[1]), action.bind(key)))
+		b.set_meta("key", "tab:" + key)
+		b.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.toggle_mode = true
+		b.custom_minimum_size.y = 39 if compact else 55
+		b.size_flags_vertical = SIZE_EXPAND_FILL
+		StationKit.shrink(b, 20 if compact else 27, 4, 4)
+		for state in ["normal", "pressed", "hover", "hover_pressed"]:
+			var style := StationKit.plate(Color.TRANSPARENT, 0, 4, 0, Color("ebb35215") if state.begins_with("hover") else Color.TRANSPARENT)
+			style.content_margin_left = 32 if compact else 44
+			b.add_theme_stylebox_override(state, style)
+		b.add_theme_color_override("font_color", Art.IVORY)
+		b.add_theme_color_override("font_pressed_color", Color("ffe1a4"))
+		b.draw.connect(Art.tab_marker.bind(b))
+		b.resized.connect(_fit_tab.bind(b))
+		b.toggled.connect(func(_chosen): b.queue_redraw())
+		tabs.add_child(b)
+	_select_tab(active)
+	return tabs
+
+func _fit_tab(b: Button) -> void:
+	var width := b.size.x - b.get_theme_stylebox("normal").get_minimum_size().x - 4
+	if width > 0:
+		# Let multi-word captions wrap. Keep long names such as
+		# Barrierefreiheit together instead of stranding the last letter.
+		var minimum := (16 if compact else 18) if b.text.contains(" ") else 14
+		Art.fit(b, b.text, width, 20 if compact else 27, minimum)
+
+func _select_tab(id: String) -> void:
+	for b: Button in tabs.get_children():
+		var on: bool = b.get_meta("key") == "tab:" + id
+		b.set_pressed_no_signal(on)
+		b.add_theme_font_override("font", _heading_font if on else UIStyle.body("medium"))
+		_fit_tab(b)
+		b.queue_redraw()
+
+func _footer_button(caption: String, cb: Callable, key: String) -> Button:
+	var b := UIStyle.quiet(UIStyle.button(caption, cb))
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_override("font", UIStyle.body("medium"))
+	StationKit.shrink(b, 18 if compact else 23, 0, 4)
+	if key != "":
+		Art.key_caption(b, key, compact)
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			b.get_theme_stylebox(state).content_margin_left = 61 if key == "ESC" else 80
+	return b
 
 func footer(label_left: String, label_right: String, action: Callable, alternate := Callable()) -> Button:
-	var secondary := Page.link(label_left, alternate if alternate.is_valid() else back)
+	var secondary := _footer_button(label_left, alternate if alternate.is_valid() else back, "" if alternate.is_valid() else "ESC")
+	secondary.size_flags_horizontal = SIZE_EXPAND_FILL
 	foot.add_child(secondary)
-	foot.add_child(StationKit.spacer())
-	var primary := StationKit.button(label_right, action, true)
-	StationKit.shrink(primary, 16 if compact else 21, 20 if compact else 29, 9 if compact else 14)
-	primary.custom_minimum_size = Vector2(235, 44) if compact else Vector2(328, 63)
-	foot.add_child(primary)
+	primary = _footer_button(label_right, action, "ENTER")
+	surface.add_child(primary)
+	_arrange()
 	return primary
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree() or not event.is_action_pressed("ui_cancel"):
+	if not is_visible_in_tree() or not surface.visible:
 		return
-	get_viewport().set_input_as_handled()
-	if picker:
-		_close_picker()
-	elif back.is_valid():
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
 		back.call()
+	elif event.is_action_pressed("ui_accept") and primary and get_viewport().gui_get_focus_owner() == null:
+		get_viewport().set_input_as_handled()
+		primary.pressed.emit()
 
-func _line(width: int) -> ColorRect:
-	var bar := ColorRect.new()
-	bar.color = UIStyle.GOLD
-	bar.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	bar.custom_minimum_size = Vector2(width, 2)
-	return bar
+func explain(heading: String, text: String) -> void:
+	if not help_text:
+		help_text = UIStyle.label("", 16 if compact else 20, Art.IVORY)
+		if tabs.get_child_count() == 0:
+			tabs.add_child(help_text)
+		else:
+			column.add_child(help_text)
+	help_text.text = Loc.t(text)
+	help_text.tooltip_text = Loc.t(heading)
 
-func _style(selected: bool) -> StyleBoxFlat:
-	var sb := StationKit.plate(UIStyle.GOLD if selected else EDGE, 0, 0, 2,
-		Color("57361ee8") if selected else Color("1d150dc9"))
-	sb.border_width_left = 5 if selected else 0
-	sb.border_width_bottom = 1
-	sb.content_margin_left = 14 if compact else 23
-	sb.content_margin_right = 14 if compact else 22
-	sb.content_margin_top = 7 if compact else 11
-	sb.content_margin_bottom = sb.content_margin_top
-	return sb
+func feedback_panel(page: VBoxContainer) -> VBoxContainer:
+	var caption := Loc.t("HOW HARD THE BOUTS WERE")
+	var b := UIStyle.quiet(UIStyle.button(caption.left(1) + caption.substr(1).to_lower(), func(): pass))
+	b.name = "BoutFeedbackToggle"
+	b.toggle_mode = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.add_theme_font_override("font", UIStyle.body("medium"))
+	StationKit.shrink(b, 17 if compact else 22, 2 * _margin, 6)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		b.get_theme_stylebox(state).content_margin_right = 2 * _margin + 26
+	b.custom_minimum_size.y = 44 if compact else 52
+	b.draw.connect(Art.feedback_marker.bind(b, _margin))
+	page.add_child(b)
+	var details := VBoxContainer.new()
+	details.hide()
+	page.add_child(details)
+	b.toggled.connect(func(opened):
+		details.visible = opened
+		b.queue_redraw()
+		if opened:
+			page.get_parent().set_deferred("scroll_vertical", 999999))
+	return details
 
-func _highlight(frame: PanelContainer, heading: String, text: String) -> void:
+func choose(default_option: String) -> void:
+	if is_instance_valid(current):
+		for item in current.get_child(0).get_children():
+			if item is OptionButton:
+				open_picker(options.find_key(item))
+				return
+			if item is CheckBox:
+				item.button_pressed = not item.button_pressed
+				item.grab_focus()
+				return
+	open_picker(default_option)
+
+func _highlight(frame: PanelContainer) -> void:
 	if current == frame:
 		return
 	if is_instance_valid(current):
-		current.add_theme_stylebox_override("panel", _style(false))
-	frame.add_theme_stylebox_override("panel", _style(true))
+		current.queue_redraw()
 	current = frame
-	explain(heading, text)
-
-func explain(heading: String, text: String) -> void:
-	guide.get_parent().scroll_vertical = 0
-	hint_title.text = Loc.t(heading)
-	hint.text = Loc.t(text)
+	current.queue_redraw()
 
 func _row(heading: String, sub: String, detail: String, ctl: Control, native := false) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size.y = 61 if compact else 89
-	panel.add_theme_stylebox_override("panel", _style(false))
+	panel.custom_minimum_size.y = 55 if compact else 73
+	var style := StationKit.plate(Color.TRANSPARENT, 0, 4, 0, Color.TRANSPARENT)
+	style.content_margin_left = _margin * 2
+	style.content_margin_right = _margin * 2
+	panel.add_theme_stylebox_override("panel", style)
+	panel.draw.connect(func():
+		if current == panel:
+			Art.highlight(panel, _margin))
+	panel.tooltip_text = Loc.t(detail)
 	var line := HBoxContainer.new()
 	line.mouse_filter = MOUSE_FILTER_IGNORE
-	line.add_theme_constant_override("separation", 11 if compact else 20)
+	line.add_theme_constant_override("separation", 10 if compact else 18)
 	panel.add_child(line)
 	var words := VBoxContainer.new()
 	words.mouse_filter = MOUSE_FILTER_IGNORE
@@ -195,19 +308,19 @@ func _row(heading: String, sub: String, detail: String, ctl: Control, native := 
 	words.size_flags_vertical = SIZE_SHRINK_CENTER
 	words.size_flags_horizontal = SIZE_EXPAND_FILL
 	line.add_child(words)
-	var main := UIStyle.label(heading, 19 if compact else 26, IVORY)
+	var main := UIStyle.label(heading, 19 if compact else 27, IVORY)
 	main.mouse_filter = MOUSE_FILTER_IGNORE
 	main.add_theme_font_override("font", UIStyle.body("bold"))
 	if native:
 		main.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 	words.add_child(main)
 	if sub != "":
-		var small := UIStyle.label(sub, 15 if compact else 20, UIStyle.MUTED)
+		var small := UIStyle.label(sub, 15 if compact else 20, Color("d4c2a9"))
 		small.mouse_filter = MOUSE_FILTER_IGNORE
 		words.add_child(small)
 	ctl.size_flags_vertical = SIZE_SHRINK_CENTER
 	line.add_child(ctl)
-	var activate := _highlight.bind(panel, heading, detail if detail != "" else sub)
+	var activate := _highlight.bind(panel)
 	panel.mouse_entered.connect(activate)
 	ctl.focus_entered.connect(activate)
 	if not current:
@@ -243,14 +356,19 @@ func setting(key: String, ctl: Control, note := "") -> PanelContainer:
 		options[key] = pick
 		# Leave enough room for the arrow and a translated value. A longer
 		# choice can take a second line without widening the scrolling list.
-		pick.custom_minimum_size.x = clampf(get_viewport_rect().size.x * 0.22, 220.0, 340.0)
+		pick.custom_minimum_size.x = 224 if compact else 240
 		pick.fit_to_longest_item = false
 		pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pick.tooltip_text = pick.get_item_text(pick.selected) if pick.selected >= 0 else ""
 		pick.item_selected.connect(func(i): pick.tooltip_text = pick.get_item_text(i))
 		pick.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		UIStyle.quiet(pick)
-		pick.add_theme_font_size_override("font_size", 17 if compact else 22)
+		StationKit.shrink(pick, 17 if compact else 24, 4, 6)
+		pick.add_theme_font_override("font", UIStyle.body("medium"))
+		for state in ["normal", "hover"]:
+			var style := pick.get_theme_stylebox(state) as StyleBoxFlat
+			style.border_width_bottom = 1
+			style.border_color = Color("d5ab7854")
 		pick.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
 		var show_choices := open_picker.bind(key)
 		_touch(frame, ctl, show_choices)
@@ -262,15 +380,17 @@ func setting(key: String, ctl: Control, note := "") -> PanelContainer:
 	elif ctl is CheckBox:
 		var toggle := ctl as CheckBox
 		toggle.text = ""
-		toggle.tooltip_text = key
-		toggle.custom_minimum_size = Vector2(37, 37)
+		toggle.tooltip_text = Loc.t(key)
+		toggle.add_theme_icon_override("checked", Art.switch_texture(true))
+		toggle.add_theme_icon_override("unchecked", Art.switch_texture(false))
+		toggle.custom_minimum_size = Vector2(60, 38)
 		toggle.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		var status := _value("")
 		line.add_child(status)
 		line.move_child(status, toggle.get_index())
 		var sync := func(on: bool):
 			status.text = Loc.t("On" if on else "Off")
-			status.modulate = Color.WHITE if on else UIStyle.MUTED
+			status.add_theme_color_override("font_color", Color("f7c87e") if on else Color("b9a88f"))
 		sync.call(toggle.button_pressed)
 		toggle.toggled.connect(sync)
 		_touch(frame, ctl, func(): toggle.button_pressed = not toggle.button_pressed)
@@ -299,9 +419,10 @@ func open_picker(key: String) -> void:
 	picker = VBoxContainer.new()
 	picker.name = "ChoiceList"
 	add_child(picker)
-	column.get_parent().hide()
+	surface.hide()
 	var view: Control = get_script().new()
-	view.setup(picker, Loc.t("Settings") + "   /   " + Loc.t(title.text), spec[0], _close_picker)
+	view.setup(picker, title.text, spec[0], _close_picker)
+	view.explain(spec[0], origin.accessibility_description)
 	var entries: VBoxContainer = view.list("ChoiceScroll")
 	var active := origin.selected
 	var selected: Button
@@ -342,7 +463,7 @@ func _close_picker() -> void:
 	remove_child(picker)
 	picker.queue_free()
 	picker = null
-	column.get_parent().show()
+	surface.show()
 	origin.grab_focus()
 	origin = null
 
@@ -366,21 +487,17 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 	var cur: Dictionary = Data.controls.get("defaults", {}).duplicate()
 	cur.merge(menu.bindings(), true)
 	var anchors := {}
-	var nav := navigation(KEY_GROUPS, "Move", func(id: String):
+	navigation(KEY_GROUPS, "Move", func(id: String):
+		_select_tab(id)
 		if anchors.has(id):
 			var target: Control = anchors[id]
 			target.grab_focus()
 			rows.get_parent().scroll_vertical = int(target.get_parent().get_parent().position.y))
-	var active := nav.get_child(0).get_theme_stylebox("normal") as StyleBoxFlat
-	var idle := nav.get_child(1).get_theme_stylebox("normal") as StyleBoxFlat
-	var select := func(id: String):
-		for tab: Button in nav.get_children():
-			var on: bool = tab.get_meta("key") == "tab:" + id
-			tab.add_theme_stylebox_override("normal", active if on else idle)
-			tab.add_theme_font_override("font", UIStyle.body("bold" if on else "medium"))
-			tab.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT if on else UIStyle.MUTED)
 	list("KeyScroll")
 	var help := "Select a key, then press its replacement. Esc cancels. An occupied key swaps places with the old one."
+	var instructions := UIStyle.label(help, 15 if compact else 18, UIStyle.MUTED)
+	column.add_child(instructions)
+	column.move_child(instructions, body.get_index())
 	var resume: Control
 	for a in Data.controls.get("actions", []):
 		var id: String = a.id
@@ -399,8 +516,13 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 		StationKit.shrink(b, 16 if compact else 20, 10, 7 if compact else 11)
 		var panel := _row(String(a.label), "", help, b)
 		_touch(panel, b, action)
-		b.focus_entered.connect(select.bind(group))
+		b.focus_entered.connect(_select_tab.bind(group))
 		rows.add_child(panel)
+		# Rebinding labels may use taller fallback glyphs than the Latin
+		# typeface. Measure with the actual theme once the key is in the tree.
+		var px := b.get_theme_font_size("font_size")
+		var glyphs := b.get_theme_font("font").get_string_size(b.tr(b.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		b.custom_minimum_size.y = glyphs.y + b.get_theme_stylebox("normal").get_minimum_size().y
 		if not anchors.has(group):
 			anchors[group] = b
 		if menu.binding_focus == id or pending:
@@ -409,7 +531,7 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 	for pair in PAD_GUIDE:
 		var text := _value(pair[1])
 		text.focus_mode = FOCUS_ALL
-		text.focus_entered.connect(select.bind("Pad"))
+		text.focus_entered.connect(_select_tab.bind("Pad"))
 		rows.add_child(_row(pair[0], "", "Hold a trigger and move the right stick to control that hand.", text))
 		if not anchors.has("Pad"):
 			anchors["Pad"] = text

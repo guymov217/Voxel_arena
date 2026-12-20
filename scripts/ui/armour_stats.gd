@@ -60,9 +60,12 @@ static func armour_kg(ids: Array, wear: Dictionary = {}) -> float:
 		kg += Armory.kg(id) * Armory.condition(id, wear)
 	return kg
 
+## Fraction stopped at a hit on one intact plate, with no penetration.
+static func blocked(id: String) -> float:
+	return 1.0 - Fighter.armour_pass("blunt", Armory.protection(id), 0.0)
+
 static func protection(id: String) -> String:
-	var blocked := 1.0 - Fighter.armour_pass("blunt", Armory.protection(id), 0.0)
-	return Loc.t("One plate · −%.1f%% blunt impact") % (100.0 * blocked)
+	return Loc.t("One plate · −%.1f%% blunt impact") % (100.0 * blocked(id))
 
 static func details(id: String, wear: Dictionary = {}) -> String:
 	var material := String(Data.armor.get(id, {}).get("mat", "iron")).capitalize()

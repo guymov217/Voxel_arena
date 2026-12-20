@@ -24,6 +24,11 @@ func _find(menu: Menu, key: String) -> Control:
 			return c
 	return null
 
+func _check_footer(page: Control) -> void:
+	var body: Rect2 = page.column.get_global_rect()
+	t.check(page.get_viewport_rect().grow(1).encloses(body), "content stays on screen")
+	t.check(not page.primary.get_global_rect().intersects(body), "action stays clear of content")
+
 func test_settings_and_their_nested_lists_fit_and_keep_the_original_model() -> void:
 	var previous := Loc.code()
 	var saved := StationKit.keys_on
@@ -43,6 +48,10 @@ func test_settings_and_their_nested_lists_fit_and_keep_the_original_model() -> v
 			var screen := menu.panel.get_viewport_rect().grow(1.0)
 			t.check(screen.encloses(menu.panel.get_global_rect()), "%s settings fit %s" % [tab[0], size])
 			var sheet := menu.settings_sheet
+			_check_footer(sheet)
+			if size.x == 1600 or tab[0] == "access":
+				for tab_button: Button in sheet.tabs.get_children():
+					_check_caption(tab_button)
 			for key in sheet.options:
 				var pick: OptionButton = sheet.options[key]
 				var original := pick.selected
@@ -53,6 +62,7 @@ func test_settings_and_their_nested_lists_fit_and_keep_the_original_model() -> v
 				if not t.check(is_instance_valid(sheet.picker), key + " opens its own list"):
 					pick.get_popup().hide()
 					continue
+				_check_footer(sheet.picker.find_child("SettingsPage", true, false))
 				t.check(not pick.get_popup().visible, key + " has only one visible list")
 				var choices := sheet.picker.find_children("*", "Button", true, false).filter(func(b): return b.has_meta("choice"))
 				t.eq(choices.size(), pick.item_count, key + " keeps all options")
@@ -63,8 +73,12 @@ func test_settings_and_their_nested_lists_fit_and_keep_the_original_model() -> v
 				await _tap(vp, KEY_ESCAPE)
 				t.check(sheet.picker == null and pick.has_focus(), key + " returns to original control")
 				t.eq(pick.selected, original, key + " cancel keeps value")
+		menu.show_screen("credits")
+		await _settle()
+		_check_footer(menu.panel.find_child("SettingsPage", true, false))
 		menu.show_screen("controls")
 		await _settle()
+		_check_footer(menu.panel.find_child("SettingsPage", true, false))
 		t.check(menu.panel.get_viewport_rect().grow(1).encloses(menu.panel.get_global_rect()), "binding sheet fits")
 		for action in Data.controls.actions:
 			t.check(_find(menu, "binding:" + action.id) != null, "can rebind " + action.id)
@@ -113,6 +127,23 @@ func test_compact_translated_settings_and_appearance_tabs() -> void:
 			await _settle()
 			_check_caption(portrait.buttons.back())
 		vp.size = Vector2i(1066, 600)
+	for size in [Vector2i(1270, 730), Vector2i(1600, 900), Vector2i(2048, 1080)]:
+		vp.size = size
+		for lang in ["zh_CN", "ko", "zh_TW"]:
+			Loc.apply(lang)
+			menu.show_screen("controls")
+			await _settle()
+			var jump := _find(menu, "binding:jump") as Button
+			var px := jump.get_theme_font_size("font_size")
+			var glyphs := jump.get_theme_font("font").get_string_size(jump.tr(jump.text), HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+			t.check(glyphs.y + jump.get_theme_stylebox("normal").get_minimum_size().y <= jump.size.y, "translated jump key fits %s %s" % [lang, size])
+	vp.size = Vector2i(1270, 730)
+	menu.options_tab = "access"
+	for lang in ["de", "es", "es_419", "pt_BR", "ja", "tr", "th"]:
+		Loc.apply(lang)
+		menu.show_screen("options")
+		await _settle()
+		_check_caption(menu.settings_sheet.tabs.get_children().back())
 	Loc.apply(previous)
 	vp.queue_free()
 	await _settle()
@@ -145,4 +176,80 @@ func test_apply_and_swap_by_keyboard() -> void:
 	t.eq(menu.bindings().get("back"), "KeyW", "conflicting key swapped")
 	StationKit.keys_on = keys
 	menu.queue_free()
+	await _settle()
+
+func test_options_over_match_preserve_cancel_layers_and_follow_resize() -> void:
+	var saved := StationKit.keys_on
+	var old_mouse := Input.mouse_mode
+	var vp := SubViewport.new()
+	vp.disable_3d = true
+	vp.size = Vector2i(1600, 900)
+	add_child(vp)
+	var menu := Menu.new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	var fight := Match.new()
+	vp.add_child(fight)
+	menu.match_ = fight
+	menu._open_over_match("options")
+	await _settle()
+	var sheet := menu.settings_sheet
+	t.eq(sheet.tabs.get_child_count(), Menu.OPTION_TABS.size(), "one tab per settings group")
+	t.check(sheet.tabs.get_child(0).button_pressed, "current tab is marked")
+	for size in [Vector2i(1600, 900), Vector2i(1000, 562), Vector2i(1280, 720)]:
+		vp.size = size
+		await _settle()
+		var screen := sheet.get_viewport_rect().grow(1)
+		t.check(screen.encloses(sheet.cloth.get_global_rect()), "banner fits %s" % size)
+		t.check(screen.encloses(sheet.primary.get_global_rect()), "action fits %s" % size)
+		t.check(screen.encloses(sheet.foot.get_global_rect()), "back fits %s" % size)
+		t.check(not sheet.foot.get_global_rect().intersects(sheet.primary.get_global_rect()), "actions apart")
+		t.check(not sheet.column.get_global_rect().intersects(sheet.primary.get_global_rect()), "action below list")
+		t.check(not sheet.cloth.get_global_rect().intersects(sheet.column.get_global_rect()), "list clear of banner")
+	# The chooser follows the highlighted row, including after resizing.
+	sheet.options.Gore.grab_focus()
+	sheet.primary.pressed.emit()
+	await _settle()
+	t.check(sheet.origin == sheet.options.Gore and not sheet.surface.visible, "opens selected control")
+	await _tap(vp, KEY_ESCAPE)
+	t.check(menu.visible and menu.over_match and sheet.surface.visible, "first cancel dismisses picker")
+	t.eq(fight.process_mode, Node.PROCESS_MODE_DISABLED, "solo fight remains paused")
+	await _tap(vp, KEY_ESCAPE)
+	t.check(not menu.visible and not menu.over_match, "second cancel resumes")
+	t.eq(fight.process_mode, Node.PROCESS_MODE_INHERIT, "solo fight runs again")
+	menu.match_ = null
+	vp.queue_free()
+	Input.mouse_mode = old_mouse
+	StationKit.keys_on = saved
+	await _settle()
+
+func test_bout_history_expands_and_can_be_reached_by_keyboard() -> void:
+	var saved := StationKit.keys_on
+	var before: Array = Save.get_value("bout_feedback", [])
+	Save.set_value("bout_feedback", BoutFeedback.rate([], 1, 2, BoutFeedback.EASY, true, 65.0, 1))
+	var vp := SubViewport.new()
+	vp.disable_3d = true
+	vp.size = Vector2i(1066, 600)
+	add_child(vp)
+	var menu := Menu.new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	menu.show_screen("options")
+	await _settle()
+	var b := menu.find_child("BoutFeedbackToggle", true, false) as Button
+	var table := menu.find_child("FeedbackTable", true, false) as TextEdit
+	t.check(not table.is_visible_in_tree(), "history starts folded")
+	b.grab_focus()
+	await _tap(vp, KEY_ENTER)
+	t.check(table.is_visible_in_tree(), "history opened")
+	var copy := menu.find_child("FeedbackCopy", true, false) as Button
+	copy.grab_focus()
+	await _settle()
+	t.check(menu.settings_sheet.body.get_global_rect().grow(1).encloses(copy.get_global_rect()), "history controls visible")
+	b.grab_focus()
+	await _tap(vp, KEY_ENTER)
+	t.check(not table.is_visible_in_tree(), "history folded again")
+	StationKit.keys_on = saved
+	Save.set_value("bout_feedback", before)
+	vp.queue_free()
 	await _settle()

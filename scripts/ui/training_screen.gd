@@ -2,6 +2,8 @@ extends Control
 ## The postcards and the accessible arena list in Options share one selection.
 ## A change updates only this page, never the player's other training choices.
 
+const Standard := preload("res://scripts/ui/arena_standard.gd")
+const Duel := preload("res://scripts/ui/training_duel.gd")
 const Page := preload("res://scripts/ui/menu_page.gd")
 const Stats := preload("res://scripts/ui/armour_stats.gd")
 const TIPS := {
@@ -15,13 +17,16 @@ const TIPS := {
 	"dragon_lair": "The rocks at the sides offer shelter.",
 }
 const IVORY := Color("#fff1d5")
-const GOLD := Color("#e7bf83")
+const GOLD := Color("#f2bd70")
 
 var menu
 var training: Dictionary
 var arenas := ArenaMap.training_choices()
 var stage := Control.new()
-var front := MarginContainer.new()
+var front := Control.new()
+var rules := Label.new()
+var duel: Duel
+var shade: TextureRect
 var image := TextureRect.new()
 var index: Label
 var title := Label.new()
@@ -47,31 +52,20 @@ func build(host) -> void:
 	size_flags_vertical = SIZE_EXPAND_FILL
 	add_child(stage)
 	resized.connect(_arrange)
-	_arrange()
 	_fill(stage, image)
-	image.anchor_bottom = 0.86
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	UIStyle.gradient(stage, [Color("#100e0bcc"), Color("#100e0b00")], [0.0, 0.23], true)
-	UIStyle.gradient(stage, [Color("#0b0908f8"), Color("#120e0baf"), Color("#120e0b00")], [0.0, 0.3, 0.66])
-	UIStyle.gradient(stage, [Color("#110b0800"), Color("#110b0873"), Color("#100d0af2"), Color("#090908")], [0.37, 0.60, 0.81, 0.98], true)
-	_fill(stage, front)
-	for edge in ["left", "right"]:
-		front.add_theme_constant_override("margin_" + edge, 77)
-	front.add_theme_constant_override("margin_top", 55)
-	front.add_theme_constant_override("margin_bottom", 43)
-	var column := _column(front, 0)
-	_header(column)
-	var before := StationKit.spacer(true)
-	before.size_flags_stretch_ratio = 0.82
-	column.add_child(before)
-	_hero(column)
-	menu._practice_controls(column, false)
-	UIStyle.push_down(column)
-	_cards(column)
-	_toolbar(column)
-	front.minimum_size_changed.connect(_arrange)
-	_fill(stage, overlay)
+	if not menu.backdrop_off and DisplayServer.get_name() != "headless":
+		duel = Duel.new()
+		stage.add_child(duel)
+		duel.size = Vector2(duel.view.size)
+		visibility_changed.connect(_release_preview)
+	shade = UIStyle.gradient(stage, [Color("#13090100"), Color("#13090137"), Color("#110905e5"), Color("#0d0805f8")], [0.58, 0.69, 0.82, 1.0], true)
+	stage.add_child(front)
+	front.mouse_filter = MOUSE_FILTER_IGNORE
+	front.size = Vector2(1600, 900)
+	add_child(overlay)
+	_arrange()
 	overlay.hide()
 	overlay.color = Color(0.025, 0.018, 0.01, 0.74)
 	overlay.mouse_filter = MOUSE_FILTER_STOP
@@ -79,10 +73,20 @@ func build(host) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_close())
 	_settings()
+	_toolbar()
 	_gear()
+	_rail()
+	_refresh()
 	_select(arena_pick.selected)
 	if StationKit.keys_on:
 		_focus_if_open.call_deferred(cards[arena_pick.selected])
+
+# Starting a bout hides the menu but can keep its panel alive. Retire the
+# preview then, including a half-built foe, so it cannot follow into play.
+func _release_preview() -> void:
+	if duel and not is_visible_in_tree():
+		duel.queue_free()
+		duel = null
 
 # A nested page can reopen the drawer before the arena rail has settled.
 # Never steal its keyboard focus for a covered control.
@@ -95,10 +99,20 @@ func _focus_if_open(button: Control) -> void:
 func _arrange() -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var needed := front.get_combined_minimum_size().max(Vector2(1490, 800))
-	var factor := minf(1.0, minf(size.x / needed.x, size.y / needed.y))
+	var factor := minf(size.x / 1600.0, size.y / 900.0)
 	stage.size = size / factor
 	stage.scale = Vector2.ONE * factor
+	# Keep the original drawer scale on large displays. Rescaling the
+	# scroll view above 1:1 shifts keyboard focus past the last bag entry.
+	overlay.scale = Vector2.ONE * minf(factor, 1.0)
+	overlay.size = size / overlay.scale
+	front.position.x = roundf((stage.size.x - 1600) * 0.5)
+	# Keep the bottom rail readable on a 4:3 or 5:4 canvas, too.
+	if shade:
+		var k := 900.0 / stage.size.y
+		shade.texture.gradient.offsets = PackedFloat32Array([0.58 * k, 0.69 * k, 0.82 * k, k])
+	if duel:
+		duel.position.x = front.position.x + 520
 
 static func _fill(parent: Control, child: Control) -> void:
 	parent.add_child(child)
@@ -116,11 +130,6 @@ static func _row(parent: Control, gap: int) -> HBoxContainer:
 	row.add_theme_constant_override("separation", gap)
 	parent.add_child(row)
 	return row
-
-static func _gap(parent: Control, height: int) -> void:
-	var gap := Control.new()
-	gap.custom_minimum_size.y = height
-	parent.add_child(gap)
 
 static func _text(label: Label, words: String, font: Font, px: int, color := IVORY) -> Label:
 	label.text = words
@@ -144,56 +153,185 @@ static func _link(words: String, callback: Callable) -> Button:
 	b.size_flags_vertical = SIZE_SHRINK_CENTER
 	return b
 
-func _header(column: Control) -> void:
-	var row := _row(column, 15)
-	row.add_child(_text(Label.new(), "Training", UIStyle.serif(2, 600), 27))
-	row.add_child(StationKit.spacer())
-	row.add_child(_link("Tutorial", menu._tutorial))
-	row.add_child(VSeparator.new())
-	var esc := _text(Label.new(), "ESC", UIStyle.body("bold"), 18, GOLD)
-	esc.add_theme_stylebox_override("normal", StationKit.plate(Color("#b39568a8"), 1, 4, 3, Color("#18120e8a")))
-	esc.custom_minimum_size.x = 50
-	esc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	esc.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(esc)
-	row.add_child(_link("Back", _back))
+# The buttons stay native (including the popup lists and keyboard focus).
+# Gold thread and the small chevrons are drawn on the standard itself.
+static func _fit(font: Font, words: String, px: int, width: float, smallest := 14) -> int:
+	while px > smallest and font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
+	return px
 
-func _hero(column: Control) -> void:
-	var row := _row(column, 13)
-	var line := ColorRect.new()
-	line.color = Color("#aa8a58")
-	line.custom_minimum_size = Vector2(31, 2)
-	line.size_flags_vertical = SIZE_SHRINK_CENTER
-	row.add_child(line)
-	index = _small("Training ground")
-	row.add_child(index)
+func _place(control: Control, box: Rect2, parent := front) -> void:
+	parent.add_child(control)
+	control.position = box.position
+	control.size = box.size
+	if control is Label:
+		control.add_theme_color_override("font_shadow_color", Color("#190904d9"))
+		control.add_theme_constant_override("shadow_offset_y", 2)
+
+func _button(b: Button, box: Rect2, font: Font, px: int, color := IVORY, inset := 0) -> void:
+	var empty := StyleBoxEmpty.new()
+	empty.content_margin_left = inset
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		b.add_theme_stylebox_override(state, empty)
+	b.add_theme_stylebox_override("focus", StationKit.plate(Color("#ffdf9e"), 2, 0, 1, Color("#ffc57314")))
+	b.add_theme_color_override("font_color", color)
+	b.add_theme_color_override("font_focus_color", Color("#ffde91"))
+	b.add_theme_color_override("font_hover_color", Color("#ffde91"))
+	b.add_theme_color_override("font_pressed_color", GOLD)
+	b.add_theme_color_override("font_outline_color", Color("#230902bb"))
+	b.add_theme_constant_override("outline_size", 1)
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", _fit(font, Loc.t(b.text), px, box.size.x - inset - 4))
+	b.clip_text = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(b, box)
+
+func _banner() -> void:
+	var cloth := Standard.new()
+	_place(cloth, Rect2(36, 0, 480, 818))
+	cloth.draw.connect(func():
+		var face := UIStyle.serif(1, 850)
+		var words := Loc.t("Training").to_upper()
+		var px := _fit(face, words, 49, 384)
+		for i in range(5, -1, -1):
+			var ink := Color("ffe4ab") if i == 0 else (Color("562210") if i > 3 else Color("a05927"))
+			cloth.draw_string(face, Vector2(48 + floorf(i * 0.3), 137 + i), words, HORIZONTAL_ALIGNMENT_CENTER, 384, px, ink)
+		for y in [170, 391, 601]:
+			cloth.draw_rect(Rect2(60, y, 360, 1), Color("dd995874"))
+		Standard.laurel(cloth, Vector2i(238, 65)))
+
+func _step(pick: OptionButton, direction: int) -> void:
+	var next := wrapi(pick.selected + direction, 0, pick.item_count)
+	pick.select(next)
+	pick.item_selected.emit(next)
+
+static func _chevron(b: Button, point: Vector2, direction: int) -> void:
+	b.draw.connect(func():
+		for i in 4:
+			for side in [-1, 1]:
+				var offset := Vector2(-direction * i * 3, side * i * 3) - Vector2(2, 2)
+				b.draw_rect(Rect2(point + offset, Vector2(4, 4)), IVORY if b.is_hovered() or b.has_focus() else GOLD))
+
+func _arrow(pick: OptionButton, direction: int, x: int, y: int) -> void:
+	var b := UIStyle.button("", _step.bind(pick, direction))
+	b.name = ("Previous_" if direction < 0 else "Next_") + String(pick.name).trim_prefix("Pick_")
+	b.accessibility_name = Loc.t("Previous" if direction < 0 else "Next") + " · " + pick.accessibility_name
+	_button(b, Rect2(x, y, 40, 48), UIStyle.body(), 18)
+	_chevron(b, Vector2(20 + direction * 5, 24), direction)
+
+func _selector(label: String, key: String, keys: Array, names: Array, y: int) -> void:
+	var caption := _small(label)
+	caption.add_theme_font_size_override("font_size", _fit(caption.get_theme_font("font"), caption.text, 18, 352))
+	_place(caption, Rect2(102, y, 355, 27))
+	var pick := _pick(front, label, key, keys, names)
+	pick.add_theme_icon_override("arrow", ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8)))
+	pick.add_theme_constant_override("h_separation", 0)
+	var font := UIStyle.body("bold")
+	_button(pick, Rect2(97, y + 23, 285, 48), font, 33, IVORY, 5)
+	var update := func(i: int):
+		pick.add_theme_font_size_override("font_size", _fit(font, pick.get_item_text(i), 33, 270, 18))
+		if key == "enemy":
+			_refresh()
+	update.call(pick.selected)
+	pick.item_selected.connect(update)
+	_arrow(pick, -1, 388, y + 23)
+	_arrow(pick, 1, 428, y + 23)
+
+func _entry(button: Button, label: String, line: Label, y: int) -> void:
+	button.name = "Training" + label
+	button.accessibility_name = Loc.t(label)
+	_button(button, Rect2(96, y, 369, 82), UIStyle.body("bold"), 30)
+	_chevron(button, Vector2(353, 24), 1)
+	var caption := _text(Label.new(), Loc.t(label), UIStyle.body("bold"), 30)
+	caption.add_theme_font_size_override("font_size", _fit(UIStyle.body("bold"), caption.text, 30, 245))
+	_place(caption, Rect2(6, 2, 247, 43), button)
+	_text(line, "", UIStyle.body("medium"), 20, Color("f2dcb8"))
+	line.clip_text = true
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(line, Rect2(6, 42, 356, 30), button)
+	button.mouse_entered.connect(func(): caption.modulate = Color("ffdc98"))
+	button.mouse_exited.connect(func(): caption.modulate = Color.WHITE)
+
+func _toolbar() -> void:
+	_banner()
+	var foes: Array = Data.campaign.enemies.keys().map(func(k): return "foe:" + k)
+	var beast_name := func(k: String) -> String: return String(Data.beasts[k].name).trim_prefix("The ") if Loc.code() == "en" else Loc.t(String(Data.beasts[k].name))
+	var beasts: Array = Data.beasts.keys()
+	beasts.sort_custom(func(a, b): return beast_name.call(a) < beast_name.call(b))
+	var who: Array = (["none", "gladiator"] + foes + beasts).filter(func(k): return Edition.foe_open(k))
+	if not who.has(training.get("enemy")):
+		training.enemy = "gladiator"
+	_selector("Opponent", "enemy", who, who.map(func(k): return "Nobody" if k == "none" else ("Gladiator" if k == "gladiator" else (Data.campaign.enemies[k.trim_prefix("foe:")].get("label", k) if k.begins_with("foe:") else beast_name.call(k)))), 199)
+	var levels := [0.25, 0.5, 0.75, 1.0]
+	var was := float(training.get("difficulty", 0.5))
+	var near_l: float = levels[0]
+	for lv in levels:
+		if absf(float(lv) - was) < absf(near_l - was):
+			near_l = lv
+	training.difficulty = near_l
+	_selector("Difficulty", "difficulty", levels, ["Easy", "Medium", "Hard", "Extreme"], 296)
+	equipment.pressed.connect(_show_gear)
+	_entry(equipment, "Equipment", summary, 410)
+	summary_models.name = "TrainingHands"
+	summary_models.mouse_filter = MOUSE_FILTER_IGNORE
+	summary_models.add_theme_constant_override("separation", 0)
+	_place(summary_models, Rect2(251, 4, 78, 39), equipment)
+	options = UIStyle.button("", _show_settings)
+	_entry(options, "Options", rules, 499)
+	var start := UIStyle.button("Start training", menu._start_training)
+	_button(start, Rect2(83, 619, 390, 58), UIStyle.serif(1, 735), 31, Color("ffdd92"), 41)
+	start.draw.connect(func():
+		for i in 4:
+			start.draw_rect(Rect2(8 + 4 * i, 18 + 3 * i, 4, 22 - i * 6), Color("ffdd92")))
+	_button(UIStyle.button("Tutorial", menu._tutorial), Rect2(96, 677, 355, 43), UIStyle.body("medium"), 23, Color("f2dcb8"), 6)
+	var esc := _text(Label.new(), "ESC", UIStyle.body("bold"), 17, GOLD)
+	esc.add_theme_stylebox_override("normal", StationKit.plate(Color("#b39568a8"), 1, 4, 0, Color("#18120e8a")))
+	esc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(esc, Rect2(95, 829, 49, 34))
+	_button(UIStyle.button("Back", _back), Rect2(150, 821, 300, 50), UIStyle.body("medium"), 23, IVORY, 8)
+	var practice := _column(front, 0)
+	practice.position = Vector2(568, 22)
+	practice.size = Vector2(980, 1)
+	menu._practice_controls(practice, false)
+	if practice.get_child_count():
+		var notice := practice.get_child(0) as Label
+		if notice:
+			notice.add_theme_stylebox_override("normal", StationKit.plate(Color.TRANSPARENT, 0, 8, 2, Color("#100b08db")))
+			notice.add_theme_color_override("font_color", IVORY)
+			notice.add_theme_font_size_override("font_size", 20)
+
+func _rail() -> void:
 	title.name = "ArenaTitle"
 	hint.name = "ArenaHint"
-	column.add_child(_text(title, "", UIStyle.serif(1, 700), 69))
-	column.add_child(_text(hint, "", UIStyle.body("medium"), 28))
-	for line_label in [title, hint]:
-		line_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
-		line_label.add_theme_constant_override("shadow_offset_y", 3)
-	_gap(column, 10)
-
-func _cards(column: Control) -> void:
-	column.add_child(_small("Choose an arena"))
-	_gap(column, 17)
-	var strip := _row(column, 12)
+	_place(_text(title, "", UIStyle.serif(1, 735), 38), Rect2(570, 677, 354, 60))
+	_place(_text(hint, "", UIStyle.body("medium"), 22, Color("f2dcb8")), Rect2(935, 679, 453, 60))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_constant_override("line_spacing", -3)
+	index = _text(Label.new(), "", UIStyle.body("bold"), 21, GOLD)
+	index.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(index, Rect2(1441, 684, 78, 50))
+	_arrow(arena_pick, -1, 1399, 685)
+	_arrow(arena_pick, 1, 1520, 685)
+	var strip := _row(front, 6)
+	strip.position = Vector2(566, 748)
+	strip.size = Vector2(984, 124)
 	var group := ButtonGroup.new()
 	for id: String in arenas:
 		var card := Button.new()
 		card.name = "Arena_" + id
 		card.accessibility_name = Loc.t(ArenaMap.name_of(id))
 		card.tooltip_text = Loc.t(TIPS[id])
-		card.custom_minimum_size.y = 145
+		card.custom_minimum_size.y = 124
 		card.size_flags_horizontal = SIZE_EXPAND_FILL
 		card.toggle_mode = true
 		card.button_group = group
 		var plain := StationKit.plate(Color("#756248"), 1, 0, 0, Color("#15110f"))
 		var selected := StationKit.plate(Color("#ffce74"), 2, 0, 0, Color("#3c2b18"))
 		card.add_theme_stylebox_override("normal", plain)
-		card.add_theme_stylebox_override("hover", StationKit.plate(GOLD, 1, 0, 0, Color("#261e15")))
+		var hover := StationKit.plate(GOLD, 1, 0, 0, Color("#261e15"))
+		for border in [plain, selected, hover]:
+			border.expand_margin_bottom = -49
+		card.add_theme_stylebox_override("hover", hover)
 		card.add_theme_stylebox_override("pressed", selected)
 		card.add_theme_stylebox_override("hover_pressed", selected)
 		var ring := StationKit.plate(IVORY, 2, 0, 0, Color.TRANSPARENT)
@@ -205,13 +343,13 @@ func _cards(column: Control) -> void:
 		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		# Leave the focus and selection borders inside the tile.
-		photo.offset_left = 2
-		photo.offset_right = -2
-		photo.offset_top = 2
-		photo.offset_bottom = -49
+		photo.offset_left = 4
+		photo.offset_right = -4
+		photo.offset_top = 4
+		photo.offset_bottom = -53
 		var folder := "courts" if id in ["twilight_forest", "frozen_lake", "dragon_lair"] else "training"
 		photo.texture = Arena.load_texture("res://art/%s/%s.jpg" % [folder, id])
-		var caption := _text(Label.new(), card.accessibility_name.trim_prefix("The "), UIStyle.body("medium"), 21)
+		var caption := _text(Label.new(), card.accessibility_name.trim_prefix("The "), UIStyle.body("medium"), 18)
 		caption.name = "Caption"
 		_fill(card, caption)
 		caption.anchor_top = 1
@@ -219,8 +357,7 @@ func _cards(column: Control) -> void:
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		caption.add_theme_constant_override("line_spacing", -3)
-		if caption.get_theme_font("font").get_string_size(caption.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x > 150:
-			caption.add_theme_font_size_override("font_size", 17)
+		caption.add_theme_font_size_override("font_size", _fit(UIStyle.body("bold"), caption.text, 18, 115, 15))
 		card.pressed.connect(_choose.bind(cards.size()))
 		card.mouse_entered.connect(func(): photo.modulate.a = 1.0)
 		card.mouse_exited.connect(func(): photo.modulate.a = 1.0 if card.button_pressed else 0.82)
@@ -235,9 +372,13 @@ func _select(i: int) -> void:
 	if not menu.backdrop_off:
 		ArenaMap.prefetch(id)
 	arena_pick.tooltip_text = Loc.t(ArenaMap.name_of(id)) + "\n" + Loc.t(TIPS[id])
-	index.text = Loc.t("Training ground").to_upper() + " %02d / %02d" % [i + 1, arenas.size()]
+	index.text = "%02d / %02d" % [i + 1, arenas.size()]
 	title.text = Loc.t(ArenaMap.name_of(id))
+	title.add_theme_font_size_override("font_size", _fit(UIStyle.serif(1, 735), title.text, 38, 354))
 	hint.text = Loc.t(TIPS[id])
+	hint.add_theme_font_size_override("font_size", _fit(UIStyle.body("medium"), hint.text, 22, 811, 16))
+	if duel:
+		duel.light(id)
 	image.texture = cards[i].get_node("Thumbnail").texture
 	for card in cards:
 		var active := card == cards[i]
@@ -246,20 +387,14 @@ func _select(i: int) -> void:
 		card.get_node("Caption").add_theme_font_override("font", UIStyle.body("bold" if active else "medium"))
 		card.get_node("Caption").add_theme_color_override("font_color", Color("#ffe3ac") if active else IVORY)
 
-func _pick(parent: Control, label: String, key: String, keys: Array, names: Array, width := 0) -> OptionButton:
-	var row := _row(parent, 12)
-	row.size_flags_vertical = SIZE_SHRINK_CENTER
-	var text := _text(Label.new(), label, UIStyle.body("medium"), 23, Color("#cdbfa8"))
-	row.add_child(text)
-	if width == 0:
-		text.custom_minimum_size.x = 135
+func _pick(parent: Control, label: String, key: String, keys: Array, names: Array) -> OptionButton:
 	var pick := OptionButton.new()
 	pick.name = "Pick_" + key
 	pick.accessibility_name = Loc.t(label)
 	pick.fit_to_longest_item = false
 	pick.clip_text = true
 	pick.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	pick.custom_minimum_size = Vector2(width, 48)
+	pick.custom_minimum_size.y = 48
 	pick.size_flags_horizontal = SIZE_EXPAND_FILL
 	pick.add_theme_font_size_override("font_size", 22)
 	for state in ["normal", "hover", "pressed", "hover_pressed"]:
@@ -290,67 +425,26 @@ func _pick(parent: Control, label: String, key: String, keys: Array, names: Arra
 	pick.item_selected.connect(func(i):
 		training[key] = keys[i]
 		pick.tooltip_text = pick.get_item_text(i))
-	row.add_child(pick)
+	if parent != front:
+		var row := _row(parent, 12)
+		row.size_flags_vertical = SIZE_SHRINK_CENTER
+		var text := _text(Label.new(), label, UIStyle.body("medium"), 23, Color("#cdbfa8"))
+		row.add_child(text)
+		text.custom_minimum_size.x = 135
+		row.add_child(pick)
 	return pick
 
-func _toolbar(column: Control) -> void:
-	_gap(column, 26)
-	column.add_child(HSeparator.new())
-	_gap(column, 21)
-	var row := _row(column, 24)
-	var foes: Array = Data.campaign.enemies.keys().map(func(k): return "foe:" + k)
-	var beast_name := func(k: String) -> String: return String(Data.beasts[k].name).trim_prefix("The ") if Loc.code() == "en" else Loc.t(String(Data.beasts[k].name))
-	var beasts: Array = Data.beasts.keys()
-	beasts.sort_custom(func(a, b): return beast_name.call(a) < beast_name.call(b))
-	var who: Array = (["none", "gladiator"] + foes + beasts).filter(func(k): return Edition.foe_open(k))
-	if not who.has(training.get("enemy")):
-		training.enemy = "gladiator"
-	_pick(row, "Opponent", "enemy", who, who.map(func(k): return "Nobody" if k == "none" else ("Gladiator" if k == "gladiator" else (Data.campaign.enemies[k.trim_prefix("foe:")].get("label", k) if k.begins_with("foe:") else beast_name.call(k)))), 174)
-	var levels := [0.25, 0.5, 0.75, 1.0]
-	var was := float(training.get("difficulty", 0.5))
-	var near_l: float = levels[0]
-	for lv in levels:
-		if absf(float(lv) - was) < absf(near_l - was):
-			near_l = lv
-	training.difficulty = near_l
-	_pick(row, "Difficulty", "difficulty", levels, ["Easy", "Medium", "Hard", "Extreme"], 165)
-	equipment.name = "TrainingEquipment"
-	equipment.accessibility_name = Loc.t("Equipment")
-	equipment.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	equipment.custom_minimum_size = Vector2(280, 62)
-	equipment.size_flags_horizontal = SIZE_EXPAND_FILL
-	equipment.size_flags_stretch_ratio = 4.0
-	equipment.size_flags_vertical = SIZE_SHRINK_CENTER
-	equipment.add_theme_stylebox_override("normal", StationKit.plate(GOLD, 1, 12, 2, Color("#251d13")))
-	equipment.pressed.connect(_show_gear)
-	row.add_child(equipment)
-	var content := HBoxContainer.new()
-	_fill(equipment, content)
-	content.offset_left = 12
-	content.offset_right = -8
-	content.add_theme_constant_override("separation", 4)
-	summary_models.name = "TrainingHands"
-	summary_models.mouse_filter = MOUSE_FILTER_IGNORE
-	summary_models.add_theme_constant_override("separation", 0)
-	content.add_child(summary_models)
-	var lines := VBoxContainer.new()
-	lines.size_flags_horizontal = SIZE_EXPAND_FILL
-	lines.mouse_filter = MOUSE_FILTER_IGNORE
-	content.add_child(lines)
-	lines.alignment = BoxContainer.ALIGNMENT_CENTER
-	lines.add_theme_constant_override("separation", 0)
-	lines.add_child(_text(Label.new(), "Equipment", UIStyle.body("bold"), 23, IVORY))
-	summary.clip_text = true
-	summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	lines.add_child(_text(summary, "", UIStyle.body("medium"), 17, GOLD))
-	options = _link("Options", _show_settings)
-	options.name = "TrainingOptions"
-	row.add_child(options)
-	row.add_child(StationKit.spacer())
-	var start := UIStyle.button("Start training", menu._start_training, true)
-	start.custom_minimum_size = Vector2(305, 65)
-	start.add_theme_font_size_override("font_size", 22)
-	row.add_child(start)
+func _refresh() -> void:
+	if not options:
+		return
+	var numbers := ["One opponent", "Two opponents", "Three opponents"]
+	var behaviour: OptionButton = settings_page.find_child("Pick_behaviour", true, false)
+	rules.text = Loc.t("Nobody") if training.enemy == "none" else Loc.t(numbers[training.count - 1]) + " · " + behaviour.get_item_text(behaviour.selected)
+	rules.add_theme_font_size_override("font_size", _fit(UIStyle.body("medium"), rules.text, 20, 351, 16))
+	options.tooltip_text = rules.text
+	options.accessibility_description = rules.text
+	if duel:
+		duel.show_pair(menu)
 
 func _panel(key: String, words: String, width: int) -> PanelContainer:
 	var frame := StationKit.card(GOLD, 1, 30, 4, Color("#130f0afa"))
@@ -465,7 +559,7 @@ func _gear() -> void:
 
 func _summary() -> void:
 	var lo: Dictionary = menu._training_loadout()
-	Page.hand_pair(summary_models, [lo.main, lo.off], 43)
+	Page.hand_pair(summary_models, [lo.main, lo.off], 38)
 	var names := PackedStringArray()
 	for key in ["main", "off"]:
 		var item = lo[key]
@@ -475,7 +569,10 @@ func _summary() -> void:
 			names.append(Loc.t(Data.preset(item).get("name", item)))
 		elif key == "main":
 			names.append(Loc.t("Bare hands"))
+	if lo.armor.size() > 0:
+		names.append(Loc.t("1 armour piece") if lo.armor.size() == 1 else Loc.t("%d armour pieces") % lo.armor.size())
 	summary.text = " · ".join(names)
+	summary.add_theme_font_size_override("font_size", _fit(UIStyle.body("medium"), summary.text, 20, 351, 16))
 	equipment.tooltip_text = summary.text + "\n" + Loc.t("Armour") + " · " + Loc.t("Your bag")
 	equipment.accessibility_description = equipment.tooltip_text
 
@@ -501,6 +598,7 @@ func _open(page: PanelContainer, opener: Button, first: String) -> void:
 func _close() -> void:
 	if gear_page.visible:
 		_summary()
+	_refresh()
 	settings_page.hide()
 	gear_page.hide()
 	overlay.hide()

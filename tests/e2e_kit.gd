@@ -78,6 +78,17 @@ func wait_line(who: String, kind: String, phase: String, secs: float) -> bool:
 			return false
 	return true
 
+## Capture the ID in a polling lambda. Godot checks captured Nodes before the
+## lambda runs, so even a validity check inside it is too late after a respawn.
+static func live_id(value: Variant) -> int:
+	return value.get_instance_id() if is_instance_valid(value) else 0
+
+static func respawned(entity, old_id: int) -> bool:
+	if old_id == 0 or entity == null:
+		return false
+	var current := live_id(entity.f)
+	return current != 0 and current != old_id and entity.f.alive
+
 ## Frames until `cond` holds (or `secs` pass).
 func until(cond: Callable, secs: float, what: String) -> bool:
 	var t0 := Time.get_ticks_msec()

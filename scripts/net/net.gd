@@ -1014,7 +1014,22 @@ func _turn_away(id: int, why := "") -> void:
 	get_tree().create_timer(0.3).timeout.connect(func():
 		# (Unless he has gone already, as a guest told to go does.)
 		if mp != null and multiplayer.multiplayer_peer == mp and multiplayer.get_peers().has(id):
-			mp.disconnect_peer(id))
+			if mp is ENetMultiplayerPeer:
+				_drop_route(id)
+			else:
+				mp.disconnect_peer(id))
+
+## Stop broadcasts before the transport loses its channels. Disconnecting
+## just the ENet peer leaves the old ID in the scene's list of RPC targets.
+func _drop_route(id: int) -> void:
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(id):
+		if multiplayer is SceneMultiplayer:
+			(multiplayer as SceneMultiplayer).disconnect_peer(id)
+		else:
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+	# A scene-initiated disconnect need not send peer_disconnected.
+	# Cleanup is idempotent if the backend later reports the disconnect.
+	_on_peer_disconnected(id)
 
 ## Who a peer is, for the room's turned-away list: his address (ENet) or his Steam id.
 func _peer_key(id: int) -> String:
@@ -1067,13 +1082,11 @@ func _retire_old_line(token: String, new_id: int) -> Dictionary:
 			var old: Dictionary = peers[oid]
 			var seat := {"name": String(old.get("name", "Guest")), "seq": int(old.get("seq", 0))}
 			peers.erase(oid)
-			guest_pings.erase(oid)
-			inputs.erase(oid)
-			_chat_last.erase(oid)
+			# The seat is transferring. Do not reserve it or announce a
+			# roster change until the new connection takes its place.
+			_drop_route(int(oid))
 			peer_seat_lost.emit(int(oid), int(seat.seq))
 			peer_left.emit(int(oid))
-			if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(int(oid)):
-				multiplayer.multiplayer_peer.disconnect_peer(int(oid), true)
 			return seat
 	return {}
 

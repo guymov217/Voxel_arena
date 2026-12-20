@@ -127,3 +127,90 @@ func test_equipment_previews_and_hotkeys_follow_the_actual_loadout() -> void:
 	t.eq(menu.training_opts().loadout_override, gear, "reopening equipment preserves both hands")
 	menu.queue_free()
 	await get_tree().process_frame
+
+func test_standard_arrows_native_lists_and_summaries_stay_in_sync() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	Save.set_value("training", {"arena": ArenaMap.COLOSSEUM, "enemy": "gladiator",
+		"difficulty": 0.5, "my_main": "gladius", "my_off": "none", "armor": ["helmet"]})
+	menu.show_screen("training")
+	await get_tree().process_frame
+	var page = menu.panel.find_child("TrainingScreen", true, false)
+	t.check(page.duel == null, "no preview physics or render target when backdrops are disabled")
+	var foes: OptionButton = page.find_child("Pick_enemy", true, false)
+	var difficulty: OptionButton = page.find_child("Pick_difficulty", true, false)
+	page.find_child("Previous_enemy", true, false).pressed.emit()
+	t.eq(menu.training.enemy, "none", "the previous enemy is nobody")
+	t.eq(page.rules.text, Loc.t("Nobody"), "no group shown against nobody")
+	page.find_child("Next_enemy", true, false).pressed.emit()
+	t.eq(foes.get_item_text(foes.selected), Loc.t("Gladiator"), "native opponent list follows the arrows")
+	page.find_child("Next_difficulty", true, false).pressed.emit()
+	t.eq(difficulty.selected, 2, "native level list follows the arrows")
+	t.eq(menu.training_opts().training.difficulty, 0.75, "level reaches the bout")
+	page.find_child("Previous_arena", true, false).pressed.emit()
+	t.eq(page.arena_pick.selected, page.cards.size() - 1, "the rail wraps onto the last arena")
+	t.check(page.cards.back().button_pressed, "selection ring follows previous arena")
+	page.find_child("Next_arena", true, false).pressed.emit()
+	t.eq(page.arena_pick.selected, 0, "the next arena wraps onto the first")
+	t.eq(menu.training_opts().training.arena, ArenaMap.COLOSSEUM, "rail selection reaches the bout")
+	t.check(page.summary.text.contains(Loc.t("1 armour piece")), "the summary includes worn armour")
+	page.options.pressed.emit()
+	for key in ["count", "behaviour"]:
+		var list: OptionButton = page.find_child("Pick_" + key, true, false)
+		list.select(1)
+		list.item_selected.emit(1)
+	page.find_child("Close_options", true, false).pressed.emit()
+	t.eq(page.rules.text, Loc.t("Two opponents") + " · " + Loc.t("Defends only"), "count and behaviour stay visible")
+	menu.queue_free()
+	await get_tree().process_frame
+
+func test_duel_keeps_a_held_weapon_with_its_owner_and_retires_both() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	menu.training.merge({"enemy": "gladiator", "my_main": "gladius", "my_off": "roundShield"}, true)
+	# Deliberately exercise the isolated physics stage even without a display.
+	var duel := preload("res://scripts/ui/training_duel.gd").new()
+	add_child(duel)
+	duel.show_pair(menu)
+	for step in 600:
+		await get_tree().physics_frame
+		if duel.actors.all(func(f): return f and f.is_visible_in_tree()):
+			break
+	var hero := duel.actors[0]
+	var partner := duel.actors[1]
+	if t.check(hero and partner and hero.is_visible_in_tree() and partner.is_visible_in_tree(), "both fighters have a finished pose"):
+		var axe: Weapon = partner.weapons.R
+		t.check(axe and axe.get_parent() == partner.get_parent(), "weapon is held and removed with the fighter")
+		t.check(not duel.is_physics_processing(), "the assembly stops simulating after settling")
+		t.eq(hero.weapons.R.design.name, Data.preset("gladius").name, "preview uses the selected weapon")
+		t.eq(hero.weapons.L.design.name, Data.preset("roundShield").name, "preview carries the selected shield")
+		if axe:
+			var grip := axe.global_transform * axe.grip_main
+			t.check(grip.distance_to(partner.hand_world("R")) < 0.12, "weapon remains at his hand")
+		menu.training.enemy = "none"
+		duel.show_pair(menu)
+		await get_tree().process_frame
+		t.check(not is_instance_valid(partner) and not is_instance_valid(axe), "nobody leaves no loose weapons")
+		t.eq(duel.actors[0], hero, "removing a partner does not rebuild the player")
+		menu.training.my_main = "zweihander"
+		menu.training.my_off = "none"
+		duel.show_pair(menu)
+		for step in 600:
+			await get_tree().physics_frame
+			if duel.actors[0] and duel.actors[0].is_visible_in_tree():
+				break
+		hero = duel.actors[0]
+		if t.check(hero and hero.is_visible_in_tree() and hero.two_handed, "the preview uses both hands for a greatsword"):
+			var blade: Weapon = hero.weapons.R
+			var bounds := blade.local_box()
+			var frame := Rect2(Vector2.ZERO, Vector2(duel.view.size))
+			for i in 8:
+				var point := blade.global_transform * bounds.get_endpoint(i)
+				t.check(frame.has_point(duel.camera.unproject_position(point)), "the full blade stays in the solo preview")
+	duel.queue_free()
+	menu.queue_free()
+	await get_tree().process_frame

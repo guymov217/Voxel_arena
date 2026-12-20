@@ -1,18 +1,13 @@
 class_name GateScreen
 extends Control
-## The arena gate (user: the choice of the next fight attractive, interactive, dynamic and easy to
-## use; a real background behind every foe): a card for each fight on offer by it (GateChoice).
-## On a card: its kind on a ribbon; the foes themselves as the bout will bring them (Match.bout_foes:
-## the same men, the same arms), standing in the evening Colosseum or against a view captured in
-## their Evolution court. The card lists their names, equipment and prize. The card the pointer
-## is on (or ← → pick) comes forward, lit:
-## its foes stir (they stand as they stand in a fight; the others hold still), the view comes
-## nearer, follows the pointer and turns with a drag. Its button, a double click, Enter or E goes
-## through the gate; Esc, or the button in the corner, goes back to the yard. Each view is behind
-## the gate's bars until its foes stand in it; then they are seen through the bars, and the gate
-## is drawn up. In a room each of the
-## party picks a card, the names of those for it are on each card, and the host's own pick (its button, a double click,
-## Enter) leads them through to the one most of them picked (GateChoice.majority; his own when it is a tie).
+## The arena gate. Each offer has a live view of its actual opponents. A click
+## or arrow keys select the court and reward shown on the map and the
+## standard. Drag a portrait to rotate the group. Double-click, Fight, E or
+## Enter commits the selection. Esc returns to the yard.
+##
+## In co-op each member votes for a fight. When the host commits, the party
+## follows the majority (GateChoice.majority, host breaks ties). Everyone
+## can see the voters below each portrait and who is still choosing.
 
 signal chosen(i: int)   # through the gate: alone to card i; the host's pick i leads the party
 signal voted(i: int)    # in a room: card i is my pick
@@ -20,7 +15,8 @@ signal closed
 
 const VIEW := Vector2i(376, 300)
 const VIEW_ALONE := Vector2i(600, 330)   # a lone card's (a boss's day): the one fight, seen bigger
-const MOST_SHOWN := 6    # foes stood in a card's view, in two rows past three (more: a "+N" on the picture; all are named under it)
+const INDIVIDUALS := 3    # above this, show one fighter per type
+const MOST_SHOWN := 4     # The Legion has four unique types, including its reinforcements
 const SETTLE := 1.6      # seconds a foe has to take his stance before he is held still
 const STAND := 0.5       # seconds a card's foes stand in their places before its gate is drawn up
 const BUILD_US := 10000  # the share of a frame (us) the foes are built in while the cards are up
@@ -39,20 +35,22 @@ var offers: Array = []
 var stage := 1
 var players := 1
 var lap := 1
-var at := 0                # the card come forward (pointed at, or picked with the keys)
+var at := 0                # the selected card (click, or pick with the keys)
 var mine := -1             # in a room: my pick (-1: none yet)
+var shared_boss := false
+var run_mode := ""
 var party := false         # in a room: a pick is a vote, the host leads them through
 var host := true
 var previews := true       # the arena and the foes in the cards' views (the tests leave them out)
 var lead_block := ""       # the host: why the party cannot be led through now (too many in the room)
 var extras: Array = []     # [[text, Callable]]: where else the gate leads (the host: a mode for the room)
 var refresh: Callable      # called twice a second while open (the host: the party's picks)
-var sheet: VBoxContainer
+const Journey := preload("res://scripts/ui/gate_journey.gd")
+var sheet: Journey
 var cards: Array = []      # a Dictionary a card (see _card)
 var world: SubViewport     # the cards' arena and their foes: a world of its own
 var arena: Arena
 var fade: ColorRect
-var glows: Array = []      # the torchlight in the corners
 var ring_requested := false
 var ring_switch: CheckBox
 var done := false
@@ -75,6 +73,12 @@ static func open(parent: Node, offers_: Array, stage_: int, players_: int, o := 
 	g.players = clampi(players_, 1, Net.CAMPAIGN_PLAYERS)
 	g.party = bool(o.get("party", false))
 	g.host = bool(o.get("host", true))
+	g.run_mode = CampaignRun.mode(g.party)
+	if g.party and not g.host:
+		# The guest's personal save can be a different campaign.
+		g.run_mode = Net.room_plan.get("md", g.run_mode)
+	g.shared_boss = g.offers.size() > 1 and g.offers.all(func(card):
+		return card.get("kind") == "boss" and card.get("bout") == g.offers[0].get("bout"))
 	g.lap = maxi(1, int(o.get("lap", 1)))
 	g.previews = bool(o.get("previews", true))
 	g.lead_block = String(o.get("lead_block", ""))
@@ -85,19 +89,6 @@ static func open(parent: Node, offers_: Array, stage_: int, players_: int, o := 
 	parent.add_child(g)
 	g._build()
 	return g
-
-## What a card says of its fight: the kind's ribbon, its line, its word in Latin.
-static func kind_of(o: Dictionary) -> Dictionary:
-	match String(o.get("kind", "ladder")):
-		"crowd":
-			return {"title": "For the crowd", "latin": "PRO POPVLO", "line": "One more of them, and the crowd pays double for it."}
-		"boss":
-			return {"title": "A boss's day", "latin": "", "line": "No choosing today: the boss waits for you."}
-		"other":
-			if GateChoice.beasts(int(o.get("bout", 1))):
-				return {"title": "A beast hunt", "latin": "VENATIO", "line": "Another bout of this stretch of the ladder, against beasts."}
-			return {"title": "Men with blades", "latin": "MVNVS", "line": "Another bout of this stretch of the ladder, against men."}
-	return {"title": "The ladder's bout", "latin": "", "line": "The fight the ladder has set you."}
 
 ## A fight's foes as the gate names them (YardPlay.fight_text's F lines).
 static func foe_lines(text: String) -> Array:
@@ -119,7 +110,7 @@ static func arms_line(specs: Array) -> String:
 			var n := String(d.get("name", "")) if d is Dictionary else ""
 			if n != "" and not names.has(Loc.t(n)):
 				names.append(Loc.t(n))
-	return " · ".join(names.slice(0, 4))
+	return " · ".join(names)
 
 ## What sets a fight apart, a word each (the chips over a card's view).
 static func tags_of(o: Dictionary, specs: Array) -> Array:
@@ -142,125 +133,24 @@ func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	theme = UIStyle.theme()
-	# Behind it all: the dark under the stands, torchlight in its corners, embers on the draught.
-	# (The yard is not drawn while the gate's cards are up: their views are drawn instead.)
-	var bg := TextureRect.new()
-	bg.texture = _backdrop()
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	var bg := ColorRect.new()
+	bg.color = Color("1e130c")
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
-	for side: float in [0.0, 1.0]:
-		var glow := TextureRect.new()
-		glow.texture = _torch_glow()
-		glow.stretch_mode = TextureRect.STRETCH_SCALE
-		glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		glow.anchor_left = side * 0.62
-		glow.anchor_right = 0.38 + side * 0.62
-		glow.anchor_top = 0.3
-		glow.anchor_bottom = 1.3
-		add_child(glow)
-		glows.append(glow)
 	if previews:
-		var embers := CPUParticles2D.new()
-		embers.amount = 46
-		embers.lifetime = 7.0
-		embers.preprocess = 7.0
-		embers.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-		embers.emission_rect_extents = Vector2(900, 12)
-		embers.direction = Vector2(0.15, -1)
-		embers.spread = 18.0
-		embers.gravity = Vector2(0, -6)
-		embers.initial_velocity_min = 40.0
-		embers.initial_velocity_max = 120.0
-		embers.scale_amount_min = 1.5
-		embers.scale_amount_max = 3.5
-		embers.color = Color(1.0, 0.56, 0.2, 0.75)
-		var ramp := Gradient.new()
-		ramp.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
-		ramp.colors = PackedColorArray([Color(1, 1, 1, 0.0), Color(1, 1, 1, 0.9), Color(1, 0.6, 0.4, 0.0)])
-		embers.color_ramp = ramp
-		embers.position = Vector2(800, 930)
-		add_child(embers)
 		_was_3d_off = get_viewport().disable_3d
 		get_viewport().disable_3d = true
 		_build_world()
-	# Keep the original portrait render targets. Resize the composed page
-	# as one unit so that a tall roster never displaces the action row.
-	# A standalone gate may only be used to stage portraits. Create the
-	# layout here so every sheet is owned by a gate and freed with it.
-	var col := VBoxContainer.new()
-	sheet = col
-	col.name = "GateSheet"
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 10)
-	add_child(col)
-	col.minimum_size_changed.connect(_fit_sheet)
+	sheet = Journey.new()
+	add_child(sheet)
+	sheet.configure(self)
 	resized.connect(_fit_sheet)
-	var boss_day := offers.size() == 1 and String((offers[0] as Dictionary).get("kind", "")) == "boss"
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
-	col.add_child(head)
-	var title := StationKit.heading(Match.Pace.chapter(stage) if not offers.is_empty() and offers[0].get("evolution") == true else Loc.t("The arena gate"), 35)
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	head.add_child(title)
-	var back := UIStyle.quiet(UIStyle.button(Loc.t("◀  Back to the yard  (Esc)").trim_prefix("◀").strip_edges(), close))
-	back.name = "GateBack"
-	back.focus_mode = Control.FOCUS_NONE
-	back.add_theme_font_override("font", UIStyle.body("medium"))
-	head.add_child(back)
-	col.add_child(HSeparator.new())
-	var sub_text := Loc.t("Bout %s of the ladder · choose your fight")
-	if boss_day:
-		sub_text = Loc.t("Bout %s of the ladder · a boss's day: no choosing")
-	elif party:
-		sub_text = Loc.t("Bout %s of the ladder · each of you picks a fight, and the host leads you to the one most of you picked")
-	var sub := UIStyle.label(sub_text % str(stage), 17, UIStyle.MUTED)
-	sub.name = "GateRoute"
-	sub.custom_minimum_size.x = 720
-	if _dragon_choice():
-		sub.text += "   ·   " + Loc.t("Same opponent, same prize. Choose your ground.")
-	col.add_child(sub)
-	if party:
-		# Who in the party is for which fight, and who has not chosen yet (user: everyone should see what each player voted for).
-		votes_row = UIStyle.label("", 13, UIStyle.MUTED)
-		votes_row.name = "GateVotes"
-		votes_row.autowrap_mode = TextServer.AUTOWRAP_OFF
-		votes_row.visible = false
-		col.add_child(votes_row)
-	col.add_child(_gap(10))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 26)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(row)
 	for i in offers.size():
-		cards.append(_card(row, i, offers[i]))
+		cards.append(_card(i, offers[i]))
+	if not cards.is_empty():
+		sheet.navigation(cards.front().panel, cards.back().panel)
 	_prefetch_selection()
-	# Below the cards: where else the gate leads, what the keys do.
-	var foot := HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_theme_constant_override("separation", 14)
-	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for x in extras:
-		if x is Array and (x as Array).size() == 2 and x[1] is Callable:
-			var b := UIStyle.button(String(x[0]), x[1])
-			b.focus_mode = Control.FOCUS_NONE
-			foot.add_child(b)
-	if foot.get_child_count() > 0:
-		col.add_child(_gap(8))
-		col.add_child(foot)
-	else:
-		foot.free()
-	if lead_block != "":
-		var why := UIStyle.label(lead_block, 15, UIStyle.MUTED)
-		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		why.custom_minimum_size = Vector2(760, 0)
-		why.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		col.add_child(why)
-	col.add_child(_gap(10))
-	col.add_child(_keys())
 	_fit_sheet()
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
@@ -286,157 +176,113 @@ func _fit_sheet() -> void:
 	if not is_instance_valid(sheet) or not sheet.is_inside_tree():
 		return
 	var room := size if size.x > 0 and size.y > 0 else get_viewport_rect().size
-	var need := sheet.get_combined_minimum_size().max(Vector2.ONE)
-	var factor := minf(1.0, minf(room.x * 0.94 / need.x, room.y * 0.95 / need.y))
-	sheet.size = need
-	sheet.scale = Vector2.ONE * factor
-	sheet.position = ((room - need * factor) * 0.5).round()
+	sheet.fit(room)
 
-static func _gap(h: float) -> Control:
-	var g := Control.new()
-	g.custom_minimum_size = Vector2(0, h)
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return g
+## One total per enemy type across all waves. A rematch names the rival.
+static func _roster(foes: Array) -> String:
+	var counts := {}
+	for f in foes:
+		var unit := YardPlay.foe_label(f)
+		if f.has("rival"):
+			unit += " (" + String(f.rival.name) + ")"
+		counts[unit] = int(counts.get(unit, 0)) + 1
+	var labels := PackedStringArray()
+	for unit in counts:
+		labels.append(unit if counts[unit] == 1 else "%s ×%d" % [unit, counts[unit]])
+	return " · ".join(labels)
 
-## What the keys do, each on its key.
-func _keys() -> HBoxContainer:
-	var bar := HBoxContainer.new()
-	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 22)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var go_text := "through the gate"
-	if party and not host:
-		go_text = "this fight is my pick"
-	var keys := [[["Enter"], go_text], [["Esc"], "back to the yard"], [[], "drag a card to turn its foes"]]
-	if offers.size() > 1:
-		keys.push_front([["←", "→"], "choose a fight"])
-	for kv in keys:
-		var g := HBoxContainer.new()
-		g.add_theme_constant_override("separation", 5)
-		g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for k in kv[0]:
-			g.add_child(_keycap(String(k)))
-		var l := UIStyle.label(Loc.t(String(kv[1])), 14, UIStyle.MUTED)
-		l.autowrap_mode = TextServer.AUTOWRAP_OFF
-		g.add_child(l)
-		bar.add_child(g)
-	return bar
+## The gallery presents a sample of a large force. Only its visual list
+## is reduced. The wave counts and actual match use every foe.
+## Choose by authored identity, never a random personal name or translation.
+static func portrait_selection(foes: Array, specs: Array) -> Dictionary:
+	if specs.size() <= INDIVIDUALS:
+		return {"actors": specs, "missing": 0}
+	var groups := {}
+	var priorities := []
+	for i in foes.size():
+		var f: Dictionary = foes[i]
+		var key := [f.get("e", ""), f.get("beast", ""), f.get("title", f.get("name", ""))]
+		var featured: bool = f.get("boss", false) == true or f.has("rival")
+		if not groups.has(key):
+			groups[key] = {"index": i, "count": 0}
+		groups[key].count += 1
+		if featured and not priorities.has(key):
+			groups[key].index = i
+			priorities.append(key)
+	var actors := []
+	var missing := 0
+	var ordered := groups.keys()
+	if ordered.size() > MOST_SHOWN:
+		ordered = priorities + ordered.filter(func(key): return not priorities.has(key))
+	for key in ordered:
+		if actors.size() < MOST_SHOWN:
+			actors.append(specs[groups[key].index])
+		else:
+			missing += int(groups[key].count)
+	return {"actors": actors, "missing": missing}
 
-static func _keycap(text: String) -> PanelContainer:
-	var cap := PanelContainer.new()
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.16, 0.12, 0.085)
-	s.border_color = Color(UIStyle.BRONZE, 0.75)
-	s.set_border_width_all(1)
-	s.border_width_bottom = 3
-	s.set_corner_radius_all(5)
-	s.content_margin_left = 8
-	s.content_margin_right = 8
-	s.content_margin_top = 1
-	s.content_margin_bottom = 2
-	cap.add_theme_stylebox_override("panel", s)
-	var l := UIStyle.label(text, 13, UIStyle.TEXT)
-	l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	cap.add_child(l)
-	return cap
+static func _line(parent: Control, text: String, px: int, color: Color, serif := false) -> Label:
+	var label := UIStyle.label(text, px, color)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", UIStyle.serif(0, 700) if serif else UIStyle.body("medium"))
+	parent.add_child(label)
+	return label
 
 # ---------- A card ----------
 
 ## A card: {panel, svc, vp, cam, fill, deg, dir, spot, centre, box, dist, near, look, look_to,
 ## turn, hover, chips, go, offer, specs, foes}.
-func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
-	var k := kind_of(o)
-	if o.get("ring_offer", false):
-		k.line = "Optional · Hold the centre for 12 of the first 20 seconds. Win for +15% base pay."
-	if o.get("evolution") == true and String(o.kind) == "boss" and offers.size() > 1:
-		k.line = "Same opponent, same prize. Choose your ground."
-	if ArenaMap.is_evolution(String(o.get("arena", ""))) and o.get("diagnostic_fixed_terrain") != true:
-		k.line = ArenaMap.rules_of(o.arena)
-	var temple_card := PortraitStage.for_offer(o) == "temple"
+func _card(i: int, o: Dictionary) -> Dictionary:
+	var portrait_map := PortraitStage.for_offer(o, stage)
 	var crowd := String(o.get("kind", "")) == "crowd"
 	var bout := int(o.get("bout", stage))
-	var foes := foe_lines(YardPlay.fight_text(stage, players, bout, crowd))
+	var data := Data.stage(stage, players, bout, crowd)
+	Match.CampaignStory.place(data, o.get("rival", {}))
+	var first: Array = data.rounds[0]
+	var late: Array = data.late
 	var specs := Match.bout_foes(stage, players, bout, crowd, lap, o.get("rival", {}))
+	var actual_map := ArenaMap.clean_choice(portrait_map)
+	var selection := portrait_selection(first + late, specs)
 	var view := _view()
+	var single: bool = offers.size() == 1 and o.get("kind") == "boss"
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(view.x + 4, 0)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	row.add_child(panel)
-	var col := VBoxContainer.new()
+	sheet.add_child(panel)
+	var factor := 245.0 / float(view.y)
+	var w := roundf(view.x * factor)
+	var step := w + 34.0
+	var x := 1026.0 + (i - (offers.size() - 1) * 0.5) * step
+	panel.position = Vector2(x - w * 0.5 - 5, 566)
+	panel.size = Vector2(w+10, 292)
+	var col := Control.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 0)
-	var single: bool = offers.size() == 1 and o.get("kind") == "boss"
-	var details: Container = col
-	if single:
-		var spread := HBoxContainer.new()
-		spread.name = "BossSpread"
-		spread.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		spread.add_theme_constant_override("separation", 12)
-		panel.add_child(spread)
-		spread.add_child(col)
-		details = spread
-	else:
-		panel.add_child(col)
-	# The ribbon: what kind of fight, and which bout of the ladder it is.
-	var rib := PanelContainer.new()
-	rib.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var rs := StyleBoxFlat.new()
-	rs.bg_color = Color("4a2119") if single or crowd else Color("2d2115")
-	rs.border_color = UIStyle.BRONZE_DARK
-	rs.border_width_bottom = 2
-	rs.corner_radius_top_left = 8
-	rs.corner_radius_top_right = 8
-	rs.content_margin_left = 16
-	rs.content_margin_right = 14
-	rs.content_margin_top = 8
-	rs.content_margin_bottom = 7
-	rib.add_theme_stylebox_override("panel", rs)
-	col.add_child(rib)
-	var rh := HBoxContainer.new()
-	rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rib.add_child(rh)
-	var kt := Label.new()
-	kt.name = "RibbonTitle"
-	kt.text = Loc.t(String(k.title)).to_upper()
-	kt.add_theme_font_size_override("font_size", 18)
-	kt.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
-	kt.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
-	kt.add_theme_constant_override("outline_size", 4)
-	kt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	kt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rh.add_child(kt)
-	var num := Label.new()
-	num.name = "BoutNumber"
-	num.text = str(bout)
-	num.add_theme_font_override("font", UIStyle.serif(2, 700))
-	num.add_theme_font_size_override("font_size", 18)
-	num.add_theme_color_override("font_color", Color(1, 0.95, 0.85, 0.6))
-	rh.add_child(num)
-	# Keep the inscription at full size. Tighten tracking only when a two-digit bout needs the space.
-	var digits := num.get_theme_font("font").get_string_size("88", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var room := view.x - rs.get_minimum_size().x - rh.get_theme_constant("separation") - maxf(digits, num.get_combined_minimum_size().x)
-	for spacing in range(3, -1, -1):
-		var face := UIStyle.serif(spacing, 700)
-		kt.add_theme_font_override("font", face)
-		if face.get_string_size(kt.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x <= room:
-			break
+	panel.add_child(col)
+	# A single caption combines the starting roster and reinforcements.
+	# Leave tactical details to the fight. The offer ID is not a stage number.
+	var roster := _roster(first + late)
+	var venue := Loc.t(ArenaMap.name_of(actual_map))
+	var caption := venue if shared_boss else roster
+	Journey.inscription(col, caption, Rect2(5,249,w-10,34), 20,Journey.IVORY,-1).name = "ArenaTitle" if shared_boss else "RosterTotal"
+	panel.accessibility_name = venue + " · " + roster
 	# The foes, in the arena.
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
 	svc.custom_minimum_size = Vector2(view)
 	svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(svc)
+	svc.size = Vector2(view)
+	svc.position = Vector2(2,2)
+	svc.scale = Vector2.ONE * factor
 	var vp := SubViewport.new()
 	vp.size = view
 	vp.msaa_3d = Viewport.MSAA_4X
 	svc.add_child(vp)
 	var c := {"panel": panel, "svc": svc, "vp": vp, "near": 0.0, "hover": false, "turn": 0.0, "look": Vector2.ZERO, "look_to": Vector2.ZERO,
-		"offer": o, "specs": specs, "foes": [], "dist": 4.4, "box": AABB(Vector3(-0.5, 0, -0.4), Vector3(1.0, 1.9, 0.8))}
+		"offer": o, "specs": specs, "portrait_specs": selection.actors, "foes": [], "dist": 4.4, "box": AABB(Vector3(-0.5, 0, -0.4), Vector3(1.0, 1.9, 0.8))}
 	_spot(c, i)
 	if world:
-		var portrait_map := PortraitStage.for_offer(o)
 		var actor_parent: SubViewport = world
 		if portrait_map.is_empty():
 			vp.world_3d = world.find_world_3d()
@@ -446,6 +292,7 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 			actor_parent = vp
 		c["actor_parent"] = actor_parent
 		var cam := Camera3D.new()
+		cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		cam.fov = FOV
 		cam.near = 0.1
 		cam.far = 200.0
@@ -498,122 +345,67 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 	foot_shade.anchor_right = 1.0
 	foot_shade.anchor_bottom = 1.0
 	svc.add_child(foot_shade)
-	var map_id := String(o.get("arena", ""))
-	var tags := HFlowContainer.new()
-	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tags.add_theme_constant_override("h_separation", 6)
-	tags.add_theme_constant_override("v_separation", 4)
-	for tg in tags_of(o, specs):
-		tags.add_child(_chip(Loc.t(String(tg)), UIStyle.GOLD_LIGHT, Color(0.1, 0.07, 0.05, 0.82)))
-	if specs.size() > MOST_SHOWN:
-		var more := _chip(Loc.t("+%d more not shown") % (specs.size() - MOST_SHOWN), UIStyle.GOLD_LIGHT, Color(0.45, 0.12, 0.08))
-		more.name = "MoreFoes"
-		tags.add_child(more)
-	if o.has("rival"):
-		tags.add_child(_chip(Loc.t("Rematch · %s") % String(o.rival.name), UIStyle.GOLD_LIGHT, Color("602e1c")))
-	if o.get("evolution") == true:
-		# Name the court this offer actually starts, including the default when it has no override.
-		var actual_map := ArenaMap.clean_choice(o.arena) if o.has("arena") else Match.campaign_arena(stage, bout)
-		var overlay := VBoxContainer.new()
-		overlay.name = "ArenaOverlay"
-		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		overlay.add_theme_constant_override("separation", 6)
-		_place_portrait_header(overlay)
-		svc.add_child(overlay)
-		overlay.add_child(_arena_banner(actual_map))
-		overlay.add_child(tags)
-	else:
-		_place_portrait_header(tags)
-		svc.add_child(tags)
-	# What it is: its foes, what they carry, its line, what it pays.
-	var body := MarginContainer.new()
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("margin_left", 18)
-	body.add_theme_constant_override("margin_right", 18)
-	body.add_theme_constant_override("margin_top", 10)
-	body.add_theme_constant_override("margin_bottom", 16)
-	if single:
-		body.custom_minimum_size.x = 430
-	details.add_child(body)
-	var info := VBoxContainer.new()
-	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.add_theme_constant_override("separation", 6)
-	body.add_child(info)
-	if String(k.latin) != "":
-		var lat := Label.new()
-		lat.text = String(k.latin)
-		lat.add_theme_font_override("font", UIStyle.serif(5, 700))
-		lat.add_theme_font_size_override("font_size", 12)
-		lat.add_theme_color_override("font_color", UIStyle.BRONZE)
-		info.add_child(lat)
-	var fl := UIStyle.label(" · ".join(foes), 30 if single else 21, UIStyle.TEXT)
-	fl.name = "Opponents"
-	fl.add_theme_font_override("font", UIStyle.serif(1, 700))
-	info.add_child(fl)
-	var arms := arms_line(specs)
-	if arms != "":
-		info.add_child(UIStyle.label(Loc.t("Armed with: %s") % arms, 14, UIStyle.BRONZE))
-	var description := UIStyle.label(_temple_rules() if temple_card else Loc.t(String(k.line)), 14, UIStyle.MUTED)
-	description.name = "CourtDescription"
-	info.add_child(description)
-	if single and CampaignRun.mode(party) == "legionary":
+	c["arena_id"] = actual_map
+	c["roster"] = roster
+	# Only the selected prize, earned checkpoint or optional stake belongs
+	# on the standard. No second roster, equipment list or tactical hints.
+	var detail := VBoxContainer.new()
+	detail.mouse_filter = MOUSE_FILTER_IGNORE
+	sheet.add_child(detail)
+	detail.size = Vector2(376, 194)
+	detail.position = Vector2(63, 202)
+	detail.alignment = BoxContainer.ALIGNMENT_CENTER
+	detail.add_theme_constant_override("separation", 7)
+	_line(detail, Loc.t("Prize"), 22, Journey.IVORY)
+	# The crowd multiplier is already included in the amount paid out.
+	var amount := Loc.t("%d denarii") % Body.bout_pay(stage, crowd)
+	var prize := _line(detail, amount, 32, Journey.HONEY, true)
+	prize.name = "GatePrize"
+	Journey.fit_text(prize, amount, 32, 368)
+	if single and run_mode == "legionary":
 		var checkpoint = Data.stage(stage).get("checkpoint")
 		if checkpoint != null and int(checkpoint) <= Ladder.BOUTS.size() and not Edition.demo():
 			var next := HBoxContainer.new()
 			next.name = "NextCheckpoint"
-			next.add_theme_constant_override("separation", 10)
-			var label := UIStyle.label(Loc.t("Next checkpoint · bout %d") % int(checkpoint), 18, UIStyle.GOLD)
-			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			next.add_child(label)
-			info.add_child(next)
+			next.alignment = BoxContainer.ALIGNMENT_CENTER
+			_line(next, Loc.t("Next checkpoint · bout %d") % int(checkpoint), 18, Journey.HONEY).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			detail.add_child(next)
 	if o.get("ring_offer", false) and (not party or host):
 		var accept := CheckBox.new()
 		ring_switch = accept
 		accept.name = "CentreChallenge"
 		accept.focus_mode = Control.FOCUS_NONE
 		accept.text = (Loc.t("Ask the party") if party else Loc.t("Try for the bonus")) + "   [C / Y]"
-		accept.button_pressed = false
+		accept.tooltip_text = Loc.t("Optional · Hold the centre for 12 of the first 20 seconds. Win for +15% base pay.")
+		accept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		accept.add_theme_font_size_override("font_size", 19)
 		accept.toggled.connect(func(on): ring_requested = on)
-		info.add_child(accept)
-	UIStyle.push_down(info)
-	var pay_row := HBoxContainer.new()
-	pay_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pay_row.add_theme_constant_override("separation", 9)
-	info.add_child(pay_row)
-	var pl := UIStyle.label(Loc.t("Prize"), 14, UIStyle.MUTED)
-	pl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	pl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pay_row.add_child(pl)
-	var pv := Label.new()
-	pv.text = Loc.t("%d denarii") % Body.bout_pay(stage, crowd)
-	pv.add_theme_font_override("font", UIStyle.serif(2, 700))
-	pv.add_theme_font_size_override("font_size", 21)
-	pv.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
-	pay_row.add_child(pv)
-	if crowd:
-		var dbl := _chip("×2", UIStyle.GOLD_LIGHT, Color(0.6, 0.12, 0.08))
-		dbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		pay_row.add_child(dbl)
+		detail.add_child(accept)
 	var chips := HFlowContainer.new()
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chips.add_theme_constant_override("h_separation", 6)
-	chips.add_theme_constant_override("v_separation", 4)
-	info.add_child(chips)
-	var go := UIStyle.button("", func(): _press(i), true)
-	go.name = "GateAction%d" % i
-	go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	go.focus_mode = Control.FOCUS_NONE
-	go.custom_minimum_size = Vector2(0, 44)
-	info.add_child(go)
+	chips.alignment = FlowContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("h_separation", 4)
+	chips.add_theme_constant_override("v_separation", 3)
+	col.add_child(chips)
+	# Stack the voters upwards from the lower edge of the picture. Four
+	# long guest names can wrap without covering the roster below.
+	chips.position = Vector2(4, 244)
+	chips.size.x = w - 6
+	chips.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	chips.minimum_size_changed.connect(func(): chips.size.y = chips.get_combined_minimum_size().y)
+	chips.resized.connect(func(): chips.position.y = 244.0 - chips.size.y)
+	var go := sheet.action(i)
+	c["detail"] = detail
 	c["chips"] = chips
 	c["go"] = go
-	c["title"] = Loc.t(String(k.title))
 	panel.mouse_entered.connect(func(): _hover(i, true))
 	panel.mouse_exited.connect(func(): _hover(i, false))
 	panel.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and e.double_click:
-			_press(i)
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			if e.double_click:
+				_press(i)
+			else:
+				_focus(i)
 		elif e is InputEventMouseMotion:
 			if (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 				# (Dragged across the card: its foes turned, to be seen from the side.)
@@ -622,40 +414,6 @@ func _card(row: HBoxContainer, i: int, o: Dictionary) -> Dictionary:
 				# (The view follows the pointer a little.)
 				c.look_to = Vector2(clampf(e.position.x / panel.size.x - 0.5, -0.5, 0.5), clampf(e.position.y / panel.size.y - 0.5, -0.5, 0.5)))
 	return c
-
-static func _place_portrait_header(header: Control) -> void:
-	header.anchor_right = 1.0
-	header.offset_left = 10
-	header.offset_top = 10
-	header.offset_right = -10
-
-static func _temple_rules() -> String:
-	var footing: float = ArenaMap.info("temple").mods.footing
-	return "%s · %s · %s ×%.2f" % [Loc.t("Floor traps"), Loc.t("Fire"), Loc.t("Footing"), footing]
-
-static func _arena_banner(map_id: String) -> PanelContainer:
-	var banner := PanelContainer.new()
-	banner.name = "ArenaBanner"
-	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.085, 0.054, 0.035, 0.83)
-	style.border_color = UIStyle.BRONZE.lightened(0.20)
-	style.set_border_width_all(1)
-	style.border_width_bottom = 2
-	style.set_corner_radius_all(5)
-	style.content_margin_left = 10
-	style.content_margin_right = 10
-	style.content_margin_top = 2
-	style.content_margin_bottom = 3
-	banner.add_theme_stylebox_override("panel", style)
-	var title := UIStyle.label(Loc.t(ArenaMap.name_of(map_id)), 26, UIStyle.GOLD_LIGHT)
-	title.name = "ArenaTitle"
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.add_theme_font_override("font", UIStyle.serif(2, 700))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	banner.add_child(title)
-	return banner
 
 ## Both arenas for the final boss have room for the wide boss frame.
 func _view() -> Vector2i:
@@ -691,6 +449,11 @@ func _chip(text: String, fg: Color, bg: Color) -> PanelContainer:
 	var l := UIStyle.label(text, 13, fg)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	chip.add_child(l)
+	var face := l.get_theme_font("font")
+	var px := 13
+	while px > 9 and face.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 276:
+		px -= 1
+	l.add_theme_font_size_override("font_size", px)
 	return chip
 
 static var _vig: GradientTexture2D
@@ -736,36 +499,6 @@ static func _foot_fade() -> GradientTexture2D:
 		_foot.height = 64
 	return _foot
 
-static var _bg: GradientTexture2D
-static func _backdrop() -> GradientTexture2D:
-	if _bg == null:
-		var g := Gradient.new()
-		g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-		g.colors = PackedColorArray([Color(0.135, 0.092, 0.06), Color(0.062, 0.043, 0.03), Color(0.02, 0.014, 0.01)])
-		_bg = GradientTexture2D.new()
-		_bg.gradient = g
-		_bg.fill = GradientTexture2D.FILL_RADIAL
-		_bg.fill_from = Vector2(0.5, 0.42)
-		_bg.fill_to = Vector2(1.05, 1.1)
-		_bg.width = 256
-		_bg.height = 256
-	return _bg
-
-static var _glow: GradientTexture2D
-static func _torch_glow() -> GradientTexture2D:
-	if _glow == null:
-		var g := Gradient.new()
-		g.offsets = PackedFloat32Array([0.0, 1.0])
-		g.colors = PackedColorArray([Color(1.0, 0.5, 0.16, 0.2), Color(1.0, 0.4, 0.1, 0.0)])
-		_glow = GradientTexture2D.new()
-		_glow.gradient = g
-		_glow.fill = GradientTexture2D.FILL_RADIAL
-		_glow.fill_from = Vector2(0.5, 0.5)
-		_glow.fill_to = Vector2(1.0, 0.5)
-		_glow.width = 128
-		_glow.height = 128
-	return _glow
-
 func _reveal(svc: Control) -> void:
 	for i in 3:
 		await RenderingServer.frame_post_draw
@@ -784,7 +517,7 @@ func _build_world() -> void:
 	world.size = Vector2i(2, 2)
 	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(world)
-	if offers.all(func(o: Dictionary) -> bool: return not PortraitStage.for_offer(o).is_empty()):
+	if offers.all(func(o: Dictionary) -> bool: return not PortraitStage.for_offer(o, stage).is_empty()):
 		return
 	arena = Arena.new()
 	world.add_child(arena)
@@ -834,10 +567,12 @@ func _budgets(on: bool) -> void:
 		FineArmor.pace_us = _was_pace
 
 func _foes(c: Dictionary) -> void:
-	var list: Array = (c.specs as Array).slice(0, MOST_SHOWN)
+	var list: Array = c.portrait_specs
 	var actor_parent: Node = c.actor_parent
 	var dir: Vector3 = c.dir
-	var side := Vector3(dir.z, 0, -dir.x)   # along the wall
+	# The camera looks out from the centre. Build left to right as
+	# seen from there, in the same order as the enemy caption.
+	var side := Vector3(-dir.z, 0, dir.x)
 	var face := atan2(-dir.x, -dir.z)        # toward the middle of the arena: the view
 	var built := []
 	for k in list.size():
@@ -857,7 +592,7 @@ func _foes(c: Dictionary) -> void:
 			# still show a three-quarter view of the whole body.
 			var angle := 0.75
 			if c.has("backdrop") and list.size() > 1:
-				angle = lerpf(-0.58, 0.68, float(k) / float(list.size() - 1))
+				angle = lerpf(0.68, -0.58, float(k) / float(list.size() - 1))
 			await b.build_beast(String(spec.beast), at_first, face + angle, {"name": spec.get("name", ""), "scale": sc, "boss": spec.get("boss", false), "team": 1, "seed": 1, "staged": true})
 			w = b
 		else:
@@ -895,7 +630,7 @@ func _foes(c: Dictionary) -> void:
 		built.append(w)
 		c.foes = built.duplicate()
 		_fit(c, side)
-	if built.size() > 3 and not done:
+	if built.size() > INDIVIDUALS and not done:
 		# A pack of more than three in one row was wider than the view can draw from the middle of the arena (user: of five wolves
 		# the fifth was cut off the card): two rows, the second a step behind the first and half a body along, between them.
 		_two_rows(built, side, dir)
@@ -1159,8 +894,6 @@ func _process(dt: float) -> void:
 				vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		elif vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
 			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	for k in glows.size():
-		(glows[k] as Control).modulate.a = 0.75 + 0.25 * sin(_t * 9.0 + k * 2.3) * sin(_t * 5.3 + k)
 	if refresh.is_valid():
 		_refresh_t -= dt
 		if _refresh_t <= 0.0:
@@ -1173,10 +906,10 @@ func _hover(i: int, on: bool) -> void:
 	if i >= cards.size():
 		return
 	cards[i].hover = on
-	if on and not done:
-		_focus(i)
+	# A player crossing the other portraits to reach Fight must keep
+	# the choice already made. Hover turns the view, a click selects.
 
-## Card `i` comes forward (pointed at, or picked with the keys): bigger, lit in gold, its foes
+## Card `i` comes forward (clicked, or picked with the keys): bigger, lit in gold, its foes
 ## stirring; the others a little back and darker.
 func _focus(i: int, sound := true) -> void:
 	if cards.is_empty() or done:
@@ -1193,9 +926,7 @@ func _focus(i: int, sound := true) -> void:
 func _prefetch_selection() -> void:
 	if not previews or offers.is_empty():
 		return
-	var offer: Dictionary = offers[at]
-	var id := ArenaMap.clean_choice(offer.arena) if offer.has("arena") else Match.campaign_arena(stage, int(offer.get("bout", stage)))
-	ArenaMap.prefetch(id)
+	ArenaMap.prefetch(cards[at].arena_id)
 
 func _style(j: int, tween := true) -> void:
 	var c: Dictionary = cards[j]
@@ -1203,7 +934,7 @@ func _style(j: int, tween := true) -> void:
 	var b := StyleBoxFlat.new()
 	b.bg_color = Color(0.088, 0.065, 0.047, 0.98) if lit else Color(0.07, 0.052, 0.038, 0.97)
 	b.border_color = UIStyle.GOLD_LIGHT if lit else (UIStyle.GOLD if mine == j else UIStyle.BRONZE_DARK)
-	b.set_border_width_all(3 if lit else 2)
+	b.set_border_width_all(3)
 	b.set_corner_radius_all(5)
 	b.shadow_color = Color(0, 0, 0, 0.55)
 	b.shadow_size = 8 if lit else 4
@@ -1217,8 +948,12 @@ func _style(j: int, tween := true) -> void:
 		else:
 			go.text = Loc.t("Fight")
 		go.modulate.a = 1.0 if lit or (party and j == mine) else 0.73
-	var s := 1.03 if lit else 0.975
-	var v := 1.0 if lit else 0.78
+	c.detail.visible = lit
+	c.go.visible = lit
+	if lit:
+		sheet.choose(j, c.arena_id)
+	var s := 1.0 if lit else 0.975
+	var v := 1.0 if lit else 0.91
 	p.pivot_offset = p.size * 0.5
 	if not tween or not is_inside_tree():
 		p.scale = Vector2.ONE * s
@@ -1261,11 +996,13 @@ func _go(i: int) -> void:
 		return
 	if party and lead_block != "":
 		return
-	if not party:
-		_focus(i, false)
+	# The departure preview follows the majority. Keep i as the host's
+	# vote when chosen is emitted for the authoritative tally.
+	var to := lead_to if party and lead_to >= 0 and lead_to < cards.size() else i
+	if at != to:
+		_focus(to, false)
 	done = true
 	Sfx.ui("horn", 0.35)
-	var to := lead_to if party and lead_to >= 0 else at
 	for j in cards.size():
 		var p: Control = cards[j].panel
 		var tw := p.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1294,29 +1031,22 @@ func set_votes(by: Array, lead_to_ := -1, roster := []) -> void:
 		# One short line, not a row of boxes (user: "the others' choices should not take much of the screen: small and concise"):
 		# who is for which fight is on the cards (a small name on each), and here only who is still choosing.
 		var waiting: Array = roster.filter(func(r): return int(r[1]) < 0 or int(r[1]) >= cards.size()).map(func(r): return String(r[0]))
-		votes_row.text = "" if roster.is_empty() else (Loc.t("Still choosing: %s") % ", ".join(PackedStringArray(waiting)) if not waiting.is_empty() else Loc.t("Everyone has voted"))
-		votes_row.visible = not roster.is_empty()
+		var status := ""
+		if not roster.is_empty():
+			status = Loc.t("Still choosing: %s") % ", ".join(PackedStringArray(waiting)) if not waiting.is_empty() else Loc.t("Everyone has voted")
+		sheet.show_votes(status)
 	for j in cards.size():
 		var box: HFlowContainer = cards[j].chips
 		for ch in box.get_children():
 			box.remove_child(ch)
 			ch.queue_free()
 		var names: Array = by[j] if j < by.size() and by[j] is Array else []
-		if j == lead_to and party:
+		if j == lead_to and party and not names.is_empty():
 			var leader := _chip(Loc.t("The party's pick · %d of %d") % [names.size(), maxi(names.size(), roster.size())] if not roster.is_empty() else Loc.t("The party's pick"), UIStyle.GOLD_LIGHT, Color(0.42, 0.3, 0.1))
 			leader.name = "PartyLeader"
 			box.add_child(leader)
 		for n in names.slice(0, Net.CAMPAIGN_PLAYERS):
 			box.add_child(_chip(String(n), UIStyle.TEXT, Color(0.18, 0.13, 0.09)))
-
-## A card as a vote reads: its title, with its number when two cards share one.
-func vote_title(j: int) -> String:
-	var t := String(cards[j].get("title", ""))
-	var same := 0
-	for c in cards:
-		if String(c.get("title", "")) == t:
-			same += 1
-	return t + (" (%d)" % (j + 1) if same > 1 else "")
 
 ## Back to the yard.
 func close() -> void:

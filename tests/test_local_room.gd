@@ -76,3 +76,40 @@ func test_the_picture_follows_the_room() -> void:
 	get_tree().root.scaling_3d_scale = scale
 	get_tree().root.scaling_3d_mode = mode as Viewport.Scaling3DMode
 	Engine.max_fps = cap
+
+## A replacement connection can arrive before the old one times out. A
+## transport-only forced disconnect leaves the old ID in SceneMultiplayer,
+## and the first broadcast to the new room goes to a non-existent peer.
+func test_rejoining_drops_the_old_route_before_the_next_broadcast() -> void:
+	var server := ENetMultiplayerPeer.new()
+	server.set_bind_ip("127.0.0.1")
+	if not t.check(server.create_server(0, 2) == OK, "bind an isolated loopback room"):
+		return
+	multiplayer.multiplayer_peer = server
+	Net.transport = "enet"
+	var clients: Array[ENetMultiplayerPeer] = []
+	for i in 2:
+		var client := ENetMultiplayerPeer.new()
+		clients.append(client)
+		t.eq(client.create_client("127.0.0.1", server.host.get_local_port()), OK, "guest line")
+	var deadline := Time.get_ticks_msec() + 3000
+	while multiplayer.get_peers().size() < 2 and Time.get_ticks_msec() < deadline:
+		for client in clients:
+			client.poll()
+		multiplayer.poll()
+		await get_tree().process_frame
+	if t.check(multiplayer.get_peers().size() == 2, "both lines established"):
+		var old := clients[0].get_unique_id()
+		var current := clients[1].get_unique_id()
+		t.check(Net._peer_local.has(old), "original connection accounted for")
+		var token := Seats.new_token()
+		Net.peers[old] = {"token": token, "seq": 2, "name": "Brutus"}
+		var seat := Net._retire_old_line(token, current)
+		t.eq(seat, {"name": "Brutus", "seq": 2}, "keep the returning guest's seat")
+		t.eq(Array(multiplayer.get_peers()), [current], "only the new line may receive room updates")
+		t.check(not Net._peer_local.has(old), "no stale local player")
+		t.check(Net._peer_local.has(current), "replacement accounted for")
+		Net.send_all("yard_next", {"t": "ready"})
+	Net.leave(true)
+	for client in clients:
+		client.close()
