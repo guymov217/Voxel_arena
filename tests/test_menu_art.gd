@@ -124,3 +124,41 @@ func test_full_width_button_feedback_stays_inside_its_row() -> void:
 		for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
 			t.eq(focus.get_expand_margin(side), 0.0, "%s focus stays inside the frame" % kind)
 	row.free()
+
+func test_standard_navigation_survives_resize_and_long_profile_names() -> void:
+	var view := SubViewport.new()
+	view.disable_3d = true
+	add_child(view)
+	Save.data.name = "Cassius Maximus Valerius Severus"
+	Save.data.coins = 999999
+	Save.data.stage = 13
+	var menu = preload("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	view.add_child(menu)
+	var banner := menu.panel.find_child("ArenaStandard", true, false) as Control
+	var buttons := banner.find_children("*", "Button", false, false)
+	var destinations := ["Campaign", "Arena", "Multiplayer", "Training", "Forge", "Gladiator", "Settings", "Credits", "Quit"]
+	t.eq(buttons.size(), destinations.size(), "all home actions on the standard")
+	for i in buttons.size():
+		var b := buttons[i] as Button
+		t.eq(str(b.name), "Home" + destinations[i], "home action order")
+		t.eq(b.get_node(b.focus_next), buttons[(i + 1) % buttons.size()], "Tab follows the standard")
+		t.eq(b.get_node(b.focus_previous), buttons[i - 1], "Shift + Tab reverses it")
+	var training := banner.get_node("HomeTraining") as Button
+	training.grab_focus()
+	for dims in [Vector2i(1000, 562), Vector2i(1600, 900), Vector2i(1280, 1024), Vector2i(2560, 1080)]:
+		view.size = dims
+		for i in 4:
+			await get_tree().process_frame
+		var screen := view.get_visible_rect().grow(1.0)
+		t.eq(view.gui_get_focus_owner(), training, "keyboard selection survives resize")
+		var boxes: Array[Rect2] = []
+		for child: Control in banner.get_children():
+			var box := child.get_global_rect()
+			t.check(screen.encloses(box), "%s visible at %s" % [child.name, dims])
+			for other in boxes:
+				t.check(not other.grow(-0.01).intersects(box), "%s %s vs %s at %s" % [child.name, box, other, dims])
+			boxes.append(box)
+	training.pressed.emit()
+	t.eq(menu.screen, "training", "native callback still opens training")
+	t.eq(menu.shade.modulate.a, 1.0, "normal contrast restored on the next screen")

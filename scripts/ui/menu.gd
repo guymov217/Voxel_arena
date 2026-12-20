@@ -542,6 +542,7 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 	v.size_flags_horizontal = panel.size_flags_horizontal
 	version_caption.visible = id == "main"
 	shade.visible = not coach
+	shade.modulate.a = 0.38 if id == "main" else 1.0
 	report_dim.visible = coach or counter or id == "report"
 	report_dim.color = Color(0.045, 0.032, 0.025, 0.84 if coach or counter else 0.24)
 
@@ -655,18 +656,17 @@ func _main(v: VBoxContainer) -> void:
 		var mode_name := Loc.t(String(CampaignRun.MODES[CampaignRun.mode()].name))
 		var rules := Loc.t("Evolution" if Save.evolution_active() else "Original rules")
 		subtitle = (Loc.t("Bout %s of %d · %s") % [str(stage), Data.campaign.get("stages", []).size(), mode_name]) + " · " + rules
-	var actions := []
-	if SHOW_CIRCUS:
-		actions.append(["Circus", "Bread & Circuses", func(): show_screen("circus")])
-	actions.append(["Gladiator", "Your gladiator", func(): show_screen("gladiator")])
-	if admin():
-		actions.append(["Yard", "The Ludus yard (admin)", enter_yard])
-	actions.append_array([
+	var actions := [
 		["Arena", "Arena", func(): show_screen("fights")],
+		["Multiplayer", "Multiplayer", func(): show_screen("mp")],
 		["Training", "Training", func(): show_screen("training")],
 		["Forge", "The forge", _workshop_forge],
-		["Multiplayer", "Multiplayer", func(): show_screen("mp")],
-	])
+		["Gladiator", "Your gladiator", func(): show_screen("gladiator")],
+	]
+	if SHOW_CIRCUS:
+		actions.append(["Circus", "Bread & Circuses", func(): show_screen("circus")])
+	if admin():
+		actions.append(["Yard", "The Ludus yard (admin)", enter_yard])
 	var leave := func():
 		Net.say_goodbye()
 		get_tree().quit()
