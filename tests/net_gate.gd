@@ -117,6 +117,7 @@ func _check_cards(gate: GateScreen) -> void:
 	var route := gate.sheet.route
 	_check(route.stage == STAGE and route.stops.size() == Ladder.BOUTS.size() and route.bosses.size() == 16, "route follows the host save")
 	var flag := route.stops[STAGE - 1]
+	var progress := gate.find_child("GateProgress", true, false) as Label
 	var snapshots := []
 	var labels := gate.find_children("*", "Label", true, false)
 	for i in gate.cards.size():
@@ -125,6 +126,7 @@ func _check_cards(gate: GateScreen) -> void:
 		var card: Dictionary = gate.cards[i]
 		var roster := (card.panel.find_child("RosterTotal", true, false) as Label).text
 		var title := gate.sheet.court.text
+		_check(progress.text == "Stage 41 / 64", "current stage shown for offer " + str(i))
 		var headings := labels.filter(func(l): return l.is_visible_in_tree() and l.text == title)
 		_check(title == Loc.t(ArenaMap.name_of(card.arena_id)) and headings == [gate.sheet.court], "single arena heading for offer " + str(i))
 		_check(not roster.contains("×1"), "no redundant singleton count")

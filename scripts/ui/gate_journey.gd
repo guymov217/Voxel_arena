@@ -82,6 +82,21 @@ func _button(text: String, rect: Rect2, cb: Callable, primary := false) -> Butto
 	_put(self, b, rect)
 	return b
 
+# Keep the campaign stage fixed while the player browses different bouts.
+static func _stage_banner(map: Control, stage: int, total: int) -> void:
+	var ribbon := Control.new()
+	ribbon.mouse_filter = MOUSE_FILTER_IGNORE
+	_put(map, ribbon, Rect2(876, 35, 300, 50))
+	ribbon.draw.connect(func():
+		ribbon.draw_colored_polygon(PackedVector2Array([
+			Vector2(0, 0), Vector2(300, 0), Vector2(284, 25),
+			Vector2(300, 50), Vector2(0, 50), Vector2(16, 25)
+		]), WINE)
+		for y in [4, 44]:
+			ribbon.draw_rect(Rect2(12, y, 276, 2), HONEY))
+	var text := (Loc.t("Stage %d") % stage) + " / %d" % total
+	inscription(map, text, Rect2(902, 35, 248, 50), 32, IVORY).name = "GateProgress"
+
 func configure(owner_gate: Control) -> void:
 	gate = owner_gate
 	name = "GateSheet"
@@ -93,7 +108,7 @@ func configure(owner_gate: Control) -> void:
 	map.mouse_filter = MOUSE_FILTER_IGNORE
 	_put(self, map, Rect2(0,0,1600,900))
 	_picture(map, Arena.load_texture(PAPER), Rect2(0,0,1600,900))
-	inscription(map, Loc.t("Bout %d of %d") % [stage, end], Rect2(927,49,198,46), 20,WINE,2).name = "GateProgress"
+	_stage_banner(map, stage, end)
 	route.configure(stage, end)
 	# The standard can flank the heading on the upper bends.
 	var title_area := Rect2(785,86,482,56)

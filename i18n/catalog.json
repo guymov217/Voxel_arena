@@ -6277,7 +6277,8 @@
 "scripts/game/match.gd:487"
 ],
 "Stage %d": [
-"scripts/game/match.gd:489"
+"scripts/game/match.gd:595",
+"scripts/ui/gate_journey.gd:97"
 ],
 "Round 1 of 3": [
 "scripts/game/match.gd:489"
@@ -11067,9 +11068,6 @@
 ],
 "Yielding in %d s": [
 "scripts/ui/arena_choice.gd:51"
-],
-"Bout %d of %d": [
-"scripts/ui/gate_journey.gd:100"
 ],
 "Previous": [
 "scripts/ui/training_screen.gd:218"

@@ -47,6 +47,26 @@ func test_a_card_for_each_fight() -> void:
 	t.check(g.find_child("CourtDescription",true,false) == null and g.find_child("Opponents",true,false) == null, "no tactical guide or duplicate roster")
 	await _gone(g)
 
+func test_stage_heading_fits_small_windows_in_each_language() -> void:
+	var original := Loc.code()
+	for language in Loc.LANGS:
+		Loc.apply(language[0])
+		var holder := Control.new()
+		holder.size = Vector2(1067, 600)
+		add_child(holder)
+		var offers := [{"bout": 41, "kind": "ladder"}, {"bout": 43, "kind": "other"}]
+		var gate := GateScreen.open(holder, offers, 41, 2, {"previews": false, "party": true, "host": false})
+		gate._focus(1, false)
+		await get_tree().process_frame
+		var heading := gate.find_child("GateProgress", true, false) as Label
+		t.eq(heading.text, (Loc.t("Stage %d") % 41) + " / 64", "the guest sees stage 41 even when previewing bout 43")
+		var px := heading.get_theme_font_size("font_size")
+		t.check(px * gate.sheet.scale.y >= 17.0, "%s stage remains legible at 600p" % language[0])
+		t.eq(heading.get_line_count(), 1, "%s stage fits on one line" % language[0])
+		t.check(not heading.get_global_rect().intersects(gate.sheet.court.get_global_rect()), "%s stage clears the arena name" % language[0])
+		await _gone(gate)
+	Loc.apply(original)
+
 func test_localized_captions_fit_under_each_portrait() -> void:
 	var original := Loc.code()
 	var offers := [{"bout": 41, "kind": "ladder"}, {"bout": 43, "kind": "other"}]
@@ -442,7 +462,7 @@ func test_gate_shows_each_fact_once_and_never_marks_an_empty_vote() -> void:
 				if label.is_visible_in_tree() and not label.text.is_empty():
 					texts.append(label.text)
 			t.eq(texts.count(Loc.t(ArenaMap.name_of(g.cards[i].arena_id))), 1, "one selected arena name")
-			t.eq(texts.count(Loc.t("Bout %d of %d") % [3,Ladder.BOUTS.size()]), 1, "one progress line")
+			t.eq(texts.count((Loc.t("Stage %d") % 3) + " / %d" % Ladder.BOUTS.size()), 1, "one progress line")
 			t.check(not texts.has("III") and not texts.has("×2"), "no repeated stage number or second multiplier on the total prize")
 			t.check(g.find_child("GateRoute",true,false) == null, "no flavour title for the selected offer")
 			t.check(not texts.any(func(text): return text.contains("×1")), "no unit count of one")
