@@ -11274,5 +11274,8 @@
 ],
 "Stamina cost": [
 "scripts/ui/training_armour.gd:304"
+],
+"Select a family to favor it in future rewards. Select it again to clear your preference.": [
+"scripts/ui/evolution_coach.gd:13"
 ]
 }

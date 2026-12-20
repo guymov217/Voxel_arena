@@ -10,6 +10,7 @@ const GOLD := Color("ffcf82")
 const SAND := Color("d9bd9b")
 const WARN := Color("ffbc96")
 const RULE := Color("ac7d4070")
+const FAMILY_ACTION := "Select a family to favor it in future rewards. Select it again to clear your preference."
 const FAMILY_HINTS := {
 	"guard": "Blocking and stamina",
 	"duelist": "Footwork and precise hits",
@@ -448,6 +449,7 @@ func _build_tree() -> void:
 		ornament.pivot_offset = ornament.size * 0.5
 		ornament.rotation = PI / 4
 	var families := ButtonGroup.new()
+	families.allow_unpress = true
 	var group := ButtonGroup.new()
 	for style in Skills.STYLES:
 		var col := Skills.STYLES.keys().find(style)
@@ -459,13 +461,17 @@ func _build_tree() -> void:
 		banner.set_meta("key", "family:" + style)
 		banner.button_group = families
 		banner.button_pressed = style == personal.style
-		banner.accessibility_name = Loc.t(Skills.STYLES[style])
-		banner.accessibility_description = Loc.t(FAMILY_HINTS[style])
-		banner.tooltip_text = banner.accessibility_description + "\n" + Loc.t("Specialization affects future reward choices only. It grants no bonus by itself.")
+		var title := Loc.t(Skills.STYLES[style])
+		banner.accessibility_name = (Loc.t("Selected: %s") % title) if banner.button_pressed else title
+		banner.tooltip_text = Loc.t(FAMILY_HINTS[style]) + "\n" + Loc.t(FAMILY_ACTION)
+		banner.accessibility_description = banner.tooltip_text + "\n" + Loc.t("Specialization affects future reward choices only. It grants no bonus by itself.")
 		banner.position = Vector2(x,185)
 		banner.size = Vector2(316,81)
-		_label(banner.body, Rect2(12,5,292,55), banner.accessibility_name, 26, Color("ffe3aa"), UIStyle.serif(0,700))
-		banner.pressed.connect(_prefer.bind(style))
+		var ink := Color("311904") if banner.button_pressed else Color("ffe3aa")
+		var caption := _label(banner.body, Rect2(12,5,292,55), title, 26, ink, UIStyle.serif(0,700))
+		if banner.button_pressed:
+			caption.add_theme_color_override("font_shadow_color", Color("ffe7a280"))
+		banner.pressed.connect(_prefer.bind(style, families))
 		tree.add_child(banner)
 		var row := 0
 		for id in Skills.SKILLS:
@@ -481,7 +487,7 @@ func _build_tree() -> void:
 	_line(tree, Rect2(80,558,1440,1), RULE)
 	_line(tree, Rect2(858,578,1,161), Color("85623a"))
 	_line(tree, Rect2(76,787,1448,1), RULE)
-	_preferences()
+	_tree_actions()
 	tree.add_child(inspector)
 	inspector.size = CANVAS
 	inspector.mouse_filter = MOUSE_FILTER_IGNORE
@@ -572,44 +578,19 @@ func _review(id: String) -> void:
 	_pick(id)
 	_show_tree(false)
 
-func _prefer(style: String) -> void:
-	if style != personal.style:
-		_request("style", {"id":style})
+func _prefer(style: String, families: ButtonGroup) -> void:
+	# Godot toggles the group before emitting pressed. Keep the committed
+	# preference visible until the local save or co-op host redraws it.
+	for header in families.get_buttons():
+		header.set_pressed_no_signal(header.get_meta("key") == "family:" + personal.style)
+	_request("style", {"id": "" if personal.style == style else style})
 
-func _preferences() -> void:
-	var choice := OptionButton.new()
-	choice.name = "CoachPreference"
-	choice.set_meta("key", "CoachPreference")
-	choice.accessibility_name = Loc.t("Preferred family")
-	choice.fit_to_longest_item = false
-	choice.clip_text = true
-	choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var family_font := UIStyle.body("bold")
-	choice.add_theme_font_override("font", family_font)
-	choice.add_theme_color_override("font_color", GOLD)
-	choice.add_item(Loc.t("No preference"))
-	choice.set_item_metadata(0, "")
-	for style in Skills.STYLES:
-		choice.add_item(Loc.t(Skills.STYLES[style]))
-		choice.set_item_metadata(choice.item_count - 1, style)
-		if personal.style == style:
-			choice.select(choice.item_count - 1)
-	var px := 23
-	for i in choice.item_count:
-		while px > 13 and family_font.get_string_size(choice.get_item_text(i), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 181:
-			px -= 1
-	choice.add_theme_font_size_override("font_size", px)
-	choice.item_selected.connect(func(i): _prefer(choice.get_item_metadata(i)))
-	choice.position = Vector2(76,820)
-	choice.size = Vector2(223,48)
-	tree.add_child(choice)
-	_label(tree, Rect2(315,807,590,42), Loc.t("Preferred family"), 25, IVORY, UIStyle.body("bold"), true)
-	_label(tree, Rect2(315,842,590,46), Loc.t("Changes future offers only. You can mix all four families."), 20, SAND, null, true)
+func _tree_actions() -> void:
 	if not receipt.is_empty():
-		var to_reward := _action(tree, Rect2(955,817,269,55), Loc.t("Claim boss reward"), "CoachReward", _show_tree.bind(false))
+		var to_reward := _action(tree, Rect2(76,817,269,55), Loc.t("Claim boss reward"), "CoachReward", _show_tree.bind(false))
 		to_reward.name = "CoachReward"
 	else:
-		_lesson(tree, Rect2(955,817,269,55))
+		_lesson(tree, Rect2(76,817,269,55))
 	if not personal.trophies.is_empty():
 		var trophies := MenuButton.new()
 		trophies.name = "CoachTrophies"

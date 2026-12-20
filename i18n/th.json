@@ -3708,5 +3708,6 @@
  "Once every 8 seconds": "ทุก 8 วินาที",
  "Total load": "น้ำหนักรวม",
  "Pace": "ความเร็ว",
- "Stamina cost": "การใช้พละกำลัง"
+ "Stamina cost": "การใช้พละกำลัง",
+ "Select a family to favor it in future rewards. Select it again to clear your preference.": "เลือกสายเพื่อให้ทักษะสายนั้นมีโอกาสปรากฏในรางวัลครั้งต่อ ๆ ไปมากขึ้น เลือกสายเดิมอีกครั้งเพื่อยกเลิกการเลือก"
 }

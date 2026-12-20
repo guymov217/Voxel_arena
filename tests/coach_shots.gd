@@ -41,11 +41,35 @@ func _ready() -> void:
 			break
 	print("YARD ", menu.match_.mode, " shield=", Menu.EvolutionCoach._has_shield(menu))
 	menu._open_evo_coach()
-	await _capture("reward")
+	if OS.get_cmdline_user_args().has("--families"):
+		for i in 18:
+			await get_tree().process_frame
+	else:
+		await _capture("reward")
 	# Actual button input, not a second fixture for the learned state.
 	await _click("RewardConfirm")
 	print("After choice: ", Save.data.evo_skills.equipped)
+	await _click("Family_duelist")
+	print("After switching: ", Save.data.evo_skills.style)
+	if Save.data.evo_skills.style != "duelist":
+		get_tree().quit(1)
+		return
+	await _click("Family_berserker")
+	print("After selecting: ", Save.data.evo_skills.style)
+	if Save.data.evo_skills.style != "berserker" or Save.data.evo_skills.equipped != ["shield_breath","pressure"]:
+		get_tree().quit(1)
+		return
 	await _capture("tree")
+	await _click("Family_berserker")
+	print("Cleared: ", Save.data.evo_skills.style.is_empty(), " equipped=", Save.data.evo_skills.equipped)
+	if not Save.data.evo_skills.style.is_empty() or Save.data.evo_skills.equipped != ["shield_breath","pressure"]:
+		get_tree().quit(1)
+		return
+	await _capture("clear")
+	if OS.get_cmdline_user_args().has("--families"):
+		menu._end_match()
+		get_tree().quit()
+		return
 	await _click("SkillAction")
 	print("In reserve: ", Save.data.evo_skills.equipped)
 	await _click("SkillAction")
@@ -85,6 +109,11 @@ func _click(id: String) -> void:
 		await get_tree().process_frame
 
 func _capture(file: String) -> void:
+	# Move off the clicked header to inspect its actual saved state.
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(24, 24)
+	motion.global_position = motion.position
+	get_viewport().push_input(motion, true)
 	for i in 18:
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true

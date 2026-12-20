@@ -2,6 +2,7 @@ extends Control
 ## A single coordinate space for the map, markers and gallery. Portraits
 ## keep their own render resolutions even in a small or ultrawide window.
 const Standard := preload("res://scripts/ui/arena_standard.gd")
+const Route := preload("res://scripts/ui/campaign_route.gd")
 const PAPER := "res://art/courts/journey.png"
 const LANDMARKS := "res://art/courts/landmarks.png"
 const COURTS := ["colosseum", "twilight_forest", "marsh", "temple", "ruined_temple",
@@ -13,6 +14,7 @@ const IVORY := Color("fff1d0")
 const HONEY := Color("ffce79")
 
 var gate
+var route := Route.new()
 var landmark: AtlasTexture
 var court: Label
 var vote_bar: ColorRect
@@ -91,18 +93,20 @@ func configure(owner_gate: Control) -> void:
 	map.mouse_filter = MOUSE_FILTER_IGNORE
 	_put(self, map, Rect2(0,0,1600,900))
 	_picture(map, Arena.load_texture(PAPER), Rect2(0,0,1600,900))
-	var inlay := Control.new()
-	inlay.mouse_filter = MOUSE_FILTER_IGNORE
-	_put(map, inlay, Rect2(0,0,1600,900))
-	if gate.party:
-		inlay.scale = Vector2.ONE * 0.88
-		inlay.position = Vector2(123, 20)
 	inscription(map, Loc.t("Bout %d of %d") % [stage, end], Rect2(927,49,198,46), 20,WINE,2).name = "GateProgress"
-	court = inscription(map, "", Rect2(761,86,530,56), 41,INK)
+	route.configure(stage, end)
+	# The standard can flank the heading on the upper bends.
+	var title_area := Rect2(785,86,482,56)
+	var banner := route.banner_rect().grow(4)
+	if title_area.intersects(banner):
+		var inset := title_area.intersection(banner).size.x
+		title_area = title_area.grow_individual(-inset, 0, -inset, 0)
+	court = inscription(map, "", title_area, 41,INK)
 	court.name = "GateHeading"
 	landmark = AtlasTexture.new()
 	landmark.atlas = Arena.load_texture(LANDMARKS)
-	_picture(inlay, landmark, Rect2(826,159,400,380)).name = "Landmark"
+	_picture(map, landmark, Rect2(850,75,352,334)).name = "Landmark"
+	_put(map, route, Rect2(Vector2.ZERO, CANVAS))
 	var length := 676 if gate.extras.is_empty() else 740
 	var shadow := _picture(self, Standard.cloth(), Rect2(38,-4,448,length+4))
 	shadow.modulate = Color(0,0,0,0.38)
@@ -175,7 +179,7 @@ func choose(i: int, arena: String) -> void:
 	# fight. Name that opponent once and put the locations on the cards.
 	var heading := String(gate.cards[i].roster) if gate.shared_boss else Loc.t(ArenaMap.name_of(arena))
 	court.add_theme_font_override("font", UIStyle.serif(1, 700))
-	fit_text(court, heading, 41, 524)
+	fit_text(court, heading, 41, court.size.x - 6)
 
 func fit(room: Vector2) -> void:
 	var factor := minf(room.x / CANVAS.x, room.y / CANVAS.y)

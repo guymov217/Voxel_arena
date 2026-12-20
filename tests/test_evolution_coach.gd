@@ -125,13 +125,18 @@ func test_first_visit_shows_all_families_and_twelve_independent_skills() -> void
 	for family in Skills.STYLES:
 		var banner := _button(m,"family:"+family)
 		t.check(banner.tooltip_text.contains(Loc.t(Coach.FAMILY_HINTS[family])), "specialty named")
-		t.check(banner.tooltip_text.contains(Loc.t("Specialization affects future reward choices only. It grants no bonus by itself.")), "preference explained")
+		t.check(banner.tooltip_text.contains(Loc.t(Coach.FAMILY_ACTION)), "tooltip explains choosing and clearing")
+		t.check(banner.accessibility_description.contains(Loc.t("Specialization affects future reward choices only. It grants no bonus by itself.")), "preference explained")
 		_press(m,"family:"+family)
 		t.eq(Save.data.evo_skills.style, family, "preference applies to future draws")
-	var pref := _button(m,"CoachPreference") as OptionButton
-	t.eq(pref.item_count, 5, "four families and no preference")
-	pref.item_selected.emit(0)
-	t.eq(Save.data.evo_skills.style, "", "clear preference")
+		for other in Skills.STYLES:
+			t.eq(_button(m, "family:" + other).button_pressed, other == family, "only the chosen header is active")
+	t.check(_button(m, "CoachPreference") == null, "no duplicate family selector")
+	t.check(not _has_text(m.panel, Loc.t("Preferred family")), "no duplicate family caption")
+	_press(m, "family:" + Save.data.evo_skills.style)
+	t.eq(Save.data.evo_skills.style, "", "reselecting clears preference")
+	for family in Skills.STYLES:
+		t.check(not _button(m, "family:" + family).button_pressed, "no active family after clearing")
 	for id in Skills.SKILLS:
 		_press(m, "Skill_" + id)
 		var inspector: Control = m.panel.find_child("Coach",true,false).inspector
@@ -243,9 +248,49 @@ func test_preference_does_not_reroll_and_postponement_preserves_offer() -> void:
 	_press(m,"CoachCollection")
 	_press(m,"family:hunter")
 	t.eq(Save.data.evo_skills.pending,data.pending,"host leaves frozen offers intact")
+	_press(m, "family:hunter")
+	t.eq(Save.data.evo_skills.pending,data.pending,"clearing also leaves frozen offers intact")
 	_press(m,"CoachReward")
 	_press(m,"CoachExit")
 	t.check(not m.visible and Save.data.evo_skills.pending == data.pending, "choose later leaves a pending award")
+	m.get_parent().queue_free()
+
+func test_family_header_enter_and_pad_toggle_preserve_focus_and_reward() -> void:
+	var old := StationKit.keys_on
+	StationKit.keys_on = true
+	var state := _offer(["pressure", "light_step", "reset_stance"])
+	var m := _menu(state)
+	_press(m, "Reward_light_step")
+	_press(m, "CoachCollection")
+	await _steps()
+	var key := "family:duelist"
+	t.check(_button(m, "Skill_light_step").has_focus(), "tree starts on the previewed skill")
+	var up := InputEventKey.new()
+	up.keycode = KEY_UP
+	up.physical_keycode = KEY_UP
+	for down in [true, false]:
+		up.pressed = down
+		m.get_viewport().push_input(up, true)
+	t.check(_button(m, key).has_focus(), "Up from the first skill reaches its family")
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_A
+	for event in [enter, pad]:
+		for down in [true, false]:
+			event.pressed = down
+			m.get_viewport().push_input(event, true)
+		await _steps()
+		var header := _button(m, key)
+		t.check(header.has_focus(), "focus stays on the same header after approval")
+		t.eq(header.button_pressed, event == enter, "Enter selects and pad A clears")
+		t.eq(Save.data.evo_skills.style, "duelist" if event == enter else "", "saved selection follows the header")
+		t.check(_button(m, "Skill_light_step").button_pressed, "inspected node survives family toggle")
+	_press(m, "CoachReward")
+	t.check(_button(m, "Reward_light_step").button_pressed, "chosen preview is unchanged")
+	t.eq(Save.data.evo_skills, state, "no reward, rank or equipment changes")
+	StationKit.keys_on = old
 	m.get_parent().queue_free()
 
 func test_scaled_reward_and_tree_keep_actions_on_screen() -> void:
@@ -362,6 +407,12 @@ func test_host_separates_boss_awards_claims_and_next_bout_loadouts() -> void:
 	t.check(_button(m,"Reward_" + mine).button_pressed, "guest claim leaves host preview alone")
 	_press(m, "RewardConfirm")
 	t.eq(session.profile().ranks, {mine: 1}, "host learned only the previewed skill")
+	_press(m, "family:guard")
+	Net._receive("evo_skills", _client_message(secret, "style", {"id": "hunter"}), 2)
+	t.eq(session._roster()[guest_id].style, "hunter", "guest picks a different family")
+	Net._receive("evo_skills", _client_message(secret, "style", {"id": ""}), 2)
+	t.eq(session._roster()[guest_id].style, "", "guest clears only their own preference")
+	t.check(session.profile().style == "guard" and _button(m, "family:guard").button_pressed, "host family preserved")
 	session.prepare(fight)
 	t.eq(fight.evo_skill_loadouts, {1: {mine: 1}, 2: {pick: 1}, 3: {}}, "exact loadouts for the next fight")
 	Net._receive("evo_skills", _client_message(secret, "equip", {"id": pick, "equipped": false}), 2)
@@ -404,14 +455,24 @@ func test_guest_tree_waits_for_own_host_reply_and_keeps_local_gear() -> void:
 	packet.state = Skills.equip(claimed, PARTY_RUN, "pressure")
 	Net._receive("evo_skills", packet, 1)
 	t.eq(_button(m, "SkillAction").text, Loc.t("Equip"), "confirmed reserve state redrawn")
+	var hunter := _button(m, "family:hunter")
+	hunter.button_pressed = true # Godot toggles a header immediately before pressed.
 	_press(m, "family:hunter")
 	t.eq(session.profile().style, "", "family request is pending")
+	t.check(not hunter.button_pressed, "selection waits for the host")
 	_press(m, "CoachExit")
 	packet.state = Skills.set_style(packet.state, PARTY_RUN, "hunter")
 	Net._receive("evo_skills", packet, 1)
 	t.check(not m.visible, "a late reply does not reopen the tree")
 	m._open_evo_coach()
-	t.check(_button(m,"family:hunter").button_pressed, "reopening shows the accepted preference")
+	hunter = _button(m, "family:hunter")
+	t.check(hunter.button_pressed, "reopening shows the accepted preference")
+	hunter.button_pressed = false
+	_press(m, "family:hunter")
+	t.check(hunter.button_pressed and session.profile().style == "hunter", "clear also awaits approval")
+	packet.state = Skills.set_style(packet.state, PARTY_RUN, "")
+	Net._receive("evo_skills", packet, 1)
+	t.check(not _button(m, "family:hunter").button_pressed and session.profile().style.is_empty(), "host confirms clear")
 	t.eq(Save.get_value("arms"), gear, "guest weapons preserved")
 	t.eq(Save.get_value("kit"), {"thunderPot": 1}, "guest bag preserved")
 	_leave_party(m, old)

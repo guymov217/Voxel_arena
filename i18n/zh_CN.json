@@ -3708,5 +3708,6 @@
  "Once every 8 seconds": "每 8 秒最多触发一次",
  "Total load": "总负重",
  "Pace": "移动速度",
- "Stamina cost": "耐力消耗"
+ "Stamina cost": "耐力消耗",
+ "Select a family to favor it in future rewards. Select it again to clear your preference.": "选择一个流派，今后的奖励中将更常出现该流派的技能。再次选择同一流派即可清除偏好。"
 }

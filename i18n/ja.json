@@ -3708,5 +3708,6 @@
  "Once every 8 seconds": "8秒に1回まで",
  "Total load": "総重量",
  "Pace": "移動速度",
- "Stamina cost": "スタミナ消費"
+ "Stamina cost": "スタミナ消費",
+ "Select a family to favor it in future rewards. Select it again to clear your preference.": "系統を選ぶと、今後の報酬にその系統のスキルが出やすくなります。もう一度選ぶと指定を解除できます。"
 }

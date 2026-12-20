@@ -539,9 +539,15 @@ func _coach() -> void:
 		await _click(menu, "family:" + style)
 		_check(menu.evo_skill_session.profile().style == style, "set " + style)
 	var preference := _find(menu, "CoachPreference") as OptionButton
-	if _check(preference != null and preference.item_count == 5, "four families and No preference"):
+	if preference:
+		# The same probe can run against the previous dropdown design.
+		_check(preference.item_count == 5, "four families and No preference")
 		preference.item_selected.emit(0)
 		await _settle()
+	else:
+		var key: String = "family:" + menu.evo_skill_session.profile().style
+		if await _click(menu, key):
+			_check(not _find(menu, key).button_pressed, "reselect removes the family highlight")
 	_check(menu.evo_skill_session.profile().style.is_empty(), "clear specialization")
 	# A one-slot profile with two unlocked skills exercises the replacement menu.
 	var second: String = pending.pending[0].offer[1]

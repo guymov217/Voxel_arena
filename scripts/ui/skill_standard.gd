@@ -64,10 +64,19 @@ func _draw() -> void:
 		var rect := Rect2(0, _offset(), size.x, size.y)
 		var cloth := Textile.cloth()
 		draw_texture_rect(cloth, Rect2(rect.position + Vector2(1, 5), size), false, Color("0803019f"))
-		var tint := Color(1.25, 1.29, 1.22) if button_pressed else Color(0.70, 0.87, 1.00)
-		draw_texture_rect(cloth, rect, false, tint * (1.14 if bright else 1.0))
-		var edge := Color("f0b465" if button_pressed or bright else "996539")
-		draw_rect(Rect2(rect.position, Vector2(size.x, 3)), edge)
+		if kind == Kind.FAMILY and button_pressed:
+			# Gold cloth distinguishes a saved preference from a hover or a
+			# keyboard focus ring. Retain the common weave and stepped hem.
+			var hem := size.y - 9
+			draw_rect(Rect2(0, 0, size.x, hem), Color("ffda89" if bright else "f9cb70"))
+			draw_texture_rect(cloth, rect, false, Color(1.85, 4.75, 2.45, 0.47))
+			draw_rect(Rect2(0, 0, size.x, 3), Color("ffe8aa"))
+			draw_rect(Rect2(0, hem - 3, size.x, 3), GOLD)
+		else:
+			var tint := Color(1.25, 1.29, 1.22) if button_pressed else Color(0.70, 0.87, 1.00)
+			draw_texture_rect(cloth, rect, false, tint * (1.14 if bright else 1.0))
+			var edge := Color("f0b465" if button_pressed or bright else "996539")
+			draw_rect(Rect2(rect.position, Vector2(size.x, 3)), edge)
 		if kind == Kind.REWARD:
 			var mid := rect.position + Vector2(size.x / 2, 148)
 			for direction in [Vector2.RIGHT, Vector2.LEFT]:

@@ -114,10 +114,14 @@ func _in_bout() -> bool:
 	return is_instance_valid(menu.match_) and menu.match_.mode == "campaign" and menu.match_.humans().size() == 2
 
 func _check_cards(gate: GateScreen) -> void:
+	var route := gate.sheet.route
+	_check(route.stage == STAGE and route.stops.size() == Ladder.BOUTS.size() and route.bosses.size() == 16, "route follows the host save")
+	var flag := route.stops[STAGE - 1]
 	var snapshots := []
 	var labels := gate.find_children("*", "Label", true, false)
 	for i in gate.cards.size():
 		gate._focus(i, false)
+		_check(route.stage == STAGE and route.current_stop == flag, "offer %d keeps the campaign flag on stage %d" % [i, STAGE])
 		var card: Dictionary = gate.cards[i]
 		var roster := (card.panel.find_child("RosterTotal", true, false) as Label).text
 		var title := gate.sheet.court.text

@@ -300,6 +300,36 @@ func test_early_accept_never_reveals_departing_cards_again() -> void:
 	holder.queue_free()
 	await get_tree().process_frame
 
+func test_route_rebuilds_for_each_campaign_length_and_lap() -> void:
+	var route := GateScreen.Journey.Route.new()
+	var bounds := Rect2(479, 34, 1100, 471) # Between the side cloth, frame and party votes.
+	for total in [Ladder.BOUTS.size(), Edition.DEMO_STAGES]:
+		route.configure(1, total)
+		t.eq(route.stops.size(), total, "one stop per campaign stage")
+		t.eq(route.bosses.size(), 2 if total == Edition.DEMO_STAGES else 16, "only boss stages have buildings")
+		t.eq(route.bosses[-1], total, "the last fortress ends this edition's route")
+		var stops := route.stops.duplicate()
+		var seen := []
+		for n in range(1, total + 1):
+			route.configure(n, total)
+			t.eq(route.bosses.has(n), GateChoice.boss_bout(n), "boss status for stage %d" % n)
+			t.eq(route.current_stop, stops[n - 1], "flag advances along the same road")
+			t.check(not seen.has(route.current_stop), "a distinct stop for each fight")
+			seen.append(route.current_stop)
+			var banner := route.banner_rect()
+			t.check(bounds.encloses(banner), "banner stays on the parchment at stage %d" % n)
+			var clear := true
+			for pin in stops:
+				if banner.grow(6).has_point(pin):
+					clear = false
+					break
+			t.check(clear, "banner leaves stage markers clear at %d" % n)
+		route.configure(total + 1, total)
+		t.eq(route.current_stop, stops[-1], "the ending cannot overflow the map")
+		route.configure(1, total)
+		t.eq(route.current_stop, stops[0], "a fresh lap starts at the first stop")
+	route.free()
+
 func test_journey_follows_the_selected_court_and_counts_waves() -> void:
 	var holder := Control.new()
 	holder.size = Vector2(1067, 600)
@@ -313,10 +343,13 @@ func test_journey_follows_the_selected_court_and_counts_waves() -> void:
 	for i in 5:
 		await get_tree().process_frame
 	var marker := g.sheet.landmark.region
+	var flag := g.sheet.route.current_stop
 	t.eq(g.sheet.court.text, Loc.t(ArenaMap.COLOSSEUM_NAME), "the first card uses the campaign default")
 	_key(g, "ui_right")
 	_key(g, "ui_right")
 	t.check(g.sheet.landmark.region != marker, "the map swaps the illustrated building for trees")
+	t.eq(g.sheet.route.stage, 9, "the offered fight 13 still advances stage 9")
+	t.eq(g.sheet.route.current_stop, flag, "browsing changes only the venue, never the flag")
 	t.eq(g.sheet.court.text, Loc.t("Twilight Forest"), "the map follows the highlighted offer, not the stage")
 	var detail: Control = g.cards[2].detail
 	var unit := YardPlay.foe_label({"beast":"hyena"})
