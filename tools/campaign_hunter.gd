@@ -13,25 +13,36 @@ static func _weapon(j) -> bool:
 	var hands := Arms.hands_of(j.menu.body())
 	if hands.R and hands.L:
 		if Arms.family(a.main) == "bow" and a.off == null:
+			# Optional follow-up for a pilot who could only pay for a plain
+			# bow on switching. Do not sell first or borrow the care reserve.
+			if j.refit_from > 0 and j.serial >= j.refit_from and not j.plain_bow and Arms.arrow_effect(a.main).is_empty():
+				var improved := ForgeLib.build_from_ware("bow", ["poisonArrows"])
+				var swap := Arms.buy_design(a, improved, "", -1, "R", hands)
+				if swap.has("arms") and j.menu.coins() >= swap.cost + 50 and j.buy("forge", "bow.refit", swap.cost):
+					j.menu.set_arms(swap.arms)
 			return true
-		# The three matching arrow twists all fit in the five-card deal.
-		var bow := ForgeLib.build_from_ware("bow", [] if j.plain_bow else ["poisonArrows"])
-		var order := Arms.buy_design(a, bow, "", -1, "R", hands)
-		# Changing role? Check the whole exchange first, then sell the
-		# off-hand item at the real resale price. Never discard a shield.
-		if a.off != null:
-			var sale := Arms.sell(a, "L")
-			if not sale.has("arms"):
+		# Price both legal orders with the same trade-ins before releasing
+		# the shield. An adaptive seat follows the same rule as a hunter.
+		var sale := Arms.sell(a, "L") if a.off != null else {"arms":a, "cost":0}
+		if not sale.has("arms"):
+			return false
+		var choices := [false] if j.plain_bow else [true, false]
+		for poison in choices:
+			var bow := ForgeLib.build_from_ware("bow", ["poisonArrows"] if poison else [])
+			var order := Arms.buy_design(sale.arms, bow, "", -1, "R", hands)
+			if not order.has("arms"):
 				return false
-			order = Arms.buy_design(sale.arms, bow, "", -1, "R", hands)
-			if not order.has("arms") or order.cost + sale.cost > j.menu.coins():
-				return false
-			if not j.buy("weapon", "sale", sale.cost):
-				return false
-			j.menu.set_arms(sale.arms)
-		if order.has("arms") and j.buy("forge", "bow" if j.plain_bow else "bow.poisonArrows", order.cost):
-			j.menu.set_arms(order.arms)
-			return true
+			if order.cost + sale.cost > j.menu.coins() and (poison or a.off != null):
+				continue
+			if a.off != null:
+				if not j.buy("weapon", "sale", sale.cost):
+					return false
+				j.menu.set_arms(sale.arms)
+			if j.buy("forge", "bow.poisonArrows" if poison else "bow", order.cost):
+				if not poison and not j.plain_bow:
+					j.purchases.back().fallback = "poisonArrows"
+				j.menu.set_arms(order.arms)
+				return true
 	elif hands.R or hands.L:
 		# If the doctor cannot restore two working hands, trade the now
 		# unusable bow in for a one-handed melee weapon in the sound hand.

@@ -1,6 +1,6 @@
 extends Node
 ## godot --headless --path . -- --probe campaign_structure
-## VA_CAMPAIGN_TRIALS=care,repairs,crowd,favourite selects Evolution experiments.
+## VA_CAMPAIGN_TRIALS=care,crowd,favourite selects Evolution experiments.
 ## VA_STRUCTURE_DETAILS=1 prints stage prices. These are generated offers and
 ## prices, not battles or actual expenditures. Never write to a player profile.
 
@@ -199,7 +199,7 @@ func _prices() -> void:
 	_check(first_three == [55, 71, 88] and before_last == 39949 and total == [41504, 41504, 41504, 41504], "base pay")
 	_check(lessons == 77 and fee == 35460 and lesson_48 == 10320, "training prices")
 	_check(injuries == (4704 if Trials.enabled("care") else 6614), "fracture stress test")
-	_check(replacement == 100 and repair == (100 if Trials.enabled("repairs") else 120), "steel repair comparison")
+	_check(replacement == 100 and repair == 100, "steel repair comparison")
 	_check(kit == 260 and steel == 400, "gear prices")
 	summary.economy = {"stages": STAGES, "base_by_party_size": total, "first_three": first_three,
 		"base_before_last": before_last, "possible_favourite_before_last": favourite, "relief": relief,

@@ -53,7 +53,7 @@ Use `1` to enable a switch. Keep the selected pilot consistent within a journey.
 * `VA_JOURNEY_BUILD` replaces default equipment, training and skill choices with the pilot's shopping policy and enables coaching on movement and rescues. It keeps the clinic and legal prices. Set to 0 for the original choices.
 * `VA_JOURNEY_SUPPLIES` buys and uses consumables when available after shopping. The supplies are charged separately to each character. Set to 0 for the original bag policy.
 
-* `VA_JOURNEY_HUNTER=1` with `VA_JOURNEY_BUILD=1` and supplies disabled uses an independent bow policy. It orders a forge bow with poison arrows at the actual design price, stocks medicine and special arrows as money allows, and controls movement, draw and release. It uses an eye-level aim ray and synthetic aim drift. Use `VA_JOURNEY_HUNTER=plain` in a separate directory to remove only the built-in poison effect. Both can order special ammunition at the market. Report both separately from the melee pilot.
+* `VA_JOURNEY_HUNTER=1` with `VA_JOURNEY_BUILD=1` and supplies disabled uses an independent bow policy. It tries to order a forge bow with poison arrows at the actual design price, stocks medicine and special arrows as money allows, and controls movement, draw and release. It uses an eye-level aim ray and synthetic aim drift. Use `VA_JOURNEY_HUNTER=plain` in a separate directory to remove only the built-in poison effect. The hunter and adaptive seats try a plain bow if the venom bow exceeds the purse after trade-ins. A successful fallback logs `item: bow` and `fallback: poisonArrows` on the receipt. They keep that bow while it remains usable. The plain control never requests the venom bow. Both can order special ammunition at the market. Report both separately from the melee pilot.
 * `VA_JOURNEY_RECOVERY_FROM=1` on a continuous build run checks for lost limbs or prostheses before buying partial care. The pilot pays the current physician offer for full restoration when affordable and reclaims eligible gear via the rack. Otherwise it defers optional gear and lessons. A later positive attempt number schedules the change for that visit. For an existing run this can only be added prospectively. The chosen boundary is logged on visits and persisted in the next snapshot. Report the change and any earlier visits with impaired fighters.
 
 * `VA_JOURNEY_ADAPT_FROM=1` lets the continuous melee pilot change tactics after repeated losses. On the fourth visit to the segment's first position, the last seat tries to trade equipment for a bow. Two more returns let another seat try. This is based on actual prior visits, including ones before a later activation. It keeps the largest number of ranged seats reached. Each seat uses its own funds, the normal smith credits, the real bow order and its own saved armour. There is no enemy adjustment. An attempted switch can be unaffordable. Use the visit's `main` as well as `ranged` when grouping results. A strategy change is not a controlled comparison of weapons.
@@ -101,6 +101,7 @@ Co-op reward draws depend on the participant as well as the campaign seed. The s
 ## Conditions
 
 * 96 starts per seed cross 1–4 seats, two openings (new, reset), three route preferences (ladder, other, crowd) and four shopping policies. Unavailable cards fall back to the first gate choice. Actual balances are observed even when an experiment changes the reset amount. A mixed opening signals a protocol error.
+* In Evolution the smith charges two list-price arrows for a permanent special shot, including on reshapes. A venom bow costs 146 compared with 56 for a plain bow. Direct same-effect exchanges carry the fitting over. Selling or removing it returns no fee.
 * Policy 0 buys gladius, shield and armour. Policy 1 buys a mace and lighter armour, then trains. Policy 2 buys a dagger and light gear, reserving 100 for expenses before training. Policy 3 uses the forge pricing and grip validation path on a personal short blade. All prioritize medical care and repairs, then take an available combat skill. A rejected shopping item does not by itself indicate a blocked campaign.
 * The lead agent uses turtle, berserker, duelist or standard respectively. Subsequent seats rotate through the same list. Fixed scenarios rotate the lead style each seed. Specify `--host` to model a lone host as well as local play. Agents are neither human participants nor estimates of enjoyment.
 * Initial seed 5, 150 simulated seconds per fight, up to 320 attempts per first-lap Legionary journey. A defeat before the first checkpoint ends a start. A later loss restores the checkpoint, advances the receipt revision and counts retries. Only a won 64th stage counts as a completion. An unresolved fight ends that run without assigning a winner.
@@ -134,7 +135,7 @@ A debug build reads `VA_CAMPAIGN_TRIALS` once at startup. The runner sets it wit
 | crowd | Can a four-seat group earn double pay on capped offers 43, 49, 50, 58 and 59 by surviving together? |
 | purse | Compare 150 on fresh reset with 60. Keep checkpoint wallets unchanged. |
 | care | Price care before bosses from neighboring ordinary stages. |
-| repairs | Cap stock armour repair at net replacement cost. |
+| repairs | Legacy flag. Evolution now caps stock armour repair at net replacement cost by default. |
 | favourite | Compare 15% with the normal 20% team bonus. |
 | relief | Add 5% to ordinary winnings only in named chapters, e.g. `--chapters 2,3`. |
 
@@ -160,3 +161,54 @@ godot --headless --fixed-fps 120 --path . -- --test test_party_lifts,test_campai
 * [Guest gate and payment over localhost](loopback_campaign.md)
 * [Five opening responses in bout 43](campaign_response.md)
 * [Legally purchased loadout in bout 43](campaign_kit.md)
+
+## Repeat the reference journeys
+
+From an imported development build, use an empty output location for each build.
+The first command runs four complete routes in sequence. To run them in parallel,
+use a separate output path and a single `--players` value for each process.
+
+```sh
+python3 -B tools/campaign_series.py /tmp/series --players 1 2 3 4
+python3 -B tools/campaign_progress.py /tmp/series
+```
+
+The runner reproduces the attempt boundaries in [the field notes](campaign_field_notes.md).
+It uses seed 5, a fresh purse of 150, policy 0 and the regular ladder. Each resume
+starts with the last settled save. Changes to tactics happen at absolute attempts,
+including retries. The defaults allow 480 simulated seconds per fight and 400 starts.
+An incomplete run exits nonzero. Keep its logs and state. Do not combine a fresh run
+with an unfinished journey under the same identifier. Every `JOURNEY_BOSS` line
+reports the first named boss's death signal or state at match end. A beast's
+`wounds` can cover multiple causes. The `pursuit_ordered` field marks at least one
+order to close on a bow user. It cannot establish contact or damage.
+
+## Fixed late-game lineup
+
+Use this for isolated comparisons without purchases, injuries from previous bouts
+or campaign skills. It does not estimate the cost of reaching a stage. The last
+`bows` seats use a permanent poison bow. Other seats alternate upgraded spear and
+gladius with scutum. Use 1–4 seats, 0–players bows and bouts 33–64. Keep the same
+ordered cases, Godot version and physics settings on both builds.
+
+```sh
+tmp=$(mktemp -d)
+XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cache" \
+  VA_JOURNEY_BUILD=1 VA_JOURNEY_SUPPLIES=1 VA_JOURNEY_BOSS_TRACE=1 \
+  VA_JOURNEYS='[{"fixed":46,"players":1,"bows":1,"seed":1,"seconds":360},{"fixed":58,"players":1,"bows":1,"seed":1,"seconds":360}]' \
+  godot --headless --fixed-fps 120 --path . -- --probe campaign_lineup >"$tmp/lineup.log"
+```
+
+Match `LINEUP_SEAT` by ID, seat and fingerprint before interpreting results.
+`arrivals` samples the late-wave count on the next pilot tick. An empty list means
+no entry was observed before the decision. Fixed probes use the Colosseum except
+for the final dragon. Keep them separate from the first-visit curve.
+
+To test a purchase after an adaptive seat had to take a plain bow, copy the
+settled state to an isolated directory. Keep the same case ID and set
+`VA_JOURNEY_REFIT_FROM` to a future attempt in the new process. This requires
+adaptation to have started. The pilot can exchange a plain bow at the smith
+for a venom bow if at least 50 coins would remain, using the real trade-in.
+The new boundary persists across resumes. Keep the comparison in another
+log series. The fork and its control share a history and do not count as
+independent campaigns.

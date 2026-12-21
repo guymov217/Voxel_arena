@@ -291,7 +291,7 @@ def compare(baseline, trial):
 
 def build_id(path):
     digest=hashlib.sha256()
-    for group in ("scripts/**/*.gd","data/**/*.json","tools/campaign_journey.gd","project.godot","override.cfg"):
+    for group in ("scripts/**/*.gd","data/**/*.json","tools/campaign_*.gd","project.godot","override.cfg"):
         for file in sorted(path.glob(group)):
             digest.update(str(file.relative_to(path)).encode())
             digest.update(file.read_bytes())

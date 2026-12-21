@@ -38,6 +38,7 @@ var adapt_from := 0
 var space_from := 0
 var volley_from := 0
 var kite_from := 0
+var refit_from := 0
 var archers := 0
 var alternate: GDScript
 var continuous := false
@@ -327,7 +328,7 @@ func visit(i: int, card: Dictionary, checkpoint_bout := false) -> Dictionary:
 		"body":menu.body(),"kit":menu.kit(),"mods":Training.mods_for("campaign",false,menu.training_stats())}
 	print("JOURNEY_VISIT ",JSON.stringify({"id":trial, "player":i+1, "stage":stage,
 		"attempt":serial, "bout":card.bout, "visit":visits[stage], "before":before,
-		"after":menu.coins(),"recovery_from":recovery_from,"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,
+		"after":menu.coins(),"recovery_from":recovery_from,"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,"refit_from":refit_from,
 		"ranged":_hunter_for(i) != null,"minimum":quote,"receipts":purchases,"body_missing":menu.body().get("missing",[]),
 		"fractures":menu.body().get("fractures",{}),"armor":lo.armor,"wear":lo.get("armor_wear",{}),
 		"main":_name_of(lo.main),"off":_name_of(lo.off),"weapon_wear":arms.worn,"kit":menu.kit(),
@@ -491,11 +492,35 @@ func replay(snapshot: Dictionary) -> Dictionary:
 	get_tree().root.world_3d = World3D.new()
 	return await _run_fight(opts, snapshot.card, int(spec.seconds), spec, [], true, false)
 
+# VA_JOURNEY_BOSS_TRACE=1 snapshots the campaign's opening boss on the
+# authoritative death signal. Corpses continue bleeding until the bout ends.
+# Keep the engine cause verbatim: Beast reports "wounds" for several conditions.
+static func _boss_snapshot(f, cause: String, sample: Dictionary, m: Match) -> void:
+	if not is_instance_valid(f) or not is_instance_valid(m):
+		return
+	sample.cause = cause
+	sample.alive = f.alive
+	sample.seconds = snappedf(m.time, 0.01)
+	sample.blood = f.blood
+	sample.blood_lost = float(sample.start_blood) - float(f.blood)
+	sample.torso_hp = f.torso.hp if is_instance_valid(f.torso) else null
+	sample.head_hp = f.head.hp if is_instance_valid(f.head) else null
+
 func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary, balances: Array, replaying: bool, capture: bool) -> Dictionary:
 	seed(opts.seed)
 	var m := Match.new()
 	add_child(m)
 	m.setup(opts)
+	var boss_sample := {}
+	var boss = null
+	if OS.get_environment("VA_JOURNEY_BOSS_TRACE") == "1":
+		for actor in m.entities:
+			if actor.get("boss", false) and is_instance_valid(actor.f):
+				boss = actor.f
+				boss_sample = {"id":trial, "players":players, "stage":stage, "bout":card.bout,
+					"attempt":serial, "boss":boss.boss_key, "start_blood":boss.blood}
+				boss.died.connect(_boss_snapshot.bind(boss_sample, m), CONNECT_ONE_SHOT)
+				break
 	var people := m.humans()
 	var seats := []
 	for i in people.size():
@@ -545,6 +570,10 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 	var row := {"id":trial,"players":players,"seed":sd,"stage":stage,"bout":card.bout,
 		"card":card.kind,"arena":m.arena.theme,"attempt":serial,"visit":visits[stage],"seats":seats,
 		"seconds":snappedf(m.time,0.01),"result":"timeout","pay":0, "fixed":loadout_test}
+	# An order is different from a successful hit. Preserve that distinction
+	# when comparing AI changes with builds that predate pursuit orders.
+	if party and m.enemy_tactics != null and "next_pursuit" in m.enemy_tactics:
+		row.pursuit_ordered = m.enemy_tactics.get("next_pursuit") > 0.0
 	row.control_seconds = 0.0
 	for seat in seats:
 		row.control_seconds = maxf(row.control_seconds, float(seat.max_able_down) / HZ)
@@ -565,6 +594,11 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 	if continuous and row.result == "timeout":
 		row.detail = "simulation limit reached without a campaign decision"
 		row.actors = _positions(m)
+	if not boss_sample.is_empty():
+		if not boss_sample.has("cause"):
+			_boss_snapshot(boss, "match_end", boss_sample, m)
+		boss_sample.result = row.result
+		print("JOURNEY_BOSS ", JSON.stringify(boss_sample))
 	for e in people:
 		e.erase("drive")
 	m.queue_free()
@@ -716,7 +750,7 @@ func _save_progress(played: int) -> bool:
 	var state := {"scope":scope, "attempt":serial, "played":played, "stage":stage,
 		"visits":visits, "resets":resets, "run_id":run_id, "campaign_seed":campaign_seed,
 		"completed":completed, "profiles":profiles, "opening":opening, "recovery_from":recovery_from,
-		"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,"archers":archers}
+		"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,"refit_from":refit_from,"archers":archers}
 	var payload := var_to_bytes(state)
 	if payload.is_empty() or payload.size() > MAX_SNAPSHOT_BYTES:
 		return false
@@ -789,7 +823,7 @@ func _open_progress(spec: Dictionary, directory: String) -> String:
 			latest = candidate
 	# An optional change of shopping tactics may start only on a future
 	# visit. Carry the exact boundary forward through every subsequent resume.
-	for setting in ["recovery", "adapt", "space", "volley", "kite"]:
+	for setting in ["recovery", "adapt", "space", "volley", "kite", "refit"]:
 		var value := int(latest.get(setting + "_from", 0))
 		var raw := OS.get_environment("VA_JOURNEY_" + setting.to_upper() + "_FROM")
 		if not raw.is_empty():
@@ -801,6 +835,8 @@ func _open_progress(spec: Dictionary, directory: String) -> String:
 				return "cannot change earlier shopping decisions"
 			value = int(raw)
 		set(setting + "_from", value)
+	if refit_from > 0 and (adapt_from == 0 or refit_from < adapt_from):
+		return "a refit requires the adaptive pilot first"
 	if volley_from > 0 and party:
 		return "area arrows are a solo-only policy"
 	archers = int(latest.get("archers", 0))

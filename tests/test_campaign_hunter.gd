@@ -15,7 +15,8 @@ func test_forge_receipts_and_ranged_training() -> void:
 	t.check("poisonArrows" in ForgeLib.deal_ware_twists("bow", RandomNumberGenerator.new()), "legal twist")
 	j._shop()
 	var a := j.menu.arms()
-	t.eq([a.main.shoots, a.main.gem, j.menu.coins()], ["arrow", "poison", 60 - Arms.design_price(a.main)], "a paid bow fits the reset purse")
+	t.eq([a.main.shoots, a.main.get("gem",""), j.menu.coins()], ["arrow", "", 4], "plain bow fits reset purse")
+	t.eq(j.purchases.front().get("fallback"), "poisonArrows", "the receipt flags the cheaper fallback")
 	t.eq(j.purchases.front().price, Arms.design_price(a.main), "same price as the smith")
 	j.stage = 12
 	j.menu.add_coins(3000 - j.menu.coins())
@@ -126,6 +127,7 @@ func test_adaptive_seat_pays_for_bow_after_checkpoint_failures() -> void:
 	var start := j.menu.coins()
 	t.check(Hunter._weapon(j), "the switch is affordable")
 	t.eq(j.purchases.size(), 2, "one shield sale and one net order")
+	t.eq(j.menu.arms().main.get("gem"), "poison", "adaptive seat can afford venom")
 	t.eq(j.menu.coins(), start + Arms.sale_price(a.off) + Arms.sale_price(a.main) - Arms.design_price(j.menu.arms().main), "exchange reconciles")
 	t.check(j.menu.arms().off == null and Arms.family(j.menu.arms().main) == "bow", "two hands available")
 	j.stage = 21
@@ -135,6 +137,20 @@ func test_adaptive_seat_pays_for_bow_after_checkpoint_failures() -> void:
 	j.visits[21] = 6
 	j._adapt()
 	t.eq(j.archers, 2, "second seat after five failures")
+	j.activate(0)
+	j.purchases.clear()
+	j.menu.add_coins(60 - j.menu.coins())
+	t.check(Hunter._weapon(j), "adaptive pilot can use fallback")
+	t.eq([j.purchases.back().item, j.purchases.back().get("fallback"), j.menu.coins()], ["bow", "poisonArrows", 4], "fallback charged once")
+	j.menu.set_arms(Arms.buy(Arms.empty(), "roundShield").arms)
+	j.purchases.clear()
+	t.check(not Hunter._weapon(j), "not even a plain bow is affordable")
+	t.check(j.menu.arms().off != null and j.purchases.is_empty() and j.menu.coins() == 4, "failed order keeps shield and money")
+	j.menu.set_arms(Arms.empty())
+	j.menu.add_coins(150 - j.menu.coins())
+	j.plain_bow = true
+	t.check(Hunter._weapon(j), "plain control")
+	t.check(not j.purchases.back().has("fallback") and j.menu.coins() == 94, "control always buys plain at list price")
 	j.menu.queue_free()
 	j.free()
 	Save.box_end()
@@ -206,3 +222,34 @@ func test_archer_can_draw_during_retreat_and_reacquire_before_release() -> void:
 	t.check(ran and released, "turn and draw while sprinting, face the foe before releasing")
 	t.eq(Hunter._hotkey(e, m.time + 1.0, foe, true), -1, "keep the bow's standard projectile")
 	m.free()
+
+func test_refit_needs_own_money_and_cannot_charge_again() -> void:
+	var old_path := Save.path
+	var j := Journey.new()
+	j.menu.backdrop_off = true
+	add_child(j.menu)
+	await get_tree().process_frame
+	j.begin({"id":"later", "players":1, "opening":150, "seed":5, "route":"ladder", "policy":0})
+	j.menu.add_coins(60 - j.menu.coins())
+	Hunter._weapon(j)
+	j.refit_from = 65
+	j.serial = 64
+	j.menu.add_coins(500 - j.menu.coins())
+	Hunter._weapon(j)
+	t.eq(j.menu.coins(), 500, "do not change previously played orders")
+	j.serial = 65
+	var swap := Arms.buy_design(j.menu.arms(), ForgeLib.build_from_ware("bow", ["poisonArrows"]), "", -1, "R")
+	j.menu.add_coins(swap.cost + 49 - j.menu.coins())
+	Hunter._weapon(j)
+	t.eq(Arms.arrow_effect(j.menu.arms().main), "", "plain bow retained if care would be at risk")
+	j.menu.add_coins(1)
+	Hunter._weapon(j)
+	Hunter._weapon(j)
+	t.eq(j.menu.coins(), 50, "one paid exchange at the smith")
+	t.eq(j.purchases.back().item, "bow.refit", "separate receipt")
+	t.eq(Arms.arrow_effect(j.menu.arms().main), "poison", "bow now fitted")
+	j.menu.queue_free()
+	j.free()
+	Save.box_end()
+	Save.path = old_path
+	Save.reset()
