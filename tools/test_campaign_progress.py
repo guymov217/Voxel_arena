@@ -79,6 +79,16 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual((row["retained_wins"], row["retained_win_credit"]), (64,64*4*10))
         self.assertEqual(row["retained_win_attempts"], list(range(1,65)))
 
+    def test_repeated_checkpoint_keeps_each_restock_only_once(self):
+        run = report(simulate(["win"] * 5 + ["loss", "win", "loss", "win", "win"]))
+        self.assertEqual(run["retained_purchase_attempts"], [1,2,3,4,5,7,9,10])
+        self.assertEqual(run["retained_win_attempts"], [1,2,3,4,9,10])
+        self.assertEqual(run["retained_spent"], 40)
+        self.assertEqual(run["repeat_seconds"], 40)
+        self.assertEqual(run["replayed_seconds"], 20)
+        self.assertEqual(run["replay_share"], .2)
+        self.assertEqual(run["seats"][0]["closing"], 120)
+
     def test_full_defeat_resets_cash_and_repeats_are_separate(self):
         run = report(simulate(["win","loss","win","win"], 2))
         self.assertEqual(run["resets"], 1)

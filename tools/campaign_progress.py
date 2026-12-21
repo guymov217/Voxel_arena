@@ -92,6 +92,7 @@ class Metrics:
         self.credits = Counter()
         self.cards = Counter()
         self.primary = Counter()
+        self.cleared = set()
         self.targets = 0.
 
     def bout(self, b, retained_win):
@@ -100,6 +101,12 @@ class Metrics:
         self.n["retained_wins"] += int(retained_win)
         self.cards[b["card"]] += 1
         self.n["seconds"] += b["seconds"]
+        # A second attempt at a lost fight is a retry. Only fighting
+        # through already won stages again counts towards replay time.
+        if b["stage"] in self.cleared:
+            self.n["replayed_seconds"] += b["seconds"]
+        if b["result"] == "win":
+            self.cleared.add(b["stage"])
         if b["visit"] > 1:
             self.n["repeat_bouts"] += 1
             self.n["repeat_seconds"] += b["seconds"]
@@ -171,7 +178,8 @@ class Metrics:
         total = sum(self.spent.values())
         retained = sum(self.kept.values())
         retained_credit = sum(self.retained_income.values())
-        return dict(**n, cards=dict(self.cards), net_by_category=dict(self.spent), retained_by_category=dict(self.kept),
+        return dict(**n, replay_share=(n["replayed_seconds"]/n["seconds"] if n["seconds"] else None),
+                    cards=dict(self.cards), net_by_category=dict(self.spent), retained_by_category=dict(self.kept),
                     credit_by_source=dict(self.income), retained_credit_by_source=dict(self.retained_income),
                     retained_win_credit=retained_credit, reverted_win_credit=n["win_credit"]-retained_credit,
                     refund_by_category=dict(self.credits), net_spent=total, retained_spent=retained,
@@ -380,7 +388,7 @@ def audit(track):
                 last_attempt=serial, last_stage=stage, next_stage=pos, reached=max(visits), positions=len(visits),
                 real_starts=len(run_ids) if run_ids else 1 + sum(1 for c in changes if c["back"] == 0 and c["attempt"] < serial),
                 campaign_ids=run_ids, measured_wall_ms=elapsed_ms or None, pre_dragon=pre_dragon,
-                retained_win_attempts=wins,
+                retained_win_attempts=wins, retained_purchase_attempts=segment,
                 inflight=len(track.pending), changes=changes, seats=balances, **metrics.result(),
                 chapters={k:v.result() for k,v in chapters.items()}, stages={k:v.result() for k,v in stages.items()})
 

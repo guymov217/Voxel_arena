@@ -87,7 +87,10 @@ static func equip(j) -> void:
 		j.menu.set_worn_armor(order.worn)
 	_stock(j, "bread", 1)
 	if bow and j.stage >= 2:
-		_stock(j, "frostArrow", 1, 0 if GateChoice.boss_bout(j.stage) else reserve)
+		var active: bool = j.space_from > 0 and j.serial >= j.space_from
+		_stock(j, "frostArrow", 3 if active else 1, 0 if GateChoice.boss_bout(j.stage) else reserve)
+	if bow and j.volley_from > 0 and j.serial >= j.volley_from:
+		_stock(j, "blastArrow", 5, 80)
 	if j.stage >= 8:
 		_stock(j, "bandage", 2, reserve)
 	if bow and j.stage >= 12:
@@ -121,7 +124,11 @@ static func _hotkey(e: Dictionary, t: float, foe, bow: bool) -> int:
 	elif "bread" in bar and e.f.blood <= 60.0:
 		id = "bread"
 	elif bow and foe != null and e.f.arrow_pick == "":
-		if "frostArrow" in bar and (foe is Beast or foe.boss_phase > 0):
+		if _kite(e, foe):
+			return -1  # Keep the built-in arrow against a closing human.
+		if e.get("hunter_volley", false) and "blastArrow" in bar and _range_safe(e, foe):
+			id = "blastArrow"
+		elif "frostArrow" in bar and (e.get("hunter_space", false) or foe is Beast or foe.boss_phase > 0):
 			id = "frostArrow"
 		elif "bodkinArrow" in bar and foe.weapons.L != null and foe.weapons.L.is_shield:
 			id = "bodkinArrow"
@@ -129,6 +136,11 @@ static func _hotkey(e: Dictionary, t: float, foe, bow: bool) -> int:
 		return -1
 	e.hunter_next_key = t + 0.75
 	return bar.find(id)
+
+# Solo-only area shots. Check the distance again at release in case
+# the chosen target has closed the gap during a draw.
+static func _range_safe(e: Dictionary, foe: Fighter) -> bool:
+	return e.f.torso.global_position.distance_squared_to(foe.torso.global_position) > 4.0 * 4.0
 
 static func _step_clear(world: Dictionary, origin: Vector3, dir: Vector3) -> bool:
 	var next := origin + dir * 2.0
@@ -140,12 +152,59 @@ static func _step_clear(world: Dictionary, origin: Vector3, dir: Vector3) -> boo
 		return false
 	return ArenaMap.line_clear(world.obstacles, origin, next) and world.hazards.danger_flee(next) == Vector3.ZERO
 
+static func _kite(e: Dictionary, foe: Fighter) -> bool:
+	return e.get("hunter_kite", false) and not (foe is Beast) and foe.boss_phase <= 0
+
+## During nocking turn into the run. Sprint requires positive forward input.
+## Pick a clear lane away from nearby visible enemies. Settle and reacquire
+## the target before drawing, or before release for the running draw.
+static func _run_clear(e: Dictionary, m: Match, world: Dictionary, origin: Vector3, inp: Dictionary, running_draw := false) -> bool:
+	var remaining: float = e.get("hunter_ready", 0.0) - m.time
+	if running_draw:
+		# Aim for the last 0.55 s of the draw. The normal turn limit
+		# applies even on the first frame of reacquisition.
+		remaining = 1.29 - float(e.get("hunter_hold", 0.0))
+	if remaining <= 0.24 or e.f.stamina < 30.0 or e.f.net_timer > 0.0:
+		return false
+	if not e.has("hunter_lane") or not _step_clear(world, origin, e.hunter_lane):
+		var away := Vector3.ZERO
+		for other in m.entities:
+			if other.team == e.team or not is_instance_valid(other.f) or not other.f.alive:
+				continue
+			var pos: Vector3 = other.f.torso.global_position
+			var delta := origin - pos
+			delta.y = 0.0
+			if delta.length_squared() < 81.0 and ArenaMap.line_clear(world.obstacles, origin, pos):
+				away += delta / maxf(0.5, delta.length_squared())
+		if away.length_squared() < 0.001:
+			return false
+		var side: float = e.get("hunter_side", 1.0 if e.id % 2 else -1.0)
+		e.erase("hunter_lane")
+		for angle in [0.7, -0.7, 1.35, -1.35, 0.0]:
+			var step := away.normalized().rotated(Vector3.UP, side * float(angle))
+			if _step_clear(world, origin, step):
+				e.hunter_lane = step
+				break
+	if not e.has("hunter_lane"):
+		return false
+	var lane: Vector3 = e.hunter_lane
+	var facing := Match.ease_yaw(e.f.yaw, atan2(lane.x, lane.z), Match.TICK)
+	var local := lane.rotated(Vector3.UP, -facing)
+	inp.look.yaw = facing
+	inp.mx = local.x
+	inp.mz = local.z
+	inp.sprint = local.z > 0.3
+	return true
+
 static func _move(e: Dictionary, m: Match, foe: Fighter, inp: Dictionary, range_m: float) -> void:
 	var origin: Vector3 = e.f.torso.global_position
 	var world := m._world_of(e)
 	var step := m.hazards.danger_flee(origin)
 	var yaw: float = inp.look.yaw
 	var sprint := step != Vector3.ZERO
+	var running := _kite(e, foe)
+	if not sprint and (running or e.get("hunter_space", false)) and range_m < 9.0 and _run_clear(e, m, world, origin, inp, running):
+		return
 	if not sprint:
 		var toward := Vector3(sin(yaw), 0.0, cos(yaw))
 		var side := Vector3(toward.z, 0.0, -toward.x)
@@ -158,7 +217,7 @@ static func _move(e: Dictionary, m: Match, foe: Fighter, inp: Dictionary, range_
 		if range_m > 14.0 and not dodge:
 			back = -0.8
 		# Briefly plant the feet when releasing with room to spare.
-		if not sprint and range_m > 7.0 and e.get("hunter_hold", 0.0) > 1.35:
+		if not sprint and range_m > (4.5 if running else 7.0) and e.get("hunter_hold", 0.0) > 1.35:
 			return
 		for factor in [dir, -dir]:
 			var option := (side * float(factor) - toward * back).normalized()
@@ -229,8 +288,8 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 		e.hunter_mark = at
 		e.hunter_seen = m.time
 	var point: Vector3 = e.hunter_mark + e.hunter_lead
-	if is_instance_valid(foe.head) and not foe.head.severed and (foe.boss_phase > 0 or range_m < 9.0):
-		point += (foe.head.global_position - at) * (0.95 if foe is Beast else 0.78)
+	if not _kite(e, foe) and is_instance_valid(foe.head) and not foe.head.severed and (foe.boss_phase > 0 or range_m < 9.0 or e.get("hunter_volley", false)):
+		point += (foe.head.global_position - at) * (0.95 if foe is Beast or e.get("hunter_volley", false) else 0.78)
 	var to := point - f.head.global_position
 	var yaw := Match.ease_yaw(f.yaw, atan2(to.x, to.z), Match.TICK)
 	var pitch := atan2(to.y, Vector2(to.x, to.z).length())
@@ -244,14 +303,23 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 	if hold == 0.0 and not ArenaMap.line_clear(m._world_of(e).obstacles, f.torso.global_position, at):
 		return inp
 	var draw := (0.94 if range_m < 3.0 else (1.28 if range_m < 6.0 else 1.6)) * (1.0 + 0.6 * clampf(1.0 - f.stamina / 100.0, 0.0, 1.0))
+	if _kite(e, foe):
+		draw = maxf(1.6, draw)
 	if hold < draw:
 		inp.power = true
 		e.hunter_hold = hold + Match.TICK
 	else:
+		if f.arrow_pick == "blastArrow" and e.get("hunter_volley", false) and not _range_safe(e, foe):
+			var cancel := Throwables.hotbar_of(e.get("inventory", {})).find("blastArrow")
+			if cancel >= 0:
+				inp.useItem = cancel
+				inp.power = true
+				return inp
 		# Apply a small sight drift on top of the weapon's normal scatter.
 		inp.look.yaw = Match.ease_yaw(f.yaw, atan2(to.x, to.z) + 0.013 * sin(1.3 * m.time), Match.TICK)
 		inp.look.pitch += 0.013 * cos(1.8 * m.time)
 		_sight(f, inp)
 		e.hunter_hold = 0.0
+		e.erase("hunter_lane")
 		e.hunter_ready = m.time + 0.85
 	return inp

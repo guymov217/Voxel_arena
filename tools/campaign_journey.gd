@@ -35,6 +35,9 @@ var hunter: GDScript
 var plain_bow := false
 var recovery_from := 0
 var adapt_from := 0
+var space_from := 0
+var volley_from := 0
+var kite_from := 0
 var archers := 0
 var alternate: GDScript
 var continuous := false
@@ -324,7 +327,7 @@ func visit(i: int, card: Dictionary, checkpoint_bout := false) -> Dictionary:
 		"body":menu.body(),"kit":menu.kit(),"mods":Training.mods_for("campaign",false,menu.training_stats())}
 	print("JOURNEY_VISIT ",JSON.stringify({"id":trial, "player":i+1, "stage":stage,
 		"attempt":serial, "bout":card.bout, "visit":visits[stage], "before":before,
-		"after":menu.coins(),"recovery_from":recovery_from,"adapt_from":adapt_from,
+		"after":menu.coins(),"recovery_from":recovery_from,"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,
 		"ranged":_hunter_for(i) != null,"minimum":quote,"receipts":purchases,"body_missing":menu.body().get("missing",[]),
 		"fractures":menu.body().get("fractures",{}),"armor":lo.armor,"wear":lo.get("armor_wear",{}),
 		"main":_name_of(lo.main),"off":_name_of(lo.off),"weapon_wear":arms.worn,"kit":menu.kit(),
@@ -500,6 +503,12 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 		var style: Array = STYLES[(int(spec.get("style",policy)) + i) % 4]
 		e.bot = Bot.new(e.f,style[0],style[1],99+i)
 		e.drive = _drive.bind(m)
+		if space_from > 0 and serial >= space_from:
+			e.hunter_space = true
+		if volley_from > 0 and serial >= volley_from:
+			e.hunter_volley = true
+		if kite_from > 0 and serial >= kite_from:
+			e.hunter_kite = true
 		seats.append({"id":e.id,"style":style[1],"ticks":0,"able_down":0,"max_able_down":0,"off":0,"longest":0,"damage":0.0,"taken":0.0})
 	var result := {}
 	m.campaign_decided.connect(func(r): result.merge(r))
@@ -707,7 +716,7 @@ func _save_progress(played: int) -> bool:
 	var state := {"scope":scope, "attempt":serial, "played":played, "stage":stage,
 		"visits":visits, "resets":resets, "run_id":run_id, "campaign_seed":campaign_seed,
 		"completed":completed, "profiles":profiles, "opening":opening, "recovery_from":recovery_from,
-		"adapt_from":adapt_from,"archers":archers}
+		"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,"archers":archers}
 	var payload := var_to_bytes(state)
 	if payload.is_empty() or payload.size() > MAX_SNAPSHOT_BYTES:
 		return false
@@ -780,7 +789,7 @@ func _open_progress(spec: Dictionary, directory: String) -> String:
 			latest = candidate
 	# An optional change of shopping tactics may start only on a future
 	# visit. Carry the exact boundary forward through every subsequent resume.
-	for setting in ["recovery", "adapt"]:
+	for setting in ["recovery", "adapt", "space", "volley", "kite"]:
 		var value := int(latest.get(setting + "_from", 0))
 		var raw := OS.get_environment("VA_JOURNEY_" + setting.to_upper() + "_FROM")
 		if not raw.is_empty():
@@ -791,10 +800,9 @@ func _open_progress(spec: Dictionary, directory: String) -> String:
 			if value == 0 and int(raw) <= int(latest.get("attempt", 0)):
 				return "cannot change earlier shopping decisions"
 			value = int(raw)
-		if setting == "recovery":
-			recovery_from = value
-		else:
-			adapt_from = value
+		set(setting + "_from", value)
+	if volley_from > 0 and party:
+		return "area arrows are a solo-only policy"
 	archers = int(latest.get("archers", 0))
 	if adapt_from > 0:
 		if hunter or archers < 0 or archers > players:

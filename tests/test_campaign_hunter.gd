@@ -44,11 +44,11 @@ func test_forge_receipts_and_ranged_training() -> void:
 	Save.reset()
 	await get_tree().process_frame
 
-func _range() -> Match:
+func _range(stage := 2) -> Match:
 	var m := Match.new()
 	add_child(m)
 	var bow := ForgeLib.build_from_ware("bow", ["poisonArrows"])
-	m.setup({"mode":"campaign", "stage":2, "headless":true, "seed":5,
+	m.setup({"mode":"campaign", "stage":stage, "headless":true, "seed":5,
 		"inventory":{"bandage":1, "bread":1, "frostArrow":1},
 		"loadout":{"main":bow, "off":""}, "decrees":[], "hazards":[]})
 	m.set_physics_process(false)
@@ -141,3 +141,68 @@ func test_adaptive_seat_pays_for_bow_after_checkpoint_failures() -> void:
 	Save.path = path
 	Save.reset()
 	await get_tree().process_frame
+
+func test_reposition_has_to_turn_before_sprinting_and_stop_before_drawing() -> void:
+	var m := _range()
+	var e: Dictionary = m.me
+	e.hunter_space = true
+	e.hunter_ready = 1.0
+	var foe: Fighter = m.enemies().front().f
+	var origin: Vector3 = e.f.torso.global_position
+	foe.torso.global_position = origin + Vector3(0,0,4)
+	e.f.yaw = 0.0
+	var sprinted := false
+	for frame in range(30):
+		m.time = 0.2 + frame * Match.TICK
+		var input := {"look":{"yaw":e.f.yaw}}
+		if Hunter._run_clear(e, m, m._world_of(e), origin, input):
+			t.check(absf(wrapf(input.look.yaw - e.f.yaw, -PI, PI)) <= 11.0 * Match.TICK + 0.00001, "turn within player bounds")
+			e.f.yaw = input.look.yaw
+			if input.sprint:
+				t.check(input.mz > 0.3, "sprint only in a forward direction")
+				sprinted = true
+	t.check(sprinted, "can sprint away after a release")
+	m.time = 0.9
+	t.check(not Hunter._run_clear(e, m, m._world_of(e), origin, {}), "reacquire the mark before the next draw")
+	m.free()
+
+func test_area_archer_uses_the_market_stack_and_keeps_a_safe_distance() -> void:
+	var m := _range()
+	var e: Dictionary = m.me
+	var foe: Fighter = m.enemies().front().f
+	e.hunter_volley = true
+	e.inventory = {"blastArrow":Throwables.stack_max("blastArrow")}
+	foe.torso.global_position = e.f.torso.global_position + Vector3(0,0,9)
+	t.eq(Hunter._hotkey(e, 1.0, foe, true), 0, "select a paid area arrow at a distance")
+	foe.torso.global_position = e.f.torso.global_position + Vector3(0,0,3)
+	t.eq(Hunter._hotkey(e, 2.0, foe, true), -1, "avoid close-range blast")
+	e.f.arrow_pick = "blastArrow"
+	e.hunter_hold = 2.8
+	m.time = 3.0
+	var cancel := Hunter.drive(e, m, m.enemies().front(), {})
+	t.check(cancel.get("power",false) and cancel.get("useItem",-1) == 0, "deselect before releasing at close range")
+	m.free()
+
+func test_archer_can_draw_during_retreat_and_reacquire_before_release() -> void:
+	var m := _range(58)
+	var e: Dictionary = m.me
+	var target: Dictionary = m.enemies().front()
+	var foe: Fighter = target.f
+	foe.torso.global_position = e.f.torso.global_position + Vector3(0,0,5)
+	e.hunter_kite = true
+	e.hunter_volley = true
+	e.inventory = {"blastArrow":1, "frostArrow":1}
+	var ran := false
+	var released := false
+	for frame in 220:
+		m.time = 1.0 + frame * Match.TICK
+		var inp := Hunter.drive(e, m, target, {})
+		e.f.yaw = inp.look.yaw
+		if inp.get("sprint", false) and inp.power and inp.mz > 0.3:
+			ran = true
+		if inp.has("aimAt"):
+			released = not inp.power and absf(wrapf(e.f.yaw, -PI, PI)) < 0.1 and not inp.has("useItem")
+			break
+	t.check(ran and released, "turn and draw while sprinting, face the foe before releasing")
+	t.eq(Hunter._hotkey(e, m.time + 1.0, foe, true), -1, "keep the bow's standard projectile")
+	m.free()

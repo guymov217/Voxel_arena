@@ -48,6 +48,33 @@ func test_stock_repairs_cost_no_more_than_selling_and_rebuying() -> void:
 	t.eq(Armory.mend_cost(id, w), 120, "classic prices remain untouched")
 	Trials.set_for_test("")
 
+func test_left_arm_guard_bills_observed_in_party_journeys() -> void:
+	var id := "manicaL"
+	var worn := [id]
+	var sale := Armory.take_off(worn, id)
+	var replacement := Armory.buy(sale.worn, id)
+	var net := int(sale.cost) + int(replacement.cost)
+	t.eq(net, 35, "replacement after resale")
+	Save.new_rules(true)
+	for lost in [80, 87, 91]:
+		var left := int(lost)
+		var cells := {}
+		for part in Data.armor[id].parts:
+			if left == 0:
+				break
+			var n := mini(left, Data.armor[id].parts[part].size())
+			cells[part] = range(n)
+			left -= n
+		var wear := Armory.clean_wear({id:cells}, worn)
+		t.eq(Armory.clean_wear(wear, sale.worn), {}, "sale removes the old damage")
+		Trials.set_for_test("")
+		t.eq(Armory.mend(wear, id).cost, lost, "matched the original repair bill")
+		Trials.set_for_test("repairs")
+		t.eq(Armory.mend(wear, id), {"cost":net, "wear":{}}, "single repair in the trial")
+		t.eq(Armory.mend_all(wear, worn).cost, net, "same total at checkout")
+	Trials.set_for_test("")
+	Save.new_rules(false)
+
 func test_survival_offer_matches_capacity_and_wire_preview() -> void:
 	Trials.set_for_test("crowd")
 	var saturated := []
