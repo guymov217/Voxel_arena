@@ -26,6 +26,42 @@ worker_pool/max_threads=1
 
 The manifest fingerprints project scripts, data, probe and settings. Retain exact binaries separately. Run the same command after interruption to skip completed cases. A failed case restarts from the beginning. A clean exit at the budget is censored. Do not append data to a different build's directory. Use `--shard 1/4` through `--shard 4/4` to split a matrix. Each shard requires its own output directory. Run a small pilot to estimate machine time before scheduling all journeys.
 
+## Continuous Legionary runs
+
+To keep playing after a loss before the first checkpoint, use the probe directly. Run from the project root in a clean shell with no campaign trials selected. The example plays one four-seat team in two processes. For other sizes set `seats` to 1, 2 or 3 and use a new directory. These runs use the same combat and settlement code as the game.
+
+```sh
+work=$(mktemp -d)
+seats=4
+export VA_JOURNEYS=$(printf '[{"id":"full-p%s","seed":5,"players":%s,"opening":150,"policy":0,"route":"ladder","host":false,"budget":16,"seconds":150}]' "$seats" "$seats")
+export VA_JOURNEY_CONTINUE=1 VA_JOURNEY_STATE="$work/state"
+export VA_JOURNEY_BUILD=1 VA_JOURNEY_SUPPLIES=1
+for part in 1 2; do
+    XDG_DATA_HOME="$work/data-$part" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$work/cache" \
+      godot --headless --fixed-fps 120 --path . -- --probe campaign_journey >"$work/$part.log" 2>&1 || break
+    grep '^JOURNEY_END ' "$work/$part.log"
+    grep -q '"reason":"limit"' "$work/$part.log" || break
+done
+python3 tools/campaign_progress.py "$work"/*.log
+```
+
+Use `1` to enable a switch. Keep the selected pilot consistent within a journey.
+
+* `VA_JOURNEY_CONTINUE` keeps attempt and visit counts across deaths and process restarts. A complete loss starts again at stage 1 with the actual reset purse (normally 60). A defeat after a checkpoint restores each participant's equipment, skills and balance from the walk into its first fight, including purchases. Only a won stage 64 and a saved second lap complete the run.
+* `VA_JOURNEY_BUILD` replaces default equipment, training and skill choices with the pilot's shopping policy and enables coaching on movement and rescues. It keeps the clinic and legal prices. Set to 0 for the original choices.
+* `VA_JOURNEY_SUPPLIES` buys and uses consumables when available after shopping. The supplies are charged separately to each character. Set to 0 for the original bag policy.
+
+* `VA_JOURNEY_HUNTER=1` with `VA_JOURNEY_BUILD=1` and supplies disabled uses an independent bow policy. It orders a forge bow with poison arrows at the actual design price, stocks medicine and special arrows as money allows, and controls movement, draw and release. It uses an eye-level aim ray and synthetic aim drift. Use `VA_JOURNEY_HUNTER=plain` in a separate directory to remove only the built-in poison effect. Both can order special ammunition at the market. Report both separately from the melee pilot.
+* `VA_JOURNEY_RECOVERY_FROM=1` on a continuous build run checks for lost limbs or prostheses before buying partial care. The pilot pays the current physician offer for full restoration when affordable and reclaims eligible gear via the rack. Otherwise it defers optional gear and lessons. A later positive attempt number schedules the change for that visit. For an existing run this can only be added prospectively. The chosen boundary is logged on visits and persisted in the next snapshot. Report the change and any earlier visits with impaired fighters.
+
+* `VA_JOURNEY_ADAPT_FROM=1` lets the continuous melee pilot change tactics after repeated losses. On the fourth visit to the segment's first position, the last seat tries to trade equipment for a bow. Two more returns let another seat try. This is based on actual prior visits, including ones before a later activation. It keeps the largest number of ranged seats reached. Each seat uses its own funds, the normal smith credits, the real bow order and its own saved armour. There is no enemy adjustment. An attempted switch can be unaffordable. Use the visit's `main` as well as `ranged` when grouping results. A strategy change is not a controlled comparison of weapons.
+
+The melee build buys a gladius (a dagger when short), scutum and heavy armour, then alternates spear and sword by seat. A rejected premium purchase is a decision by this shopper. The separate minimum quote measures whether any attack and movement are feasible. Keep unknown quotes out of that denominator. Report the gross transactions separately from payments retained after resets and returns to the yard. A victory credit may include amounts beyond the shown purse.
+
+Use an absolute disposable `VA_JOURNEY_STATE` directory and one process per case ID. Without a directory, state lives in the current Godot user folder. The initial gate and each settlement are saved in two alternating files. A damaged latest file falls back to the previous intact settlement. Keep the same build, settings, ID and strategy on resume. The probe rejects a configuration mismatch. Only `budget` and `seconds` may change. Budget counts **additional attempts per invocation**. To continue, retain the state directory and record the next process in a new log. Pass every log to `campaign_progress.py` in chronological order.
+
+A timeout stops the invocation without a settlement. Retry from the preceding save with more seconds if needed. An interrupted fight has no credited victory or extra purse. `JOURNEY_PROGRESS` records each transition, cumulative attempt, next stage, full resets, simulated seconds, elapsed wall milliseconds and a failure reason when available. The resume event identifies the last committed attempt. Single-fight capture and replay require a separate run without the three options above. The primary matrix runner still ends each case at its first complete loss.
+
 ## Capture and diagnose a single encounter
 
 Run a single case in disposable XDG folders. To check the archived four-seat bout 11 timeout, start at the beginning of the ladder. Keep the same build, native physics, worker setting and campaign switches. These direct probe commands bypass the Python matrix runner.

@@ -102,3 +102,62 @@ func test_one_bout_snapshot_round_trip_and_scope() -> void:
 	snapshot.opts.bout = 10
 	var wrong := path + ".mismatch"
 	t.check(Journey.write_snapshot(wrong, snapshot) and Journey.read_snapshot(wrong).is_empty(), "refuse a different card and bout")
+
+func test_continuous_fresh_loss_rotates_every_profile_and_resumes() -> void:
+	var prior_path := Save.path
+	var j := Journey.new()
+	j.continuous = true
+	j.menu.backdrop_off = true
+	add_child(j.menu)
+	await get_tree().process_frame
+	for seats in [1,4]:
+		var spec := {"id":"continuous-%d" % seats,"seed":5,"players":seats,"opening":150,
+			"policy":0,"route":"ladder","host":false,"budget":1,"seconds":10}
+		var directory := ProjectSettings.globalize_path("user://test_progress_%d" % Time.get_ticks_usec())
+		j._configure(spec)
+		t.eq(j._open_progress(spec,directory),"","persist the first gate before any shopping")
+		var first := j.run_id
+		var purse := 0
+		for i in seats:
+			j.activate(i)
+			j.menu.add_coins(-25)
+			j.menu._campaign_lost({"coop":j.party})
+			purse = j.menu.coins()
+			t.eq(j.menu.fell_back,0,"no checkpoint at the first gate")
+		j.activate(0)
+		j.serial = 1
+		j.visits[1] = 1
+		t.eq(j._advance({"result":"loss","back":0},1),"","settle real reset path")
+		var next := j.run_id
+		t.check(next != first,"a new run has a different identity")
+		spec.budget = 3
+		spec.seconds = 25
+		j._configure(spec)
+		t.eq(j._open_progress(spec,directory),"","resume settled loss after changing limits")
+		t.eq([j.stage,j.serial,j.visits,j.resets,j.run_id],[1,1,{1:1},1,next],"cumulative attempt and reset counts")
+		for i in seats:
+			j.activate(i)
+			t.eq(j.menu.coins(),purse,"no duplicate spending or retained loot")
+			t.eq(Save.evolution_run(j.party),next,"guest and host share the same run")
+			t.eq(int(Save.get_value("run_seed")),j.campaign_seed,"one seed for all checkpoint markers")
+			if i > 0:
+				CampaignRun.keep_own(5,j.campaign_seed,1)
+				j.menu.add_coins(-5)
+				j.menu._apply_evo_checkpoint([5,j.campaign_seed,1,1])
+				t.eq(j.menu.coins(),purse,"guest checkpoint can restore after a full reset")
+		j.activate(0)
+		var changed := spec.duplicate(true)
+		changed.policy = 1
+		j._configure(changed)
+		t.check(not j._open_progress(changed,directory).is_empty(),"never resume one policy as another")
+		var file := FileAccess.open(j._state_path(1), FileAccess.WRITE)
+		file.store_32(0)
+		file.close()
+		j._configure(spec)
+		t.eq(j._open_progress(spec,directory),"","fall back from a damaged latest file")
+		t.eq([j.serial, j.stage, j.run_id, j.menu.coins()],[0,1,first,150],"initial state survived")
+	j.menu.queue_free()
+	j.free()
+	Save.path = prior_path
+	Save.reset()
+	await get_tree().process_frame

@@ -298,13 +298,20 @@ def build_id(path):
     return digest.hexdigest()
 
 
+def matrix_environment(source):
+    # The matrix labels each case by its planned policy. Interactive journey
+    # settings would silently reuse a checkpoint or change a participant.
+    return {k: v for k, v in source.items()
+            if not k.startswith("VA_JOURNEY_") and k not in {"VA_CAPTURE_BOUT", "VA_REPLAY_BOUT"}}
+
+
 def run(spec, args):
     out=args.run/(spec["id"]+".json")
     if out.is_file():
         return
     log=out.with_suffix(".log")
     with tempfile.TemporaryDirectory(prefix="campaign-") as tmp:
-        env=dict(os.environ, XDG_DATA_HOME=tmp+"/data",XDG_CACHE_HOME=tmp+"/cache",
+        env=dict(matrix_environment(os.environ), XDG_DATA_HOME=tmp+"/data",XDG_CACHE_HOME=tmp+"/cache",
                  XDG_CONFIG_HOME=tmp+"/config",GODOT_SILENCE_ROOT_WARNING="1",
                  VA_EVOLUTION_OFF="",VA_CAMPAIGN_TRIALS=args.trials,VA_RELIEF_CHAPTERS=args.chapters,
                  WRECKSMITH_LEDGER="0",VA_JOURNEYS=json.dumps([spec]))

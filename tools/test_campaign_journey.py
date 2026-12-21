@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from campaign_journey import cases, chapter_report, compare, paired_spending, parse, report, retained_visits, selection, spending_report
+from campaign_journey import matrix_environment, cases, chapter_report, compare, paired_spending, parse, report, retained_visits, selection, spending_report
 
 
 def fixture():
@@ -23,6 +23,14 @@ def output(*rows):
 
 
 class JourneyTests(unittest.TestCase):
+    def test_matrix_does_not_inherit_interactive_pilots_or_resume_paths(self):
+        source = {"VA_JOURNEY_CONTINUE":"1", "VA_JOURNEY_STATE":"/other",
+                  "VA_JOURNEY_HUNTER":"plain", "VA_JOURNEY_BUILD":"1",
+                  "VA_JOURNEY_HOST_ID":"15", "VA_CAPTURE_BOUT":"43",
+                  "VA_REPLAY_BOUT":"somewhere", "PATH":"/usr/bin"}
+        self.assertEqual(matrix_environment(source), {"PATH":"/usr/bin"})
+        self.assertIn("VA_JOURNEY_STATE", source)
+
     def test_plans(self):
         for stages,seeds,n in [((),1,96),(range(1,65),2,512),(range(1,65),20,5120)]:
             plan=list(cases(stages=stages,seeds=seeds))

@@ -24,6 +24,28 @@ var quote_script: GDScript
 var party := false
 var loadout_test := false
 
+# Opt in with VA_JOURNEY_CONTINUE=1. VA_JOURNEY_STATE may point at a
+# disposable absolute directory shared across invocations. Use one writer per
+# case. Each invocation budgets *additional* attempts. A timeout is unresolved
+# and may be retried with more seconds from the previous settled position.
+var build: GDScript
+var coach: GDScript
+var supplies: GDScript
+var hunter: GDScript
+var plain_bow := false
+var recovery_from := 0
+var adapt_from := 0
+var archers := 0
+var alternate: GDScript
+var continuous := false
+var resets := 0
+var campaign_seed := 0
+var state_prefix := ""
+var scope := ""
+var completed := false
+var resumed_stage := 1
+const PROGRESS_VERSION := 1
+
 # Capture one synthetic fight with VA_CAPTURE_BOUT=11. A standalone process
 # with VA_REPLAY_BOUT=/absolute/path/to/journey_bout_11_11.bin runs just
 # that bout. VA_GROUND_TRACE=1 adds five-second samples to either invocation.
@@ -45,6 +67,35 @@ func _ready() -> void:
 	var journal := "res://scripts/game/campaign_journal.gd"
 	if ResourceLoader.exists(journal):
 		quote_script = load(journal)
+	continuous = OS.get_environment("VA_JOURNEY_CONTINUE") == "1"
+	if OS.get_environment("VA_JOURNEY_BUILD") == "1":
+		build = load("res://tools/campaign_build.gd")
+		coach = load("res://tools/campaign_coach.gd")
+		if not build or not coach or not build.has_method("equip") or not coach.has_method("drive"):
+			push_error("Optional campaign build or coaching script is missing")
+			get_tree().quit(2)
+			return
+	if OS.get_environment("VA_JOURNEY_SUPPLIES") == "1":
+		supplies = load("res://tools/campaign_supplies.gd")
+		if not supplies or not supplies.has_method("shop") or not supplies.has_method("drive"):
+			push_error("Optional campaign supply script is missing")
+			get_tree().quit(2)
+			return
+	plain_bow = OS.get_environment("VA_JOURNEY_HUNTER") == "plain"
+	if plain_bow or OS.get_environment("VA_JOURNEY_HUNTER") == "1":
+		if not build or supplies:
+			push_error("Use VA_JOURNEY_BUILD=1 without VA_JOURNEY_SUPPLIES for the ranged policy")
+			get_tree().quit(2)
+			return
+		hunter = load("res://tools/campaign_hunter.gd")
+		if not hunter or not hunter.has_method("equip") or not hunter.has_method("drive"):
+			push_error("Optional ranged policy is unavailable")
+			get_tree().quit(2)
+			return
+	if (continuous or build or supplies) and (OS.has_environment("VA_REPLAY_BOUT") or OS.has_environment("VA_CAPTURE_BOUT")):
+		push_error("Run single-fight capture/replay separately from continuous or alternate agent probes")
+		get_tree().quit(2)
+		return
 	if OS.has_environment("VA_REPLAY_BOUT"):
 		var snapshot := read_snapshot(OS.get_environment("VA_REPLAY_BOUT"))
 		if snapshot.is_empty():
@@ -86,8 +137,12 @@ func activate(i: int) -> void:
 		Save.box_begin(menu._coop_fresh(opening), "coop", run_id)
 	current = i
 
-func begin(spec: Dictionary) -> void:
+func _configure(spec: Dictionary) -> void:
 	sd = int(spec.seed)
+	campaign_seed = sd
+	resets = 0
+	completed = false
+	resumed_stage = 1
 	seed(sd)
 	run_id = 100000 + sd
 	players = int(spec.players)
@@ -105,6 +160,12 @@ func begin(spec: Dictionary) -> void:
 	menu.match_ = null
 	menu.fell_back = 0
 	menu.last_start = {}
+
+func begin(spec: Dictionary) -> void:
+	_configure(spec)
+	_new_profiles(spec)
+
+func _new_profiles(spec: Dictionary) -> void:
 	for i in players:
 		Save.reset()
 		profiles.append(Save.data)
@@ -181,8 +242,33 @@ func _weapon(key: String, custom := false) -> void:
 	if result.has("arms") and buy("forge" if custom else "weapon", key, result.cost):
 		menu.set_arms(result.arms)
 
+# Optional learning policy for the pilot only. Count retries of the same
+# four-bout checkpoint, never future opponents. Recruit the last seat first.
+func _adapt() -> void:
+	if adapt_from == 0 or serial < adapt_from:
+		return
+	var first := 1 + 4 * ((stage - 1) / 4)
+	var tries := int(visits.get(first, 0))
+	archers = maxi(archers, mini(players, maxi(0, (tries - 2) / 2)))
+
+func _hunter_for(index: int) -> GDScript:
+	return alternate if archers > 0 and index >= players - archers else hunter
+
 func _shop() -> void:
+	var saving := false
+	if build and recovery_from > 0 and serial >= recovery_from:
+		saving = not build.restore(self)
 	_clinic()
+	if saving:
+		coach.choose(menu, run_id)
+		return
+	var ranged := _hunter_for(current)
+	if ranged:
+		ranged.equip(self)
+		return
+	if build:
+		build.equip(self)
+		return
 	var a: Dictionary = Arms.fit_hands(menu.arms(), menu.body()).arms
 	menu.set_arms(a)
 	var hands := Arms.hands_of(menu.body())
@@ -212,7 +298,7 @@ func _shop() -> void:
 		if not next.is_empty():
 			Save.set_value("evo_skills",next)
 
-func visit(i: int, card: Dictionary) -> Dictionary:
+func visit(i: int, card: Dictionary, checkpoint_bout := false) -> Dictionary:
 	activate(i)
 	purchases = []
 	var before := menu.coins()
@@ -221,10 +307,13 @@ func visit(i: int, card: Dictionary) -> Dictionary:
 		quote = quote_script.minimum_cost(menu.body(),menu.arms(),stage)
 	if not loadout_test:
 		_shop()
+		if supplies and not _hunter_for(i):
+			supplies.shop(menu, stage, party, card, purchases)
 		if i == 0:
-			CampaignRun.walk_in(stage, party)
-		elif stage > 1 and stage % 4 == 1:
-			CampaignRun.keep_own(stage, sd, 1)
+			if not (continuous and party):
+				CampaignRun.walk_in(stage, party)
+		elif checkpoint_bout:
+			CampaignRun.keep_own(stage, campaign_seed, 1)
 	var arms := Arms.loadout(menu.arms())
 	var lo := {"main":arms.main,"off":arms.off,"armor":menu.worn_armor(),"armor_wear":menu.armor_wear()}
 	if not loadout_test:
@@ -235,7 +324,8 @@ func visit(i: int, card: Dictionary) -> Dictionary:
 		"body":menu.body(),"kit":menu.kit(),"mods":Training.mods_for("campaign",false,menu.training_stats())}
 	print("JOURNEY_VISIT ",JSON.stringify({"id":trial, "player":i+1, "stage":stage,
 		"attempt":serial, "bout":card.bout, "visit":visits[stage], "before":before,
-		"after":menu.coins(),"minimum":quote,"receipts":purchases,"body_missing":menu.body().get("missing",[]),
+		"after":menu.coins(),"recovery_from":recovery_from,"adapt_from":adapt_from,
+		"ranged":_hunter_for(i) != null,"minimum":quote,"receipts":purchases,"body_missing":menu.body().get("missing",[]),
 		"fractures":menu.body().get("fractures",{}),"armor":lo.armor,"wear":lo.get("armor_wear",{}),
 		"main":_name_of(lo.main),"off":_name_of(lo.off),"weapon_wear":arms.worn,"kit":menu.kit(),
 		"training":menu.training_stats(),"skills":Skills.equipped(Save.get_value("evo_skills"),run_id)}))
@@ -264,12 +354,18 @@ func _drive(e: Dictionary, m: Match) -> Dictionary:
 	if not is_instance_valid(e.f) or not e.f.alive:
 		return {}
 	var target = m.nearest_enemy(e)
-	if target != null:
+	var ranged := _hunter_for(e.id - 1)
+	if target != null and not ranged:
 		var delta: Vector3 = target.f.torso.global_position - e.f.torso.global_position
 		e.f.yaw = atan2(delta.x,delta.z)
 	if party and e.f.state == "stand" and _helper(e,m):
 		return {"revive":true}
-	return e.bot.update(1.0 / HZ, target.f if target else null, m._world_of(e))
+	var inp: Dictionary = e.bot.update(1.0 / HZ, target.f if target else null, m._world_of(e))
+	if coach:
+		inp = coach.drive(e, m, target, inp)
+	if ranged:
+		return ranged.drive(e, m, target, inp)
+	return supplies.drive(e, m, target, inp) if supplies else inp
 
 func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 	var _old := get_tree().root.world_3d
@@ -283,13 +379,14 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 	var session = menu.evo_skill_session
 	session._scope_links(run_id)
 	var guest_skills: Dictionary = session._roster() if party else {}
+	var checkpoint_bout := CampaignRun.walks_in(stage, party) if continuous else stage > 1 and stage % 4 == 1
 	for i in players:
 		if i > 0:
 			activate(i)
 			var player: String = session.player_id("%032d" % (i+1))
 			session._links[i+1] = player
 			Save.set_value("evo_skills",Skills.state(guest_skills.get(player),run_id))
-		var person := visit(i,card)
+		var person := visit(i,card,checkpoint_bout)
 		balances.append(menu.coins())
 		if i == 0:
 			opts.merge(person)
@@ -300,6 +397,10 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 	activate(0)
 	if not guest_skills.is_empty():
 		session._store_roster(guest_skills)
+	# Connected guests have already claimed skills in the yard by the time
+	# the host takes the walk-in checkpoint. Include those choices on retries.
+	if continuous and party:
+		CampaignRun.walk_in(stage, true)
 	session.prepare(opts)
 	opts.result_id = "%d/1/%d/%d/%d/%d" % [run_id,stage,card.bout,opts.evo_skill_revision,serial]
 	var capture := int(OS.get_environment("VA_CAPTURE_BOUT")) == int(card.bout)
@@ -451,6 +552,10 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 			_settle(result,m,balances,row)
 	elif m.over:
 		row.result = "error"
+		row.detail = "match ended without a campaign decision"
+	if continuous and row.result == "timeout":
+		row.detail = "simulation limit reached without a campaign decision"
+		row.actors = _positions(m)
 	for e in people:
 		e.erase("drive")
 	m.queue_free()
@@ -502,6 +607,7 @@ func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> vo
 	menu._settle_evolution(result)
 	menu.match_=null
 	if not m.result_saved or result.has("_save_failed"):
+		row.detail = "host settlement failed"
 		row.result="error"
 		return
 	var back := menu.fell_back
@@ -517,6 +623,7 @@ func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> vo
 				var key: String=m.evo_skill_roster[i+1]
 				var receipt: Dictionary=result.earned_guest_receipts.get(key,{})
 				if receipt.is_empty() or not menu._recover_evo_receipt(receipt):
+					row.detail = "missing or rejected victory receipt for seat %d" % (i+1)
 					row.result="error"
 					break
 				if roster.has(key):
@@ -530,6 +637,7 @@ func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> vo
 					guest.personal_kills = credit.kills
 					guest.missions = credit.missions
 				if not menu._write_evo_guest_receipt(guest,m.result_id,1) or menu.fell_back != back:
+					row.detail = "defeat receipt or checkpoint mismatch for seat %d" % (i+1)
 					row.result="error"
 					break
 				if back == 0:
@@ -538,6 +646,7 @@ func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> vo
 			Save.save()
 		var wallet := menu.coins()
 		if Save.last_error != OK:
+			row.detail = "save failed for seat %d (%s)" % [i+1, error_string(Save.last_error)]
 			row.result="error"
 			break
 		var fingerprint := _fingerprint()
@@ -546,35 +655,256 @@ func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> vo
 		if party:
 			Save.box_begin({},"coop",run_id)
 		if menu.coins()!=wallet or not FileAccess.file_exists(Save.path) or _fingerprint()!=fingerprint:
+			row.detail = "profile changed on reload for seat %d" % (i+1)
 			row.result="error"
 		row.accounts.append({"player":i+1,"before":before[i],"after":wallet,"delta":wallet-int(before[i])})
 	activate(0)
 	if result.won and row.result != "error":
 		for i in range(1,players):
 			if not Receipts.acknowledge(m.evo_skill_roster[i+1],m.result_id,run_id,rev):
+				row.detail = "missing saved receipt for seat %d" % (i+1)
 				row.result = "error"
 
+# The game already reset the host and guests through _campaign_lost. In a
+# connected room _coop_new_run additionally rotates the room and opens fresh
+# profiles. Do the same locally, retaining the actual reset purse of each seat.
+func _restart() -> bool:
+	resets += 1
+	campaign_seed = int(Save.get_value("run_seed", 0))
+	if not party:
+		run_id = Save.evolution_run(false)
+		return run_id > 0
+	var next := randi_range(1, 2147483000)
+	while next == run_id:
+		next = randi_range(1, 2147483000)
+	for i in players:
+		activate(i)
+		var purse := menu.coins()
+		Save.box_end()
+		Save.coop_restart(next)
+		Save.box_begin(menu._coop_fresh(purse), "coop", next)
+		Save.set_value("run_seed", campaign_seed)
+		Save.set_value("evo_skill_owner", "%032d" % (int(OS.get_environment("VA_JOURNEY_HOST_ID")) if i == 0 and OS.has_environment("VA_JOURNEY_HOST_ID") else i+1))
+		if i == 0:
+			Save.set_value("coop_scroll", {})
+		menu.missions()
+		if Save.last_error != OK or menu.coins() != purse:
+			return false
+	run_id = next
+	activate(0)
+	return true
+
+# Snapshot only between fights. A timeout, write error or crash cannot spend a
+# second purse, discard a seat or award a victory. Two alternating generations
+# keep the preceding settlement intact even when the latest file is damaged.
+func _state_path(index: int) -> String:
+	return state_prefix + ".%d.bin" % index
+
+func _save_progress(played: int) -> bool:
+	if current != 0 or Save.last_error != OK or Save.result_pending():
+		return false
+	profiles[0] = Save.data
+	var state := {"scope":scope, "attempt":serial, "played":played, "stage":stage,
+		"visits":visits, "resets":resets, "run_id":run_id, "campaign_seed":campaign_seed,
+		"completed":completed, "profiles":profiles, "opening":opening, "recovery_from":recovery_from,
+		"adapt_from":adapt_from,"archers":archers}
+	var payload := var_to_bytes(state)
+	if payload.is_empty() or payload.size() > MAX_SNAPSHOT_BYTES:
+		return false
+	var path := _state_path(serial % 2)
+	var temp := path + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_32(hash(payload))
+	var ok := file.store_buffer(payload)
+	file.flush()
+	ok = ok and file.get_error() == OK
+	file.close()
+	if not ok or _read_progress(temp).get("attempt",-1) != serial:
+		return false
+	return DirAccess.rename_absolute(temp, path) == OK
+
+static func _read_progress(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() < 8 or file.get_length() > MAX_SNAPSHOT_BYTES + 4:
+		return {}
+	var expected := file.get_32()
+	var payload := file.get_buffer(file.get_length()-4)
+	file.close()
+	if (hash(payload) & 0xffffffff) != expected:
+		return {}
+	var state = bytes_to_var(payload)
+	return state if state is Dictionary else {}
+
+func _valid_stage() -> bool:
+	var slot := "coop_" if party else ""
+	if Save.evolution_run(party) != run_id or int(Save.get_value("run_seed",0)) != campaign_seed:
+		return false
+	if int(Save.get_value(slot + "stage",1)) != stage or int(Save.get_value(slot + "lap",1)) != (2 if completed else 1):
+		return false
+	var won := GateChoice.won_list(party)
+	return stage in range(1,65) and won.size() == stage-1 and (not completed or stage == 1)
+
+func _open_progress(spec: Dictionary, directory: String) -> String:
+	if loadout_test or players not in range(1,5) or int(spec.budget) <= 0 or int(spec.seconds) <= 0:
+		return "continuous mode needs an ordinary 1–4 seat case with positive budget and time"
+	if directory.is_empty():
+		directory = ProjectSettings.globalize_path("user://journey_progress")
+	if not directory.is_absolute_path() or directory.contains("://") or DirAccess.make_dir_recursive_absolute(directory) != OK:
+		return "VA_JOURNEY_STATE must be a writable absolute filesystem directory"
+	state_prefix = directory.path_join("journey_progress_" + trial.sha256_text().left(24))
+	var fixed := spec.duplicate(true)
+	fixed.erase("budget")
+	fixed.erase("seconds")
+	if hunter:
+		fixed["ranged_policy"] = true
+		if plain_bow:
+			fixed["plain"] = true
+	scope = JSON.stringify([PROGRESS_VERSION, HZ, fixed, STYLES, OS.get_environment("VA_JOURNEY_HOST_ID"),
+		OS.get_environment("VA_CAMPAIGN_TRIALS"), OS.get_environment("VA_RELIEF_CHAPTERS"),
+		OS.get_environment("VA_EVOLUTION_OFF"), build != null, supplies != null]).sha256_text()
+	var latest := {}
+	var found := false
+	for i in 2:
+		var path := _state_path(i)
+		if not FileAccess.file_exists(path):
+			continue
+		found = true
+		var candidate := _read_progress(path)
+		if candidate.is_empty():
+			continue
+		if candidate.get("scope") != scope:
+			return "snapshot belongs to another configuration, use a fresh directory"
+		if int(candidate.get("attempt",-1)) > int(latest.get("attempt",-1)):
+			latest = candidate
+	# An optional change of shopping tactics may start only on a future
+	# visit. Carry the exact boundary forward through every subsequent resume.
+	for setting in ["recovery", "adapt"]:
+		var value := int(latest.get(setting + "_from", 0))
+		var raw := OS.get_environment("VA_JOURNEY_" + setting.to_upper() + "_FROM")
+		if not raw.is_empty():
+			if not build or not raw.is_valid_int() or int(raw) < 1:
+				return setting + " needs the build pilot and a positive first attempt"
+			if value > 0 and int(raw) != value:
+				return "cannot move the saved " + setting + " boundary"
+			if value == 0 and int(raw) <= int(latest.get("attempt", 0)):
+				return "cannot change earlier shopping decisions"
+			value = int(raw)
+		if setting == "recovery":
+			recovery_from = value
+		else:
+			adapt_from = value
+	archers = int(latest.get("archers", 0))
+	if adapt_from > 0:
+		if hunter or archers < 0 or archers > players:
+			return "adaptation starts with melee seats"
+		alternate = load("res://tools/campaign_hunter.gd")
+		if not alternate or not alternate.has_method("drive") or not alternate.has_method("equip"):
+			return "missing secondary pilot"
+	if not found:
+		_new_profiles(spec)
+		return "" if _valid_stage() and _save_progress(1) else "failed to persist initial campaign"
+	if latest.is_empty() or not latest.has_all(["stage","played","profiles","visits","campaign_seed","run_id","opening","completed","resets"]):
+		return "no intact campaign snapshot"
+	if not (latest.profiles is Array) or latest.profiles.size() != players or not (latest.visits is Dictionary):
+		return "snapshot missing a player or visit ledger"
+	profiles = latest.profiles
+	run_id = latest.run_id
+	campaign_seed = latest.campaign_seed
+	opening = latest.opening
+	stage = latest.stage
+	visits = latest.visits
+	serial = latest.attempt
+	resets = latest.resets
+	completed = latest.completed
+	resumed_stage = latest.played
+	Save.reset()
+	for i in players:
+		if not (profiles[i] is Dictionary) or profiles[i].get("name") != "Pilot%d" % (i+1):
+			return "missing synthetic profile for seat %d" % (i+1)
+		if party and not profiles[i].get("coop_profiles",{}).has(str(run_id)):
+			return "missing co-op inventory for seat %d" % (i+1)
+		activate(i)
+		if Save.evolution_run(party) != run_id or menu.coins() < 0:
+			return "invalid campaign state for seat %d" % (i+1)
+		Save.save()
+		if Save.last_error != OK:
+			return "cannot restore seat %d" % (i+1)
+	activate(0)
+	if not _valid_stage():
+		return "restored stage, lap or won list does not match"
+	_progress("resume", resumed_stage, 0, 0.0)
+	return ""
+
+func _progress(event: String, played: int, elapsed: int, seconds: float, detail := "") -> void:
+	print("JOURNEY_PROGRESS ",JSON.stringify({"id":trial,"event":event,"attempt":serial,
+		"stage":played,"next_stage":stage,"resets":resets,"run_id":run_id,"campaign_seed":campaign_seed,
+		"elapsed_ms":elapsed,"seconds":seconds,"detail":detail}))
+
+func _advance(row: Dictionary, played: int) -> String:
+	if row.result == "loss" and row.back == 0 and not _restart():
+		return "failed to open the next campaign"
+	completed = row.result == "win" and played == 64
+	stage = int(Save.get_value("coop_stage" if party else "stage",1))
+	var expected := (1 if completed else played+1) if row.result == "win" else maxi(1,int(row.back))
+	if stage != expected or not _valid_stage():
+		return "settled stage, lap or won list does not match the campaign decision"
+	if not _save_progress(played):
+		return "could not persist every seat after settlement"
+	return ""
+
 func play(spec: Dictionary) -> Dictionary:
-	begin(spec)
+	_configure(spec)
 	var stop := {"id":trial,"reason":"limit","bouts":0,"players":players}
-	while serial < int(spec.budget):
+	if continuous:
+		var issue := _open_progress(spec, OS.get_environment("VA_JOURNEY_STATE"))
+		stop.bouts = serial
+		stop.stage = resumed_stage
+		if not issue.is_empty():
+			stop.reason = "error"
+			stop.detail = issue
+			_progress("error", resumed_stage, 0, 0.0, issue)
+			return stop
+		if completed:
+			stop.reason = "completed"
+			return stop
+	else:
+		_new_profiles(spec)
+	for _step in int(spec.budget):
 		serial+=1
 		visits[stage]=int(visits.get(stage,0))+1
+		_adapt()
+		var played := stage
+		var start := Time.get_ticks_msec()
 		var row := await fight(gate(),int(spec.seconds),spec)
+		if continuous:
+			row.run_id = run_id
+			row.campaign_seed = campaign_seed
+			if row.result in ["win","loss"]:
+				var issue := _advance(row, played)
+				if not issue.is_empty():
+					row.result = "error"
+					row.detail = issue
+			_progress("completed" if completed and row.result == "win" else row.result, played,
+				Time.get_ticks_msec()-start, row.get("seconds",0.0), row.get("detail",""))
 		print("JOURNEY_BOUT ",JSON.stringify(row))
 		stop.bouts=serial
-		stop.stage=stage
+		stop.stage=played
 		if row.result in ["timeout","error"]:
 			stop.reason=row.result
+			if continuous:
+				stop.detail = row.get("detail","")
 			break
 		if loadout_test:
 			stop.reason="fixed"
 			break
-		if row.result=="loss" and row.back==0:
+		if not continuous and row.result=="loss" and row.back==0:
 			stop.reason="reset"
 			break
-		if row.result=="win" and stage==64:
+		if row.result=="win" and played==64:
 			stop.reason="completed"
 			break
-		stage=int(Save.get_value("coop_stage" if party else "stage",1))
+		if not continuous:
+			stage=int(Save.get_value("coop_stage" if party else "stage",1))
 	return stop
