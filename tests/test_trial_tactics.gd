@@ -193,3 +193,85 @@ func test_regroup_requires_authoritative_bout_43() -> void:
 	Trials.set_for_test("")
 	t.check(not Tactics.new(m).regroup, "production default off")
 	m.free()
+
+func test_solo_riposte_after_a_real_release_and_step() -> void:
+	var m := _room("")
+	var a := m.enemy_tactics
+	var f: Fighter = m.me.f
+	var lead: Dictionary = m.enemies()[0]
+	var partner: Dictionary = m.enemies()[1]
+	var b: Bot = lead.bot
+	f.teleport(Vector3.ZERO)
+	lead.f.teleport(Vector3(0, 0, 1.5))
+	var world := m._tactical_world(lead)
+	t.check(a.solo_riposte and m.combat.hit.is_connected(a._watch_contact) and m.combat.clang.is_connected(a._watch_parry), "ordinary card in slot 41 watches actual combat signals")
+	b.state = "attack"
+	b.attack = Bot.ATTACKS.overhead
+	b.tactical_target = f.get_instance_id()
+	for i in 144:
+		a.now += Match.TICK
+		b.update(Match.TICK, f, world)
+		if b.key == 1:
+			break
+	t.check(a.solo_swings.has(lead.f.get_instance_id()) and a.can_begin(partner, f), "release alone does not buy a window")
+	f.teleport(Vector3(0.35, 0, 0))
+	for i in 120:
+		a.now += Match.TICK
+		b.update(Match.TICK, f, world)
+		if b.key != 1 or b.state != "attack":
+			break
+	t.check(not a.can_begin(lead, f) and not a.can_begin(partner, f), "dodging denies both the immediate repeat and the partner's new start")
+	var bow := m.enemy_spec({"e":"sagittarius"}, 0, 1)
+	bow.tactical_kind = "sagittarius"
+	bow.pos = Vector3(0, 0, 8)
+	bow.yaw = PI
+	t.check(a.can_begin(m.spawn_fighter(bow), f) and a.arrow_ready(f), "archers unaffected")
+	m.players_count = 2
+	t.check(a.can_begin(lead, f) and not Tactics.new(m).solo_riposte, "no solo protection in a party")
+	m.players_count = 1
+	a.now += 0.649
+	t.check(not a.can_begin(partner, f), "still open before the deadline")
+	a.now += 0.001
+	t.check(a.can_begin(lead, f) and a.can_begin(partner, f), "650 ms ends on time")
+	m.stage_info.crowd = true
+	t.check(not Tactics.new(m).solo_riposte, "ordinary card only")
+	m.stage_info.crowd = false
+	m.evolution_bout = 42
+	t.check(not Tactics.new(m).solo_riposte, "no adjacent bout change")
+	m.free()
+
+func test_solo_riposte_requires_an_answer_and_a_clean_miss() -> void:
+	var m := _room("")
+	var a := m.enemy_tactics
+	var f: Fighter = m.me.f
+	var lead: Dictionary = m.enemies()[0]
+	var partner: Dictionary = m.enemies()[1]
+	var blade: Weapon = lead.f.weapons.R
+	var touch := {"attacker":lead.f, "char":f, "weapon":blade, "res":{"dmg":1.0}}
+	var pair := "%d:%d" % [f.weapons.L.get_instance_id(), blade.get_instance_id()]
+	f.teleport(Vector3.ZERO)
+	lead.f.teleport(Vector3(0, 0, 1.5))
+	a.watch_swing(lead, f, blade)
+	a._watch_parry({"pair":pair, "J":3.99})
+	a.finish_swing(lead.f, f.get_instance_id())
+	t.check(a.can_begin(lead, f), "standing still and brushing weapons buys nothing")
+	a.watch_swing(lead, f, blade)
+	f.teleport(Vector3(4, 0, 0))
+	a.finish_swing(lead.f, f.get_instance_id())
+	t.check(a.can_begin(lead, f), "running away cannot hold the pursuit")
+	a.watch_swing(lead, f, blade)
+	f.teleport(Vector3.ZERO)
+	a._watch_contact(touch)
+	a.finish_swing(lead.f, f.get_instance_id())
+	t.check(a.can_begin(lead, f), "a damaging hit retains normal chaining")
+	a.watch_swing(lead, f, blade)
+	a.watch_swing(partner, f, partner.f.weapons.R)
+	a._watch_parry({"pair":pair, "J":4.0})
+	a.finish_swing(partner.f, f.get_instance_id())
+	t.check(a.can_begin(lead, f), "the partner did not meet this shield")
+	a.finish_swing(lead.f, f.get_instance_id())
+	t.check(not a.can_begin(lead, f), "a solid shield parry also gives a window")
+	a.now += Match.TICK
+	a._watch_contact(touch)
+	t.check(a.can_begin(lead, f) and a.can_begin(partner, f), "a hit reported one tick later retracts the window")
+	m.free()

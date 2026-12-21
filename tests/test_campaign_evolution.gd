@@ -59,6 +59,47 @@ func test_warning_gives_time_and_never_delays_a_clear() -> void:
 	p.begin(49, 0.0)
 	t.check(not p.due(8.9, false, false) and p.due(9.0, false, false), "original time")
 
+func test_solo_melee_waits_for_room_without_retracting_a_cue() -> void:
+	var p := Pace.new()
+	for bout in [46, 58]:
+		p.begin(bout, 0.0, true)
+		t.check(not p.due(12.0, false, true, false, 2), "two active foes")
+		t.check(not p.due(21.0, false, false, false, 2) and not p.alerted, "avoid a three-way pileup")
+		t.check(not p.due(21.01, false, false, false, 1) and p.alerted, "a free place gives a warning")
+		t.check(p.due(22.0, false, false, false, 2), "never withdraw an announced entrant")
+		p.take(22.0, 2)
+		t.check(not p.due(36.0, false, false, false, 2) and not p.alerted, "second responder also waits")
+		t.check(not p.due(36.01, true, false, false, 0) and p.alerted, "clearing starts the cue")
+		t.check(p.due(37.0, true, false, false, 0), "no missed second entry")
+	p.begin(58, 0.0, false)
+	t.check(p.due(16.0, false, false, false, 3), "party capacity untouched")
+
+func test_solo_melee_pairs_react_once_and_warn_for_each_entrant() -> void:
+	var p := Pace.new()
+	for bout in [46, 58]:
+		var first := 28.0 if bout == 46 else 30.0
+		var second := first + (4.0 if bout == 46 else 5.0)
+		p.begin(bout, 20.0, true)
+		t.check(not p.due(21, false, true) and not p.alerted, "an early wound is remembered without a premature cue")
+		t.eq(p.deadline, first, "response floor from the start of this bout")
+		t.check(not p.listens_for_hurt(), "do not re-arm on a persistent injury")
+		t.check(not p.due(first - 1.0, false, false) and p.alerted, "first cue")
+		t.check(p.due(first, false, false) and p.take(first, 2) == 1, "one first responder")
+		t.check(not p.due(first + 1.0, false, true) and not p.alerted, "another wound cannot collapse the gap")
+		t.eq(p.deadline, second, "full spacing while occupied")
+		t.check(not p.due(second - 1.0, false, false) and p.alerted, "second cue")
+		t.check(p.due(second, false, false) and p.take(second, 1) == 1, "second responder")
+		p.begin(bout, 0.0, true)
+		t.check(not p.due(14, false, false) and p.alerted and p.due(15, false, false), "unchanged deadline if nobody calls")
+	p.begin(46, 0.0, true)
+	t.check(not p.due(1, true, false) and p.alerted and p.due(2, true, false), "clear still speeds the first entry")
+	t.eq(p.take(2, 2, true), 1, "staged first fighter")
+	t.check(not p.due(7, false, false, true) and not p.alerted, "no cue while the first responder is still building")
+	t.check(not p.due(8, false, false) and p.deadline == 12.0, "measure from arrival on the sand")
+	p.begin(29, 0.0, true)
+	t.check(not p.due(1, false, true) and p.alerted and p.due(5, false, false), "unrelated solo pair keeps its original response")
+	t.eq(p.take(5, 2), 2, "both doctors still enter together")
+
 func test_gate_sequence_label_requires_multiple_arrivals() -> void:
 	var previous := Loc.code()
 	for language in Loc.LANGS:
@@ -213,6 +254,48 @@ func test_campaign_match_actually_staggers_the_second_wave() -> void:
 	m.time = 14.0
 	m._check_round(Match.TICK)
 	t.check(not m.over and m.late_wave.is_empty(), "last arrival")
+
+func test_solo_host_uses_the_selected_bout_and_cannot_win_between_brutes() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"campaign", "stage":57, "bout":58, "role":"host", "coop":true, "headless":true, "evolution":true, "decrees":[], "hazards":[]})
+	m.set_physics_process(false)
+	t.eq(m.late_wave.size(), 2, "both brutes reserved")
+	m.enemies()[0].beaten = true
+	m.time = 2.0
+	m._check_round(Match.TICK)
+	t.eq(m.late_at, 10.0, "bout 58 response at gate position 57")
+	m.time = 9.0
+	m._check_round(Match.TICK)
+	t.check(m.pace.alerted and m.late_wave.size() == 2, "gate cue")
+	m.time = 10.0
+	m._check_round(Match.TICK)
+	t.eq(m.late_wave.size(), 1, "first brute alone")
+	for enemy in m.enemies():
+		enemy.beaten = true
+	m.time = 10.1
+	m._check_round(Match.TICK)
+	t.check(not m.over and not m.pace.alerted and m.late_at == 12.0, "fast clear still leaves two seconds between arrivals")
+	m.time = 11.0
+	m._check_round(Match.TICK)
+	t.check(m.pace.alerted and not m.over and m.late_wave.size() == 1, "clear gives a second warning")
+	m.time = 12.0
+	m._check_round(Match.TICK)
+	t.check(not m.over and m.late_wave.is_empty() and m.enemies().size() == 4, "all four authored foes joined")
+	m.free()
+
+func test_campaign_pairs_keep_original_entry_for_party_crowd_and_classic() -> void:
+	for opts in [{"coop":true, "role":"host", "peers":[{"id":2, "name":"Friend"}]}, {"crowd":true}, {"evolution":false}]:
+		var m := Match.new()
+		add_child(m)
+		opts.merge({"mode":"campaign", "stage":46, "bout":46, "headless":true, "evolution":true, "decrees":[], "hazards":[]})
+		m.setup(opts)
+		m.set_physics_process(false)
+		t.eq(m.late_wave.size(), 2, "same authored second wave")
+		m.time = 15.0
+		m._check_round(Match.TICK)
+		t.check(not m.over and m.late_wave.is_empty(), "both berserkers arrive together outside regular solo")
+		m.free()
 
 func test_bout_purse_adds_only_the_base_and_saves_before_report_once() -> void:
 	var menu = load("res://scripts/ui/menu.gd").new()

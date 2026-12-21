@@ -156,3 +156,60 @@ func test_severing_a_dragon_wing_interrupts_only_the_sweep() -> void:
 	t.check(not b.boss_attack_live() and not b.ai.has("sweep_mark"), "the announced wing-assisted turn is cancelled")
 	t.check(b.can_breathe() and not b._prepare_sweep(m.me.f, Vector3.FORWARD), "ordinary fire is still available")
 	m.free()
+
+func test_party_blood_scales_only_late_real_host_bosses() -> void:
+	var m := _ring()
+	m.coop = true
+	m.role = "host"
+	m.players_count = 4
+	m.stage = 16
+	t.eq(m._party_boss_flow(), 1.0, "leave the two introductory chapters alone")
+	m.stage = 28
+	var mid := m._party_boss_flow()
+	m.stage = 40
+	var four := m._party_boss_flow()
+	t.check(1.0 > mid and mid > four and is_equal_approx(four, 1.0 / sqrt(2.05)), "gradual party bonus")
+	m.stage = 64
+	t.eq(m._party_boss_flow(), four, "no runaway scaling")
+	m.players_count = 2
+	t.check(is_equal_approx(m._party_boss_flow(), 1.0 / sqrt(1.35)), "smaller party")
+	m.players_count = 1
+	t.eq(m._party_boss_flow(), 1.0, "lone host")
+	m.players_count = 3
+	m.role = "guest"
+	t.eq(m._party_boss_flow(), 1.0, "guest uses host snapshots")
+	m.role = "host"
+	m.mode = "training"
+	t.eq(m._party_boss_flow(), 1.0, "practice")
+	m.mode = "campaign"
+	m.evolution = false
+	t.eq(m._party_boss_flow(), 1.0, "classic")
+	m.evolution = true
+	m.role = "local"
+	m.free()
+
+func test_party_flow_only_scales_drain_and_preserves_talos_weakness() -> void:
+	var m := _ring()
+	m.stage = 40
+	m.coop = true
+	m.players_count = 3
+	m.role = "host"
+	var giant: Fighter = m.spawn_fighter(m.enemy_spec({"e":"titan", "boss":true}, 0, 1)).f
+	var beast: Fighter = m.spawn_beast(m.enemy_spec({"beast":"lion", "boss":true}, 0, 1)).f
+	var ordinary: Fighter = m.spawn_fighter(m.enemy_spec({"e":"murmillo"}, 0, 1)).f
+	m.role = "local"
+	t.eq(ordinary.party_boss_flow, 1.0, "ordinary enemy")
+	t.eq(m.me.f.party_boss_flow, 1.0, "player")
+	for foe in [giant, beast]:
+		var mods: Dictionary = foe.mods.duplicate(true)
+		var scaled: float = foe.blood_lost(12.0, DT)
+		t.check(is_equal_approx(foe.party_boss_flow, 1.0 / sqrt(1.7)), "registration uses three seats")
+		foe.party_boss_flow = 1.0
+		t.check(is_equal_approx(scaled * sqrt(1.7), foe.blood_lost(12.0, DT)), "proportional drain")
+		t.eq(foe.mods, mods, "no changes to armour, toughness or clotting")
+	giant.party_boss_flow = 0.7
+	giant.plug_out = true
+	var open := giant.blood_lost(12.0, DT)
+	giant.party_boss_flow = 1.0
+	t.eq(giant.blood_lost(12.0, DT), open, "a pulled plug still drains at full speed")
+	m.free()

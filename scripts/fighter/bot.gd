@@ -1264,10 +1264,12 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 			# stabs stopped half drawn, the point never reaching the man (duel.gd).
 			settle = maxf(settle, 0.5 + (Fighter.THRUST_DRAW + Fighter.THRUST_DRIVE + 0.1) / maxf(0.05, dur * windup * 1.15))
 		if key_t >= settle:
+			var watch_stroke: bool = coordinated and (world.tactics.counter or world.tactics.solo_riposte) \
+				and stab_at == "" and attack != ATTACKS.thrust and is_instance_valid(c.weapons[att_side])
 			if tactical and key == 0:
 				tactical_mark = tp
 				tactical_opening = false
-				if coordinated and world.tactics.counter and stab_at == "" and attack != ATTACKS.thrust and is_instance_valid(c.weapons[att_side]):
+				if watch_stroke:
 					world.tactics.watch_swing(world.entity, target, c.weapons[att_side])
 			if boss_draw > 0.0 and key == 0:
 				boss_mark = tp
@@ -1281,7 +1283,7 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 					down_reach = lerpf(down_reach, low_h, DOWN_REACH_LEARN) if down_reach > 0.0 else low_h
 				low_seen = INF
 			if key >= attack.size():
-				if coordinated and world.tactics.counter:
+				if watch_stroke:
 					world.tactics.finish_swing(c, tactical_target)
 				if coordinated and world.tactics.regroup and tactical_target == target.get_instance_id() and is_instance_valid(c.weapons[att_side]):
 					world.tactics.return_to_guard(world.entity, target)
@@ -1631,6 +1633,12 @@ func _tactical_position(world: Dictionary, target: Node3D, inp: Dictionary, inco
 	elif tactical_leg_hurt():
 		inp.mx = 0.0
 		inp.mz = clampf(float(inp.mz), -0.45, 0.65)
+	elif order.get("role") == "pursuit" and not dazed and c.stamina > 35.0 and inp.mz > 0.0 \
+			and c.torso.global_position.distance_squared_to(foe) > 9.0:
+		# Use the same sprint input and breath cost as a player. Cover and
+		# hazard avoidance still have the final say over the approach.
+		inp.mz = 1.0
+		inp.sprint = true
 	if order.get("shaken", false):
 		inp.mz = minf(float(inp.mz), 0.45)
 		_tactical_show_guard(inp)

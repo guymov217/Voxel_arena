@@ -11,6 +11,8 @@ extends Control
 var prompt: Control
 var design: Dictionary
 var original_value := 0
+var original_arrow := ""
+var quote_order: Callable
 var unpaid_stock := 0
 var unpaid_upgrade := 0
 var discounted_sale := false
@@ -1506,6 +1508,7 @@ func _update_texts() -> void:
 ## what is paid now, and what is left in the purse after (or how much is missing).
 func _set_basis(source: Dictionary) -> void:
 	original_value = Arms.value(source)
+	original_arrow = Arms.arrow_effect(source)
 	discounted_sale = source.has("stock_discount")
 	unpaid_stock = mini(Arms.unpaid_materials(source), original_value) if not (free_build or workshop or scratch) else 0
 	unpaid_upgrade = clampi(int(source.get("upgrade_discount", 0)), 0, unpaid_stock)
@@ -1518,7 +1521,15 @@ func _reshape_price() -> int:
 	# its unpaid increase first. Keep normal per-voxel refunds for stock.
 	if amount < 0:
 		amount = mini(0, amount + unpaid_upgrade)
-	return maxi(amount, unpaid_stock - original_value)
+	var fee := 0 if free_build or workshop or scratch else Arms.arrow_fee(design, original_arrow)
+	return maxi(amount, unpaid_stock - original_value) + fee
+
+## In the smith's editor include the actual credit for exchanging a bow.
+## The hand choice and any existing fitting belong to the campaign menu.
+func order_price(d: Dictionary) -> int:
+	if quote_order.is_valid() and Arms.arrow_fee(d) > 0:
+		return int(quote_order.call(d))
+	return Arms.design_price(d)
 
 func price_text(d: Dictionary) -> String:
 	if free_build and not scratch and not workshop:
@@ -1526,7 +1537,7 @@ func price_text(d: Dictionary) -> String:
 	if workshop:
 		return Loc.t("Kept in My designs, free. Made at the smith in the campaign it would cost %d denarii.") % Arms.design_price(d)
 	# Just what he has and what it costs (user: the rest was more than anyone could follow).
-	var pay: int = Arms.design_price(d) if scratch else _reshape_price()
+	var pay: int = order_price(d) if scratch else _reshape_price()
 	if pay < 0:
 		return Loc.t("You have %d · you get %d back") % [purse, -pay]
 	if pay > purse:
@@ -1543,7 +1554,7 @@ func _value_now() -> int:
 ## What the job comes to now and the purse after it, in one line: always on show over the anvil.
 func _price_now() -> Array:
 	if scratch:
-		return [Arms.design_price(_design_now()), purse]
+		return [order_price(_design_now()), purse]
 	return [_reshape_price(), purse]
 
 var price_badge: Label
@@ -2716,7 +2727,7 @@ func _take() -> void:
 		cost_label.text = "It needs somewhere to be held: build a Grip block, or Move hand"
 		return
 	d.stats = st
-	var cost := 0 if free_build else _reshape_price()
+	var cost := 0 if free_build else (order_price(d) if scratch else _reshape_price())
 	if not (workshop or scratch or free_build) and cost > purse:
 		cost_label.text = "Not enough denarii for that (a keener edge costs more)"
 		return

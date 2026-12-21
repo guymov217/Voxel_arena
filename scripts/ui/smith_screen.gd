@@ -507,7 +507,7 @@ static func _purchase_quote(pre: Dictionary, price: int, arms: Dictionary, coins
 	var trade := 0
 	if choose:
 		for sd in pre.choose:
-			trade = maxi(trade, Arms.sale_price(arms.main if sd == "R" else arms.off))
+			trade = maxi(trade, int(pre.credits[sd]) if pre.has("credits") else Arms.sale_price(arms.main if sd == "R" else arms.off))
 	else:
 		trade = int(pre.get("trade_in", 0))
 	return {"pre": pre, "choose": choose, "trade": trade, "afford": not pre.has("error") and price <= coins + trade}

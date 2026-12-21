@@ -7,6 +7,12 @@ const CHAPTERS := [
 ]
 const REACTIVE := [29, 38, 42, 46, 50, 54, 58, 62]
 const STAGGERED := [43, 47, 51, 55, 59, 63]
+# Solo melee pairs: earliest response to a wound, then spacing between entrants.
+# A clear can still accelerate either entrance, with at least 2s between fighters.
+const SOLO_PAIRS := {
+	46: {"first": 8.0, "gap": 4.0},
+	58: {"first": 10.0, "gap": 5.0},
+}
 const RADIUS := 3.5
 const WINDOW := 20.0
 const TARGET := 12.0
@@ -18,6 +24,11 @@ var pattern := ""
 var deadline := 0.0
 var alerted := false
 var entered := 0
+var _wound_floor := 5.0
+var _called := false
+var _pair_gap := 0.0
+var _pair_inbound := false
+var _clear_floor := 0.0
 var ring := false
 var elapsed := 0.0
 var held := 0.0
@@ -40,32 +51,59 @@ static func wave_hint(bout: int) -> String:
 		return Loc.t("Reinforcements arrive in sequence")
 	return Loc.t("A second wave")
 
-func begin(bout: int, start: float) -> void:
+func begin(bout: int, start: float, regular_solo := false) -> void:
 	entered = 0
 	alerted = false
+	_called = false
+	_pair_inbound = false
+	_clear_floor = 0.0
+	var pair: Dictionary = SOLO_PAIRS.get(bout, {}) if regular_solo else {}
+	_pair_gap = pair.get("gap", 0.0)
+	_wound_floor = start + float(pair.first) if not pair.is_empty() else 5.0
 	pattern = "reactive" if bout in REACTIVE else ("staggered" if bout in STAGGERED else "classic")
 	deadline = start + (15.0 if pattern == "reactive" else (12.0 if pattern == "staggered" else Ladder.LATE_AFTER))
 
+func listens_for_hurt() -> bool:
+	return pattern == "reactive" and entered == 0 and not alerted and not _called
+
 ## An early clear always gets a warning first. Never postpone an already announced entry.
-func due(now: float, cleared: bool, hurt: bool) -> bool:
+func due(now: float, cleared: bool, hurt: bool, building := false, active := 0) -> bool:
 	if pattern == "classic":
 		return cleared or now + EPS >= deadline
-	if entered == 0:
-		if cleared:
-			deadline = minf(deadline, now + 1.0)
+	if _pair_inbound:
+		# On screen the host may queue the first entrant for several frames.
+		# Give the player the full gap once that fighter actually joins.
+		if building:
+			return false
+		_pair_inbound = false
+		_next_entry(now)
+	if cleared and (entered == 0 or _pair_gap > 0.0):
+		deadline = minf(deadline, maxf(_clear_floor, now + 1.0))
+	elif hurt and listens_for_hurt():
+		_called = true
+		deadline = minf(deadline, maxf(_wound_floor, now + 1.0))
+		if _pair_gap == 0.0:
 			alerted = true
-		elif pattern == "reactive" and hurt:
-			deadline = minf(deadline, maxf(5.0, now + 1.0))
-			alerted = true
+	# Never announce a third close fighter over two still fighting. A place
+	# opens on defeat, surrender or incapacity. Once the horn has sounded
+	# honour it even if someone gets to their feet during the last second.
+	if _pair_gap > 0.0 and not alerted and active >= 2:
+		deadline = maxf(deadline, now + 1.0)
+		return false
 	if now + EPS >= deadline - 1.0:
 		alerted = true
 	return now + EPS >= deadline
 
-func take(now: float, count: int) -> int:
-	var n := mini(count, 1) if pattern == "staggered" else count
+func _next_entry(now: float) -> void:
+	_clear_floor = now + 2.0
+	deadline = now + maxf(2.0, _pair_gap)
+
+func take(now: float, count: int, staged := false) -> int:
+	var n := mini(count, 1) if pattern == "staggered" or _pair_gap > 0.0 else count
 	entered += n
 	alerted = false
-	deadline = now + 2.0
+	_pair_inbound = staged and _pair_gap > 0.0 and count > n
+	_next_entry(now)
 	return n
 
 func in_ring(e) -> bool:

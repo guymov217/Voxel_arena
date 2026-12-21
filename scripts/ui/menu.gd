@@ -2786,6 +2786,13 @@ func scratch_from_forge(f: Node) -> void:
 func _scratch_forge(hand := "") -> void:
 	var f := _forge_editor("smith")
 	f.scratch = true
+	f.quote_order = func(d: Dictionary) -> int:
+		var quote := Arms.buy_design(arms(), d, "", -1, hand, Arms.hands_of(body()))
+		if quote.has("cost"):
+			return int(quote.cost)
+		if quote.has("choose"):
+			return int(quote.price) - int(quote.credits.values().max())
+		return Arms.design_price(d)
 	var blank := {"name": "New weapon" if hand != "L" else "Off-hand weapon", "kind": "weapon", "sharpness": 0.8, "voxels": [[0, 0, 0, "wood", "grip"]]}
 	f.open(blank, coins(), func(design, _cost):
 		f.queue_free()

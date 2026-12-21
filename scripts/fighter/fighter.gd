@@ -45,6 +45,9 @@ const CARRY_REACH_FREE := 1.5   # kg*m: what weight times length a weapon may ha
 const BLEED_RATE := 0.6
 const CLOT_K := 0.06
 const GIANT_BOSS_FLOW := 0.68
+# Supplied only by an authoritative Evolution campaign on boss spawn.
+var party_boss_flow := 1.0
+
 ## The blood a body loses in a step to the bleeding on it (`bleed`, the wounds, arteries and stumps
 ## added up): a bigger body has more blood to lose and a cut flows as its own size, so a body twice
 ## a man's loses it half as fast from the same wound, but never none. (It went with the square of the
@@ -53,8 +56,10 @@ const GIANT_BOSS_FLOW := 0.68
 func blood_lost(bleed: float, dt: float) -> float:
 	# Slow the drain, not the carving or clotting. Talos still loses his
 	# ichor at the full rate once his plug is out.
-	if boss and not player and giant_foe() and not plug_out:
-		bleed *= GIANT_BOSS_FLOW
+	if boss and not player and not plug_out:
+		if giant_foe():
+			bleed *= GIANT_BOSS_FLOW
+		bleed *= party_boss_flow
 	return bleed * BLEED_RATE * float(mods.bleed) / S * dt
 ## A giant (not a beast) stands on what would fell a man: legs as worked as GIANT_STAND_LEGS of their two, and his blood
 ## down to GIANT_STAND_BLOOD (a man's 14). He bled down to 14 in under a minute of a greatsword's cuts, 3% of his body gone,

@@ -39,20 +39,35 @@ var volleys := false
 var announced := {}
 var first_swings := {}
 var last_arrow := {}
+var party_pressure := false
+var next_pursuit := 0.0
+
+# Under the Arrows, regular solo card. Keep concurrent releases separate, even
+# when both fighters are aiming at the same person. No retained physics bodies.
+const RIPOSTE_STEP := 0.20
+const RIPOSTE_RANGE := 3.0
+var solo_riposte := false
+var solo_swings := {}
+var riposte := {"target": 0, "until": -INF}
 
 func _init(match_: Node) -> void:
 	arena = match_
 	if arena.mode != "campaign" or arena.role == "guest" or arena.attract or not arena.evo_feature("ai"):
 		return
 	ground_handoff = arena.evo_feature("injuries")
+	party_pressure = arena.role == "host" and arena.coop and not GateChoice.boss_bout(arena.evolution_bout)
 	gradual = Trials.enabled("tactics")
 	volleys = Trials.enabled("volleys")
 	if arena.evolution_bout == 43:
 		opening = Trials.enabled("opening")
 		counter = Trials.enabled("counter")
 		regroup = Trials.enabled("regroup")
-		if counter:
+		solo_riposte = arena.players_count == 1 and not arena.stage_info.get("crowd", false) \
+			and not (opening or counter or regroup) and is_instance_valid(arena.combat)
+		if counter or solo_riposte:
 			arena.combat.hit.connect(_watch_contact)
+		if solo_riposte:
+			arena.combat.clang.connect(_watch_parry)
 
 func start_gap() -> float:
 	if not gradual:
@@ -72,10 +87,33 @@ func announce_opening(e: Dictionary, target: Fighter) -> bool:
 # an actual first release qualifies, never a cancelled preparation or a kick.
 func watch_swing(e: Dictionary, target: Fighter, weapon: Weapon) -> void:
 	var id := target.get_instance_id()
+	if solo_riposte:
+		if arena.players_count == 1 and target.player and e.spec.get("tactical_kind") == "murmillo":
+			var actor: int = e.f.get_instance_id()
+			solo_swings[actor] = {"actor": actor, "weapon": weapon.get_instance_id(), "target": id,
+				"from": target.torso.global_position, "parried": false, "landed": false, "end": INF, "until": -INF}
+		return
 	if not counter or first_swings.has(id) or not target.player or arena.pace.entered > 0 or e.spec.get("tactical_kind") != "murmillo":
 		return
 	first_swings[id] = {"actor": e.f.get_instance_id(), "weapon": weapon.get_instance_id(),
 		"landed": false, "end": INF, "until": -INF}
+
+# A shield or blade can intercept the weapon without producing a body hit.
+# Match Combat's solid-parry threshold and the exact two implements involved.
+func _watch_parry(h: Dictionary) -> void:
+	if float(h.get("J", 0.0)) < 4.0:
+		return
+	var ids := String(h.get("pair", "")).split(":")
+	if ids.size() != 2:
+		return
+	for swing in solo_swings.values():
+		if swing.end != INF or swing.landed or swing.parried:
+			continue
+		var side := ids.find(str(swing.weapon))
+		if side >= 0:
+			var guard = instance_from_id(int(ids[1 - side]))
+			if is_instance_valid(guard) and guard is Weapon and is_instance_valid(guard.holder) and guard.holder.get_instance_id() == swing.target:
+				swing.parried = true
 
 func _watch_contact(h: Dictionary) -> void:
 	var victim = h.get("char")
@@ -83,23 +121,43 @@ func _watch_contact(h: Dictionary) -> void:
 	var w = h.get("weapon")
 	if not is_instance_valid(victim) or not is_instance_valid(source) or not is_instance_valid(w):
 		return
-	var swing: Dictionary = first_swings.get(victim.get_instance_id(), {})
+	var swing: Dictionary = solo_swings.get(source.get_instance_id(), {}) if solo_riposte else first_swings.get(victim.get_instance_id(), {})
+	if solo_riposte and victim.get_instance_id() != swing.get("target", 0):
+		return
 	# Contact reports from the last physics step may arrive one tick later.
 	if swing.is_empty() or now > float(swing.end) + Match.TICK + 0.00001 \
 			or source.get_instance_id() != swing.actor or w.get_instance_id() != swing.weapon or h.get("thrown", false):
 		return
 	var res: Dictionary = h.get("res", {})
-	if not res.get("blocked", false) and float(res.get("dmg", 0.0)) > 0.0:
+	if solo_riposte and res.get("blocked", false):
+		swing.parried = true
+	if (solo_riposte or not res.get("blocked", false)) and float(res.get("dmg", 0.0)) > 0.0:
 		swing.landed = true
 		swing.until = -INF
 
 func finish_swing(actor: Fighter, target_id: int) -> void:
-	var swing: Dictionary = first_swings.get(target_id, {})
+	var swing: Dictionary = solo_swings.get(actor.get_instance_id(), {}) if solo_riposte else first_swings.get(target_id, {})
 	if swing.is_empty() or swing.actor != actor.get_instance_id() or swing.end != INF:
 		return
 	swing.end = now
-	if not swing.landed:
-		swing.until = now + COUNTER_TIME
+	if swing.landed:
+		return
+	if solo_riposte:
+		if arena.players_count != 1 or swing.target != target_id or now < riposte.until:
+			return
+		var f := instance_from_id(target_id) as Fighter
+		var w := instance_from_id(swing.weapon) as Weapon
+		if not is_instance_valid(f) or not f.alive or f.state != "stand" or f.petrified or f.dying > 0.0 \
+				or is_instance_valid(f.grabbed_by) or not is_instance_valid(w) or w.holder != actor or not actor.alive:
+			return
+		var pos := f.torso.global_position
+		if flat(pos - actor.torso.global_position).length() > RIPOSTE_RANGE:
+			return
+		if not swing.parried and flat(pos - swing.from).length() < RIPOSTE_STEP:
+			return
+		# Share the record so the final physics step can revoke a false miss.
+		riposte = swing
+	swing.until = now + COUNTER_TIME
 
 # A separate bout-43 trial. Once per pair, the first completed weapon stroke
 # (including thrusts) has to return to guard before that same actor may chain.
@@ -245,6 +303,8 @@ func tick(at: float, stage: int, entities: Array) -> void:
 					o.role = "wolf_flank"
 					o.goal = flank
 		_apply_progress(e, o, past.get(e.id, {}), p)
+	if party_pressure and place >= 17 and arena.players_count in [2, 3, 4]:
+		_pressure_archer(foes, entities, past, occupied)
 	if ground_handoff:
 		_archer_standoff(foes, entities)
 	for id in starts.keys():
@@ -326,6 +386,96 @@ func _claim_patient(medic: Dictionary, patient: Dictionary, patients: Dictionary
 	orders[medic.id].patient = patient.f
 	orders[medic.id].role = "medic"
 
+static func _active_partner(e: Dictionary) -> bool:
+	if e.kind not in ["local", "remote"] or e.has("resume_seat") or e.has("lift_target") or not standing(e):
+		return false
+	var f: Fighter = e.f
+	return f.player and not f.limp and f.played_dead <= 0.0 and f.dying <= 0.0 and f.net_timer <= 0.0 \
+		and not is_instance_valid(f.grabbed_by) and f.holding == null
+
+static func _drawing(f: Fighter) -> bool:
+	if f.held_item != null or not f.bow_hands_ok():
+		return false
+	for w in [f.weapons.R, f.weapons.L]:
+		if is_instance_valid(w) and Fighter.is_bow(w) and (float(w.get_meta("draw", 0.0)) > 0.2 or float(w.get_meta("nock", 0.0)) > 0.0):
+			return true
+	return false
+
+func _free_runner(e: Dictionary, o: Dictionary, party: Array) -> bool:
+	if e.kind != "bot" or e.f.S > 1.3 or e.bot.p.has("keepAway") or o.role != "" \
+			or o.has("retreat") or o.get("shaken", false) or o.has("adapt") or now < o.quiet_until \
+			or e.get("taunt_t", 0.0) > 0.0 or e.get("manual_target") != null or _front_committed(e):
+		return false
+	var f: Fighter = e.f
+	if not _can_circle(e) or f.stamina <= 35.0 or f.net_timer > 0.0 or is_instance_valid(f.grabbed_by) \
+			or f.holding != null or e.bot.recover_t > 0.0 or e.bot.dodge_t > 0.0 or e.bot.tactical_roar_t > 0.0:
+		return false
+	# Body-blocking still works. A nearby defender can intercept the runner.
+	for member in party:
+		if flat(member.f.torso.global_position - f.torso.global_position).length_squared() < 2.4 * 2.4:
+			return false
+	return true
+
+# One brief pursuit per squad, after assigning guards, doctors and flankers.
+# An uncovered bow can draw a spare attacker off a crowded front. Against
+# several bows a fighter can instead close faster on his existing target.
+func _pressure_archer(foes: Array, entities: Array, past: Dictionary, occupied: Dictionary) -> void:
+	var party := entities.filter(_active_partner)
+	if party.size() < 2:
+		return
+	var bows := party.filter(func(member): return _drawing(member.f) and not starts.has(member.f.get_instance_id()))
+	if bows.is_empty():
+		return
+	var progress := clampf((place - 17) / 47.0, 0.0, 1.0)
+	var distance := lerpf(9.0, 15.0, progress)
+	var extra := lerpf(3.0, 7.0, progress)
+	var cost := INF
+	var picked := {}
+	var archer := {}
+	var end := -INF
+	for e in foes:
+		var o: Dictionary = orders[e.id]
+		var prior: Dictionary = past.get(e.id, {})
+		var continuing := now < float(prior.get("pursue_until", -INF))
+		if (not continuing and now < next_pursuit) or not party.has(o.target) or not _free_runner(e, o, party):
+			continue
+		if orders.values().any(func(other): return other.get("buddy") == e.f):
+			continue
+		var at: Vector3 = e.f.torso.global_position
+		var front := flat(o.target.f.torso.global_position - at).length()
+		var facing := Vector3(sin(e.f.yaw), 0.0, cos(e.f.yaw))
+		for member in bows:
+			if continuing and member != o.previous:
+				continue
+			if int(occupied.get(member.id, 0)) > int(o.target == member):
+				continue
+			if o.target != member:
+				if int(occupied.get(o.target.id, 0)) < 2:
+					continue
+				if o.previous != null and member != o.previous and now - float(prior.since) < 1.0:
+					continue
+			var to: Vector3 = member.f.torso.global_position
+			var delta := flat(to - at)
+			var gap := delta.length()
+			if gap < 3.0 or gap > minf(distance, front + extra) or delta.dot(facing) < 0.25 * gap or not visible(at, to):
+				continue
+			var score := gap + (extra if occupied.has(member.id) else 0.0)
+			if score < cost:
+				cost = score
+				picked = o
+				archer = member
+				end = float(prior.get("pursue_until", -INF))
+	if picked.is_empty():
+		return
+	picked.target = archer
+	picked.role = "pursuit"
+	if picked.previous != archer:
+		picked.since = now
+	if now >= next_pursuit:
+		end = now + lerpf(1.4, 2.6, progress)
+		next_pursuit = end + lerpf(6.0, 3.0, progress)
+	picked.pursue_until = end
+
 func pick_target(e: Dictionary, candidates: Array, occupied: Dictionary):
 	var o: Dictionary = orders.get(e.id, {})
 	var last = o.get("previous")
@@ -369,7 +519,8 @@ func observe_target(e: Dictionary, target) -> void:
 	o.since = now
 	o.erase("goal")
 	o.erase("buddy")
-	if String(o.role) in ["assassin", "duelist", "guard", "wolf_flank", "screen", "shield_flank"]:
+	o.erase("pursue_until")
+	if String(o.role) in ["assassin", "duelist", "guard", "wolf_flank", "screen", "shield_flank", "pursuit"]:
 		o.role = ""
 
 ## A start counts when an input or a visible wind-up is actually issued.
@@ -389,6 +540,13 @@ func can_begin(e: Dictionary, f: Fighter) -> bool:
 	if regroup and now + 0.00001 < float(first_returns.get(f.get_instance_id(), {}).get(e.id, -INF)):
 		if observe_denial.is_valid():
 			observe_denial.call("regroup", e, f, {})
+		return false
+	# Respect the original attacker as well as his partner. This only controls
+	# new commitments; an incoming blade or an archer keeps its normal timing.
+	if solo_riposte and arena.players_count == 1 and now + 0.00001 < riposte.until \
+			and f.get_instance_id() == riposte.target and e.spec.get("tactical_kind") == "murmillo":
+		if observe_denial.is_valid():
+			observe_denial.call("riposte", e, f, {})
 		return false
 	if counter:
 		var swing: Dictionary = first_swings.get(f.get_instance_id(), {})

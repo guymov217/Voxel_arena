@@ -284,3 +284,113 @@ func test_a_rising_player_does_not_trigger_a_second_windup_from_the_leader() -> 
 	a.tick(1.8, 26, m.entities)
 	t.check(a.begin(front, player), "no extra invulnerability after standing up")
 	m.queue_free()
+
+func _bow_party(m: Match) -> Dictionary:
+	var shooter: Dictionary = m.spawn_fighter({"kind": "remote", "peer": 77, "name": "Archer", "team": 0,
+		"loadout": {"main": "bow"}, "pos": Vector3(2, 0.1, -5.25), "yaw": 0.0})
+	var lead := _unit(m, "recruit", Vector3(0.0, 0.1, 1.5))
+	var spare := _unit(m, "recruit", Vector3(2.0, 0.1, 4.0))
+	m.mode = "campaign"
+	m.evolution = true
+	m.evolution_bout = 58
+	m.role = "host"
+	m.coop = true
+	m.players_count = 2
+	m.enemy_tactics = Tactics.new(m)
+	return {"bow": shooter, "lead": lead, "spare": spare}
+
+func test_party_diverts_one_free_melee_fighter_for_a_short_sprint() -> void:
+	var m := _room()
+	var group := _bow_party(m)
+	var a := m.enemy_tactics
+	var w: Weapon = group.bow.f.weapons.R
+	var spare: Dictionary = group.spare
+	a.tick(1.0, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "a bow on its own is no lure")
+	w.set_meta("draw", 0.6)
+	a.tick(1.25, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "ordinary one-second focus remains")
+	a.tick(2.1, 16, m.entities)
+	t.check(a.order_for(spare).target == m.me, "no early campaign diversion")
+	a.tick(2.4, 17, m.entities)
+	t.check(a.order_for(spare).target == m.me, "this detour is too long for a new squad")
+	a.tick(2.7, 58, m.entities)
+	t.check(a.order_for(spare).target == group.bow and a.order_for(spare).role == "pursuit", "the late squad sends its spare fighter")
+	t.check(a.order_for(group.lead).target == m.me, "one guard remains on the front")
+	var inp := {"mx": 0.0, "mz": 0.45}
+	spare.bot._tactical_position(m._tactical_world(spare), group.bow.f, inp, 0.0)
+	t.check(inp.get("sprint", false) and inp.mz == 1.0, "a pursuit uses normal sprint input")
+	var end := float(a.order_for(spare).get("pursue_until", 0.0))
+	a.tick(3.1, 58, m.entities)
+	t.check(end > 3.1 and a.order_for(spare).get("pursue_until") == end, "repeated draws cannot extend the sprint")
+	a.tick(5.5, 58, m.entities)
+	t.check(a.order_for(spare).role != "pursuit" and a.next_pursuit > 5.5, "the whole squad waits before another attempt")
+	m.queue_free()
+
+func test_party_respects_visibility_rescues_and_attack_commitments() -> void:
+	var m := _room()
+	var group := _bow_party(m)
+	var spare: Dictionary = group.spare
+	var shooter: Dictionary = group.bow
+	var a := m.enemy_tactics
+	shooter.f.weapons.R.set_meta("nock", 0.5)
+	m._map_obs = [{"min": Vector2(-3, -3), "max": Vector2(3, -2)}]
+	a.tick(1.0, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "no pursuit through a wall")
+	m._map_obs.clear()
+	m.throwables.zones.append({"type": "smoke", "p": shooter.f.torso.global_position, "r": 1.5, "t": 3.0})
+	a.tick(2.1, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "no pursuit through smoke")
+	m.throwables.zones.clear()
+	shooter.lift_target = m.me.id
+	a.tick(2.4, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "no extra pressure during a rescue")
+	shooter.erase("lift_target")
+	spare.bot.state = "attack"
+	a.tick(2.7, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "a windup stays on its target")
+	spare.bot.state = "guard"
+	spare.f.kick_timer = 0.3
+	a.tick(3.0, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "a committed kick is not redirected")
+	spare.f.kick_timer = 0.0
+	a.begin(group.lead, shooter.f)
+	a.tick(3.3, 58, m.entities)
+	t.check(a.order_for(spare).target == m.me, "an archer under attack draws no extra pressure")
+	a.tick(4.2, 58, m.entities)
+	a.tick(4.5, 58, m.entities)
+	t.check(a.order_for(spare).role == "pursuit", "a visible recent release draws a free runner")
+	m.me.f.teleport(Vector3(2, 0.1, 2.5))
+	a.tick(4.8, 58, m.entities)
+	t.check(a.order_for(spare).role != "pursuit", "a defender can intercept the sprint")
+	m.evolution_bout = 60
+	t.check(not Tactics.new(m).party_pressure, "the gate's actual boss card is exempt")
+	m.evolution_bout = 58
+	m.evolution = false
+	t.check(not Tactics.new(m).party_pressure, "classic campaign is unchanged")
+	m.evolution = true
+	m.role = "guest"
+	t.check(not Tactics.new(m).party_pressure, "guests do not issue orders")
+	m.queue_free()
+
+func test_party_with_several_bows_has_one_shared_pursuit() -> void:
+	var m := _room()
+	var group := _bow_party(m)
+	m.me.f.teleport(Vector3(0, 0.1, -9))
+	group.lead.f.teleport(Vector3(-2, 0.1, 4))
+	group.bow.f.weapons.R.set_meta("draw", 0.8)
+	for count in [3, 4]:
+		var partner: Dictionary = m.spawn_fighter({"kind": "remote", "peer": 77 + count, "name": "Guest",
+			"team": 0, "loadout": {"main": "bow"}, "pos": Vector3(-2 if count == 3 else -6, 0.1, -5.25), "yaw": 0.0})
+		partner.f.weapons.R.set_meta("draw", 0.7)
+		m.players_count = count
+		var a := Tactics.new(m)
+		a.tick(2.0, 58, m.entities)
+		var runners := a.orders.values().filter(func(o): return o.role == "pursuit")
+		t.eq(runners.size(), 1, "one runner for the whole squad against %d players" % count)
+		t.check(a.order_for(group.lead).target != a.order_for(group.spare).target, "keep separate assignments")
+		if not runners.is_empty():
+			var runner: Dictionary = group.lead if a.order_for(group.lead).role == "pursuit" else group.spare
+			a.observe_target(runner, m.me)
+			t.check(a.order_for(runner).role != "pursuit" and not a.order_for(runner).has("pursue_until"), "new target inherits no extra sprint")
+	m.queue_free()

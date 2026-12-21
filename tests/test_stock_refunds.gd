@@ -144,3 +144,61 @@ func test_paid_weapon_with_the_default_name_survives_rack_and_sale() -> void:
 	var gallery := Arms.buy_design(Arms.empty(), d)
 	t.check(not Arms.is_stick(gallery.arms.main), "even an identical paid gallery copy is owned")
 	t.check(Arms.is_stick(Arms.sanitize(JSON.parse_string(JSON.stringify(Arms.empty()))).main), "old free stick stays free")
+
+func test_permanent_arrows_charged_once_on_purchase_and_never_refunded() -> void:
+	var plain := ForgeLib.build_from_ware("bow", [])
+	var venom := ForgeLib.build_from_ware("bow", ["poisonArrows"])
+	Save.new_rules(false)
+	t.eq(Arms.design_price(venom), 56, "classic remains unchanged")
+	Save.new_rules(true)
+	Save.box_begin()
+	t.eq(Arms.design_price(venom), 56, "arena has no fitting charge")
+	Save.box_end()
+	t.eq(Arms.design_price(plain), 56, "regular arrows stay affordable")
+	var twists := {"poisonArrows":90, "fireArrows":80, "iceArrows":70}
+	for twist in twists:
+		var bow := ForgeLib.build_from_ware("bow", [twist])
+		var price := Arms.design_price(bow)
+		t.eq(price, 56 + int(twists[twist]), "two list-price arrows for " + str(twist))
+		var buy := Arms.buy_design(Arms.empty(), bow, "", price)
+		t.eq(buy.cost, price, "quoted and paid once")
+		t.eq(Arms.buy_design(Arms.empty(), bow, "", 56).cost, price, "old preview cannot bypass new charge")
+		var restored := Arms.sanitize(JSON.parse_string(JSON.stringify(buy.arms)))
+		var trade := Arms.buy_design(restored, bow)
+		var credit := Arms.sale_price(plain)
+		t.eq(Arms.sell(restored, "R").got, credit, "resale of materials only")
+		t.eq(trade.cost, 56 - credit, "same effect transfers once")
+		var quote := SmithScreen._purchase_quote(trade, price, restored, 56 - credit)
+		t.check(quote.afford and price - quote.trade == trade.cost, "gallery quote allows exact purse")
+		t.eq(Arms.buy_design(restored, plain).cost, 56 - credit, "no fitting refund when traded for plain")
+	Save.new_rules(false)
+
+func test_reshape_arrow_fee_tracks_original_weapon_and_not_gallery_copy() -> void:
+	Save.new_rules(true)
+	var plain := ForgeLib.build_from_ware("bow", [])
+	var venom := ForgeLib.build_from_ware("bow", ["poisonArrows"])
+	var frost := ForgeLib.build_from_ware("bow", ["iceArrows"])
+	var editor := preload("res://scripts/ui/forge.gd").new()
+	var purchases := []
+	editor.done = func(_item, cost): purchases.append(cost)
+	editor.purse = 90
+	for pair in [[plain, venom, 90], [venom, venom, 0], [venom, frost, 70], [venom, plain, 0]]:
+		editor._set_basis(pair[0])
+		editor.design = pair[1].duplicate(true)
+		editor._load_cells(editor.design)
+		t.eq(editor._price_now()[0], pair[2], "original fitting determines charge")
+		editor._take()
+		t.eq(purchases.back(), pair[2], "editor checkout matches price")
+	editor._set_basis(plain)
+	editor.design = venom.duplicate(true)
+	editor._load_cells(venom)
+	editor.purse = 89
+	editor.cost_label = Label.new()
+	editor._take()
+	t.eq(purchases.size(), 4, "insufficient funds block installation")
+	editor.cost_label.free()
+	editor.free_build = true
+	editor._take()
+	t.eq(purchases.back(), 0, "training never pays")
+	editor.free()
+	Save.new_rules(false)

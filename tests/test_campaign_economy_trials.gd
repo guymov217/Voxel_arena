@@ -1,5 +1,5 @@
 extends Node
-## Opt-in laboratory rules. Exercise the actual physician and smith, the gate
+## Campaign prices and opt-in laboratory rules. Exercise the actual physician and smith, the gate
 ## shown by both roles, and the victory decision made by the host.
 const Trials = preload("res://scripts/game/campaign_trials.gd")
 var t
@@ -33,9 +33,7 @@ func test_stock_repairs_cost_no_more_than_selling_and_rebuying() -> void:
 	var worn := [id]
 	var w := Armory.clean_wear({id:{"torso": range(120)}}, worn)
 	Save.new_rules(true)
-	Trials.set_for_test("care")
-	t.eq(Armory.mend_cost(id, w), 120, "care alone does not adjust repairs")
-	Trials.set_for_test("repairs")
+	Trials.set_for_test("")
 	var sold := Armory.take_off(worn, id)
 	var repurchased := Armory.buy(sold.worn, id)
 	t.eq(Armory.mend_cost(id, w), int(sold.cost) + int(repurchased.cost), "bound is the net replacement price")
@@ -43,7 +41,16 @@ func test_stock_repairs_cost_no_more_than_selling_and_rebuying() -> void:
 	t.eq(Armory.mend_cost(id, {}), 0, "no wear")
 	t.eq(Armory.mend_cost(id, {id:{"torso": [1, 2]}}), 2, "light wear")
 	t.eq(Armory.mend_cost("leatherJerkin", {"leatherJerkin":{"torso": range(50)}}), 23, "odd retail price rounds the refund down")
-	t.eq(Body.set_price("shinR", 3, 4), 80, "repair alone does not affect physician")
+	var custom := Armory.design_piece("torso", "steel", 0.0, 1.0, false, true)
+	var key := Armory.design_id(custom)
+	Data.armor[key] = custom
+	var count := Armory.design_cells(custom)
+	var full_wear := {key:{"torso":range(count)}}
+	t.eq(Armory.mend_cost(key, full_wear), count, "custom armour keeps material pricing")
+	Data.armor.erase(key)
+	Save.box_begin()
+	t.eq(Armory.mend_cost(id, w), 120, "free arena does not inherit campaign repair prices")
+	Save.box_end()
 	Save.new_rules(false)
 	t.eq(Armory.mend_cost(id, w), 120, "classic prices remain untouched")
 	Trials.set_for_test("")
@@ -70,13 +77,29 @@ func _check_arm_guard(id: String, bills: Array) -> void:
 			left -= n
 		var wear := Armory.clean_wear({id:cells}, worn)
 		t.eq(Armory.clean_wear(wear, sale.worn), {}, "sale removes the old damage")
-		Trials.set_for_test("")
+		Save.new_rules(false)
 		t.eq(Armory.mend(wear, id).cost, lost, "matched the original repair bill")
-		Trials.set_for_test("repairs")
-		t.eq(Armory.mend(wear, id), {"cost":net, "wear":{}}, "single repair in the trial")
+		Save.new_rules(true)
+		t.eq(Armory.mend(wear, id), {"cost":net, "wear":{}}, "single repair in Evolution")
 		t.eq(Armory.mend_all(wear, worn).cost, net, "same total at checkout")
 	Trials.set_for_test("")
 	Save.new_rules(false)
+
+func test_party_smith_follows_current_host_without_overwriting_local_rules() -> void:
+	var bow := ForgeLib.build_from_ware("bow", ["poisonArrows"])
+	var id := "steelLorica"
+	var wear := {id:{"torso":range(120)}}
+	Save.new_rules(false)
+	Save.new_rules(true, true)
+	Save.box_begin({}, "coop", 9001)
+	t.eq([Arms.design_price(bow), Armory.mend_cost(id, wear)], [146, 100], "host uses party prices")
+	Save.accept_host_rules(false, 9001, 1)
+	t.eq([Arms.design_price(bow), Armory.mend_cost(id, wear)], [56, 120], "guest in classic")
+	Save.accept_host_rules(true, 9001, 2)
+	t.eq([Arms.design_price(bow), Armory.mend_cost(id, wear)], [146, 100], "guest in Evolution")
+	Save.box_end()
+	t.eq([Arms.design_price(bow), Armory.mend_cost(id, wear)], [56, 120], "back to solo")
+	Save.new_rules(false, true)
 
 func test_survival_offer_matches_capacity_and_wire_preview() -> void:
 	Trials.set_for_test("crowd")

@@ -1501,6 +1501,16 @@ func _beast_in(b: Beast, spec: Dictionary) -> Dictionary:
 func _evolution_beast_route(from: Vector3, destination: Vector3) -> Vector3:
 	return ArenaMap.way(_map_id, _map_obs, from, destination)
 
+# Party toughness already softens a direct blow. Bleeding bypasses it. Use
+# half the exponent for sustained wounds, phased in from chapters 3 to 5.
+# Freeze at spawn just like the other boss multipliers, including reconnects.
+func _party_boss_flow() -> float:
+	if role != "host" or mode != "campaign" or not evolution or not coop or attract or story_practice \
+			or players_count not in [2, 3, 4] or stage <= 16:
+		return 1.0
+	var scale := 1.0 + Data.BOSS_HEALTH * (players_count - 1)
+	return lerpf(1.0, 1.0 / sqrt(scale), clampf((stage - 16) / 24.0, 0.0, 1.0))
+
 func _register(e: Dictionary) -> void:
 	if e.kind == "bot" and mode == "campaign" and not attract and evo_feature("models") and evo_feature("ai"):
 		var outfit := int(e.spec.get("costume", 0)) if role == "guest" else RoleCostume.at_spawn(e, entities)
@@ -1517,6 +1527,8 @@ func _register(e: Dictionary) -> void:
 	# of the very same species, only one of them a boss.
 	if e.kind in ["bot", "beast"] and (e.boss or e.spec.get("practice_boss", false)):
 		e.f.boss_phase = story_phase if story_practice else 1
+		if e.boss and e.team == ENEMY_TEAM and not e.spec.get("practice_boss", false):
+			e.f.party_boss_flow = _party_boss_flow()
 		if story_practice:
 			e.f.blood = StoryLesson.LIFE[story_phase]
 		e.f.boss_key = String(e.spec.get("beast", e.spec.get("boss_key", "")))
@@ -2064,7 +2076,10 @@ func _spawn_round(r: int) -> void:
 	late_specs = _late_specs(late_wave)
 	late_at = time + Ladder.LATE_AFTER
 	if evo_feature("waves") and not late_wave.is_empty():
-		pace.begin(evolution_bout, time)
+		# A host alone faces the solo roster. The optional double-purse crowd
+		# contract deliberately keeps its original pressure, even for one player.
+		var regular_solo: bool = mode == "campaign" and players_count == 1 and not attract and not stage_info.get("crowd", false)
+		pace.begin(evolution_bout, time, regular_solo)
 		late_at = pace.deadline
 
 ## The bout's second wave (Ladder "late"): through the other gate, LATE_AFTER seconds in or as
@@ -2073,7 +2088,7 @@ func _spawn_round(r: int) -> void:
 func _spawn_late() -> void:
 	var list := late_wave
 	var specs := late_specs if late_specs.size() == list.size() else _late_specs(list)
-	var n := pace.take(time, list.size()) if evo_feature("waves") else list.size()
+	var n := pace.take(time, list.size(), staging()) if evo_feature("waves") else list.size()
 	late_wave = list.slice(n)
 	late_specs = specs.slice(n)
 	list = list.slice(0, n)
@@ -4677,12 +4692,12 @@ func _check_round(dt: float) -> void:
 		var due := time >= late_at or cleared
 		if evo_feature("waves"):
 			var hurt := false
-			if pace.pattern == "reactive" and not pace.alerted:
+			if pace.listens_for_hurt():
 				# Staged spawns are still inbound, not defeated. A dropped foe or a
 				# functional loss can trigger this even if others are still standing.
 				hurt = alive_e.size() + coming + int(not _party_reserve.is_empty()) < stage_info.rounds[0].size() or alive_e.any(func(e): return e.f.vitality() <= 0.65)
 			var was_alerted := pace.alerted
-			due = pace.due(time, cleared, hurt)
+			due = pace.due(time, cleared, hurt, coming > 0, alive_e.size() + coming)
 			late_at = pace.deadline
 			if pace.alerted and not was_alerted:
 				var at: Vector3 = late_specs[0].pos if not late_specs.is_empty() else Vector3(-Arena.RADIUS, 0, 0)

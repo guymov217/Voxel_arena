@@ -185,7 +185,13 @@ static func buy_design(a: Dictionary, d: Dictionary, sell := "", price := -1, ha
 	nd.erase("rack_wear")
 	nd.erase("upgrade_discount")
 	nd.erase("paid_design")
-	return _acquire(a, nd, design_price(nd) if price < 0 else price, nd.get("kind", "weapon") == "shield" or hand == "L", sell, hand == "R", hands)
+	# Explicit prices (e.g. previewed gallery orders) already include the fee.
+	var fee := arrow_fee(nd)
+	if price < 0:
+		price = design_price(nd)
+	elif fee > 0:
+		price = maxi(price, design_price(nd))
+	return _acquire(a, nd, price, nd.get("kind", "weapon") == "shield" or hand == "L", sell, hand == "R", hands, fee)
 
 # ---------- Vulcanus's masterworks: a few one-off weapons each bout ----------
 
@@ -216,7 +222,23 @@ static func oddity_price(d: Dictionary) -> int:
 ## weapon).
 static func design_price(d: Dictionary) -> int:
 	# (The grip block a new weapon starts from is the smith's own: an empty anvil costs nothing.)
-	return maxi(maxi(0, value(d) - 1) + labour(d), power_price(d))
+	return maxi(maxi(0, value(d) - 1) + labour(d), power_price(d)) + arrow_fee(d)
+
+## A permanent special shot costs two individual arrows at list price. The
+## fitting is transferable on a direct exchange, never refundable as material.
+static func arrow_effect(d: Dictionary) -> String:
+	return str(d.get("gem", "")) if d.get("shoots") == "arrow" else ""
+
+static func arrow_fee(d: Dictionary, installed := "") -> int:
+	var effect := arrow_effect(d)
+	if effect.is_empty() or effect == installed or Save.arena() or not Save.evolution_active(Save.coop()):
+		return 0
+	var item = Throwables.ARROWS.find_key("pot_arrow_" + effect)
+	return 2 * int(Data.shop.throwables[item].price) if item != null else 0
+
+static func _trade_credit(held: Dictionary, order: Dictionary, fee: int) -> int:
+	var transfer := fee > 0 and arrow_effect(held) == arrow_effect(order)
+	return sale_price(held) + (fee if transfer else 0)
 
 ## The smith's work on a design, by how much there is of it: a handful of blocks is next to
 ## nothing (a blank anvil cost a flat 15 before a block was laid), a whole weapon the full fee.
@@ -245,7 +267,7 @@ static func power_price(d: Dictionary) -> int:
 			"explosive": extra += 10
 	return int(round(POWER_PRICE * harm)) + mini(15, d.voxels.size() / 4) + extra
 
-static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, sell: String, main_hand := false, hands := {}) -> Dictionary:
+static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, sell: String, main_hand := false, hands := {}, fee := 0) -> Dictionary:
 	var arms := sanitize(a)
 	# A two-handed weapon goes in the main hand and leaves the other alone: with nothing in the
 	# off hand both hands take it, with a dagger or a shield there it is held in one (user: any
@@ -282,7 +304,8 @@ static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, s
 	else:
 		var options: Array = ["R", "L"]
 		if options.size() > 1 and not options.has(sell):
-			return {"choose": options, "price": price}
+			return {"choose": options, "price": price, "credits": {
+				"R": _trade_credit(arms.main, d, fee), "L": _trade_credit(arms.off, d, fee)}}
 		side = sell if options.has(sell) else options[0]
 		sold = [side]
 	# Some finished weapons sell below the price of the loose material.
@@ -290,11 +313,12 @@ static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, s
 	if price > 0 and _starter_name(d):
 		d.paid_design = true
 	var materials := value(d)
-	if materials > price:
-		d["stock_discount" if materials / 2 >= price else "salvage_discount"] = materials - price
+	var paid_for_stock := price - fee
+	if materials > paid_for_stock:
+		d["stock_discount" if materials / 2 >= paid_for_stock else "salvage_discount"] = materials - paid_for_stock
 	var trade_in := 0
 	for s_ in sold:
-		trade_in += sale_price(arms.main if s_ == "R" else arms.off)
+		trade_in += _trade_credit(arms.main if s_ == "R" else arms.off, d, fee)
 		if s_ == "R":
 			arms.main = empty().main
 		else:

@@ -235,8 +235,8 @@ func select(i: int) -> void:
 	var required := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 38).x
 	label.add_theme_font_size_override("font_size", clampi(int(38 * width / maxf(1, required)), 22, 38))
 	if f.scratch:
-		var price := Arms.design_price(d)
-		buy.text = Loc.t("Buy · %d") % price
+		var price: int = f.order_price(d)
+		buy.text = Loc.t("Buy · %d") % maxi(0, price)
 		buy.disabled = price > f.purse
 	# Render with the forge's own material, camera, price and stats calculation.
 	# Keep the editable dictionaries and selected cells untouched throughout.
@@ -262,7 +262,7 @@ func _save() -> void:
 
 func _purchase() -> void:
 	var d := selected_design()
-	if not d.is_empty() and Arms.design_price(d) <= f.purse:
+	if not d.is_empty() and f.order_price(d) <= f.purse:
 		f._load_design(d)
 		f._take()
 

@@ -366,7 +366,7 @@ static func mend_cost(id: String, w: Dictionary) -> int:
 	var mat := String(Data.armor.get(id, {}).get("mat", "iron"))
 	var bill := lost * maxi(1, ceili(Arms.voxel_price(mat) * 0.5))
 	# Only off-the-rack armour can be bought back at the same stall.
-	if preload("res://scripts/game/campaign_trials.gd").enabled("repairs") and not Save.arena() and Save.evolution_active(Save.coop()) and not custom(id):
+	if not Save.arena() and Save.evolution_active(Save.coop()) and not custom(id):
 		var retail := price(id)
 		if retail > 0:
 			return mini(bill, retail - retail / 2)
