@@ -228,7 +228,9 @@ static func hand_design(arms: Dictionary, side: String) -> Dictionary:
 func _weapon_of(s: Dictionary) -> Variant:
 	match String(s.kind):
 		"arm": return a.main if String(s.side) == "R" else a.off
-		"rack": return a.rack[int(s.i)]
+		"rack":
+			var stored: Dictionary = a.rack[int(s.i)]
+			return hand_design({"main":stored, "wear":{"R":stored.get("rack_wear", [])}}, "R")
 		"base": return Data.preset(String(s.key))
 		"odd": return Arms.oddities(menu.run_seed(), _stage())[int(s.i)]
 		"design": return (load("res://scripts/ui/forge.gd").gallery() as Array)[int(s.i)]
@@ -496,14 +498,19 @@ func _sale_tile(b: Dictionary) -> Control:
 func _base_cost(key: String) -> Dictionary:
 	var b := Arms.base(key)
 	var pre := Arms.buy(a, key, "", "", Arms.hands_of(menu.body()))
+	return _purchase_quote(pre, Arms.base_price(b), a, menu.coins())
+
+## A design goes into one eligible hand. Never offer credit for selling
+## both or for a piece the actual transaction will leave equipped.
+static func _purchase_quote(pre: Dictionary, price: int, arms: Dictionary, coins: int) -> Dictionary:
 	var choose: bool = pre.has("choose")
 	var trade := 0
 	if choose:
 		for sd in pre.choose:
-			trade = maxi(trade, Arms.sale_price(a.main if sd == "R" else a.off))
+			trade = maxi(trade, Arms.sale_price(arms.main if sd == "R" else arms.off))
 	else:
 		trade = int(pre.get("trade_in", 0))
-	return {"pre": pre, "choose": choose, "trade": trade, "afford": Arms.base_price(b) <= menu.coins() + trade}
+	return {"pre": pre, "choose": choose, "trade": trade, "afford": not pre.has("error") and price <= coins + trade}
 
 func _odd_tile(d: Dictionary, i: int, sold: bool) -> Control:
 	var tier := int(d.oddity.get("tier", 1))
@@ -885,7 +892,7 @@ func _detail_arm(col: VBoxContainer) -> void:
 
 func _detail_rack(col: VBoxContainer) -> void:
 	var i := int(sel.i)
-	var d: Dictionary = a.rack[i]
+	var d: Dictionary = _weapon_of(sel)
 	_head(col, "Kept for you", str(d.get("name", "?")), Loc.t("%d voxels") % d.voxels.size())
 	var hands: Dictionary = Arms.hands_of(menu.body())
 	var racts := _flow()
@@ -966,6 +973,7 @@ func _detail_odd(col: VBoxContainer) -> void:
 	var key := "%d:%d" % [menu.run_seed(), _stage()]
 	var sold: Array = (Save.get_value("oddities_sold", {}) as Dictionary).get(key, [])
 	var price := Arms.oddity_price(d)
+	var quote_cost := _purchase_quote(Arms.buy_design(a, d, "", price, "", Arms.hands_of(menu.body())), price, a, menu.coins())
 	_head(col, Masterworks.title(tier), str(d.get("name", "?")), "")
 	var gems: Array = []
 	for v in d.voxels:
@@ -978,7 +986,7 @@ func _detail_odd(col: VBoxContainer) -> void:
 	if sold.has(idx):
 		col.add_child(UIStyle.label("Sold", 15, UIStyle.MUTED))
 	else:
-		_cost_lines(col, price)
+		_cost_lines(col, price, quote_cost.trade, "your old one" if quote_cost.choose else "what you hand in")
 	var row := _flow()
 	col.add_child(row)
 	if not sold.has(idx):
@@ -997,7 +1005,7 @@ func _detail_odd(col: VBoxContainer) -> void:
 				if not (r.has("error") or int(r.get("cost", 0)) > menu.coins()):
 					mark_sold.call()
 				menu._pay(r, "weapon", "oddity"), true)
-		buy.disabled = price > menu.coins() + Arms.sale_price(a.main) + Arms.sale_price(a.off)
+		buy.disabled = not quote_cost.afford
 		row.add_child(buy)
 	var keep := d.duplicate(true)
 	keep.erase("oddity")
@@ -1014,15 +1022,16 @@ func _detail_odd(col: VBoxContainer) -> void:
 func _detail_design(col: VBoxContainer) -> void:
 	var d: Dictionary = (load("res://scripts/ui/forge.gd").gallery() as Array)[int(sel.i)]
 	var price := Arms.design_price(d)
+	var quote_cost := _purchase_quote(Arms.buy_design(a, d, "", price, "", Arms.hands_of(menu.body())), price, a, menu.coins())
 	_head(col, "Your design · made to order", str(d.get("name", "?")), Loc.t("%d blocks · made to order") % d.voxels.size())
-	_cost_lines(col, price)
+	_cost_lines(col, price, quote_cost.trade, "your old one" if quote_cost.choose else "what you hand in")
 	var buy := StationKit.button("Have it made", func():
 		var r := Arms.buy_design(menu.arms(), d, "", -1, "", Arms.hands_of(menu.body()))
 		if r.has("choose"):
 			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, -1, "", Arms.hands_of(menu.body())), r.choose, Callable(), d, "forge", "design")
 		else:
 			menu._pay(r, "forge", "design"), true)
-	buy.disabled = price > menu.coins() + Arms.sale_price(a.main) + Arms.sale_price(a.off)
+	buy.disabled = not quote_cost.afford
 	col.add_child(buy)
 
 func _empty(c: Node) -> void:

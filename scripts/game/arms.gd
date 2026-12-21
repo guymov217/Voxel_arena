@@ -164,11 +164,6 @@ static func buy(a: Dictionary, key: String, sell := "", hand := "", hands := {})
 		return {"error": "The smith has no such thing"}
 	var d: Dictionary = Data.preset(key).duplicate(true)
 	var price := base_price(b)
-	# Some finished shields cost less than half the loose materials. Retain
-	# their unpaid portion on the owned copy only, including across edits.
-	var materials := value(d)
-	if materials / 2 >= price and price > 0:
-		d.stock_discount = materials - price
 	return _acquire(a, d, price, b.slot == "off" or hand == "L", sell, hand == "R", hands)
 
 ## Whether a base can go in the off hand as well as the main one: any weapon (a shield goes
@@ -186,6 +181,10 @@ static func buy_design(a: Dictionary, d: Dictionary, sell := "", price := -1, ha
 	nd.erase("imbue")
 	nd.erase("oddity")
 	nd.erase("stock_discount")  # A gallery copy is bought at its own price.
+	nd.erase("salvage_discount")
+	nd.erase("rack_wear")
+	nd.erase("upgrade_discount")
+	nd.erase("paid_design")
 	return _acquire(a, nd, design_price(nd) if price < 0 else price, nd.get("kind", "weapon") == "shield" or hand == "L", sell, hand == "R", hands)
 
 # ---------- Vulcanus's masterworks: a few one-off weapons each bout ----------
@@ -286,6 +285,13 @@ static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, s
 			return {"choose": options, "price": price}
 		side = sell if options.has(sell) else options[0]
 		sold = [side]
+	# Some finished weapons sell below the price of the loose material.
+	# Preserve ordinary trade-in prices unless the trade itself would be free.
+	if price > 0 and _starter_name(d):
+		d.paid_design = true
+	var materials := value(d)
+	if materials > price:
+		d["stock_discount" if materials / 2 >= price else "salvage_discount"] = materials - price
 	var trade_in := 0
 	for s_ in sold:
 		trade_in += sale_price(arms.main if s_ == "R" else arms.off)
@@ -306,10 +312,16 @@ static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, s
 static func sale_price(d) -> int:
 	if not (d is Dictionary) or is_stick(d):
 		return 0
-	return maxi(0, value(d) - unpaid_materials(d)) / 2
+	var raw := value(d)
+	var paid := maxi(0, raw - unpaid_materials(d))
+	return paid / 2 if d.has("stock_discount") else mini(raw / 2, paid)
 
 static func unpaid_materials(d: Dictionary) -> int:
-	var n = d.get("stock_discount", 0)
+	# The free starter stick is replaced every time the main hand is sold.
+	# Its original wood has no cash value, even after a rename in the forge.
+	var n = d.get("stock_discount", d.get("salvage_discount", null))
+	if n == null and is_stick(d):
+		return mini(value(d), value(Data.shop.get("stick", {})))
 	return maxi(0, int(n)) if n is int or n is float else 0
 
 ## Sells the weapon in a hand (`side` "R" or "L") to the smith for half its worth (user): the main
@@ -358,7 +370,7 @@ static func fit_hands(a: Dictionary, body: Dictionary) -> Dictionary:
 	if not h.R and h.L and main != null:
 		# The main weapon into the good hand; what that hand held, up on the rack.
 		if off != null:
-			arms.rack.append(off)
+			_shelve(arms, off, "L")
 			moved.append(Loc.t("The smith hung your %s on his rack") % Loc.lower(String(off.get("name", "weapon"))))
 		arms.off = main
 		arms.wear.L = arms.wear.R
@@ -369,12 +381,12 @@ static func fit_hands(a: Dictionary, body: Dictionary) -> Dictionary:
 		# No hand left for one of them: up on the rack. (A lost left hand's shield or dagger
 		# goes up there too: the right hand keeps its own weapon.)
 		if main != null and not h.R:
-			arms.rack.append(main)
+			_shelve(arms, main, "R")
 			arms.main = empty().main
 			arms.wear.R = []
 			moved.append(Loc.t("The smith hung your %s on his rack") % Loc.lower(String(main.get("name", "weapon"))))
 		if off != null and not h.L:
-			arms.rack.append(off)
+			_shelve(arms, off, "L")
 			arms.off = null
 			arms.wear.L = []
 			moved.append(Loc.t("The smith hung your %s on his rack") % Loc.lower(String(off.get("name", "weapon"))))
@@ -382,26 +394,54 @@ static func fit_hands(a: Dictionary, body: Dictionary) -> Dictionary:
 		arms.rack.pop_front()
 	return {"arms": arms, "moved": moved}
 
+## Rack swaps preserve wear. Without it a round trip repaired gear for free.
+static func _shelve(arms: Dictionary, design: Dictionary, side: String) -> void:
+	var kept := design.duplicate()
+	if not arms.wear[side].is_empty():
+		kept.rack_wear = arms.wear[side].duplicate()
+	arms.rack.append(kept)
+
 ## A weapon off the smith's rack into a hand (`side`), what the hand held going up in its place.
 static func take_from_rack(a: Dictionary, i: int, side: String) -> Dictionary:
 	var arms := sanitize(a)
 	if i < 0 or i >= arms.rack.size():
 		return {"error": "Nothing there on the rack"}
-	var d: Dictionary = arms.rack[i]
+	var d: Dictionary = arms.rack[i].duplicate()
+	var wear = d.get("rack_wear", [])
+	d.erase("rack_wear")
 	arms.rack.remove_at(i)
 	var had = arms.main if side == "R" else arms.off
 	if had != null and not is_stick(had):
-		arms.rack.append(had)
+		_shelve(arms, had, side)
 	if side == "R":
 		arms.main = d
 	else:
 		arms.off = d
-	arms.wear[side] = []
-	return {"arms": arms, "cost": 0}
+	arms.wear[side] = wear
+	return {"arms": sanitize(arms), "cost": 0}
 
 ## The training stick everyone starts with: a hand that holds it is as good as free.
+static func _starter_name(d: Dictionary) -> bool:
+	return String(d.get("name", "")) == String(Data.shop.get("stick", {}).get("name", "Training Stick"))
+
 static func is_stick(d) -> bool:
-	return d is Dictionary and String(d.get("name", "")) == String(Data.shop.get("stick", {}).get("name", "Training Stick"))
+	if not (d is Dictionary) or d.get("paid_design") == true or not _starter_name(d):
+		return false
+	# Legacy saves have no purchase marker. A reshaped weapon can keep
+	# the original name. Ignore optional face data on an unchanged stick.
+	var starter: Array = Data.shop.get("stick", {}).get("voxels", [])
+	var actual = d.get("voxels", [])
+	if not (actual is Array) or actual.size() != starter.size():
+		return false
+	for i in starter.size():
+		var v = actual[i]
+		var base = starter[i]
+		if not v is Array or v.size() < 5:
+			return false
+		for j in 5:
+			if v[j] != base[j]:
+				return false
+	return true
 
 static func repair_cost(a: Dictionary, side: String) -> int:
 	var d = a.main if side == "R" else a.off
@@ -507,6 +547,9 @@ static func upgrade(a: Dictionary, side: String, id: String) -> Dictionary:
 	if not can_upgrade(id, d):
 		return {"error": "That will not go on this one"}
 	var cost := upgrade_price(id, d)
+	var paid := value(d) - unpaid_materials(d)
+	d = d.duplicate(true)
+	arms[slot] = d
 	match id:
 		"whetstone":
 			d.sharpness = minf(1.0, snappedf(float(d.get("sharpness", 0.0)) + 0.1, 0.01))
@@ -515,6 +558,13 @@ static func upgrade(a: Dictionary, side: String, id: String) -> Dictionary:
 			arms[slot] = d
 		"venom", "fire", "frost":
 			d.imbue = id
+	# Honing an exceptionally large custom edge can add more material
+	# value than the flat fee. Dulling it again must not mint the difference.
+	var unpaid := value(d) - paid - cost
+	var extra := unpaid - unpaid_materials(d)
+	if extra > 0:
+		d.upgrade_discount = int(d.get("upgrade_discount", 0)) + extra
+		d["stock_discount" if d.has("stock_discount") else "salvage_discount"] = unpaid
 	return {"arms": arms, "cost": cost}
 
 ## The loadout a fight is built from, with the chips marked to knock off.

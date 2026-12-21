@@ -12,6 +12,8 @@ var prompt: Control
 var design: Dictionary
 var original_value := 0
 var unpaid_stock := 0
+var unpaid_upgrade := 0
+var discounted_sale := false
 var purse := 0
 var done: Callable
 var origin := "smith"
@@ -155,8 +157,7 @@ func open(d: Dictionary, coins: int, cb: Callable) -> void:
 	purse = coins
 	done = cb
 	rng.randomize()
-	original_value = Arms.value(design)
-	unpaid_stock = mini(Arms.unpaid_materials(design), original_value) if not (free_build or workshop or scratch) else 0
+	_set_basis(design)
 	# Any weapon may be made into any other (a stick into a sword): the smith charges what the
 	# new one is worth over the old. A blunt one starts with the blunt job in hand.
 	if Arms.family(design) == "blunt":
@@ -1503,10 +1504,21 @@ func _update_texts() -> void:
 
 ## What the weapon on the anvil comes to, spelled out: what it is made of and the smith's work,
 ## what is paid now, and what is left in the purse after (or how much is missing).
+func _set_basis(source: Dictionary) -> void:
+	original_value = Arms.value(source)
+	discounted_sale = source.has("stock_discount")
+	unpaid_stock = mini(Arms.unpaid_materials(source), original_value) if not (free_build or workshop or scratch) else 0
+	unpaid_upgrade = clampi(int(source.get("upgrade_discount", 0)), 0, unpaid_stock)
+
 func _reshape_price() -> int:
 	# The discount belongs to the purchased stock, even if a different
 	# design is loaded onto the anvil. Only paid material can be refunded.
-	return maxi(_value_now(), unpaid_stock) - original_value
+	var amount := _value_now() - original_value
+	# A discounted upgrade cannot be undone at full material value. Retire
+	# its unpaid increase first. Keep normal per-voxel refunds for stock.
+	if amount < 0:
+		amount = mini(0, amount + unpaid_upgrade)
+	return maxi(amount, unpaid_stock - original_value)
 
 func price_text(d: Dictionary) -> String:
 	if free_build and not scratch and not workshop:
@@ -2709,8 +2721,18 @@ func _take() -> void:
 		cost_label.text = "Not enough denarii for that (a keener edge costs more)"
 		return
 	d.erase("stock_discount")
-	if unpaid_stock > 0:
-		d.stock_discount = mini(unpaid_stock, _value_now())
+	d.erase("salvage_discount")
+	d.erase("upgrade_discount")
+	d.erase("paid_design")
+	var raw := _value_now()
+	var retired := mini(unpaid_upgrade, maxi(0, original_value - raw))
+	var remaining := mini(raw, unpaid_stock - retired)
+	if remaining > 0:
+		d["stock_discount" if discounted_sale else "salvage_discount"] = remaining
+	if unpaid_upgrade > retired:
+		d.upgrade_discount = unpaid_upgrade - retired
+	if not (free_build or workshop or scratch) and raw > remaining and Arms._starter_name(d):
+		d.paid_design = true
 	done.call(d, cost)
 
 ## Closed: the music goes back to what played before the forge.
