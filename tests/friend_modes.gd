@@ -70,7 +70,7 @@ func _dump_logs() -> void:
 				print("LOG ", line)
 
 func _in_yard_with(n: int) -> bool:
-	return menu.in_yard() and m() != null and m().humans().size() == n
+	return menu.in_yard() and m() != null and not m().hold and m().humans().size() == n
 
 ## Everyone but the host falls (the round, or the bout, is the host's).
 func _kill_others() -> void:
@@ -83,7 +83,7 @@ func _kill_others() -> void:
 func _pick_fight(title: String, settings := true) -> bool:
 	menu._open_station("gate")
 	await k.pause(0.3)
-	if not Kit.press(Kit.button_with(menu, title)):
+	if not Kit.press(Kit.fight_on_screen(menu, title)):
 		return false
 	await k.pause(0.3)
 	if settings and menu.screen == "fight_setup":
@@ -151,7 +151,7 @@ func _teams() -> void:
 	var sides := [ts.members(0).size(), ts.members(1).size()]
 	k.check("teams.sides", sides[0] + sides[1] == 3 and sides[0] > 0 and sides[1] > 0, "and they stand in both: the circles are not left to one side", str(sides))
 	m().station.emit("team_go")
-	var fight: bool = await k.until(func(): return m() != null and m().mode == "teams", 30.0, "the team fight")
+	var fight: bool = await k.until(func(): return m() != null and not m().hold and m().mode == "teams", 30.0, "the team fight")
 	await k.pause(2.0)
 	var teams := []
 	if fight:
@@ -170,18 +170,18 @@ func _teams() -> void:
 func _tourney() -> void:
 	menu._set_fight_opt("tourney", "rounds", 1)
 	var ok := await _pick_fight("The Tournament")
-	var began: bool = await k.until(func(): return menu.tourney != null and m() != null and m().mode == "tourney", 40.0, "a bout of the tournament")
+	var began: bool = await k.until(func(): return menu.tourney != null and m() != null and not m().hold and m().mode == "tourney", 40.0, "a bout of the tournament")
 	k.check("tourney.start", ok and began, "a tournament is drawn and its first bout begins with the friends in the draw")
 	if not began:
 		return
 	await k.pause(4.0)
-	var first = m()
+	var first_id := Kit.live_id(m())
 	var fallen := 0
 	for e in m().entities.duplicate():
 		if fallen == 0 and e != m().me and is_instance_valid(e.f) and e.f.alive:
 			e.f.die("decap")
 			fallen += 1
-	var moved: bool = await k.until(func(): return m() != first or menu.tourney == null or m().over, 30.0, "the bout settled")
+	var moved: bool = await k.until(func(): return Kit.live_id(m()) != first_id or menu.tourney == null or m().over, 30.0, "the bout settled")
 	k.check("tourney.bout", moved, "a bout won, the tournament goes on")
 	if await _call_back():
 		var yard: bool = await k.until(func(): return _in_yard_with(3), 40.0, "back in the yard")
@@ -190,16 +190,38 @@ func _tourney() -> void:
 
 # ---------- The other modes ----------
 
+## The court shuffles everyone, including the host. Only the king and first
+## challenger fight. The third player must be in the queue and watching.
+func _king_lineup() -> bool:
+	var court: Dictionary = menu.king_run
+	var queue: Array = court.get("queue", [])
+	if not m().paired_bout or Net.peers.size() != 2 or queue.size() != 2:
+		return false
+	var seated := [Series.human_key(1)]
+	for id in Net.peers:
+		seated.append(Series.human_key(int(id)))
+	var active := []
+	for e in m().humans():
+		if is_instance_valid(e.f):
+			active.append(Series.human_key(1 if e.kind == "local" else int(e.peer)))
+	if active.size() != 2 or active[0] == active[1] or not active.has(court.king) or not active.has(queue[0]):
+		return false
+	return court.king != queue[0] and not active.has(queue[1]) and seated.all(func(key): return active.has(key) or queue[1] == key)
+
 func _smoke(mode: String, title: String) -> void:
 	var ok := await _pick_fight(title)
-	var began: bool = await k.until(func(): return m() != null and m().mode == mode, 40.0, mode)
+	var began: bool = await k.until(func(): return m() != null and not m().hold and m().mode == mode, 40.0, mode)
 	k.check("mode.%s" % mode, ok and began, "%s begins from its card at the gate" % title)
 	if not began:
 		return
+	# Check the drawn pair before a fast result can rotate the queue.
+	var lineup := mode != "king" or _king_lineup()
 	await k.pause(5.0)
 	var inm := _friends_in_match()
-	# (A duel is two: the host and one friend fight, the other looks on; every other fight has both friends in it.)
-	k.check("mode.%s.friends" % mode, inm[0] == (1 if mode == "bo3" else 2), "with both friends in it (a duel: one of them, the other looks on)", str(inm))
+	if mode == "king":
+		k.check("mode.king.friends", lineup and m() != null and m().mode == mode and Net.peers.size() == 2 and inm[0] == (2 if m().me == null else 1), "the king and challenger fight, the third player waits in the queue", str(inm))
+	else:
+		k.check("mode.%s.friends" % mode, inm[0] == (1 if mode == "bo3" else 2), "with both friends in it (a duel: one of them, the other looks on)", str(inm))
 	if not await _call_back():
 		k.check("mode.%s.back" % mode, false, "the host calls everyone back to the yard from the pause menu")
 		return
@@ -221,7 +243,7 @@ func _forge() -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 150000:
 		await k.pause(0.5)
-		if m() != null and m().mode == "forgefight":
+		if m() != null and not m().hold and m().mode == "forgefight":
 			fight = true
 			break
 		if not menu.ff.is_empty() and not bool(menu.ff.get("ready", true)) and menu.screen == "ff_contest":
@@ -243,9 +265,9 @@ func _forge() -> void:
 func _endless() -> void:
 	var ok := await _pick_fight("The endless arena", false)
 	await k.pause(0.4)
-	Kit.press(Kit.button_with(menu, "Into the arena"))
-	var began: bool = await k.until(func(): return m() != null and m().mode == "endless" and m().modes != null and m().modes.endless != null and m().modes.endless.wave >= 1, 40.0, "the first wave")
-	k.check("endless.start", ok and began, "the endless arena begins for the three of them")
+	var no_kit_screen: bool = menu.screen != "endless" and Kit.button_with(menu, "Into the arena") == null
+	var began: bool = await k.until(func(): return m() != null and not m().hold and m().mode == "endless" and m().modes != null and m().modes.endless != null and m().modes.endless.wave >= 1, 40.0, "the first wave")
+	k.check("endless.start", ok and no_kit_screen and began, "the endless arena begins for the three of them with their yard gear")
 	if not began:
 		return
 	var en: Endless = m().modes.endless
@@ -280,10 +302,10 @@ func _campaign() -> void:
 	if not await _room(Net.KIND_CAMPAIGN):
 		return
 	k.check("campaign.start", Kit.press(Kit.button_named(menu, "LobbyCampaign")), "the host begins the co-op campaign")
-	var in_yard: bool = await k.until(func(): return menu.in_yard(), 40.0, "the yard")
+	var in_yard: bool = await k.until(func(): return _in_yard_with(3), 40.0, "the yard")
 	k.check("campaign.yard", in_yard, "it begins in the yard, as it does alone")
 	menu.start({"mode": "coop", "role": "host"})   # (the gate's pick, in a word)
-	var fight: bool = await k.until(func(): return m() != null and m().mode == "campaign" and m().coop and m().enemies().size() > 0, 60.0, "the bout")
+	var fight: bool = await k.until(func(): return m() != null and not m().hold and m().mode == "campaign" and m().coop and m().enemies().size() > 0, 60.0, "the bout")
 	k.check("campaign.bout", fight, "the bout begins with foes for the three")
 	if not fight:
 		return

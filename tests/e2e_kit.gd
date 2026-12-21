@@ -124,6 +124,20 @@ static func button_with(root: Node, text: String) -> Button:
 			return b
 	return null
 
+## The gate remembers the last Arena group. Change tabs through the UI so
+## the card being pressed is visible, regardless of the previous fight.
+static func fight_on_screen(menu: Node, title: String) -> Button:
+	var card := button_with(menu, title)
+	if card != null:
+		return card
+	for child in menu.find_children("*", "Button", true, false):
+		var tab := child as Button
+		if tab.is_visible_in_tree() and String(tab.get_meta("key", "")).begins_with("group:") and press(tab):
+			card = button_with(menu, title)
+			if card != null:
+				return card
+	return null
+
 ## A button on the screen whose words begin so (the pause menu's "The room" and its "The Arena: pick a fight for the room" both have the words).
 static func button_starting(root: Node, text: String) -> Button:
 	var want := text.to_upper()

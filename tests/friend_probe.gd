@@ -67,7 +67,16 @@ func _mains() -> Dictionary:
 	return out
 
 func _in_yard_with(n: int) -> bool:
-	return menu.in_yard() and m() != null and m().humans().size() == n
+	return menu.in_yard() and m() != null and not m().hold and m().humans().size() == n
+
+## A friend can disconnect between commands. A missing recipient fails the
+## check without sending an RPC to -1 or a peer id from a previous connection.
+func _tell(friend_name: String, command: String) -> bool:
+	for id in Net.peers:
+		if String(Net.peers[id].name) == friend_name:
+			Net.send_to(int(id), "friend_cmd", command)
+			return true
+	return false
 
 func _run() -> void:
 	menu.show_screen("mp")
@@ -101,8 +110,6 @@ func _run() -> void:
 	k.check("yard", yard, "the host enters the yard and both friends are in it", "humans %d" % (m().humans().size() if m() else 0))
 	if not yard:
 		return
-	var brutus = _entity_of("Brutus")
-	var cassia = _entity_of("Cassia")
 	# They walk.
 	var walked := {"Brutus": 0.0, "Cassia": 0.0}
 	var last := {}
@@ -120,22 +127,14 @@ func _run() -> void:
 			break
 	k.check("walk", walked.Brutus > 4.0 and walked.Cassia > 4.0, "each walks the yard by himself", "Brutus %.1f m, Cassia %.1f m" % [walked.Brutus, walked.Cassia])
 	# A stall, on the host's word: he is held untouchable while he is in it, and comes out again.
-	var bid := -1
-	for id in Net.peers:
-		if String(Net.peers[id].name) == "Brutus":
-			bid = int(id)
-	Net.send_to(bid, "friend_cmd", "stall:market")
+	var market := _tell("Brutus", "stall:market")
 	var held: bool = await k.until(func(): return _entity_of("Brutus") != null and bool(_entity_of("Brutus").f.untouchable), 60.0, "Brutus at the market")
-	k.check("stall", held, "told to go into the market he walks there, opens it, and the host holds him untouchable")
+	k.check("stall", market and held, "told to go into the market he walks there, opens it, and the host holds him untouchable", "command sent %s" % market)
 	var out: bool = await k.until(func(): return _entity_of("Brutus") != null and not bool(_entity_of("Brutus").f.untouchable), 40.0, "Brutus out of the market")
 	k.check("stall.out", out, "and after a while he comes out of it")
 	# A quarrel in the yard.
-	Net.send_to(bid, "friend_cmd", "brawl")
-	var cid := -1
-	for id in Net.peers:
-		if String(Net.peers[id].name) == "Cassia":
-			cid = int(id)
-	Net.send_to(cid, "friend_cmd", "brawl")
+	var brutus := _tell("Brutus", "brawl")
+	var cassia := _tell("Cassia", "brawl")
 	await k.pause(12.0)
 	var hurt := 0
 	for e in m().humans():
@@ -143,18 +142,18 @@ func _run() -> void:
 			for p in e.f.parts:
 				if p.hp < 99.5 or p.severed:
 					hurt += 1
-	k.check("quarrel", hurt > 0, "friends who pick a quarrel hurt someone in the yard", "%d parts hurt" % hurt)
+	k.check("quarrel", brutus and cassia and hurt > 0, "friends who pick a quarrel hurt someone in the yard", "commands sent %s, %s, %d parts hurt" % [brutus, cassia, hurt])
 	# A fight: a free for all, the friends fight as bots.
 	menu._set_fight_opt("ffa", "time", 0)   # (no clock: the last one standing decides it)
 	menu._set_fight_opt("ffa", "rounds", 1)
 	menu._set_fight_opt("ffa", "bots", 0)
 	menu._open_station("gate")
 	await k.pause(0.4)
-	Kit.press(Kit.button_with(menu, "Free for all"))
+	var picked := Kit.press(Kit.fight_on_screen(menu, "Free for all"))
 	await k.pause(0.3)
-	Kit.press(Kit.button_with(menu, "Begin"))
-	var fight: bool = await k.until(func(): return m() != null and m().mode == "ffa" and m().entities.size() >= 3, 60.0, "the free for all")
-	k.check("fight", fight, "a free for all begins with both friends in it")
+	var began := Kit.press(Kit.button_with(menu, "Begin"))
+	var fight: bool = await k.until(func(): return m() != null and not m().hold and m().mode == "ffa" and m().entities.size() >= 3, 60.0, "the free for all")
+	k.check("fight", picked and began and fight and m().humans().size() == 3, "a free for all begins with both friends in it")
 	if fight:
 		await k.pause(25.0)
 		var moved := 0

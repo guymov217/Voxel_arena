@@ -80,24 +80,11 @@ func _kill_others() -> void:
 		if e != mine and is_instance_valid(e.f) and e.f.alive:
 			e.f.die("decap")
 
-## A fight's card on the Arena's screen, under whichever of its groups' tabs it is (the fights are in four groups, one shown at a time:
-## the card is looked for under each tab in turn, as a player would). Null when no group has it.
-func _fight_on_screen(title: String) -> Button:
-	var b := Kit.button_with(menu, title)
-	if b != null:
-		return b
-	for tab in menu.find_children("*", "Button", true, false).filter(func(t): return String(t.get_meta("key", "")).begins_with("group:")):
-		Kit.press(tab)
-		b = Kit.button_with(menu, title)
-		if b != null:
-			return b
-	return null
-
 ## The gate's list over the yard, and the card of a fight on it pressed (its settings screen, if it has one, begun).
 func _pick_fight(title: String, settings := true) -> bool:
 	menu._open_station("gate")
 	await k.pause(0.3)
-	if not Kit.press(_fight_on_screen(title)):
+	if not Kit.press(Kit.fight_on_screen(menu, title)):
 		return false
 	await k.pause(0.3)
 	if settings and menu.screen == "fight_setup":
@@ -231,8 +218,8 @@ func _ffa() -> void:
 	menu._set_fight_opt("ffa", "bots", 2)
 	menu._open_station("gate")
 	await k.pause(0.3)
-	k.check("fights.list", menu.screen == "fights" and _fight_on_screen("Red vs Blue") != null and _fight_on_screen("Free for all") != null, "the gate opens the Arena's fights, a card for each", "screen %s, visible %s, over_match %s, in_yard %s, buttons %s" % [menu.screen, menu.visible, menu.over_match, menu.in_yard(), str(menu.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return String(b.text).left(20)).slice(0, 12))])
-	Kit.press(_fight_on_screen("Free for all"))
+	k.check("fights.list", menu.screen == "fights" and Kit.fight_on_screen(menu, "Red vs Blue") != null and Kit.fight_on_screen(menu, "Free for all") != null, "the gate opens the Arena's fights, a card for each", "screen %s, visible %s, over_match %s, in_yard %s, buttons %s" % [menu.screen, menu.visible, menu.over_match, menu.in_yard(), str(menu.find_children("*", "Button", true, false).filter(func(b): return b.is_visible_in_tree()).map(func(b): return String(b.text).left(20)).slice(0, 12))])
+	Kit.press(Kit.fight_on_screen(menu, "Free for all"))
 	await k.pause(0.3)
 	k.check("ffa.setup", menu.screen == "fight_setup" and Kit.button_with(menu, "Begin") != null, "a fight with settings opens them first (rounds, bots)")
 	Kit.press(Kit.button_with(menu, "Begin"))
