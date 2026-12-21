@@ -39,3 +39,29 @@ shins. The additional plates cover the front of both thighs and add their
 usual mass. Keep all other upgrades and lessons identical. Report time
 down, ability to stand and wins separately. Statistically independent
 evidence requires new seeds and independent player sessions.
+
+## Ground combat regression
+
+Use the same worker setting as for [journeys](campaign_journey.md), including
+a clean disposable profile on each build. Keep the pilot order fixed.
+Starting only the last pilot in a new process can change the initial
+physics ordering and give a different fight.
+
+```sh
+trial=$(mktemp -d)
+XDG_DATA_HOME="$trial/data" XDG_CONFIG_HOME="$trial/config" XDG_CACHE_HOME="$trial/cache" \
+  VA_GROUND_TRACE=1 VA_COMBAT_CRITIC=1 FIRST_SEED=1 SEEDS=1 KIT_CUISSES=1 \
+  PILOTS=novice,aggressive,guard,fast \
+  godot --headless --fixed-fps 120 --path . -- --probe campaign_kit >"$trial/kit.log" 2>&1
+godot --headless --fixed-fps 120 --path . -- --test test_ground_
+```
+
+Check the console for engine errors in addition to the test summary.
+The trace is passive. Each `GROUND_TRACE` seat counts simulation steps in the
+previous interval and positive damage events. A powered order is not a hit.
+The full-bout bot fights use their own controls. The `GROUND_MOTION` test
+acts through the manual command path and observes the arm's thrust for
+60 physics steps, then 30 steps of renewed movement. The separate
+`GROUND_BOW` scenario puts two bowmen opposite a conscious crawler for
+12 seconds. It counts steps inside 1.6 metres, overlap and kick requests.
+It does not assume that a kick lands.

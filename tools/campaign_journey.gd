@@ -24,6 +24,14 @@ var quote_script: GDScript
 var party := false
 var loadout_test := false
 
+# Capture one synthetic fight with VA_CAPTURE_BOUT=11. A standalone process
+# with VA_REPLAY_BOUT=/absolute/path/to/journey_bout_11_11.bin runs just
+# that bout. VA_GROUND_TRACE=1 adds five-second samples to either invocation.
+# For the archived run-ladder-0-150-p4-s5 choose VA_JOURNEY_HOST_ID=179
+# at capture to reproduce its first two host choices, Resolve and Shield breath.
+const SNAPSHOT_VERSION := 1
+const MAX_SNAPSHOT_BYTES := 8 * 1024 * 1024
+
 func _ready() -> void:
 	if not "--probe" in OS.get_cmdline_user_args() or Engine.physics_ticks_per_second != HZ:
 		get_tree().quit(2)
@@ -37,6 +45,22 @@ func _ready() -> void:
 	var journal := "res://scripts/game/campaign_journal.gd"
 	if ResourceLoader.exists(journal):
 		quote_script = load(journal)
+	if OS.has_environment("VA_REPLAY_BOUT"):
+		var snapshot := read_snapshot(OS.get_environment("VA_REPLAY_BOUT"))
+		if snapshot.is_empty():
+			push_error("Invalid journey replay or incompatible settings")
+			get_tree().quit(2)
+			return
+		var row := await replay(snapshot)
+		print("JOURNEY_REPLAY ", JSON.stringify(row))
+		get_tree().quit(1 if row.result == "error" else 0)
+		return
+	if OS.has_environment("VA_JOURNEY_HOST_ID"):
+		var value := OS.get_environment("VA_JOURNEY_HOST_ID")
+		if not value.is_valid_int() or int(value) <= 0 or int(value) in [2,3,4]:
+			push_error("Use a positive synthetic host number distinct from guest slots 2 to 4")
+			get_tree().quit(2)
+			return
 	var config = JSON.parse_string(OS.get_environment("VA_JOURNEYS"))
 	if not config is Array or config.is_empty():
 		push_error("Pass the journey list through tools/campaign_journey.py")
@@ -91,6 +115,11 @@ func begin(spec: Dictionary) -> void:
 		Save.data["run_seed"] = sd
 		Save.data["coop_run"] = run_id
 		activate(i)
+		# Co-op reads the boxed owner. An explicit synthetic host slot can
+		# reproduce a prior reward draw without carrying over a user identity.
+		if party and i == 0:
+			var slot := int(OS.get_environment("VA_JOURNEY_HOST_ID")) if OS.has_environment("VA_JOURNEY_HOST_ID") else 1
+			Save.set_value("evo_skill_owner", "%032d" % slot)
 		Save.new_rules(true, party)
 		if spec.opening == 60:
 			# Exercise the same reset as a loss before the first checkpoint.
@@ -273,6 +302,92 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 		session._store_roster(guest_skills)
 	session.prepare(opts)
 	opts.result_id = "%d/1/%d/%d/%d/%d" % [run_id,stage,card.bout,opts.evo_skill_revision,serial]
+	var capture := int(OS.get_environment("VA_CAPTURE_BOUT")) == int(card.bout)
+	if capture:
+		# Save.reset() created this disposable profile. Only the host profile
+		# and synthetic peer fight inputs are needed, never a live player save.
+		var snapshot := {"version": SNAPSHOT_VERSION, "hz": HZ, "opts": opts, "card": card, "spec": spec,
+			"styles": STYLES, "attempt": serial, "visit": visits[stage], "host": Save.data,
+			"trials": OS.get_environment("VA_CAMPAIGN_TRIALS"), "chapters": OS.get_environment("VA_RELIEF_CHAPTERS"),
+			"physics_frame": Engine.get_physics_frames(), "off": OS.get_environment("VA_EVOLUTION_OFF")}
+		var path := "user://journey_bout_%d_%d.bin" % [int(card.bout), serial]
+		if not write_snapshot(path, snapshot):
+			push_error("Failed to capture isolated journey or file already exists")
+			return {"result":"error"}
+		print("JOURNEY_CAPTURE ", JSON.stringify({"id":trial,"path":path}))
+	return await _run_fight(opts, card, limit, spec, balances, false, capture)
+
+static func write_snapshot(path: String, snapshot: Dictionary) -> bool:
+	if not path.begins_with("user://journey_bout_") or path.contains("..") or FileAccess.file_exists(path):
+		return false
+	var bytes := var_to_bytes(snapshot)
+	if bytes.is_empty() or bytes.size() > MAX_SNAPSHOT_BYTES:
+		return false
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	var written := file.store_buffer(bytes)
+	file.close()
+	return written and FileAccess.get_file_as_bytes(path) == bytes
+
+static func read_snapshot(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() < 4 or file.get_length() > MAX_SNAPSHOT_BYTES:
+		return {}
+	# Object decoding is intentionally disabled. The integer seat keys, ordered
+	# dictionaries and full-precision fighter options survive the binary trip.
+	var snap = bytes_to_var(file.get_buffer(file.get_length()))
+	file.close()
+	if not (snap is Dictionary) or snap.get("version") != SNAPSHOT_VERSION or snap.get("hz") != HZ or snap.get("styles") != STYLES:
+		return {}
+	for k in ["host", "opts", "card", "spec"]:
+		if not (snap.get(k) is Dictionary):
+			return {}
+	var opts: Dictionary = snap.opts
+	var spec: Dictionary = snap.spec
+	if not (opts.get("peers") is Array and opts.get("stage") in range(1,65) and opts.get("bout") in range(1,65)):
+		return {}
+	if opts.get("mode") != "campaign" or opts.get("headless") != true or opts.get("evolution") != true or opts.get("role") not in ["local", "host"]:
+		return {}
+	if opts.get("bout") != snap.card.get("bout") or not snap.card.has("kind") or opts.peers.size() + 1 != spec.get("players") or opts.peers.size() > 3:
+		return {}
+	if snap.get("trials") != OS.get_environment("VA_CAMPAIGN_TRIALS") or snap.get("chapters") != OS.get_environment("VA_RELIEF_CHAPTERS"):
+		return {}
+	if snap.get("off", "") != OS.get_environment("VA_EVOLUTION_OFF"):
+		return {}
+	if int(snap.get("attempt",0)) < 1 or int(snap.get("visit",0)) < 1 or int(spec.get("seconds",0)) < 1:
+		return {}
+	if not spec.has_all(["id","seed","policy"]) or not opts.has_all(["seed","coop","loadout","evo_skill_run"]):
+		return {}
+	if opts.seed != int(spec.seed) * 1009 + int(snap.attempt) or opts.evo_skill_run != 100000 + int(spec.seed):
+		return {}
+	return snap
+
+func replay(snapshot: Dictionary) -> Dictionary:
+	var spec: Dictionary = snapshot.spec
+	var opts: Dictionary = snapshot.opts
+	sd = int(spec.seed)
+	players = int(spec.players)
+	party = opts.coop
+	run_id = int(opts.evo_skill_run)
+	policy = int(spec.policy)
+	trial = str(spec.id)
+	serial = int(snapshot.attempt)
+	stage = int(opts.stage)
+	visits[stage] = int(snapshot.visit)
+	loadout_test = spec.has("fixed")
+	Save.reset()
+	Save.path = "user://journey_replay.json"
+	Save.data = snapshot.host
+	if party:
+		Save.box_begin({}, "coop", run_id)
+	var _old := get_tree().root.world_3d
+	get_tree().root.world_3d = World3D.new()
+	return await _run_fight(opts, snapshot.card, int(spec.seconds), spec, [], true, false)
+
+func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary, balances: Array, replaying: bool, capture: bool) -> Dictionary:
 	seed(opts.seed)
 	var m := Match.new()
 	add_child(m)
@@ -295,9 +410,14 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 					seats[i].taken += damage
 				if h.get("attacker")==people[i].f:
 					seats[i].damage += damage)
+	var trace = null
+	if OS.get_environment("VA_GROUND_TRACE") == "1" and (replaying or capture):
+		trace = load("res://tools/campaign_ground_trace.gd").new(m)
 	var ticks := 0
 	while not m.over and ticks < limit * HZ:
 		await get_tree().physics_frame
+		if trace != null:
+			trace.sample()
 		ticks += 1
 		for i in people.size():
 			var f: Fighter = people[i].f
@@ -308,6 +428,10 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 				var able: bool = f.state == "down" and f.dying <= 0 and f.can_stand()
 				seats[i].able_down = seats[i].able_down + 1 if able else 0
 				seats[i].max_able_down = maxi(seats[i].max_able_down,seats[i].able_down)
+	if trace != null:
+		trace.finish()
+	if replaying or capture:
+		print("JOURNEY_POSITIONS ", JSON.stringify({"id":trial, "stage":stage, "bout":card.bout, "time":m.time, "ticks":ticks, "actors":_positions(m)}))
 	var row := {"id":trial,"players":players,"seed":sd,"stage":stage,"bout":card.bout,
 		"card":card.kind,"arena":m.arena.theme,"attempt":serial,"visit":visits[stage],"seats":seats,
 		"seconds":snappedf(m.time,0.01),"result":"timeout","pay":0, "fixed":loadout_test}
@@ -323,7 +447,7 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 		row.result="win" if result.won else "loss"
 		row.pay=result.pay
 		row.purse=m.bout_purse
-		if not loadout_test:
+		if not loadout_test and not replaying:
 			_settle(result,m,balances,row)
 	elif m.over:
 		row.result = "error"
@@ -332,6 +456,36 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 	m.queue_free()
 	await get_tree().process_frame
 	return row
+
+# Ground-plane separation to the nearest living opponent, excluding harmless
+# actors such as surrendered enemies. Injured opponents can still fight down.
+static func _positions(m: Match) -> Array:
+	var positions := []
+	for e in m.entities:
+		var f = e.f
+		if not is_instance_valid(f) or not f.alive or not is_instance_valid(f.torso):
+			continue
+		var p: Vector3 = f.torso.global_position
+		var actor := {"id":e.id, "team":e.team, "state":f.state, "x":p.x, "y":p.y, "z":p.z,
+			"harmless":e.get("harmless",false), "nearest_id":null, "distance_m":null}
+		if f is Fighter:
+			actor.crawling = f.crawling
+			actor.fights_down = f.fights_down()
+			actor.can_stand = f.can_stand()
+			actor.dying = f.dying
+		var best := INF
+		for other in m.entities:
+			var foe = other.f
+			if other.team == e.team or other.get("harmless",false) or not is_instance_valid(foe) or not foe.alive or not is_instance_valid(foe.torso):
+				continue
+			var d: Vector3 = p - foe.torso.global_position
+			var distance := Vector2(d.x, d.z).length()
+			if distance < best:
+				best = distance
+				actor.nearest_id = other.id
+				actor.distance_m = distance
+		positions.append(actor)
+	return positions
 
 # Compare the owned character after normalization by the save reader. JSON
 # parses whole numbers as floats. Both sides therefore take the same round trip.

@@ -225,6 +225,9 @@ var tactical_heal_t := 0.0
 var tactical_hurt := 0
 var tactical_heal_hurt := 0
 var tactical_lanes_t := 0.0
+var shield_wait := 0.0
+var bow_back_until := 0.0
+var ground_armed := false
 var tactical_lane_goal = null
 var tactical_roared := false
 var tactical_roar_t := 0.0
@@ -634,10 +637,20 @@ func wariness() -> float:
 func update(dt0: float, target: Fighter, world := {}) -> Dictionary:
 	if not world.has("tactics"):
 		return _fight_inputs(dt0, target, world)
+	ground_armed = c.state == "down" and world.get("coordinated", true) and world.get("adjusts_injury", true) and c.S < GIANT_STAMP_S \
+			and c.fights_down() and c.net_timer <= 0.0 and c.dying <= 0.0 and not is_instance_valid(c.grabbed_by) \
+			and c.holding == null and not c._beast_has_me() and c.held_item == null
 	if world.get("adjusts_injury", true):
 		_tactical_injury(dt0)
 	tactical_fury_t = maxf(0.0, tactical_fury_t - dt0)
 	var inp := _fight_inputs(dt0, target, world)
+	# Crawling owns the arms. Plant them for a committed stroke, then let the
+	# usual movement orders take over. Never pin the body or force a contact.
+	if ground_armed and target != null and state == "attack" and inp.get("power", false):
+		var held := _tactical_weapon(att_side)
+		if held != null and not Fighter.is_bow(held) and held.stuck == null:
+			inp.mx = 0.0
+			inp.mz = 0.0
 	if world.get("coordinated", true) and p.get("bow", false):
 		inp.tactical_bow = target
 	if c.state == "stand" and c.can_stand() and tactical_leg_hurt():
@@ -1457,8 +1470,17 @@ func _tactical_sample(part: String, ability: float, unusable: bool, dt: float) -
 
 func _tactical_weapon(side: String) -> Weapon:
 	var w: Weapon = c.weapons[side]
-	if w == null or w.is_shield or w.is_stub() or not c.hand_works(side):
+	if w == null or w.is_stub() or not c.hand_works(side):
 		return null
+	if w.is_shield:
+		# An ordinary fighter who cannot stand and has lost the blade
+		# can still swing the shield with the surviving arm.
+		if not ground_armed:
+			return null
+		var opposite := "R" if side == "L" else "L"
+		var blade: Weapon = c.weapons[opposite]
+		if blade != null and not blade.is_shield and not blade.is_stub() and c.hand_works(opposite):
+			return null
 	if (c.two_handed or Fighter.is_bow(w)) and not c.bow_hands_ok():
 		return null
 	return w
@@ -1486,6 +1508,38 @@ func _tactical_cancel() -> void:
 	tactical_mark = null
 	think = maxf(think, 0.2)
 
+func can_close_with_bow() -> bool:
+	return draw_t <= 0.0 and not committed_attack() and c.kick_timer <= 0.0 and c.can_stand() \
+			and _can_plant_kick() and not tactical_leg_hurt() and c.bow_hands_ok() \
+			and (Fighter.is_bow(c.weapons.R) or Fighter.is_bow(c.weapons.L))
+
+func _close_for_kick(world: Dictionary, target: Fighter, inp: Dictionary) -> bool:
+	var foe := target.torso.global_position
+	var delta := foe - c.torso.global_position
+	delta.y = 0.0
+	inp.faceAt = foe
+	if delta.length_squared() > 0.82 * 0.82:
+		_tactical_move(world, inp, foe, foe, 0.75)
+	elif c.stamina > c.breath_cost(12.0) and ArenaMap.line_clear(world.get("obstacles", []), c.torso.global_position, foe) and _tactical_begin(world, target):
+		inp.kick = true
+		return true
+	return false
+
+# Two shield-only survivors should not wait for one another to lead.
+# Nor should they follow a bow out to shooting range.
+static func _melee_support(ally: Fighter) -> bool:
+	if ally is Beast:
+		return true
+	if Fighter.is_bow(ally.weapons.R) or Fighter.is_bow(ally.weapons.L):
+		return false
+	if ally.hand_works("R") and ally.hand_works("L"):
+		return true
+	for side in ["R", "L"]:
+		var w: Weapon = ally.weapons[side]
+		if ally.hand_works(side) and w != null and not w.is_shield and not w.is_stub():
+			return true
+	return false
+
 func _tactical_pause(dt: float, target: Node3D, world: Dictionary, inp: Dictionary) -> bool:
 	if state == "attack" or c.state != "stand" or c.holding != null or recover_t > 0.0 or grab_reach > 0.0:
 		return false
@@ -1507,26 +1561,52 @@ func _tactical_pause(dt: float, target: Node3D, world: Dictionary, inp: Dictiona
 		_tactical_move(world, inp, order.retreat, foe, 0.8)
 		_tactical_show_guard(inp)
 		return true
+	if bow_back_until > c.time and c.bow_hands_ok() and (Fighter.is_bow(c.weapons.R) or Fighter.is_bow(c.weapons.L)):
+		var away := c.torso.global_position - foe
+		away.y = 0.0
+		if away.length_squared() < 1.8 * 1.8:
+			inp.faceAt = foe
+			if c.kick_timer <= 0.0:
+				_tactical_move(world, inp, foe + away.normalized() * 3.0, foe, 0.8)
+			return true
+		bow_back_until = 0.0
+	if order.get("close_on") == target and target.fights_down() and target.net_timer <= 0.0 \
+			and not is_instance_valid(target.grabbed_by) and can_close_with_bow():
+		if _close_for_kick(world, target, inp):
+			bow_back_until = c.time + Fighter.KICK_TIME + 1.0
+			world.tactics.end_advance()
+		return true
 	var shield: Weapon = c.weapons[tactical_side]
 	if world.get("adjusts_injury", true) and shield != null and shield.is_shield and c.hand_works(tactical_side) and not c.hand_works("L" if tactical_side == "R" else "R"):
 		var pos := c.torso.global_position
 		var gap := pos.distance_squared_to(foe)
+		var fallback: bool = world.tactics.ground_handoff and c.S < GIANT_STAMP_S and target.fights_down() \
+				and target.net_timer <= 0.0 and not is_instance_valid(target.grabbed_by)
 		if gap < 1.25 and c.kick_timer <= 0.0 and not tactical_leg_hurt() and _tactical_begin(world, target):
 			inp.kick = true
+			shield_wait = 0.0
 		else:
 			var safety = null
 			var closest := 16.0
 			for ally in world.get("allies", []):
 				if not is_instance_valid(ally) or ally == c or not ally.alive or ally.petrified or ally.state != "stand":
 					continue
+				if fallback and not _melee_support(ally):
+					continue
 				var dist: float = pos.distance_squared_to(ally.torso.global_position)
 				if dist < closest:
 					safety = ally.torso.global_position
 					closest = dist
 			if safety is Vector3:
+				shield_wait = 0.0
 				_tactical_move(world, inp, safety, foe, 0.55)
-			elif gap < 4.0:
-				inp.mz = -0.4
+			else:
+				shield_wait = shield_wait + dt if fallback and c.kick_timer <= 0.0 else 0.0
+				if fallback and shield_wait >= 1.5 and not tactical_leg_hurt() and _can_plant_kick():
+					if _close_for_kick(world, target, inp):
+						shield_wait = 0.0
+				elif gap < 4.0:
+					inp.mz = -0.4
 		_tactical_show_guard(inp)
 		return true
 	return false

@@ -59,6 +59,7 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	var row := {"seed": sd, "stage": position, "bout": id, "pilot": pilot, "rules": rule,
 		"result": "timeout", "cause": "", "first_damage": -1, "dealt": 0, "taken": 0, "longest_down": 0,
 		"arrivals": [], "limit": seconds, "arena": m.arena.theme}
+	var trace = preload("res://tools/campaign_ground_trace.gd").new(m) if OS.get_environment("VA_GROUND_TRACE") == "1" else null
 	var review := DamageReview.new(hero)
 	var critic = preload("res://tools/combat_critic.gd").new() if OS.get_environment("VA_COMBAT_CRITIC") == "1" else null
 	m.finished.connect(func(r):
@@ -91,6 +92,8 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	while ticks < HZ * seconds and not m.over:
 		await get_tree().physics_frame
 		ticks += 1
+		if trace:
+			trace.sample()
 		review.sample(m, hero)
 		if critic != null:
 			review.releases(m)
@@ -120,6 +123,8 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	row.player_vitality = snappedf(hero.vitality(), 0.001)
 	if m.over and row.result == "timeout":
 		row.result = "unresolved"
+	if trace:
+		trace.finish()
 	review.report(row)
 	if critic != null:
 		row.incoming = review.incoming

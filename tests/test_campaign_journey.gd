@@ -74,3 +74,31 @@ func test_solo_journeys_settle_once_across_restart_and_second_lap() -> void:
 		t.eq(CampaignRun.unbroken(), mode == "ironman", "Ironman distinction")
 	menu.queue_free()
 	await get_tree().process_frame
+
+const Journey = preload("res://tools/campaign_journey.gd")
+
+func test_one_bout_snapshot_round_trip_and_scope() -> void:
+	var gear := Arms.loadout(Arms.empty())
+	var players := []
+	for i in [2,3,4]:
+		players.append({"id": i, "name": "Pilot%d" % i, "loadout": gear.duplicate(true),
+			"worn":{"R":[i]}, "body":{"missing":["forearmL"]}, "kit":{"bandage":i}})
+	var snapshot := {"version": Journey.SNAPSHOT_VERSION, "hz": Journey.HZ,
+		"host": Save.data.duplicate(true), "attempt":11, "visit":1, "styles": Journey.STYLES,
+		"trials": OS.get_environment("VA_CAMPAIGN_TRIALS"), "chapters": OS.get_environment("VA_RELIEF_CHAPTERS"),
+		"off": OS.get_environment("VA_EVOLUTION_OFF"),
+		"spec":{"id":"test", "players":4, "seconds":150, "policy":0, "seed":5},
+		"card":{"kind":"ladder", "bout":11},
+		"opts":{"mode":"campaign", "headless":true, "stage":11, "bout":11, "role":"host",
+			"evolution":true, "coop":true, "peers":players, "loadout":gear,
+			"mods":{"strength":1.3130434782608695}, "evo_skill_loadouts":{1:{"resolve":1}},
+			"evo_skill_run":100005, "seed":5*1009+11}}
+	var path := "user://journey_bout_test_%d.bin" % Time.get_ticks_usec()
+	t.check(Journey.write_snapshot(path, snapshot), "write a disposable pre-fight snapshot")
+	t.check(not Journey.write_snapshot(path, snapshot), "never overwrite earlier captures")
+	var read := Journey.read_snapshot(path)
+	t.check(read == snapshot, "integer seat keys, precision, body, wear, kit and styles survive")
+	t.check(not Journey.write_snapshot(Save.path, snapshot), "the profile itself cannot be a snapshot destination")
+	snapshot.opts.bout = 10
+	var wrong := path + ".mismatch"
+	t.check(Journey.write_snapshot(wrong, snapshot) and Journey.read_snapshot(wrong).is_empty(), "refuse a different card and bout")

@@ -16,6 +16,12 @@ var arena: Node
 var orders := {}
 var starts := {}
 var protected_front := {}
+var ground_handoff := false
+var exposed_since := INF
+var exposed_target := -1
+var closing_archer := -1
+const BOW_STANDOFF := 6.0
+const BOW_ADVANCE := 4.0
 var morale := {}
 var lost := {}
 var champions := {}
@@ -38,6 +44,7 @@ func _init(match_: Node) -> void:
 	arena = match_
 	if arena.mode != "campaign" or arena.role == "guest" or arena.attract or not arena.evo_feature("ai"):
 		return
+	ground_handoff = arena.evo_feature("injuries")
 	gradual = Trials.enabled("tactics")
 	volleys = Trials.enabled("volleys")
 	if arena.evolution_bout == 43:
@@ -238,6 +245,8 @@ func tick(at: float, stage: int, entities: Array) -> void:
 					o.role = "wolf_flank"
 					o.goal = flank
 		_apply_progress(e, o, past.get(e.id, {}), p)
+	if ground_handoff:
+		_archer_standoff(foes, entities)
 	for id in starts.keys():
 		if now - float(starts[id].at) > START_WINDOW:
 			starts.erase(id)
@@ -245,6 +254,72 @@ func tick(at: float, stage: int, entities: Array) -> void:
 		var f = e.get("f")
 		if is_instance_valid(f) and f.state == "stand" and f.net_timer <= 0.0 and not is_instance_valid(f.grabbed_by):
 			protected_front.erase(f.get_instance_id())
+
+# Only archers left against a disabled but still fighting player. Let one
+# test him at close quarters between volleys, then fall back. A regular
+# knockdown or a teammate still able to get up never starts this clock.
+func _archer_standoff(foes: Array, entities: Array) -> void:
+	var target := _exposed_player(foes, entities)
+	if target == null or target.get_instance_id() != exposed_target:
+		exposed_target = -1 if target == null else target.get_instance_id()
+		exposed_since = now
+		closing_archer = -1
+		return
+	if now - exposed_since < BOW_STANDOFF:
+		return
+	if now - exposed_since >= BOW_STANDOFF + BOW_ADVANCE:
+		end_advance()
+		return
+	var nearest := INF
+	var chosen := -1
+	for e in foes:
+		var o: Dictionary = orders[e.id]
+		if o.get("retreat") is Vector3 or o.target == null or o.target.f != target or not e.bot.can_close_with_bow():
+			continue
+		if closing_archer >= 0 and e.id != closing_archer:
+			continue
+		var d := flat(e.f.torso.global_position - target.torso.global_position).length_squared()
+		if d < nearest:
+			nearest = d
+			chosen = e.id
+	if chosen >= 0:
+		closing_archer = chosen
+		orders[chosen].close_on = target
+
+func _exposed_player(foes: Array, entities: Array) -> Fighter:
+	if foes.is_empty():
+		return null
+	for e in foes:
+		if orders[e.id].role != "archer":
+			return null
+	for e in entities:
+		var f = e.get("f")
+		if not is_instance_valid(f) or _out(e) or e.get("harmless", false):
+			continue
+		if e.team == 1:
+			if not orders.has(e.id):
+				return null
+			continue
+		if not f.player or not f.fights_down() or f.dying > 0.0 or f.net_timer > 0.0 or is_instance_valid(f.grabbed_by):
+			return null
+	# Keep the player the unit is actually aiming at. The first player
+	# in the party may be on the other side of the arena.
+	var first: Fighter = null
+	for e in foes:
+		var marked = orders[e.id].target
+		if marked == null or not is_instance_valid(marked.f) or not marked.f.fights_down():
+			continue
+		if marked.f.get_instance_id() == exposed_target:
+			return marked.f
+		if first == null:
+			first = marked.f
+	return first
+
+func end_advance() -> void:
+	if orders.has(closing_archer):
+		orders[closing_archer].erase("close_on")
+	exposed_since = now
+	closing_archer = -1
 
 func _claim_patient(medic: Dictionary, patient: Dictionary, patients: Dictionary) -> void:
 	patients[patient.id] = medic.id
@@ -348,22 +423,71 @@ func begin(e: Dictionary, f: Fighter) -> bool:
 func begin_beast(target: Fighter, actor: Dictionary) -> bool:
 	return begin(actor, target)
 
+# The front is a reservation for close attacks, not for bow releases.
+# Never transfer it part way through a stroke, lunge or short move.
+static func _front_committed(e: Dictionary) -> bool:
+	if e.kind == "beast":
+		return e.f.campaign_committed() or not e.f.strikes.is_empty()
+	var f: Fighter = e.f
+	return e.bot.committed_attack() or f.kick_timer > 0.0 or f.shove_t > 0.0 or f.jab_t.R > 0.0 or f.jab_t.L > 0.0
+
+# Use the attacker's present body and weapon, including its step into the
+# stroke. A wounded arm cannot reserve the reach of a dropped weapon.
+func _ground_reach(e: Dictionary, target: Fighter, distance: float) -> bool:
+	var f: Fighter = e.f
+	if e.get("yielded", false) or f.dying > 0.0 or is_instance_valid(f.grabbed_by):
+		return false
+	if not ArenaMap.line_clear(arena._map_obs, f.torso.global_position, target.torso.global_position):
+		return false
+	if f is Beast:
+		return f.down_t <= 0.0 and not f.flying and f._in_bite_reach(target, distance)
+	if not f.can_stand() or f.holding != null or e.bot.tactical_heal != null:
+		return false
+	# Keep-away bots switch to hand-to-hand combat only when cornered.
+	if not _close_fighter(e) and distance >= 1.6:
+		return false
+	var reach := 0.0
+	for side in ["R", "L"]:
+		if not f.hand_works(side):
+			continue
+		var w: Weapon = f.weapons[side]
+		if not is_instance_valid(w):
+			reach = maxf(reach, 0.55 * f.S + 0.25)
+		elif not w.is_shield and not w.is_stub() and not Fighter.is_bow(w) and (not f.two_handed or f.bow_hands_ok()):
+			# Same step-in limits as Bot._fight_inputs on a prone target.
+			if Bot.style_of(w) == "spear":
+				reach = maxf(reach, 1.4 * minf(Bot.FOE_DOWN_SPEAR * f.S, 0.7 * f.S + w.reach * 0.95))
+			else:
+				reach = maxf(reach, 1.7 * (0.55 * f.S + w.reach * 0.85))
+	return distance <= reach or (distance * distance < 1.25 and not e.bot.tactical_leg_hurt() and not f.leg_broken("R") and not f.leg_broken("L"))
+
 func _first_attacker(target: Fighter, team, prior: int) -> Dictionary:
+	var on_ground := ground_handoff and target.fights_down() and target.net_timer <= 0.0 and not is_instance_valid(target.grabbed_by)
+	var incumbent := {}
 	var best := {}
 	var nearest := INF
+	var ready := false
 	for o in arena.entities:
 		if o.team != team or not eligible(o) or not standing(o):
 			continue
 		var aimed = order_for(o).get("target")
 		if aimed == null or aimed.f != target:
 			continue
-		if int(o.id) == prior:
-			return o
 		var d := flat(o.f.torso.global_position - target.torso.global_position).length_squared()
-		if d < nearest or (is_equal_approx(d, nearest) and int(o.id) < int(best.id)):
+		if int(o.id) == prior:
+			if not on_ground or _front_committed(o) or _ground_reach(o, target, sqrt(d)):
+				return o
+			incumbent = o
+			continue
+		var close := on_ground and _ground_reach(o, target, sqrt(d))
+		if ready and not close:
+			continue
+		if (close and not ready) or d < nearest or (is_equal_approx(d, nearest) and int(o.id) < int(best.id)):
 			best = o
 			nearest = d
-	return best
+			ready = close
+	# If nobody can take over yet, leave the existing approach undisturbed.
+	return incumbent if not incumbent.is_empty() and not ready else best
 
 func _close_fighter(e: Dictionary) -> bool:
 	return e.kind == "beast" or not (e.bot.p.has("keepAway") and (not e.bot.p.get("bow", false) or e.f.bow_hands_ok()))

@@ -2637,6 +2637,8 @@ func _physics_process(dt: float) -> void:
 				if e.has("inp_skipped"):
 					inp = merge_skipped(inp, e.inp_skipped)
 					e.erase("inp_skipped")
+			if injury_running and f.state == "down" and kind_ in ["local", "remote"] and not e.has("bot"):
+				inp = _manual_ground_input(f, inp)
 			e.input = inp
 			if ((tick + int(e.get("id", 0))) & 3) == 0:
 				f.idle_ok = (((e.kind == "local" or e.kind == "remote") and not e.has("bot")) or Physique.giant_of(f) != "") and not _foe_within(e, f.torso.global_position, Fighter.IDLE_FOE)   # (Fighter.IDLE_AFTER: a human's man, or a giant of myth, bot or not, no foe near; not an autopilot's)
@@ -3142,6 +3144,57 @@ func _fair_update(dt: float) -> void:
 	for id in _fair_hold.keys():
 		if not want.has(id):
 			_fair_hold.erase(id)
+
+## A conscious fighter who cannot stand can face his aim on the sand just as the bots do.
+## A crawl takes both arms. Yield to a weapon stroke for just the steps it is ordered,
+## without changing the command kept for the next step by the network or input delay.
+static func _manual_ground_input(f: Fighter, inp: Dictionary) -> Dictionary:
+	if not f.player or not f.fights_down() or f.dying > 0.0 or f.petrified or f.net_timer > 0.0 \
+			or is_instance_valid(f.grabbed_by) or f.holding != null or f._beast_has_me() \
+			or inp.get("limp", false) or inp.get("grab", false) or inp.get("throw", false) \
+			or float(inp.get("charging", 0.0)) > 0.0 or f.throw_anim != null:
+		return inp
+	var move := Vector2(float(inp.get("mx", 0.0)), float(inp.get("mz", 0.0)))
+	var strike := _ground_weapon_order(f, inp, true) or _ground_weapon_order(f, inp, false)
+	if not strike and move.length_squared() <= 0.05:
+		return inp
+	var out := inp.duplicate()
+	out.lieFace = true
+	if strike:
+		out.mx = 0.0
+		out.mz = 0.0
+	return out
+
+## Power alone also means holding a shield. The existing packet tells us which
+## control is pressed and where its mark moved, even without a grab in progress.
+static func _ground_weapon_order(f: Fighter, inp: Dictionary, main: bool) -> bool:
+	if not main and f.two_handed:
+		return false
+	var side := f.two_side if main else f.two_off()
+	var w: Weapon = f.weapons[side]
+	if not is_instance_valid(w) or w.is_shield or w.design.has("shoots") or w.stuck != null or w.is_stub():
+		return false
+	# A fitted blade needs an intact arm, but no grasping hand.
+	if f.fixed_hand[side]:
+		var fore: VoxelPart = f.arm[side].fore
+		var upper: VoxelPart = f.arm[side].upper
+		if fore.prosthetic != "blade" or fore.severed or fore.hanging or fore.missing or upper.severed or upper.hanging or f.arm_broken(side):
+			return false
+	elif not f.hand_works(side):
+		return false
+	# Fighter._drive_arm allows a sword or torch swing with an item readied,
+	# but only drives a thrust along the blade when no item is readied.
+	if f.held_item == null and f.shove_t <= 0.0 and float(inp.get("thrust" if main else "offThrust", 0.0)) > 0.5:
+		return true
+	var button = inp.get("grabHands")
+	if not inp.get("power", false) or (button != null and button != "both" and button != ("R" if main else "L")):
+		return false
+	var mark = inp.get("main" if main else "off")
+	var eased = f.mark_eased[side]
+	if not mark is Dictionary or not eased is Array:
+		return false
+	var change := Vector2(float(mark.get("x", 0.0)) - float(eased[0]), float(mark.get("y", 0.0)) - float(eased[1]))
+	return change.length_squared() > 0.0001
 
 ## One man's hands for this tick, after the wait (his own: the host's by 1, a guest's by his peer id).
 func _fair_input(e: Dictionary, inp: Dictionary) -> Dictionary:

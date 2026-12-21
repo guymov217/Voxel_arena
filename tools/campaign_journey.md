@@ -26,6 +26,32 @@ worker_pool/max_threads=1
 
 The manifest fingerprints project scripts, data, probe and settings. Retain exact binaries separately. Run the same command after interruption to skip completed cases. A failed case restarts from the beginning. A clean exit at the budget is censored. Do not append data to a different build's directory. Use `--shard 1/4` through `--shard 4/4` to split a matrix. Each shard requires its own output directory. Run a small pilot to estimate machine time before scheduling all journeys.
 
+## Capture and diagnose a single encounter
+
+Run a single case in disposable XDG folders. To check the archived four-seat bout 11 timeout, start at the beginning of the ladder. Keep the same build, native physics, worker setting and campaign switches. These direct probe commands bypass the Python matrix runner.
+
+```sh
+capture=$(mktemp -d)
+case11='[{"id":"run-ladder-0-150-p4-s5","seed":5,"players":4,"opening":150,"policy":0,"route":"ladder","host":false,"budget":12,"seconds":150}]'
+XDG_DATA_HOME="$capture/data" XDG_CONFIG_HOME="$capture/config" XDG_CACHE_HOME="$capture/cache" \
+  VA_JOURNEYS="$case11" VA_JOURNEY_HOST_ID=179 VA_CAPTURE_BOUT=11 VA_GROUND_TRACE=1 \
+  godot --headless --fixed-fps 120 --path . -- --probe campaign_journey >"$capture/run.log" 2>&1
+snapshot=$(find "$capture/data" -name journey_bout_11_11.bin -print -quit)
+test -n "$snapshot" || { echo "Check the capture log for the bout and attempt reached."; exit 1; }
+replay=$(mktemp -d)
+XDG_DATA_HOME="$replay/data" XDG_CONFIG_HOME="$replay/config" XDG_CACHE_HOME="$replay/cache" \
+  VA_REPLAY_BOUT="$snapshot" VA_GROUND_TRACE=1 \
+  godot --headless --fixed-fps 120 --path . -- --probe campaign_journey >"$replay/run.log" 2>&1
+```
+
+Co-op reward draws depend on the participant as well as the campaign seed. The synthetic host now uses slot 1 in the active co-op profile. Guests use slots 2–4. Older runs initialized only the single-player profile and drew a random co-op host identity. Slot 179 reproduces the archived host's first two selected rewards, Resolve and Shield breath. It is a synthetic choice for this one comparison and does not recover the old identity. For ordinary new runs omit the override. Use identical values in paired runs.
+
+`VA_CAPTURE_BOUT` selects an encounter number, which can differ from the campaign position. Each reached visit writes a new `user://journey_bout_<bout>_<attempt>.bin` immediately before Match setup. It contains only probe-generated profiles and fight inputs, including the card, participant styles, equipment, wear, wounds, kits, training, skills and seed. Existing files are never replaced. A missing file can mean the run ended early or followed another route. Use a fresh output directory and one case per process. Load only your own probe files with matching settings.
+
+`VA_REPLAY_BOUT` runs the isolated fight with those inputs and reports `JOURNEY_REPLAY` without settlement. **Use the full journey for outcome comparisons.** An isolated replay starts a new physics world and process without the preceding ten fights. In the archived case the host's horizontal position at 4.99 s was (5.79, −3.08) in the journey and (5.84, −3.18) in the standalone replay. The snapshot reproduces setup, with no guarantee of identical trajectories. Compare `JOURNEY_VISIT` and `JOURNEY_BOUT` rows up to the first divergence before attributing an outcome to a change.
+
+`VA_GROUND_TRACE=1` adds `GROUND_TRACE` every 600 physics ticks and a final partial sample for the captured or replayed fight. Seat counters report actual positive damage events, ground hits and ticks spent down, crawling, giving movement input or holding power. Inputs alone cannot establish that a body moved or a strike landed. `JOURNEY_POSITIONS` gives surviving actors' final torso coordinates and horizontal distance in metres to their nearest living, non-harmless opponent. Surrendered actors can remain visible.
+
 ## Conditions
 
 * 96 starts per seed cross 1–4 seats, two openings (new, reset), three route preferences (ladder, other, crowd) and four shopping policies. Unavailable cards fall back to the first gate choice. Actual balances are observed even when an experiment changes the reset amount. A mixed opening signals a protocol error.
