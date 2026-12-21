@@ -54,20 +54,27 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	var row := {"seed": sd, "stage": position, "bout": id, "pilot": pilot, "rules": rule,
 		"result": "timeout", "cause": "", "first_damage": -1, "dealt": 0, "taken": 0, "longest_down": 0,
 		"arrivals": [], "limit": seconds, "arena": m.arena.theme}
-	m.finished.connect(func(r): row.result = "win" if r.won else "loss")
+	var review := DamageReview.new(hero)
+	var critic = preload("res://tools/combat_critic.gd").new() if OS.get_environment("VA_COMBAT_CRITIC") == "1" else null
+	m.finished.connect(func(r):
+		row.result = "win" if r.won else "loss"
+		if not r.won:
+			var reason := str(r.get("story", {}).get("cause", ""))
+			# A last contact alone is not a confirmed reason for defeat.
+			row.defeat_cause = reason if reason not in ["", "hit"] else "unknown")
 	hero.died.connect(func(_f, cause): row.cause = cause)
 	m.combat.hit.connect(func(h):
 		if not h.get("res") is Dictionary or float(h.res.get("dmg", 0)) <= 0.0:
 			return
 		if h.get("char") == hero:
 			row.taken += 1
+			review.contact(h, m.time, critic != null)
 		elif h.get("attacker") == hero:
 			row.dealt += 1
 		else:
 			return
 		if row.first_damage < 0:
 			row.first_damage = snappedf(m.time, 0.01))
-	var critic = preload("res://tools/combat_critic.gd").new() if OS.get_environment("VA_COMBAT_CRITIC") == "1" else null
 	var previous := m.late_wave.size()
 	var ticks := 0
 	var down := 0
@@ -79,7 +86,9 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	while ticks < HZ * seconds and not m.over:
 		await get_tree().physics_frame
 		ticks += 1
+		review.sample(m, hero)
 		if critic != null:
+			review.releases(m)
 			critic.sample(m, hero, ticks)
 		down = down + 1 if hero.state == "down" else 0
 		row.longest_down = maxi(down, row.longest_down)
@@ -106,8 +115,126 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	row.player_vitality = snappedf(hero.vitality(), 0.001)
 	if m.over and row.result == "timeout":
 		row.result = "unresolved"
+	review.report(row)
 	if critic != null:
+		row.incoming = review.incoming
 		critic.report(row)
 	m.queue_free()
 	await get_tree().process_frame
 	return row
+
+# Observe the same values as the life bar, independently of contact scoring.
+# A tag is evidence during a loss tick, never an estimate of the damage split.
+class DamageReview:
+	var initial: float
+	var vitality: float
+	var blood: float
+	var organ: float
+	var hazard: float
+	var last_vent := -1
+	var sources := {}
+	var hits := {}
+	var incoming := []
+	var weapons := 0
+	var active := {}
+
+	func _init(f: Fighter) -> void:
+		initial = f.vitality()
+		vitality = initial
+		blood = f.blood
+		organ = f.organ_vitality()
+		hazard = f.court_vitality_loss
+
+	func sample(m: Match, f: Fighter) -> void:
+		var now := f.vitality()
+		var terrain = m._evolution_terrain
+		var vent := false
+		if terrain != null and terrain.serial != last_vent and terrain.event.get("kind") == "lava" \
+				and terrain.event.get("phase") == "active" and terrain._court_resolved.has(m.me.id):
+			vent = true
+			last_vent = terrain.serial
+		if now < vitality:
+			var evidence := hits.duplicate()
+			if f.court_vitality_loss > hazard:
+				evidence.hazard = true
+			if f.organ_vitality() < organ:
+				evidence.organ = true
+			if f.blood < blood and vent:
+				evidence.lava = true
+			for p: VoxelPart in f.parts:
+				if p.severed:
+					continue
+				if f.blood < blood and (p.bleed > 0 or p.artery > 0):
+					evidence.bleed = true
+				for spot in p.spots:
+					if spot.t > 0 and spot.kind in ["fire", "acid", "frost"]:
+						evidence[spot.kind] = true
+			if evidence.is_empty():
+				evidence.unknown = true
+			sources.merge(evidence)
+		hits.clear()
+		vitality = now
+		blood = f.blood
+		organ = f.organ_vitality()
+		hazard = f.court_vitality_loss
+
+	# A bot leaves key zero to release a stroke and returns to zero on a
+	# follow-up. A beast explicitly arms its striking part after the wind-up.
+	# Never join contacts just because they came close together in time.
+	func releases(m: Match) -> void:
+		var current := {}
+		for e in m.entities:
+			var f = e.f
+			if not is_instance_valid(f) or not f is Fighter or not f.alive:
+				continue
+			if f is Beast:
+				for part in f.strikes:
+					if is_instance_valid(part) and not f.wind.has(part):
+						_track(current, f, part)
+			else:
+				var bot = e.get("bot")
+				if bot is Bot and bot.state == "attack" and bot.key > 0:
+					var w = f.weapons.get(bot.att_side)
+					if is_instance_valid(w):
+						_track(current, f, w)
+		active = current
+
+	func _track(current: Dictionary, f: Fighter, part: Object) -> void:
+		var id := part.get_instance_id()
+		var actor := f.get_instance_id()
+		current[id] = active[id] if active.has(id) and active[id].actor == actor else {"actor": actor, "index": -1}
+
+	func contact(h: Dictionary, at: float, detail: bool) -> void:
+		var armed := is_instance_valid(h.get("weapon"))
+		weapons += int(armed)
+		var kind := "weapon" if armed else "contact"
+		if h.get("blast", false):
+			kind = "blast"
+		elif h.get("fall", false):
+			kind = "fall"
+		hits[kind] = true
+		if not detail:
+			return
+		var part = h.weapon if armed else h.get("att_part")
+		var attack: Dictionary = active.get(part.get_instance_id(), {}) if is_instance_valid(part) else {}
+		if h.get("thrown", false) or not is_instance_valid(h.get("attacker")) or attack.get("actor") != h.attacker.get_instance_id():
+			attack = {}
+		var index := int(attack.get("index", -1))
+		if index < 0:
+			index = incoming.size()
+			var name_ := str(h.attacker.display_name) if is_instance_valid(h.get("attacker")) and h.attacker is Fighter else ""
+			incoming.append({"kind": kind, "attacker": name_, "verified_release": not attack.is_empty(), "contacts": []})
+			if not attack.is_empty():
+				attack.index = index
+		var location := str(h.part.part_name) if is_instance_valid(h.get("part")) and h.part is VoxelPart else ""
+		incoming[index].contacts.append({"at_s": snappedf(at, 0.001), "dmg": h.res.dmg, "part": location})
+
+	func report(row: Dictionary) -> void:
+		row.death_cause = row.cause
+		if not row.has("defeat_cause"):
+			row.defeat_cause = ""
+		elif row.defeat_cause == "unknown" and row.cause != "":
+			row.defeat_cause = row.cause
+		row.vitality_lost = snappedf(maxf(0, initial - vitality), 0.001)
+		row.weapon_contacts = weapons
+		row.damage_source = sources.keys()

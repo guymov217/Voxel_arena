@@ -15,11 +15,11 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 CHECKS = {
     "lead": ("campaign_journey", "campaign_recovery", "arena_handshake"),
-    "core": ("campaign_tactics", "giant_damage", "giant_recovery", "disarmed_giants",
+    "core": ("campaign_tactics", "combat_critic", "giant_damage", "giant_recovery", "disarmed_giants",
              "tactical_injuries", "contact_lifetime", "throw_flight", "throw_angle",
              "throw_weight", "thrown_depth", "prop_throw"),
     "content": ("campaign_evolution", "evolution_skills", "loc"),
-    "view": ("gate_screen", "story_wall", "evolution_coach", "campaign_rules_indicator",
+    "view": ("pause_controls", "controls", "gate_screen", "story_wall", "evolution_coach", "campaign_rules_indicator",
              "training_layout", "campaign_report_layout"),
     "art": ("campaign_scenery", "monster_art_variants", "campaign_model_art", "campaign_wear"),
     "audio": ("campaign_audio", "campaign_music_transition", "clash_sounds", "campaign_hazard_cues"),
@@ -28,7 +28,7 @@ CHECKS = {
     "tester": ("campaign_receipt_report", "map_party", "campaign_recovery", "gate_choice",
                "court_interactions", "court_safety", "lava_impact", "forest_fall", "tree_props", "tree_items",
                "timber_network", "map_spawns"),
-    "playtester": ("campaign_journey", "gate_choice", "evolution_maps"),
+    "playtester": ("tutorial", "campaign_story", "campaign_journey", "gate_choice", "evolution_maps"),
     "reviewer": ("campaign_receipt_report", "contact_lifetime", "campaign_recovery", "lobby"),
     "art_director": ("arena_look", "campaign_scenery", "campaign_audio", "campaign_wear",
                      "marsh_fx", "lava_fx", "lair_fx", "temple_air", "circus_air", "wilderness_fx"),

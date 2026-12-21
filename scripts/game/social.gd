@@ -11,6 +11,9 @@ const EMOTES := [
 	{"name": "takes a bow", "feed": "%s takes a bow", "favor": 3},
 ]
 
+## Only a targeted counter that actually dropped its intended opponent.
+signal clinch_floor(attacker: Fighter, target: Fighter)
+
 var m: Node
 
 # ---------- The Hand of Jupiter ----------
@@ -804,7 +807,10 @@ func shove(e: Dictionary, clinch_id := 0) -> bool:
 	var clinched: bool = clinch_id != 0 or (c.S >= GIANT_CLINCH_S * t.S and bd < GIANT_CLINCH_IN * c.S and (c.weapons.R != null or c.weapons.L != null) and not bool(c.mods.get("colossus", false)))
 	var goes_down: bool = t.state == "rising" or t.stagger > 0.75 or t.stamina < 20.0 or clinched
 	if goes_down and t.state != "down" and ratio > 0.5:
-		if t.knock_down(1.1, false, by_giant) or not by_giant:
+		var fell := t.knock_down(1.1, false, by_giant)
+		if fell and clinch_id != 0:
+			clinch_floor.emit(c, t)
+		if fell or not by_giant:
 			m.feed.emit(Loc.t("%s shoved %s to the sand") % [c.display_name, t.display_name])
 	m.sfx("slap", t.torso.global_position)
 	return true

@@ -19,6 +19,10 @@ Each `CAMPAIGN_AGENT` line holds one real simulation at 120 physics ticks per se
 
 Times are in game seconds. Arrivals record when the host dispatches an entry from the queue. A contact counts a hit with positive damage, not total damage. `down_ticks` breaks down the reason for incapacitation. `longest_able` counts only consecutive time in the down state while physically able to stand. Off-feet time also includes rising. A capped fight is censored. The observed median includes these limits and can underestimate duration. For a balance study, inspect wins, losses, caps and stage position separately, and repeat large differences across more seeds. A bot cannot rate the art, audio or enjoyment.
 
+`result` is the bout outcome. `death_cause` mirrors the original `cause` field from the death signal and stays empty for a living knockout. `defeat_cause` uses the authoritative verdict on a loss. `player_vitality` and `vitality_lost` are the final fraction and net loss from entry. `damage_source` lists evidence observed when vitality dropped. Several effects can coincide, so it does not allocate damage to individual sources. A drop without evidence is marked `unknown`.
+
+`taken` counts all scored incoming contacts. `weapon_contacts` counts those with an actual weapon. Under `--critic`, `incoming` keeps each contact's time, damage and body part. Multiple contacts share an entry only for the same attacker and weapon or body part during a single observed release. Unverified contacts stay separate. The reader accepts older logs and displays a dash for unavailable fields.
+
 The yard and skill save boundary has a separate scripted test. Run `--test test_campaign_journey,test_campaign_evolution` to check progression. The six-giant training reference in [giant_agent.md](giant_agent.md) keeps the previous roster including the Troll. It does not enable the campaign-only systems.
 
 ## Reproducing pictures

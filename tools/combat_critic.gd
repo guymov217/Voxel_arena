@@ -19,6 +19,91 @@ var _first_contact := -1
 var _next_item := 0
 var _actor_ids := {}
 
+var _previous_state := ""
+var _falls := []
+var _clinch := -1
+var _standing_ticks := 0
+var _tracking_rise := false
+var _chain := false
+var _held := 0
+var _limp := 0
+var _fighting_down := 0
+var _denials := {}
+var _starts := []
+var _blocked := {}
+var _longest_block := 0
+
+func _on_clinch(g: Fighter, target: Fighter) -> void:
+	if target.get_instance_id() == _hero_id:
+		_clinch = int(_actor_ids.get(g.get_instance_id(), -1))
+
+func _denied(reason: String, e: Dictionary, target: Fighter, lead: Dictionary) -> void:
+	if target.get_instance_id() != _hero_id:
+		return
+	_denials[reason] = int(_denials.get(reason, 0)) + 1
+	if lead.is_empty():
+		return
+	var front: float = target.torso.global_position.distance_to(lead.f.torso.global_position)
+	var close: float = target.torso.global_position.distance_to(e.f.torso.global_position)
+	if front <= 3.0 * lead.f.S or close > 1.5 * e.f.S:
+		return
+	var prev: Dictionary = _blocked.get(e.id, {})
+	if prev.get("lead", -1) != lead.id or _tick - prev.get("last", -100) > 1:
+		prev = {"start":_tick, "lead":lead.id}
+		_blocked[e.id] = prev
+	prev.last = _tick
+	var ticks: int = _tick - prev.start + 1
+	_longest_block = maxi(_longest_block, ticks)
+	if ticks == 2 * HZ and not prev.has("reported"):
+		prev.reported = true
+		flags.append({"check":"remote front", "id":e.id, "lead":lead.id, "at_s":_secs(_tick)})
+
+func _note_fall(state: String, hero: Fighter) -> void:
+	var held := is_instance_valid(hero.grabbed_by) or hero.net_timer > 0.0 \
+			or (hero.has_meta("beast_hold") and is_instance_valid(hero.get_meta("beast_hold"))) \
+			or (hero.has_meta("rolled_by") and is_instance_valid(hero.get_meta("rolled_by")))
+	_held += int(held)
+	_limp += int(hero.limp)
+	_fighting_down += int(hero.fights_down())
+	if state == "down" and _previous_state not in ["down", "excluded"]:
+		var id := _clinch
+		var cause := "clinch" if id >= 0 else "other"
+		if id < 0 and is_instance_valid(hero.last_attacker) and hero.time - hero.jolt_t <= 2.0 / HZ:
+			id = int(_actor_ids.get(hero.last_attacker.get_instance_id(), -1))
+			if id >= 0:
+				cause = "recent_contact"
+		var impaired := ""
+		if not hero.can_stand():
+			impaired = "blood" if hero.blood <= 14.0 else ("concussion" if hero.concussion >= 0.85 and not hero.enraged else "legs")
+		_falls.append({"tick":_tick, "at_s":_secs(_tick), "actor":id, "cause":cause,
+			"held":held, "can_stand":impaired.is_empty(), "impairment":impaired})
+		var seen := {}
+		var count := 0
+		for i in range(_falls.size() - 1, -1, -1):
+			var fall: Dictionary = _falls[i]
+			if _tick - fall.tick > 15 * HZ:
+				break
+			count += 1
+			if fall.cause == "clinch":
+				seen[fall.actor] = int(seen.get(fall.actor, 0)) + 1
+		if count >= 3 and seen.values().any(func(n): return n >= 2):
+			_chain = true
+	_clinch = -1
+	if state == "stand" and _previous_state == "rising":
+		_tracking_rise = true
+		_standing_ticks = 0
+	_previous_state = state
+	if _tracking_rise:
+		if state != "stand" or held:
+			_tracking_rise = false
+			return
+		_standing_ticks += 1
+		var recent: Dictionary = rises[-1]
+		recent.up_s = _secs(_standing_ticks)
+		if _standing_ticks == 2 * HZ:
+			recent.two_seconds_up = true
+			_tracking_rise = false
+
 func _recovery(hero: Fighter) -> void:
 	var state := hero.state
 	if not hero.alive or hero.petrified or hero.kneeling or hero.limp:
@@ -48,6 +133,7 @@ func _recovery(hero: Fighter) -> void:
 					flags.append({"at_s": _secs(_tick), "check": "repeated rise interruptions",
 						"seconds_off_feet": _secs(_off_feet)})
 		_rise = {}
+	_note_fall(state, hero)
 
 ## Combat dispatches contacts after applying damage, potentially after another
 ## fall. Classify by the state sampled at the start of this physics step.
@@ -93,8 +179,15 @@ func sample(m: Match, hero: Fighter, tick: int) -> void:
 	if _hero_id == 0:
 		_hero_id = hero.get_instance_id()
 		m.combat.hit.connect(_damage)
+		m.social.clinch_floor.connect(_on_clinch)
 		if is_instance_valid(m.items):
 			_next_item = m.items.next_id
+	if m.enemy_tactics != null:
+		if not m.enemy_tactics.observe_denial.is_valid():
+			m.enemy_tactics.observe_denial = _denied
+		var start: Dictionary = m.enemy_tactics.starts.get(_hero_id, {})
+		if not start.is_empty() and (_starts.is_empty() or _starts[-1].at != start.at):
+			_starts.append({"at":start.at, "actor":start.actor})
 	_recovery(hero)
 	var shots := _shots(m)
 	for e in m.entities:
@@ -107,7 +200,7 @@ func sample(m: Match, hero: Fighter, tick: int) -> void:
 				or (not f is Beast and not is_instance_valid(bot)):
 			continue
 		if not actors.has(e.id):
-			actors[e.id] = {"id": e.id, "name": f.display_name, "near": 0, "inactive": 0, "longest": 0,
+			actors[e.id] = {"id": e.id, "name": f.display_name, "boss_key": f.boss_key, "near": 0, "inactive": 0, "longest": 0,
 				"current": 0, "unarmed": 0, "unarmed_pause": 0, "unarmed_max": 0, "actions": {},
 				"prior": "", "warn": "", "warnings": 0, "roles": {}, "first_at": -1, "low_stamina": 0,
 				"last_tick": -1, "arrows_fired": 0, "hero_contacts": 0, "still": 0, "longest_still": 0,
@@ -204,10 +297,19 @@ static func _secs(ticks: int) -> float:
 
 func report(row: Dictionary) -> void:
 	row.rises = rises
+	row.falls = _falls
+	row.shove_chain = _chain
+	row.actionable_windows = rises.filter(func(r): return r.get("two_seconds_up", false)).size()
+	row.held_s = _secs(_held)
+	row.voluntary_s = _secs(_limp)
+	row.fighting_down_s = _secs(_fighting_down)
+	row.protected_denials = _denials
+	row.attack_starts = _starts
+	row.longest_remote_front_s = _secs(_longest_block)
 	row.rising_s = _secs(_rise_ticks)
 	row.actors = []
 	for a in actors.values():
-		var summary := {"id": a.id, "name": a.name, "actions": a.actions, "warnings": a.warnings,
+		var summary := {"id": a.id, "name": a.name, "boss_key": a.boss_key, "actions": a.actions, "warnings": a.warnings,
 			"first_action_s": _secs(a.first_at) if a.first_at >= 0 else -1.0, "role_s": {},
 			"arrows_fired": a.arrows_fired, "hero_contacts": a.hero_contacts}
 		for key in ["near", "moving", "near_rise", "inactive", "longest", "longest_still", "unarmed", "unarmed_max", "low_stamina"]:

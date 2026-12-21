@@ -2,11 +2,16 @@ extends Node
 ## The same fight, step for step, and a fingerprint of every body each second
 ## (`--headless --fixed-fps 120 -- --probe replay_dump`): two builds that print the same lines
 ## play the game the same way, to the last bit of every body's place and turn. Used to check
-## that a faster implementation (the C++ core, a cache) changes nothing.
+## that a faster implementation (the C++ core, a cache) changes nothing. A separate hash
+## of occupied cells catches two different wounds that remove the same number of voxels.
 
 const SECONDS := 10   # (REPLAY_SECS: longer)
 
 func _ready() -> void:
+	# Preserve the live contact order by default. For diagnosis, compare both builds
+	# with the same ordered contacts as the campaign and giant playtest agents.
+	if OS.get_environment("REPLAY_ORDERED") == "1":
+		Combat.canonical = true
 	seed(12345)
 	var m := Match.new()
 	add_child(m)
@@ -70,6 +75,8 @@ func _ready() -> void:
 			await get_tree().physics_frame
 		var ctx := HashingContext.new()
 		ctx.start(HashingContext.HASH_MD5)
+		var cells := HashingContext.new()
+		cells.start(HashingContext.HASH_SHA256)
 		var alive := 0
 		for e in m.entities:
 			if not is_instance_valid(e.f):
@@ -80,12 +87,23 @@ func _ready() -> void:
 			for p in e.f.parts:
 				hp.append(p.hp)
 				hp.append(float(p.alive_count))
+				_add_cells(cells, p.alive)
+				_add_cells(cells, p.bo_alive)
+				for layer in p.get_meta("armor", []):
+					_add_cells(cells, layer.on)
 			ctx.update(hp.to_byte_array())
 			for side in ["R", "L"]:
 				var w = e.f.weapons.get(side)
 				if w:
 					ctx.update(Match.pack_parts([w]))
-		print("REPLAY s=%d alive=%d hits=%d %s" % [s, alive, hits[0], ctx.finish().hex_encode()])
+					_add_cells(cells, w.alive)
+		print("REPLAY s=%d alive=%d hits=%d %s cells=%s" % [s, alive, hits[0], ctx.finish().hex_encode(), cells.finish().hex_encode()])
 	# (Not a REPLAY line: the time is the machine's, the fingerprints are the game's.)
 	print("TIMING %.3f ms a step" % ((Time.get_ticks_usec() - t_start) / 1000.0 / (secs * 120)))
 	get_tree().quit()
+
+# Delimit arrays so a missing layer cannot be mistaken for a shorter neighbouring part.
+func _add_cells(ctx: HashingContext, mask: PackedByteArray) -> void:
+	ctx.update(PackedInt32Array([mask.size()]).to_byte_array())
+	if not mask.is_empty():
+		ctx.update(mask)

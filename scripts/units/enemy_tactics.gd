@@ -7,6 +7,8 @@ const ROLE_TIMEOUT := 1.5
 const START_WINDOW := 0.8
 const VETERAN_GAP := 0.45
 
+## Optional host-side diagnostics. No changes to eligibility or targeting.
+var observe_denial: Callable
 var arena: Node
 var orders := {}
 var starts := {}
@@ -214,10 +216,14 @@ func can_begin(e: Dictionary, f: Fighter) -> bool:
 	# A committed swing still runs to completion, but let an upright-capable
 	# player finish the get-up animation before a new close attack starts.
 	if f.player and f.state == "rising" and not f.kneeling and f.can_stand():
+		if observe_denial.is_valid():
+			observe_denial.call("rise", e, f, {})
 		return false
 	var start: Dictionary = starts.get(f.get_instance_id(), {})
 	var gap := START_WINDOW if place < 17 else VETERAN_GAP
 	if now - float(start.get("at", -100.0)) + 0.00001 < gap:
+		if observe_denial.is_valid():
+			observe_denial.call("spacing", e, f, {})
 		return false
 	if f.state != "stand" or f.net_timer > 0.0 or is_instance_valid(f.grabbed_by):
 		var id := f.get_instance_id()
@@ -226,6 +232,8 @@ func can_begin(e: Dictionary, f: Fighter) -> bool:
 		if not first.is_empty():
 			protected_front[id] = first.id
 		if not first.is_empty() and first.id != e.id:
+			if observe_denial.is_valid():
+				observe_denial.call("front", e, f, first)
 			return false
 	return true
 

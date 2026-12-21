@@ -66,6 +66,12 @@ def read(path, expected, seconds, court):
                 raise ValueError(f"Unexpected order, time limit or court at {key}")
             if row["result"] not in ("win", "loss", "timeout"):
                 raise ValueError(f"Unresolved result at {key}")
+            if "incoming" in row:
+                groups = row["incoming"]
+                if sum(len(g["contacts"]) for g in groups) != row["taken"]:
+                    raise ValueError(f"Missing or duplicated incoming contacts at {key}")
+                if any(len(g["contacts"]) != 1 and not g["verified_release"] for g in groups):
+                    raise ValueError(f"Contacts grouped without a verified strike at {key}")
             rows.append(row)
     missing = next(expected, None)
     if missing:
@@ -105,12 +111,20 @@ def main():
         print(bout, pilot, rules, *counts, round(median(r["seconds"] for r in group), 2),
               max(r["longest_down"] for r in group))
     if a.critic:
+        print("bout seed pilot rules result death defeat vitality_left vitality_lost contacts weapon_contacts verified_hits ungrouped sources")
+        for r in records:
+            groups = r.get("incoming")
+            verified = sum(g["verified_release"] for g in groups) if groups is not None else "-"
+            ungrouped = len(groups) - verified if groups is not None else r["taken"]
+            print(r["bout"], r["seed"], r["pilot"], r["rules"], r["result"], r.get("death_cause", r.get("cause")) or "-",
+                  r.get("defeat_cause") or "-", r.get("player_vitality", "-"), r.get("vitality_lost", "-"), r["taken"], r.get("weapon_contacts", "-"),
+                  verified, ungrouped, ",".join(r.get("damage_source", [])) or "-")
         print("bout seed pilot rules bot close_s longest_pause_s unarmed_close_s unarmed_pause_s actions")
         for r in records:
-            for actor in r["actors"]:
+            for actor in r.get("actors", []):
                 print(r["bout"], r["seed"], r["pilot"], r["rules"], actor["name"], actor["near_s"],
                       actor["longest_s"], actor["unarmed_s"], actor["unarmed_max_s"], actor["actions"])
-            for flag in r["review"]:
+            for flag in r.get("review", []):
                 print("REVIEW", r["bout"], r["seed"], r["pilot"], r["rules"], flag)
     if a.csv:
         with a.csv.open("x", newline="", encoding="utf8") as output:
