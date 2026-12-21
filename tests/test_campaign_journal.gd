@@ -160,3 +160,31 @@ func test_buy_stack_has_no_durable_gap_between_debit_and_inventory() -> void:
 	Net.my_kit = old_kit
 	menu.free()
 	_done()
+
+func test_gate_update_reaches_guest_with_or_without_journal() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"yard", "role":"guest", "headless":true, "seed":1, "decrees":[], "hazards":[]})
+	menu.match_ = m
+	Save.box_begin({"coins":60}, "coop", 123)
+	var initial = Save.journal
+	Save.journal = null
+	menu._on_net("yard_next", {"g":{"s":3,"l":1,"b":[[3,"ladder"]]}}, 1)
+	t.eq(m.yard.gate_info.get("s"), 3, "ordinary guest receives the gate via the menu")
+	_start()
+	var update := {"g":{"s":4,"l":1,"b":[[4,"boss"]]}}
+	menu._on_net("yard_next", update, 1)
+	t.eq(Save.journal.at, Vector2i(4, 1), "first observed stage")
+	t.eq(m.yard.gate_info.get("b"), [{"bout":4, "kind":"boss"}], "boss card forwarded")
+	menu._on_net("yard_next", update, 1)
+	menu._on_net("yard_next", {"g":{"s":5,"l":1,"b":[[5,"ladder"]]}}, 1)
+	t.eq(m.yard.gate_info.get("s"), 5, "later gate still forwarded")
+	t.eq(_rows().size(), 1, "one boundary across repeated packets")
+	_done()
+	Save.journal = initial
+	Save.box_end()
+	menu.match_ = null
+	menu.free()
+	m.queue_free()
+	await get_tree().physics_frame

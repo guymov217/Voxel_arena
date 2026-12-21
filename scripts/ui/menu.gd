@@ -4983,11 +4983,6 @@ func _on_net(type: String, data, _from: int) -> void:
 		evo_skill_session.receive(data, _from)
 		return
 	match type:
-		"yard_next":
-			if Save.journal and Save.coop() and not Net.is_host() and in_yard() and Save.journal.at == Vector2i.ZERO and data is Dictionary:
-				var info := YardPlay.clean_gate(data.get("g"))
-				if not info.is_empty():
-					Save.journal.boundary(Save, "yard_gate", {}, Vector2i(info.s, info.l), maxi(1, Net.room_list().size()), "guest")
 		"entry_skip":
 			if Net.is_host() and match_ and match_.presentation and data is Dictionary:
 				match_.presentation.vote(_from, int(Net.num(data.get("id"), -1.0)))
@@ -5150,6 +5145,11 @@ func _on_net(type: String, data, _from: int) -> void:
 					match_.set_bracket(data.tr, Series.human_key(Net.my_id()), clampf(Net.num(data.get("big")), 0.0, 20.0))   # (the tree after the bout, shown large while the banner stands)
 				match_.banner.emit(str(data.get("t", "")).left(60), str(data.get("sub", "")).left(140))
 		"prepare_spawn", "cancel_spawn", "isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "wave_flag", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go", "mapb", "mapb_all":
+			# Observe the first gate without consuming the guest update.
+			if type == "yard_next" and Save.journal and Save.coop() and not Net.is_host() and in_yard() and Save.journal.at == Vector2i.ZERO and data is Dictionary:
+				var info := YardPlay.clean_gate(data.get("g"))
+				if not info.is_empty():
+					Save.journal.boundary(Save, "yard_gate", {}, Vector2i(info.s, info.l), maxi(1, Net.room_list().size()), "guest")
 			if match_:
 				match_.guest_message(type, data)
 		"music":
