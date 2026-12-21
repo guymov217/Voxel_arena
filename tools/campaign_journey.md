@@ -28,6 +28,8 @@ The manifest fingerprints project scripts, data, probe and settings. Retain exac
 
 ## Continuous Legionary runs
 
+See [the four completed journeys](campaign_field_notes.md) for measured costs, retry time, encounter 43 and exact pilot settings.
+
 To keep playing after a loss before the first checkpoint, use the probe directly. Run from the project root in a clean shell with no campaign trials selected. The example plays one four-seat team in two processes. For other sizes set `seats` to 1, 2 or 3 and use a new directory. These runs use the same combat and settlement code as the game.
 
 ```sh

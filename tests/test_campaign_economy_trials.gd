@@ -48,15 +48,18 @@ func test_stock_repairs_cost_no_more_than_selling_and_rebuying() -> void:
 	t.eq(Armory.mend_cost(id, w), 120, "classic prices remain untouched")
 	Trials.set_for_test("")
 
-func test_left_arm_guard_bills_observed_in_party_journeys() -> void:
-	var id := "manicaL"
+func test_arm_guard_bills_observed_in_party_journeys() -> void:
+	_check_arm_guard("manicaL", [80, 87, 91])
+	_check_arm_guard("manica", [69])
+
+func _check_arm_guard(id: String, bills: Array) -> void:
 	var worn := [id]
 	var sale := Armory.take_off(worn, id)
 	var replacement := Armory.buy(sale.worn, id)
 	var net := int(sale.cost) + int(replacement.cost)
 	t.eq(net, 35, "replacement after resale")
 	Save.new_rules(true)
-	for lost in [80, 87, 91]:
+	for lost in bills:
 		var left := int(lost)
 		var cells := {}
 		for part in Data.armor[id].parts:
