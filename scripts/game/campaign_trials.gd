@@ -2,7 +2,7 @@ extends RefCounted
 ## Build-local research switches. Never deserialize settings from a save or a peer.
 ## Run comparisons with isolated XDG profiles. Production exports use the baseline.
 const ENV := "VA_CAMPAIGN_TRIALS"
-const FEATURES := ["tactics", "opening", "counter", "volleys", "bosses", "care", "repairs",
+const FEATURES := ["tactics", "opening", "counter", "regroup", "volleys", "bosses", "care", "repairs",
 	"loan", "crowd", "flank", "reserve", "purse", "favourite", "relief"]
 static var _active: Dictionary = parse(OS.get_environment(ENV)) if OS.is_debug_build() else {}
 

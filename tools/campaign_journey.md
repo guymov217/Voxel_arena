@@ -53,6 +53,7 @@ A debug build reads `VA_CAMPAIGN_TRIALS` once at startup. The runner sets it wit
 | tactics | Does a smooth 0.80–0.45 s spacing change across stages 9–32 help? |
 | opening | Does another 150 ms of preparation on the first direct heavy swing in bout 43 provide an exit? |
 | counter | Can a partner give a target 650 ms to counter after the initial miss in 43? |
+| regroup | Does a single 500 ms return to guard after each Murmillo’s first completed weapon attack per target in bout 43 prevent immediate follow-ups? |
 | volleys | Does spacing two archers' releases against the same target by 250 ms help? |
 | flank | Can the last party addition start 25 degrees to one side in a trio? |
 | reserve | Can four players read a reinforcement warned at 2 s and requested at 3 s? |
@@ -65,9 +66,13 @@ A debug build reads `VA_CAMPAIGN_TRIALS` once at startup. The runner sets it wit
 | favourite | Compare 15% with the normal 20% team bonus. |
 | relief | Add 5% to ordinary winnings only in named chapters, e.g. `--chapters 2,3`. |
 
+## Matched spending
+
+Run `python3 tools/campaign_journey.py --read /tmp/trial --compare /tmp/baseline` on two natural journey folders with identical plans. Check the reported number of missing or unmatched starts. Each paired.csv row covers one team at the same attempt, stage, visit, bout, card and arena. The first different outcome is included, then the comparison stops for that team. A change of card or arena ends matching before the changed fight. This prevents a team playing more fights from appearing to spend more on the same route. Totals cover the entire team. The short columns count seats that could not afford at least one requested purchase, including optional items. A blocked route has a separate measure in chapters.csv. For full outcomes and spending after paths diverge, use each folder’s own reports.
+
 ## Outputs and decisions
 
-Each case JSON includes visits, actual purchases, failed requests, player seats, fight results, restoration adjustments and a termination reason. Read runs.csv for reached stages, bouts.csv for one row per encounter, wallets.csv for one row per visit and receipts.csv for the separate offers. A loss adjustment is the net wallet difference after reset or checkpoint restoration. It must never count as a purse. The simulator reports actual cash flow. Use the [opt-in journal](campaign_journal.md) for retained spending and item-level human purchases. The journal requires participant consent.
+Each case JSON includes visits, actual purchases, failed requests, player seats, fight results, restoration adjustments and a termination reason. Read runs.csv for reached stages, bouts.csv for one row per encounter, wallets.csv for one row per visit and receipts.csv for the separate offers. A loss adjustment is the net wallet difference after reset or checkpoint restoration. It must never count as a purse. The spending.csv report groups paid and declined requests by participant, chapter and category. It distinguishes all net charges from charges still on the saved route. A full reset removes that start’s purchases from the saved route. A checkpoint preserves purchases through the most recent walk-in at that stage, including that visit’s shopping. The report verifies each restored wallet against the balance after shopping. Retained spending describes the observed end of a run, including runs stopped at the attempt limit. It does not measure the current resale value of items. Refusals count actual unaffordable requests only. Skipped upgrades and deliberate saving do not count. Use the [opt-in journal](campaign_journal.md) for human purchases. The journal requires participant consent.
 
 The chapters.csv file separates party size, requested opening, route and policy. Costs marked blocked or unavailable remain outside the known denominator. The burden distribution uses actual spending divided by positive credits on wins per participant. Participants without a win credit have no burden ratio. Repeat spending is retained in those cash flows. The control_seconds proxy is the longest time in the down state while able to stand and outside terminal bleeding. Review replays before classifying incidents.
 
@@ -77,3 +82,9 @@ See [campaign_balance.md](campaign_balance.md) for independent human samples, ca
 python3 -B -m unittest discover -s tools -p 'test_campaign*.py'
 godot --headless --fixed-fps 120 --path . -- --test test_party_lifts,test_campaign_guest_credit,test_campaign_journal,test_campaign_economy_trials,test_campaign_boss_trials,test_trial_tactics,test_trial_formation
 ```
+
+## Related probes
+
+* [Guest gate and payment over localhost](loopback_campaign.md)
+* [Five opening responses in bout 43](campaign_response.md)
+* [Legally purchased loadout in bout 43](campaign_kit.md)

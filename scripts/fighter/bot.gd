@@ -1270,6 +1270,8 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 			if key >= attack.size():
 				if coordinated and world.tactics.counter:
 					world.tactics.finish_swing(c, tactical_target)
+				if coordinated and world.tactics.regroup and tactical_target == target.get_instance_id() and is_instance_valid(c.weapons[att_side]):
+					world.tactics.return_to_guard(world.entity, target)
 				var chain := false
 				if boss_draw > 0.0:
 					boss_draw = 0.0

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from campaign_journey import cases, chapter_report, parse, report, selection
+from campaign_journey import cases, chapter_report, compare, paired_spending, parse, report, retained_visits, selection, spending_report
 
 
 def fixture():
@@ -63,6 +63,37 @@ class JourneyTests(unittest.TestCase):
             self.assertEqual(report(folder)["exits"],{"reset":1})
             self.assertIn(",130,,unavailable,,,40",(folder/"wallets.csv").read_text())
 
+    def test_checkpoint_keeps_walk_in_and_discards_only_later_shopping(self):
+        # Lose 6, shop again on 5, lose 5 itself, then buy again on 5.
+        data = dict(case={"players":2},visits=[],bouts=[])
+        for attempt,stage in enumerate((1,2,3,4,5,6,5,5),1):
+            wallets=[attempt,attempt+1]
+            data["visits"].extend({"after":cash} for cash in wallets)
+            b=dict(stage=stage,attempt=attempt,result="win")
+            if attempt in (6,7):
+                b.update(result="loss",back=5,accounts=[{"after":n} for n in
+                         ((5,6) if attempt==6 else (7,8))])
+            data["bouts"].append(b)
+        self.assertEqual(retained_visits(data),{1,2,3,4,5,7,8})
+        data["bouts"][6]["accounts"][1]["after"]=7
+        with self.assertRaisesRegex(ValueError, "restored wallets"):
+            retained_visits(data)
+
+    def test_reset_and_rejected_requests(self):
+        spec,v,b,e=fixture()
+        self.assertEqual(retained_visits(parse(output(v,b,e),spec)),set())
+        key=dict(id=spec["id"],stage=1,player=1,category="weapon")
+        rows=[dict(key,paid=True,price=130,retained=False),
+              dict(key,paid=True,price=90,retained=True),
+              dict(key,paid=False,price=70,before=20),
+              dict(key,category="repair_quote",quote=70)]
+        self.assertEqual(spending_report(rows),[dict(id=spec["id"],player=1,chapter=1,
+            category="weapon",accepted=2,spent=220,retained=90,rolled_back=130,
+            unaffordable=1,largest_gap=50)])
+        v["receipts"][0].update(paid=False,after=150)
+        with self.assertRaisesRegex(ValueError,"affordability"):
+            parse(output(v,b,e),spec)
+
     def test_unresolved_is_neither_win_nor_loss(self):
         spec,v,b,e=fixture()
         b["result"]="timeout"
@@ -81,6 +112,31 @@ class JourneyTests(unittest.TestCase):
         self.assertEqual((r["participants"],r["teams"],r["repeat_visits"]),(4,1,1))
         self.assertEqual((r["known_costs"],r["blocked"],r["missing"],r["shortfalls"]),(2,1,1,1))
         self.assertEqual((r["without_win_credit"],r["burden_p50"]),(3,0.25))
+
+    def test_paired_comparison_stops_after_first_different_outcome(self):
+        spec,v,b,e=fixture()
+        original=parse(output(v,b,e),spec)
+        trial=json.loads(json.dumps(original))
+        trial["visits"][0].update(before=60,after=60,receipts=[dict(paid=False)]*2)
+        trial["bouts"][0]["result"]="win"
+        for run in (original,trial):
+            run["bouts"].append(dict(b,attempt=2,stage=2))
+            run["visits"].append(dict(v,attempt=2,stage=2))
+        rows=paired_spending(original,trial)
+        self.assertEqual(len(rows),1)
+        self.assertEqual((rows[0]["baseline_spent"],rows[0]["trial_spent"],rows[0]["trial_short"]),(130,0,1))
+        trial["bouts"][0]["arena"]="forest"
+        self.assertEqual(paired_spending(original,trial),[])
+
+    def test_compare_requires_same_plan_and_counts_missing(self):
+        spec,v,b,e=fixture()
+        with tempfile.TemporaryDirectory() as x, tempfile.TemporaryDirectory() as y:
+            for root in map(Path,(x,y)):
+                (root/"manifest.json").write_text(json.dumps(dict(cases=[spec])))
+            self.assertEqual(compare(Path(x),Path(y))["unpaired"],1)
+            (Path(y)/"manifest.json").write_text(json.dumps(dict(cases=[dict(spec,seed=2)])))
+            with self.assertRaisesRegex(ValueError,"mismatched"):
+                compare(Path(x),Path(y))
 
     def test_wrong_seat(self):
         spec,v,b,e=fixture()

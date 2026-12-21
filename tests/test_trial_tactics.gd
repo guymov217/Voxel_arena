@@ -151,3 +151,45 @@ func test_same_target_volleys_wait_for_real_release() -> void:
 	m.throwables._draw_bow(archers[1], two, inp, Match.TICK)
 	t.check(float(two.get_meta("nock", 0.0)) > 0.5, "second shot released after 250ms")
 	m.queue_free()
+
+func test_first_return_to_guard_is_per_pair_and_does_not_stack() -> void:
+	var m := _room("regroup")
+	var a := m.enemy_tactics
+	var f: Fighter = m.me.f
+	var lead: Dictionary = m.enemies()[0]
+	var partner: Dictionary = m.enemies()[1]
+	var ally := Fighter.new()
+	ally.team = f.team
+	ally.player = true
+	t.check(a.regroup and not a.opening and not a.counter, "independent of the two other trials")
+	t.check(a.can_begin(lead, f), "does not delay the first stroke")
+	a.return_to_guard(lead, f)
+	a.now = 1.499
+	t.check(not a.begin(lead, f), "same fighter cannot immediately chain including thrusts")
+	t.check(a.can_begin(partner, f) and a.can_begin(lead, ally), "one pair only")
+	a.return_to_guard(lead, f)
+	a.now = 1.50
+	t.check(a.can_begin(lead, f), "half a second, no renewal")
+	a.return_to_guard(lead, ally)
+	t.check(not a.can_begin(lead, ally), "independent first guard for another target")
+	m.pace.entered = 1
+	a.return_to_guard(partner, f)
+	t.check(a.can_begin(partner, f), "no new windows after reinforcements")
+	ally.free()
+	m.free()
+
+func test_regroup_requires_authoritative_bout_43() -> void:
+	var m := Match.new()
+	m.evolution = true
+	m.stage = 43
+	m.evolution_bout = 41
+	Trials.set_for_test("regroup")
+	t.check(not Tactics.new(m).regroup, "different card in position 43")
+	m.evolution_bout = 43
+	m.role = "guest"
+	t.check(not Tactics.new(m).regroup, "no guest decisions")
+	m.role = "host"
+	t.check(Tactics.new(m).regroup, "host active")
+	Trials.set_for_test("")
+	t.check(not Tactics.new(m).regroup, "production default off")
+	m.free()

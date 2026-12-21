@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTES = ("ladder", "other", "crowd")
-TRIALS = {"tactics","opening","counter","volleys","bosses","care","repairs","loan",
+TRIALS = {"tactics","opening","counter","regroup","volleys","bosses","care","repairs","loan",
           "crowd","flank","reserve","purse","favourite","relief"}
 BOUT_FIELDS = "id players attempt stage visit bout card arena result seconds seed fixed pay back control_seconds survival double_paid".split()
 
@@ -73,6 +73,8 @@ def parse(text, spec):
                 if receipt["category"]=="repair_quote":
                     continue
                 check(cash==receipt["before"],"receipt discontinuity")
+                check(type(receipt["paid"]) is bool and receipt["paid"] == (receipt["price"] <= cash),
+                      "invalid affordability")
                 if receipt["paid"]:
                     cash-=receipt["price"]
                 check(cash>=0 and cash==receipt["after"],"charge mismatch")
@@ -143,6 +145,56 @@ def chapter_report(rows):
     return result
 
 
+def retained_visits(data):
+    """Attempts whose shopping is still on this Legionary run's saved route.
+
+    Walk-in saves happen after the clinic and shopping on 5, 9, ... . A retry
+    keeps those purchases, even when the checkpoint fight itself was lost.
+    """
+    saved = set()
+    checkpoint = None
+    size = data["case"]["players"]
+    for b in data["bouts"]:
+        n, stage = b["attempt"], b["stage"]
+        saved.add(n)
+        if stage > 1 and stage % 4 == 1:
+            visits = data["visits"][(n-1)*size:n*size]
+            checkpoint = (stage, saved.copy(), [v["after"] for v in visits])
+        if b["result"] != "loss":
+            continue
+        if b["back"] == 0:
+            check(checkpoint is None, "unexpected full reset after checkpoint")
+            saved.clear()
+        else:
+            check(checkpoint and checkpoint[0] == b["back"], "wrong restore point")
+            check([a["after"] for a in b["accounts"]] == checkpoint[2],
+                  "restored wallets differ from checkpoint")
+            saved = checkpoint[1].copy()
+    return saved
+
+
+def spending_report(purchases):
+    """Track requested and actually paid items per participant and chapter."""
+    groups = defaultdict(Counter)
+    for item in purchases:
+        if item["category"] == "repair_quote":
+            continue
+        key = item["id"], item["player"], (item["stage"]-1)//8+1, item["category"]
+        totals = groups[key]
+        if item["paid"]:
+            totals["accepted"] += 1
+            totals["spent"] += item["price"]
+            if item["retained"]:
+                totals["retained"] += item["price"]
+        else:
+            totals["unaffordable"] += 1
+            totals["largest_gap"] = max(totals["largest_gap"], item["price"] - item["before"])
+    return [dict(id=key[0],player=key[1],chapter=key[2],category=key[3],
+                 accepted=t["accepted"],spent=t["spent"],retained=t["retained"],
+                 rolled_back=t["spent"]-t["retained"],unaffordable=t["unaffordable"],
+                 largest_gap=t["largest_gap"]) for key,t in sorted(groups.items())]
+
+
 def report(folder):
     manifest=json.loads((folder/"manifest.json").read_text())
     runs=[]; bouts=[]; finances=[]; purchases=[]
@@ -157,23 +209,26 @@ def report(folder):
         bouts.extend(data["bouts"])
         if "fixed" in spec:
             continue
+        retained = retained_visits(data)
         for v in data["visits"]:
             b=data["bouts"][v["attempt"]-1]
             key={k:v[k] for k in ("id","attempt","stage","visit","player")}
             for receipt in v["receipts"]:
-                purchases.append({**key,**receipt})
+                purchases.append({**key,**receipt,"retained":v["attempt"] in retained if receipt.get("paid") else None})
             cost=v.get("minimum",{}).get("cost")
             delta=None if b["result"]=="timeout" else b["accounts"][v["player"]-1]["delta"]
             finances.append(dict(**key,players=spec["players"],opening=spec["opening"],actual_opening=data["visits"][0]["before"],policy=spec["policy"],
                 route=spec["route"],card=b["card"],result=b["result"],before=v["before"],after=v["after"],
-                spent=v["before"]-v["after"],minimum=cost,quote=v.get("minimum",{}).get("reason","unavailable"),
+                spent=v["before"]-v["after"],retained_spent=v["before"]-v["after"] if v["attempt"] in retained else 0,minimum=cost,quote=v.get("minimum",{}).get("reason","unavailable"),
                 shortfall=None if cost is None else max(0,cost-v["before"]),
                 win_credit=delta if b["result"]=="win" else None,
                 loss_adjustment=delta if b["result"]=="loss" else None))
     csv_file(folder/"bouts.csv",bouts,BOUT_FIELDS)
     csv_file(folder/"runs.csv",runs,"id players seed opening route policy host end reached fights wins".split())
-    csv_file(folder/"wallets.csv",finances,"id attempt stage visit player players opening actual_opening policy route card result before after spent minimum quote shortfall win_credit loss_adjustment".split())
-    csv_file(folder/"receipts.csv",purchases,"id attempt stage visit player category item price paid before after quote replace".split())
+    csv_file(folder/"wallets.csv",finances,"id attempt stage visit player players opening actual_opening policy route card result before after spent minimum quote shortfall win_credit loss_adjustment retained_spent".split())
+    csv_file(folder/"receipts.csv",purchases,"id attempt stage visit player category item price paid before after quote replace retained".split())
+    csv_file(folder/"spending.csv",spending_report(purchases),
+             "id player chapter category accepted spent retained rolled_back unaffordable largest_gap".split())
     csv_file(folder/"chapters.csv",chapter_report(finances),
              ("players opening policy route chapter teams participants first_visits repeat_visits "
               "known_costs blocked missing shortfalls teams_short actual_spending win_credit "
@@ -182,6 +237,56 @@ def report(folder):
                  exits=Counter(r["end"] for r in runs),outcomes=Counter(b["result"] for b in bouts))
     (folder/"summary.json").write_text(json.dumps(summary,indent=2)+"\n")
     return summary
+
+
+def paired_spending(before, after):
+    """Compare the same team at the same gate, stopping when paths diverge."""
+    spec = before["case"]
+    check(after["case"] == spec and "fixed" not in spec, "expected matching natural journeys")
+    size = spec["players"]
+    rows = []
+    for a,b in zip(before["bouts"], after["bouts"]):
+        keys = ("attempt","stage","visit","bout","card","arena")
+        if any(a[k] != b[k] for k in keys):
+            break
+        row = dict(id=spec["id"],players=size,policy=spec["policy"],route=spec["route"],
+                   **{k:a[k] for k in keys})
+        for run,fight,label in ((before,a,"baseline"),(after,b,"trial")):
+            end = fight["attempt"]*size
+            seats = run["visits"][end-size:end]
+            row[label+"_before"] = sum(v["before"] for v in seats)
+            row[label+"_spent"] = sum(v["before"]-v["after"] for v in seats)
+            row[label+"_short"] = sum(
+                any(r.get("paid") is False for r in v["receipts"]) for v in seats)
+            row[label+"_result"] = fight["result"]
+        rows.append(row)
+        if a["result"] != b["result"]:
+            break
+    return rows
+
+
+def compare(baseline, trial):
+    # Require identical inputs even for missing starts. A reset experiment
+    # can legitimately produce different observed opening balances.
+    def index(folder):
+        specs = json.loads((folder/"manifest.json").read_text())["cases"]
+        ids = {s["id"]:s for s in specs}
+        check(len(ids)==len(specs) and all("fixed" not in s for s in specs), "invalid comparison plan")
+        return ids
+    plan = index(baseline)
+    check(plan == index(trial), "mismatched comparison plans")
+    comparisons = []
+    for key,spec in plan.items():
+        pair = [root/(key+".json") for root in (baseline,trial)]
+        if all(p.exists() for p in pair):
+            a,b = (json.loads(p.read_text()) for p in pair)
+            check(a["case"] == spec, "incompatible baseline")
+            comparisons.extend(paired_spending(a,b))
+    csv_file(trial/"paired.csv",comparisons,
+             ("id players policy route attempt stage visit bout card arena baseline_before baseline_spent "
+              "baseline_short baseline_result trial_before trial_spent trial_short trial_result").split())
+    paired = len({row["id"] for row in comparisons})
+    return dict(planned=len(plan),paired=paired,unpaired=len(plan)-paired,matched_gates=len(comparisons))
 
 
 def build_id(path):
@@ -230,6 +335,7 @@ def main():
     action=p.add_mutually_exclusive_group(required=True)
     for name in ("run","plan","read"):
         action.add_argument("--"+name,type=Path)
+    p.add_argument("--compare",type=Path,help="with --read, compare matched spending against a baseline folder")
     p.add_argument("--project",type=Path,default=ROOT)
     p.add_argument("--godot",default="godot")
     for option in ("players","openings","policies","routes"):
@@ -242,8 +348,13 @@ def main():
     for key,default in (("seed",5),("seeds",1),("seconds",150),("budget",320),("jobs",1),("timeout",43200)):
         p.add_argument("--"+key,type=int,default=default)
     a=p.parse_args()
+    if a.compare and not a.read:
+        p.error("--compare requires --read")
     if a.read:
-        print(json.dumps(report(a.read)))
+        results=report(a.read)
+        if a.compare:
+            results["comparison"]=compare(a.compare,a.read)
+        print(json.dumps(results))
         return
     index,count=map(int,a.shard.split("/"))
     check(1<=index<=count and min(a.seed,a.seeds,a.seconds,a.budget,a.jobs,a.timeout)>0,"invalid limits")

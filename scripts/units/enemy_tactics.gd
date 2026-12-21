@@ -27,6 +27,8 @@ var place := 1
 var gradual := false
 var opening := false
 var counter := false
+var regroup := false
+var first_returns := {}
 var volleys := false
 var announced := {}
 var first_swings := {}
@@ -41,6 +43,7 @@ func _init(match_: Node) -> void:
 	if arena.evolution_bout == 43:
 		opening = Trials.enabled("opening")
 		counter = Trials.enabled("counter")
+		regroup = Trials.enabled("regroup")
 		if counter:
 			arena.combat.hit.connect(_watch_contact)
 
@@ -90,6 +93,19 @@ func finish_swing(actor: Fighter, target_id: int) -> void:
 	swing.end = now
 	if not swing.landed:
 		swing.until = now + COUNTER_TIME
+
+# A separate bout-43 trial. Once per pair, the first completed weapon stroke
+# (including thrusts) has to return to guard before that same actor may chain.
+# Alternate targets, partners and attacks already under way keep their timing.
+func return_to_guard(e: Dictionary, f: Fighter) -> void:
+	if not regroup or not f.player or arena.pace.entered > 0 or e.spec.get("tactical_kind") != "murmillo":
+		return
+	var id := f.get_instance_id()
+	if not first_returns.has(id):
+		first_returns[id] = {}
+	var pairs: Dictionary = first_returns[id]
+	if not pairs.has(e.id):
+		pairs[e.id] = now + 0.50
 
 func arrow_ready(target: Fighter) -> bool:
 	return not volleys or now - float(last_arrow.get(target.get_instance_id(), -INF)) + 0.00001 >= VOLLEY_GAP
@@ -295,6 +311,10 @@ func can_begin(e: Dictionary, f: Fighter) -> bool:
 			observe_denial.call("rise", e, f, {})
 		return false
 	var start: Dictionary = starts.get(f.get_instance_id(), {})
+	if regroup and now + 0.00001 < float(first_returns.get(f.get_instance_id(), {}).get(e.id, -INF)):
+		if observe_denial.is_valid():
+			observe_denial.call("regroup", e, f, {})
+		return false
 	if counter:
 		var swing: Dictionary = first_swings.get(f.get_instance_id(), {})
 		if now + 0.00001 < float(swing.get("until", -INF)) and e.f.get_instance_id() != swing.actor:

@@ -33,6 +33,10 @@ func _ready() -> void:
 					print("CAMPAIGN_AGENT ", JSON.stringify(result))
 	get_tree().quit()
 
+## Optional paid loadout probe. The ordinary campaign agent keeps its fixed kit.
+func _prepare_kit(_opts: Dictionary, _match: Match) -> void:
+	pass
+
 func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dictionary:
 	# Keep the old scenario alive until the viewport has detached.
 	var _old := get_tree().root.world_3d
@@ -48,6 +52,7 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 		"loadout": {"main": "gladius", "off": "roundShield", "armor": ["helmet", "manica", "greaves"]}}
 	if OS.has_environment("COURT"):
 		opts.arena = OS.get_environment("COURT")
+	_prepare_kit(opts, m)
 	m.setup(opts)
 	var hero: Fighter = m.me.f
 	m.me.bot = Bot.new(hero, STYLES[pilot][0], STYLES[pilot][1], 99)
