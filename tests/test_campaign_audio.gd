@@ -127,6 +127,7 @@ func test_entry_skip_warning_pose_and_rescue() -> void:
 	t.eq(show.heard, 1, "a retransmission does not repeat it")
 	Pose.signal_pose(f, 0.55, 0.04)
 	t.check(at.is_equal_approx(f.torso.global_transform) and is_equal_approx(f.boss_warn_t, 0.72), "poses move drawings only")
+	t.eq(Cues.caption("shove"), Loc.t("Shove"), "the giant warns about a shove even when he holds no shield")
 	t.eq(Cues.caption("pounce"), Loc.t("Charge"), "the caption describes the same event")
 	t.check(not show.contact(1, "R", 0.0, 1.0, 0.0), "no step while spawning")
 	show.contact(1, "R", 0.1, 1.0, 0.02)

@@ -168,3 +168,25 @@ func test_followup_damage_is_reduced_only_for_a_recovering_player() -> void:
 	f.limp = false
 	f.sturdy_arms = false
 	t.check(is_equal_approx(_torso_damage(f, true), normal), "Extreme keeps full damage")
+
+func test_slow_rise_does_not_soften_an_incoming_hit() -> void:
+	var f := _player()
+	f.fall(0.0, true)
+	f.control(STEP, {})
+	f.time += Fighter.GIANT_RISE_GRACE + STEP
+	t.check(not f._recovering_from_fall(), "a stalled rise still expires")
+	f.rise_t = 1.0
+	f.control(STEP, {})
+	t.check(f.just_stood_from_fall() and not f._recovering_from_fall(), "waiting to aim is separate from damage protection")
+	t.check(f.knock_down(1.1, true, true), "an incoming hit can still knock the player down")
+
+func test_a_voluntary_kneel_does_not_refresh_giant_recovery() -> void:
+	var f := _player()
+	_just_stood(f)
+	f.time += Fighter.GIANT_STAND_GRACE + STEP
+	f.control(STEP, {"kneel": true})
+	t.check(f.kneeling, "the player knelt voluntarily")
+	f.rise_t = 1.0
+	f.control(STEP, {})
+	t.eq(f.state, "stand", "the player stood from the voluntary kneel")
+	t.check(not f.just_stood_from_fall() and f.knock_down(1.1, true, true), "kneeling cannot be used to buy recovery")

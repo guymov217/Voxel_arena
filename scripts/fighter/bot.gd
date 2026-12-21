@@ -2024,7 +2024,7 @@ func _close_counter(dt: float, target: Node3D, dist: float, inp: Dictionary) -> 
 	if boss_shove_t <= 0.0:
 		# Never cancel a released blow, a held weapon or a missed blow's
 		# opening. Prefer the counter while a high swing is still drawing.
-		if target.state != "stand" or dist >= (0.45 if bare else CLINCH_IN) * c.S or c.time < boss_shove_after or c.shove_cool > c.time or not c.can_spare_shove_breath() or target._recovering_from_fall():
+		if target.state != "stand" or dist >= (0.45 if bare else CLINCH_IN) * c.S or c.time < boss_shove_after or c.shove_cool > c.time or not c.can_spare_shove_breath() or target.just_stood_from_fall():
 			return false
 		# A colossus cannot plant the announced stamp if the opponent
 		# has run between his feet. Convert the unlifted foot to a brace.

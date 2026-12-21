@@ -146,7 +146,7 @@ static func caption(kind: String) -> String:
 		"gaze": return Loc.t("Gaze")
 		"dive": return Loc.t("Dive")
 		"grab": return Loc.t("Grab")
-		"shove": return Loc.t("Shield")
+		"shove": return Loc.t("Shove")
 		"gust": return Loc.t("Wind")
 		"breath": return Loc.t("BREATH")
 		"sting", "volley", "venom": return Loc.t("Venom")

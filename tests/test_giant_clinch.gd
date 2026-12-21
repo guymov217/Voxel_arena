@@ -149,3 +149,61 @@ func test_talos_does_not_grab_the_same_player_during_recovery() -> void:
 	bot._wrestle(DT, me, {}, {})
 	t.check(bot.grab_reach > 0.0 and bot.boss_reaching, "a normal grab still starts with its warning")
 	m.queue_free()
+
+func test_new_counter_waits_until_half_a_second_after_a_slow_rise() -> void:
+	var m := _setup("cyclops", 0.4)
+	var bot: Bot = m.enemies()[0].bot
+	var me: Fighter = m.me.f
+	me.fall(0.0, true)
+	me.control(DT, {})
+	me.time += Fighter.GIANT_RISE_GRACE + 0.25
+	me.rise_t = 1.0
+	me.control(DT, {})
+	t.eq(me.state, "stand", "the player stood after a long recovery")
+	t.check(not bot._close_counter(DT, me, 0.4, {}), "no new shove on the first standing frame")
+	me.time = me.stood_at + Fighter.GIANT_STAND_GRACE - DT
+	t.check(not bot._close_counter(DT, me, 0.4, {}), "the full half-second is available")
+	me.time = me.stood_at + Fighter.GIANT_STAND_GRACE
+	t.check(bot._close_counter(DT, me, 0.4, {}), "the same giant can now brace")
+	m.queue_free()
+
+func test_a_forearm_brushing_a_leg_is_not_a_body_check() -> void:
+	var m := _setup("cyclops", 2.0)
+	var g: Fighter = m.enemies()[0].f
+	var me: Fighter = m.me.f
+	# Isolate fitted contact pairs, with no physics step or stored hand hit.
+	for leg in [g.by_name.shinL, g.by_name.thighR]:
+		me.arm.R.fore.global_position = leg.global_position
+		me.v_smooth = Vector3.ZERO
+		t.check(m.social._brace_contact(g, me), "holding ground still lets the giant drive through the guard")
+		me.v_smooth = Vector3.BACK
+		t.check(m.social._brace_contact(g, me), "running into the giant still meets the brace")
+		me.v_smooth = Vector3.FORWARD
+		t.check(not m.social._brace_contact(g, me), "a leg brushing only the retreating arm cannot floor a player")
+	me.arm.R.fore.global_position = g.torso.global_position
+	t.check(m.social._brace_contact(g, me), "the giant's body still checks an outstretched arm")
+	me.arm.R.fore.global_position = g.by_name.shinL.global_position
+	me.torso.global_position = g.by_name.shinL.global_position
+	t.check(m.social._brace_contact(g, me), "the same leg still checks the player's body")
+	m.queue_free()
+
+func test_a_real_backstep_beats_the_cyclops_brace() -> void:
+	var m := _setup("cyclops", 0.72)
+	var e: Dictionary = m.enemies()[0]
+	var g: Fighter = e.f
+	var clock := {"tick": 0, "cue": -1}
+	m.me.drive = func(_e):
+		clock.tick += 1
+		var retreat: bool = clock.cue >= 0 and clock.tick - clock.cue >= 24
+		return {"look": {"yaw": 0.0, "pitch": 0.0}, "mx": 0.0, "mz": -1.0 if retreat else 1.0, "sprint": true}
+	var released := false
+	for i in 240:
+		await get_tree().physics_frame
+		if g.boss_warn_kind == "shove" and clock.cue < 0:
+			clock.cue = clock.tick
+		if e.get("input", {}).get("clinch", false) and g.shove_t > 0.0:
+			released = true
+			break
+	t.check(released and clock.cue >= 0 and clock.tick - clock.cue >= 24, "the giant finished the announced shove")
+	t.check(m.me.f.state == "stand" and g.boss_open_t > 0.0, "a sprint reversed after 200 ms escaped and left an opening")
+	m.queue_free()

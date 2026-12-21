@@ -204,3 +204,106 @@ func test_the_guests_are_told_only_of_sounds_there_are() -> void:
 	t.check(not ClashSound.is_kind("clash_nothing") and not ClashSound.is_kind("clang") and not ClashSound.is_kind("sword_helm") and not ClashSound.is_kind(""), "what is not is not")
 	for key in ClashSound.KEYS:
 		t.check(ClashSound.is_kind(ClashSound.kind_of(key)), "%s survives its kind" % key)
+
+# Capture the host's FX packets without opening a network socket.
+class FxWire extends MultiplayerAPIExtension:
+	var peer := OfflineMultiplayerPeer.new()
+	var packets := []
+	func _get_multiplayer_peer() -> MultiplayerPeer:
+		return peer
+	func _rpc(_peer: int, _object: Object, _method: StringName, args: Array) -> Error:
+		if args.size() == 2 and args[0] == "fx":
+			packets.append(args[1])
+		return OK
+
+class FeedbackMatch extends Match:
+	var splashes := 0
+	var heard := []
+	var calls := []
+	var wear := {}
+	func hit_fx(_p: Vector3, _dir: Vector3, _J: float, _type: String, _severed := false, _artery := false, _victim = null, _opened := -1) -> void:
+		splashes += 1
+	func sfx(kind: String, _at: Vector3, _gain := 1.0) -> void:
+		heard.append(kind)
+	func say(f, _kind: String, _gain := 1.0, event := "") -> void:
+		calls.append([f, event])
+	func _send_weapon_vox(w: Weapon, idx: Array) -> void:
+		wear[w] = idx.size()
+
+func _feedback_blow(m: FeedbackMatch, contact: Dictionary, wire: FxWire) -> Dictionary:
+	var transport := Net.transport
+	get_tree().set_multiplayer(wire, Net.get_path())
+	Net.transport = "test"
+	var h := m.combat._blow(contact)
+	if not h.is_empty():
+		m.combat.hit.emit(h)
+	Net.transport = transport
+	get_tree().set_multiplayer(null, Net.get_path())
+	return h
+
+func _guest_replay(m: FeedbackMatch, wire: FxWire) -> void:
+	m.role = "guest"
+	m.my_hit = {}
+	m.splashes = 0
+	m.heard.clear()
+	for packet in wire.packets:
+		m.guest_message("fx", packet)
+	wire.packets.clear()
+	m.role = "host"
+
+func test_shield_stops_body_feedback_for_host_and_guest() -> void:
+	var m := FeedbackMatch.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none"}, "headless": true, "role": "host", "seed": 3, "decrees": [], "hazards": []})
+	var e = m.spawn_fighter({"kind": "npc", "team": Match.ENEMY_TEAM, "name": "Guard", "pos": Vector3(0, 0, 1), "loadout": {"main": "", "off": "roundShield"}})
+	var f: Fighter = e.f
+	f.story_block_active = true
+	f.configure_evolution_skills({"shield_breath": 1})
+	f.evo_skills.shield_hand = "L"
+	f.stamina = 50.0
+	var shield: Weapon = f.weapons.L
+	var start := shield.alive_count()
+	var sword: Weapon = m.me.f.weapons.R
+	var blade_start := sword.alive_count()
+	var p := shield.global_transform * shield.local_box().get_center()
+	sword.linear_velocity = Vector3.RIGHT * 14.0
+	m.combat.chip_mult = 5.0
+	var contact := {"vic": f.arm.L.fore, "att": sword, "J": 40.0, "type": "edge", "mat": "steel", "box": _box(sword, ["steel"], ["edge"]), "p": p}
+	var wire := FxWire.new()
+	# Mark the attacker remote so the host also sends his guest camera cue.
+	m.me.kind = "remote"
+	var h := _feedback_blow(m, contact, wire)
+	t.check(h.get("res", {}).get("blocked", false) and h.res.dmg == 0 and h.res.removed.is_empty(), "shield stopped a real Combat blow")
+	t.check(f.story_blocks == 1 and f.stamina > 50.0, "blocking still counts for guard lessons and shield breath")
+	t.check(shield.alive_count() < start and m.wear.get(shield, 0) == start - shield.alive_count(), "shield still chips and sends the lost voxels")
+	t.check(sword.alive_count() < blade_start and m.wear.get(sword, 0) == blade_start - sword.alive_count(), "the attacking blade still sends its own lost voxels")
+	t.check(m.my_hit.get("f") == f and m.spectacle.get_favor(m.me.f) > 0 and h.get("J", 0.0) > 18.0, "camera, crowd and original impact survive")
+	t.check(m.splashes == 0 and m.heard.is_empty(), "no blood or flesh sounds behind the shield")
+	t.eq(m.calls, [[m.me.f, "effort"]], "the attacker made an effort, the defender was not hurt")
+	_guest_replay(m, wire)
+	t.check(m.my_hit.get("f") == f, "the remote attacker's camera still tracks the block")
+	t.eq(m.splashes, 0, "the guest sees no blood behind the shield")
+	t.eq(m.heard, [ClashSound.kind_of(m.last_clash) if m.last_clash != "" else "clang"], "the guest hears just the shield clash")
+
+	# The next, unguarded contact still draws blood, with its sound and voice.
+	f.release("L")
+	m.time += 3.0
+	m.combat.time += 3.0
+	m.splashes = 0
+	m.heard.clear()
+	m.calls.clear()
+	sword.linear_velocity = Vector3.RIGHT * 14.0
+	contact.vic = f.torso
+	contact.p = f.torso.global_position
+	contact.box = _box(sword, ["steel"], ["edge"])
+	var direct := _feedback_blow(m, contact, wire)
+	t.check(direct.get("res", {}).get("dmg", 0.0) > 0 and m.splashes == 1 and not m.heard.is_empty(), "unguarded hit draws blood and plays a body sound")
+	t.check(m.calls.any(func(call): return call[0] == f), "unguarded hit still hurts the defender")
+	var body_sound := m.heard.duplicate()
+	_guest_replay(m, wire)
+	t.check(m.splashes == 1 and m.heard == body_sound, "guest receives the same unguarded hit")
+	m.queue_free()
+
+func test_blocked_stone_keeps_its_own_sounds() -> void:
+	var sounds := Match.hit_sounds({"J": 14.0, "res": {"blocked": true, "stone": true, "stone_broke": true}})
+	t.eq(sounds.map(func(s): return s[0]), ["clang", "crunch"], "the blocked flag on stone does not mute stone")

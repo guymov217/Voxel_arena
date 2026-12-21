@@ -732,11 +732,20 @@ func _brace_contact(c: Fighter, t: Fighter) -> bool:
 		for part in [t.torso, t.head]:
 			if box_distance(part, hand) <= FIST_REACH * c.S:
 				return true
+	# Use actual horizontal movement. Standing under the haft or pressing
+	# into the giant must still draw the usual close counter.
+	var away := t.torso.global_position - c.torso.global_position
+	var clearing := t.v_smooth.length_squared() >= 0.4 * 0.4 and t.v_smooth.dot(away) > 0.0
 	for part: VoxelPart in [c.torso, c.by_name.thighR, c.by_name.thighL, c.by_name.shinR, c.by_name.shinL]:
 		if part.severed or part.missing or part.hanging:
 			continue
 		for other: VoxelPart in t.parts:
 			if other.severed or other.missing or other.hanging:
+				continue
+			# An outstretched forearm can brush the giant's shin or thigh
+			# after the rest of the player has cleared the drive. Keep the
+			# physical contact, but don't turn that alone into a full shove.
+			if clearing and part != c.torso and other.part_name.begins_with("forearm"):
 				continue
 			var point := box_point(part, other.global_position)
 			if box_distance(other, point) < 0.06 * c.S:

@@ -4245,10 +4245,18 @@ func lodge_fx(what: String, at: Vector3, dir: Vector3) -> void:
 ## slapping flesh, a clean cut biting in, a stab, a knock; bone giving way under it and a plate
 ## ringing on top.
 const HIT_SOUNDS := ["step_wood", "step_fur", "scrape", "flat", "chop", "slash", "stab", "thud", "crunch", "clang"]
+
+# Fighter._shield_takes already played the shield clash. Stone.hit also sets
+# blocked, but stone has its own sound and grit on the body hit path.
+static func _shield_blocked(res) -> bool:
+	return res is Dictionary and res.get("blocked", false) and not res.get("stone", false)
+
 static func hit_sounds(h: Dictionary) -> Array:
 	if h.get("blast", false):
 		return []
 	var res: Dictionary = h.get("res", {}) if h.get("res") is Dictionary else {}
+	if _shield_blocked(res):
+		return []
 	var J := float(h.get("J", 0.0))
 	var g := minf(1.0, J / 30.0)
 	if res.get("glance", 0.0):
@@ -5378,7 +5386,9 @@ func _on_hit(h: Dictionary) -> void:
 	if role != "guest":
 		spectacle.on_hit(h)
 	# Blood where it struck (a party of colours under Confetti Blood), and on the sand below.
-	var jn: float = h.get("J", 0.0)
+	# Only the body FX impulse is zero. Keep the original blow and the hit
+	# packet for the guest attacker's camera. The clash travels separately.
+	var jn: float = 0.0 if _shield_blocked(h.get("res")) else h.get("J", 0.0)
 	var snd := hit_sounds(h)
 	# Keep existing metal clashes and fracture cues. Replace the body of
 	# a blunt impact in place so it still occupies just one sound slot.
@@ -5488,7 +5498,7 @@ func _voices_on_hit(h: Dictionary) -> void:
 	# A man cries out for a blow that hurts, not for every touch: a quiet grunt for a light one,
 	# a short cry for a heavy one, and not again for a couple of seconds unless it is a limb or
 	# his life. Quiet, and seldom: the fight is heard in the blows, not in the men.
-	if c is Fighter and is_instance_valid(c) and J > 9.0:
+	if c is Fighter and is_instance_valid(c) and J > 9.0 and not _shield_blocked(h.get("res")):
 		var severed: bool = not h.res.get("severed", []).is_empty()
 		var grave: bool = severed or bool(h.get("killed", false))
 		var since: float = time - float(c.get_meta("voice_t", -9.0))

@@ -5017,14 +5017,15 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			state = "rising"
 			rise_t = 0.0
 			rise_q0 = null
-			if player and S < GIANT_OVER:
-				_giant_rise_until = time + GIANT_RISE_GRACE
+			_giant_rise_until = time + GIANT_RISE_GRACE if player and S < GIANT_OVER else -1.0
 			_legs_touch_ground(false)
 	# On his knees of his own will (he has given himself up): from his feet down into the middle of a rise, and held there while it is asked of him.
 	var kneel_ask: bool = live and bool(inp.get("kneel", false))
 	if kneeling and (state != "rising" or not kneel_ask):
 		kneeling = false   # (struck down, or no longer asked: a rise from where he is, as any man's)
 	if kneel_ask and not kneeling and state == "stand" and can_stand():
+		# Kneeling shares the rise animation, but is not a recovery from a fall.
+		_giant_rise_until = -1.0
 		kneeling = true
 		kneel_t = 0.0
 		state = "rising"
@@ -9691,6 +9692,11 @@ func note_jolt(by_giant := false) -> void:
 
 func _recent_giant_jolt() -> bool:
 	return _giant_jolt and time - jolt_t < JOLT_GRACE
+
+## A slow rise can outlast the impact protection. Wait for the player to
+## find their feet before aiming a NEW shove, without softening incoming hits.
+func just_stood_from_fall() -> bool:
+	return state == "stand" and not limp and _giant_rise_until >= 0.0 and time - stood_at < GIANT_STAND_GRACE
 
 func _recovering_from_fall() -> bool:
 	if time >= _giant_rise_until or limp:
