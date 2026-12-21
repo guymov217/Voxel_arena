@@ -122,7 +122,7 @@ func test_verified_stone_and_last_hit_within_eight_seconds() -> void:
 	var lesson := m.story_lesson.verdict(m, m.me)
 	t.eq(lesson.cause, "gaze", "statue traced to the actual gaze source")
 	t.eq(lesson.phase, 2, "phase of defeat")
-	t.check(Lesson.advice(lesson).contains("phase 2"), "actionable explanation")
+	t.eq(Lesson.advice(lesson), Loc.t("%s turned you to stone.") % by.f.display_name, "one factual line, no phase number")
 	t.eq(Lesson.clean({"phase": 99, "cause": "lie", "blocks": -3}).cause, "", "ignore unknown claims")
 
 func test_delayed_bleed_requires_a_verified_new_wound() -> void:
@@ -183,3 +183,104 @@ func test_loss_then_repeated_local_practice_leaves_the_campaign_untouched() -> v
 		t.eq(signals, [], "no campaign settlement")
 		practice.free()
 		t.eq(Save.data, saved, "leaving, losing and winning all preserve the campaign")
+
+func _party_bout() -> Match:
+	return _bout(4, 4, {"role": "host", "coop": true, "evo_skill_roster": {7: "guest"},
+		"peers": [{"id": 7, "name": "Rufus", "loadout": {"main": "gladius"}}]})
+
+func test_authoritative_ko_is_personal_and_only_after_the_hold() -> void:
+	var m := _party_bout()
+	var f: Fighter = m.me.f
+	var guest: Dictionary = m.humans()[1]
+	var result := []
+	m.campaign_decided.connect(func(r): result.append(r))
+	f.state = "down"
+	f.concussion = 1.0
+	var boss: Fighter = m.enemies()[0].f
+	boss.boss_phase = 2
+	m._check_round(0.01)
+	t.eq(m.story_lesson.verdict(m, m.me).cause, "", "a momentary concussion is not a KO")
+	var hold := ceili(Fighter.OUT_HOLD * Engine.physics_ticks_per_second)
+	for i in hold:
+		await get_tree().physics_frame
+	m._check_round(0.01)
+	boss.boss_phase = 3
+	var fact := Lesson.clean(m.story_lesson.verdict(m, m.me))
+	t.eq(fact.phase, 2, "a teammate fighting on does not move the practice target")
+	t.eq(fact.cause, "ko", "down and unable to stand for the existing hold")
+	t.eq(Lesson.advice(fact), Loc.t("A head injury knocked you out."), "alive with a head injury")
+	t.check(not m.over and f.alive and f.vitality() > 0.0, "the guest can still fight")
+	f.state = "stand"
+	f.concussion = 0.0
+	m._check_round(0.01)
+	t.eq(m.story_lesson.verdict(m, m.me).cause, "", "recovery clears the previous KO")
+	guest.f.spared = true
+	guest.f.die("bleed")
+	m.time += Lesson.HISTORY + 1.0
+	f.state = "down"
+	f.concussion = 1.0
+	f._out_since = Engine.get_physics_frames() - hold
+	m._check_round(0.01)
+	if t.check(result.size() == 1, "the host decided the bout once"):
+		t.eq(result[0].story.cause, "ko", "host was knocked out")
+		var other := Lesson.clean(result[0].story_guests["7"])
+		t.eq(other.cause, "bleed", "the guest's death outlasts the hit history")
+		t.eq(Lesson.advice(other), Loc.t("You bled out."), "no speculative source")
+	t.eq(Lesson.advice(Lesson.clean({"cause": "ko"})), Loc.t("A head injury ended your fight."), "legacy fatal head injury")
+	t.eq(Lesson.advice(Lesson.clean({"cause": "unknown", "nonfatal": true})), "", "unknown receipts keep the generic title")
+
+func test_unfit_recovery_rescue_and_departure_keep_their_own_verdicts() -> void:
+	var m := _party_bout()
+	var guest: Dictionary = m.humans()[1]
+	var f: Fighter = guest.f
+	f.state = "down"
+	m._check_round(Match.DOWN_OUT)
+	t.eq(m.story_lesson.verdict(m, guest).cause, "unfit", "prolonged incapacity is not a KO")
+	f.state = "stand"
+	m._check_round(2.1)
+	t.eq(m.story_lesson.verdict(m, guest).cause, "", "standing again")
+	f.teleport(m.me.f.torso.global_position + Vector3.RIGHT * 0.8)
+	f.die("wounds")
+	m._check_round(0.01)
+	t.eq(m.story_lesson.verdict(m, guest).cause, "wounds", "needs a lift")
+	m.me.input = {"revive": true}
+	m._lift_tick(Fighter.LIFT_T + 0.1)
+	t.check(f.alive and f.dying <= 0.0, "lift succeeded")
+	t.eq(m.story_lesson.verdict(m, guest).cause, "", "lift clears the verdict immediately")
+	f.die("heart")
+	m.evo_skill_participated["guest"] = true
+	m.drop_peer(7)
+	t.eq(m._departed_guests.guest.story.cause, "heart", "guest's own fact saved before removal")
+	t.eq(m.story_lesson.verdict(m, m.me).cause, "", "host receives no guest injury")
+
+func test_review_distinguishes_ambient_damage_and_groups_only_verified_releases() -> void:
+	var m := _bout(4, 4)
+	var f: Fighter = m.me.f
+	var review := preload("res://tools/campaign_agent.gd").DamageReview.new(f)
+	f.blood = 95
+	review.sample(m, f)
+	t.check(review.sources.has("unknown"), "a bare loss is not attributed to an enemy")
+	f.torso.spots.append({"kind": "fire", "t": 1.0})
+	f.blood = 88
+	review.sample(m, f)
+	f.torso.spots.clear()
+	var row := {"cause": ""}
+	review.report(row)
+	t.check(row.vitality_lost > 0.0 and row.damage_source.has("fire"), "fire can lower vitality without a blow")
+	t.eq(row.weapon_contacts, 0, "no fictional weapon hit")
+	var e: Dictionary = m.enemies()[0]
+	var hit := {"weapon": e.f.weapons.R, "attacker": e.f, "res": {"dmg": 4.5}, "part": f.torso}
+	e.bot.state = "attack"
+	e.bot.key = 1
+	review.releases(m)
+	review.contact(hit, 1.0, true)
+	review.contact(hit, 1.4, true)
+	e.bot.key = 0
+	review.releases(m)
+	review.contact(hit, 1.41, true)
+	review.contact(hit, 1.42, true)
+	e.bot.key = 1
+	review.releases(m)
+	review.contact(hit, 1.43, true)
+	t.eq(review.weapons, 5, "retain every contact")
+	t.eq(review.incoming.map(func(group): return group.contacts.size()), [2, 1, 1, 1], "a follow-up is a new attack even when close in time")

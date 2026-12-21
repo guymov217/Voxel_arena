@@ -36,9 +36,24 @@ func record(m, target, source, part, cause: String, opened_bleed := false) -> vo
 	if is_instance_valid(part) and part is VoxelPart:
 		event.part = part.label if part.label != "" else part.part_name
 		event.function = part.function()
+	# A teammate may fight on for much longer than the rolling hit history.
+	if not target.alive and cause not in ["hit", "gaze"]:
+		event.phase = _boss_phase(m)
+		actor.story_death = event
 	rows.append(event)
 	_trim(rows, m.time)
 	events[actor.id] = rows
+
+static func _boss_phase(m) -> int:
+	for enemy in m.enemies():
+		if enemy.get("boss", false) and is_instance_valid(enemy.f):
+			return int(enemy.f.boss_phase)
+	return 0
+
+func record_exit(m, e: Dictionary, cause: String) -> void:
+	if not e.has("story_exit") or e.story_exit.cause != cause:
+		# A teammate might drive the boss into a new phase after this fall.
+		e.story_exit = {"cause": cause, "phase": _boss_phase(m)}
 
 func verdict(m, e: Dictionary) -> Dictionary:
 	var rows: Array = events.get(e.id, [])
@@ -46,20 +61,26 @@ func verdict(m, e: Dictionary) -> Dictionary:
 	var fact := {"blocks": e.f.story_blocks, "lifts": int(e.get("story_lifts", 0)),
 		"phase": 0, "source": "", "cause": "", "part": "", "delayed": false,
 		"players": m.players_count, "crowd": bool(m.stage_info.get("crowd", false))}
-	for enemy in m.enemies():
-		if enemy.get("boss", false) and is_instance_valid(enemy.f):
-			fact.phase = int(enemy.f.boss_phase)
-			break
+	var exit_fact: Dictionary = e.get("story_exit", {})
+	fact.phase = int(exit_fact.phase) if not exit_fact.is_empty() else _boss_phase(m)
 	# Stone is reversible. Only diagnose a statue while it is still one.
-	if e.f.petrified:
+	if e.f.alive and e.f.petrified:
 		var by = m.entity_by_id(int(e.f.torso.stone_src))
 		if by and is_instance_valid(by.f) and by.f.boss_key in ["medusa", "basilisk"]:
 			fact.source = by.f.display_name
 			fact.cause = "gaze"
-			fact.phase = by.f.boss_phase
-			return fact
+			if exit_fact.get("cause") != "gaze":
+				fact.phase = by.f.boss_phase
+		return fact
+	# Never re-run is_out() while producing a receipt. Only a confirmed
+	# living KO includes this optional flag. An older fatal "ko" stays fatal.
+	if e.f.alive and not exit_fact.is_empty() and exit_fact.cause != "gaze":
+		fact.cause = exit_fact.cause
+		if fact.cause == "ko":
+			fact.nonfatal = true
+		return fact
 	# die() can be called inside apply_hit, before the same step emits the hit.
-	var death := {}
+	var death: Dictionary = e.get("story_death", {})
 	var hit := {}
 	for row in rows:
 		if row.cause == "hit":
@@ -68,14 +89,15 @@ func verdict(m, e: Dictionary) -> Dictionary:
 			death = row
 	if not death.is_empty() and not e.f.alive:
 		fact.cause = death.cause
+		fact.phase = death.phase
 		if death.cause == "bleed":
 			fact.delayed = hit.get("opened_bleed", false) and float(death.time) - float(hit.time) > 0.5
 	if not hit.is_empty():
 		fact.source = hit.source
 		fact.part = hit.part
-		if hit.phase > 0:
+		if hit.phase > 0 and fact.cause == "":
 			fact.phase = hit.phase
-		if fact.cause == "" or fact.cause == "wounds":
+		if fact.cause == "":
 			fact.cause = "hit"
 	return fact
 
@@ -83,33 +105,40 @@ static func clean(v) -> Dictionary:
 	if not v is Dictionary:
 		return {}
 	var cause := str(v.get("cause", ""))
-	return {"blocks": clampi(int(Net.num(v.get("blocks"))), 0, 999), "lifts": clampi(int(Net.num(v.get("lifts"))), 0, 999),
+	var fact := {"blocks": clampi(int(Net.num(v.get("blocks"))), 0, 999), "lifts": clampi(int(Net.num(v.get("lifts"))), 0, 999),
 		"players": clampi(int(Net.num(v.get("players"))), 1, 4), "crowd": v.get("crowd") == true,
 		"phase": clampi(int(Net.num(v.get("phase"))), 0, 3), "source": Net.clean_name(v.get("source"), 36, ""),
-		"cause": cause if cause in ["gaze", "bleed", "hit", "decap", "brain", "heart", "ko", "shattered", "wounds"] else "",
+		"cause": cause if cause in ["gaze", "bleed", "hit", "decap", "brain", "heart", "ko", "shattered", "wounds", "unfit"] else "",
 		"part": Net.clean_name(v.get("part"), 24, ""), "delayed": v.get("delayed") == true}
+	if fact.cause == "ko" and v.get("nonfatal") == true:
+		fact.nonfatal = true
+	return fact
 
 static func advice(fact: Dictionary) -> String:
 	var who := String(fact.get("source", ""))
-	var phase := int(fact.get("phase", 0))
-	var when := (Loc.t(" · phase %d") % phase) if phase > 0 else ""
 	match fact.get("cause", ""):
 		"gaze":
-			return (Loc.t("%s turned you to stone%s. Step out of the line of sight as the gaze builds.") % [who, when])
+			return Loc.t("%s turned you to stone.") % who if who != "" else ""
 		"bleed":
-			return Loc.t("You bled out after the last blow. Make space to stop the bleeding.") if fact.get("delayed", false) else Loc.t("You ran out of blood. Watch for open wounds.")
+			return Loc.t("You bled out after the last blow.") if fact.get("delayed", false) else Loc.t("You bled out.")
 		"decap", "brain", "ko":
-			return Loc.t("A head injury ended your fight. Cover your head during the wind-up.")
+			if fact.get("nonfatal", false):
+				return Loc.t("A head injury knocked you out.")
+			return Loc.t("A head injury ended your fight.")
 		"heart":
-			return Loc.t("A heart wound ended your fight. Protect your chest on the approach.")
+			return Loc.t("A heart wound ended your fight.")
 		"shattered":
-			return Loc.t("Your statue shattered. Break the line of sight before the gaze takes hold.")
+			return Loc.t("Your statue shattered.")
+		"wounds":
+			return Loc.t("Your wounds ended the fight.")
+		"unfit":
+			return Loc.t("You could no longer fight.")
 		"hit":
 			var part := String(fact.get("part", ""))
 			if who != "" and part != "":
-				return Loc.t("Last recorded hit · %s · %s%s") % [who, Loc.t(part), when]
+				return Loc.t("Last recorded hit · %s · %s") % [who, Loc.t(part)]
 			if who != "":
-				return Loc.t("Last recorded hit · %s%s") % [who, when]
+				return Loc.t("Last recorded hit · %s") % who
 			if part != "":
 				return Loc.t("Last recorded hit · %s") % Loc.t(part)
 	return ""

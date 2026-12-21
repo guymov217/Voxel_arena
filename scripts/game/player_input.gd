@@ -34,7 +34,15 @@ var wheel := 0.0     # wheel steps since the last sample, when the Match wants t
 var wheel_to_grip := false
 var jab_r := false
 var jab_l := false
-var enabled := true
+var enabled := true:
+	set(value):
+		if value == enabled:
+			return
+		enabled = value
+		if value:
+			# The button that accepted Resume may itself be bound to jump or kick.
+			release_held()
+		_clear_pending()
 var sensitivity := 1.0
 var sens_x := 1.0
 var sens_y := 1.0
@@ -55,13 +63,38 @@ var pad_move := Vector2.ZERO
 var pad_r := false
 var pad_l := false
 var _pad_items_held := {}
+# These buttons have two meanings. Resolve them once, on the device which
+# pressed Back, before any action reaches the reliable network input queue.
+const MODIFIED := ["grab", "throw", "shove", "thrust", "taunt"]
+var _back_device := -1
+var _back_used := false
+var _back_at := 0
+var _pad_held := {}
+var _wait_triggers := false
+var _guard_device := -1
+var _skip_edges_frame := -1
+static var _release_epoch := 0
+var _seen_release := _release_epoch
+static var pad_prompts := false
+const PAD_LABELS := {"jump": "A", "kick": "B", "grab": "X", "throw": "Y", "shove": "LB",
+	"thrust": "RB", "sprint": "L3", "crouch": "R3", "taunt": "Back", "grip": "Back + Y",
+	"swap": "Back + X", "forward": "LS ↑", "back": "LS ↓"}
 
 func _ready() -> void:
 	setup_actions()
 	# A pad plugged in (again) is measured afresh where its sticks lie.
-	Input.joy_connection_changed.connect(func(dev: int, _on: bool):
+	Input.joy_connection_changed.connect(func(dev: int, on: bool):
 		_pad_rest.erase(dev)
-		_pad_live.erase(dev))
+		_pad_live.erase(dev)
+		if not on and (_back_device == dev or _pad_held.values().has(dev)):
+			_clear_pending()
+		elif dev == _guard_device or (on and dev == _active_pad()):
+			_guard_held_pad(-1))
+
+func _notification(what: int) -> void:
+	# A release while another application has focus may never reach _input.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and (_back_device >= 0 or not _pad_held.is_empty()):
+		_clear_pending()
 
 ## Input actions from the binding table (key codes like "KeyW", "ShiftLeft", "Space").
 func setup_actions(custom := {}) -> void:
@@ -78,7 +111,7 @@ func setup_actions(custom := {}) -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = key
 			InputMap.action_add_event(act, ev)
-		if PAD.has(id):
+		if PAD.has(id) and id not in MODIFIED:
 			var jb := InputEventJoypadButton.new()
 			jb.button_index = PAD[id]
 			InputMap.action_add_event(act, jb)
@@ -136,7 +169,39 @@ static func label_of(code: String) -> String:
 		return code.trim_prefix("Key").trim_prefix("Digit")
 	return Loc.t(String(KEY_LABELS.get(code, code)))
 
+func action_label(id: String) -> String:
+	if pad_prompts and PAD_LABELS.has(id):
+		return PAD_LABELS[id]
+	return label_of(str(bindings.get(id, Data.controls.get("defaults", {}).get(id, id.to_upper()))))
+
+## Keyboard-only descriptions are replaced here. The other lessons already
+## interpolate their keys through action_label(), including grip and swap.
+func tutorial_prompt(id: String) -> String:
+	if not pad_prompts:
+		return ""
+	var sword := "LT" if left_handed else "RT"
+	var shield := "RT" if left_handed else "LT"
+	match id:
+		"move": return Loc.t("Walk with the left stick. Hold L3 to run.")
+		"look": return Loc.t("Look all the way around with the right stick.")
+		"freelook": return Loc.t("Hold Back and move the right stick to look around without turning.")
+		"swing": return Loc.t("Hold %s and sweep the right stick. Hit the dummy twice.") % sword
+		"twist": return Loc.t("Hold Back and tap LB or RB a few times to turn the blade.")
+		"thrust": return Loc.t("Aim with the right stick. Tap RB to stab or hold it to keep the point out.")
+		"guard": return Loc.t("Hold %s and push the right stick up to raise the shield.") % shield
+		"fists": return Loc.t("Hold either trigger and sweep the right stick. Punch the dummy twice.")
+		"grab": return Loc.t("Hold a trigger and press X to grab the dummy. X lets go. Y throws.")
+		"items": return Loc.t("Press D-pad up for the smoke pot. Hold Y to aim and release to throw.")
+		"crowd": return Loc.t("Tap and release Back to taunt the crowd.")
+		"keys": return Loc.t("Press Start to pause. Open Settings to see all controls.")
+		"yard": return Loc.t("Between fights, approach a stall and press B to trade, heal or train.")
+	return ""
+
 func held(id: String) -> bool:
+	if not enabled:
+		return false
+	if _seen_release == _release_epoch and _pad_held.has(id):
+		return true
 	var act := "va_" + id
 	return InputMap.has_action(act) and Input.is_action_pressed(act)
 
@@ -144,19 +209,52 @@ func held(id: String) -> bool:
 ## game, which then holds it down for good: the man walks on with nobody touching him (the owner's #429: "the player drifts to the left when he stands without moving", his room open with Steam's friends over it).
 ## Net.hook_overlay calls this as the overlay comes and goes; a key still held is pressed again by the player.
 static func release_held() -> void:
+	_release_epoch += 1
 	for a in InputMap.get_actions():
 		if String(a).begins_with("va_"):
 			Input.action_release(a)
 
-## Whether a pad's own button for `id` is down (a thrust held on a pad, which has no mouse to
-## drive it in depth, drives itself out).
-func _pad_holds(id: String) -> bool:
-	if not PAD.has(id):
-		return false
-	for p in Input.get_connected_joypads():
-		if Input.is_joy_button_pressed(p, PAD[id]):
-			return true
-	return false
+func _clear_pending() -> void:
+	_seen_release = _release_epoch
+	_skip_edges_frame = Engine.get_process_frames()
+	_edges.clear()
+	_pad_held.clear()
+	_back_device = -1
+	_back_used = false
+	lmb = false
+	rmb = false
+	mmb = false
+	jab_r = false
+	jab_l = false
+	stab_left = 0.0
+	thrust = 0.0
+	throw_charge = 0.0
+	throw_cancelled = false
+	throw_other = false
+	use_item = -1
+	wheel = 0.0
+	pad_move = Vector2.ZERO
+	pad_r = false
+	pad_l = false
+	_guard_held_pad(_active_pad())
+	for i in 9:
+		_digits_held[i] = Input.is_physical_key_pressed(KEY_1 + i)
+
+# Suppress only controls already down at Resume. An idle or absent pad may
+# not be polled again until its first intentional press.
+func _guard_held_pad(d: int) -> void:
+	_guard_device = d
+	_wait_triggers = false
+	_pad_items_held.clear()
+	if d < 0:
+		return
+	for i in PAD_ITEMS.size():
+		_pad_items_held[i] = Input.is_joy_button_pressed(d, PAD_ITEMS[i])
+	var rest: Dictionary = _pad_rest.get(d, {})
+	for axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		var raw := Input.get_joy_axis(d, axis)
+		if raw - float(rest.get(axis, raw)) > 0.3:
+			_wait_triggers = true
 
 func pressed(id: String) -> bool:
 	return _edges.get(id, false)
@@ -166,6 +264,10 @@ var throw_cancelled := false   # the right button while F is held: the hand keep
 var throw_other := false       # the left button tapped while F is held: the other hand throws
 
 func _process(_dt: float) -> void:
+	if _seen_release != _release_epoch:
+		_clear_pending()
+	if not enabled or Engine.get_process_frames() == _skip_edges_frame:
+		return
 	for n in 9:
 		if Input.is_physical_key_pressed(KEY_1 + n) and not _edges.get("digit%d" % n, false) and not _digits_held.get(n, false):
 			use_item = n
@@ -184,9 +286,70 @@ func _unhandled_input(e: InputEvent) -> void:
 ## Once the mouse is caught the hands read it before anything on screen can: the cursor sits
 ## at the middle of the view, and a HUD panel there once swallowed a button's release or the
 ## motion, and the hand on it stopped answering.
+# Shared across screens, so entering a bout by pad shows the right prompts
+# before the first movement. Small stick noise and releases are ignored.
+static func note_device(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and e.pressed:
+		pad_prompts = true
+	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed and not e.is_echo():
+		pad_prompts = false
+	elif e is InputEventMouseMotion and e.relative.length_squared() > 1.0:
+		pad_prompts = false
+
 func _input(e: InputEvent) -> void:
-	if enabled and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if not enabled:
+		return
+	if _seen_release != _release_epoch:
+		_clear_pending()
+	note_device(e)
+	if e is InputEventJoypadMotion:
+		# Measure against this device's resting position (see pad_reading).
+		var rest: Dictionary = _pad_rest.get(e.device, {})
+		if rest.has(e.axis) and absf(e.axis_value - float(rest[e.axis])) > 0.5:
+			pad_prompts = true
+	elif e is InputEventJoypadButton:
+		_pad_button(e)
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_mouse(e)
+
+func _pad_button(e: InputEventJoypadButton) -> void:
+	if e.button_index == JOY_BUTTON_BACK:
+		if e.pressed and _back_device < 0:
+			_back_device = e.device
+			_back_used = false
+			_back_at = Time.get_ticks_msec()
+		elif not e.pressed and _back_device == e.device:
+			if not _back_used and Time.get_ticks_msec() - _back_at < 450:
+				_edges.taunt = true
+			_back_device = -1
+		return
+	var id = PAD.find_key(e.button_index)
+	if id not in MODIFIED:
+		return
+	if not e.pressed:
+		if _pad_held.get(id, -1) == e.device:
+			_pad_held.erase(id)
+		return
+	if _back_device == e.device:
+		_back_used = true
+		match id:
+			"grab": _edges.swap = true
+			"throw": _edges.grip = true
+			"shove", "thrust":
+				_turn_edge(1.0 if id == "thrust" else -1.0, pad_l and not pad_r)
+		return
+	if id in ["throw", "thrust"]:
+		_pad_held[id] = e.device
+	if id != "throw":
+		_edges[id] = true
+
+func _turn_edge(direction: float, off_hand: bool) -> void:
+	if wheel_to_grip:
+		wheel += direction
+	elif off_hand and not two_handed:
+		twist_l = wrapf(twist_l - 0.25 * direction, -PI, PI)
+	else:
+		twist = wrapf(twist + 0.25 * direction, -PI, PI)
 
 func _mouse(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
@@ -213,14 +376,7 @@ func _mouse(e: InputEvent) -> void:
 		elif b.button_index == MOUSE_BUTTON_MIDDLE:
 			mmb = b.pressed
 		elif (b.button_index == MOUSE_BUTTON_WHEEL_UP or b.button_index == MOUSE_BUTTON_WHEEL_DOWN) and b.pressed:
-			var dw := 0.25 if b.button_index == MOUSE_BUTTON_WHEEL_UP else -0.25
-			# Round and round, like the web game: past half a turn it comes back the other way.
-			if wheel_to_grip:
-				wheel += 1.0 if b.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
-			elif rmb and not lmb and not two_handed:
-				twist_l = wrapf(twist_l - dw, -PI, PI)
-			else:
-				twist = wrapf(twist + dw, -PI, PI)
+			_turn_edge(1.0 if b.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0, rmb and not lmb)
 	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := e as InputEventMouseMotion
 		if mmb:
@@ -230,8 +386,6 @@ func _mouse(e: InputEvent) -> void:
 			free_look.y = clampf(free_look.y - m.relative.y * 0.0018 * sensitivity * sens_y * (-1.0 if invert_y else 1.0), -1.3, 1.3)
 			return
 		_motion(m.relative)
-	elif e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 ## The mouse moved (caught): the hand whose button is down goes with it, or the view turns.
 func _motion(rel: Vector2) -> void:
@@ -311,14 +465,16 @@ static func pad_reading(raw: Dictionary, rest: Dictionary, live: bool, buttons: 
 			moved = true
 	return {"rel": rel, "live": live or buttons or moved}
 
-## The gamepad, read once a step: sticks and triggers (buttons come through the input actions).
-func _pad(dt: float) -> void:
-	var d := -1
+func _active_pad() -> int:
 	for p in Input.get_connected_joypads():
 		# Only a pad the game knows for one (not a wheel, pedals or a flight stick).
 		if Input.is_joy_known(p):
-			d = p
-			break
+			return p
+	return -1
+
+## The gamepad, read once a step: sticks and triggers (buttons come through the input actions).
+func _pad(dt: float) -> void:
+	var d := _active_pad()
 	if d < 0:
 		pad_move = Vector2.ZERO
 		pad_r = false
@@ -330,7 +486,7 @@ func _pad(dt: float) -> void:
 	if not _pad_rest.has(d):
 		_pad_rest[d] = raw.duplicate()
 	var any_button := false
-	for b in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_START] + PAD_ITEMS:
+	for b in [JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_X, JOY_BUTTON_Y, JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_START, JOY_BUTTON_BACK] + PAD_ITEMS:
 		if Input.is_joy_button_pressed(d, b):
 			any_button = true
 	var rd := pad_reading(raw, _pad_rest[d], bool(_pad_live.get(d, false)), any_button)
@@ -349,6 +505,10 @@ func _pad(dt: float) -> void:
 		var sw := rt
 		rt = lt
 		lt = sw
+	if _wait_triggers:
+		_wait_triggers = rt or lt
+		rt = false
+		lt = false
 	if rt and not pad_r:
 		jab_r = true
 	if lt and not pad_l:
@@ -356,17 +516,26 @@ func _pad(dt: float) -> void:
 	pad_r = rt
 	pad_l = lt
 	var rs := Vector2(dz.call(rel[JOY_AXIS_RIGHT_X]), dz.call(rel[JOY_AXIS_RIGHT_Y]))
+	_right_stick(d, rs, dt)
+	for i in PAD_ITEMS.size():
+		var down := Input.is_joy_button_pressed(d, PAD_ITEMS[i])
+		if down and not _pad_items_held.get(i, false):
+			use_item = i
+		_pad_items_held[i] = down
+
+func _right_stick(d: int, rs: Vector2, dt: float) -> void:
+	if d == _back_device:
+		if rs != Vector2.ZERO:
+			_back_used = true
+			free_look.x -= rs.x * dt * 3.5 * sensitivity * sens_x
+			free_look.y = clampf(free_look.y - rs.y * dt * 2.1 * sensitivity * sens_y * (-1.0 if invert_y else 1.0), -1.3, 1.3)
+		return
 	if not (pad_r or pad_l):
 		look_yaw -= rs.x * dt * 2.1 * sensitivity * sens_x
 		look_pitch = clampf(look_pitch - rs.y * dt * 1.45 * sensitivity * sens_y * (-1.0 if invert_y else 1.0), -1.45, 1.35)
 	else:
 		for hh in ([main] if pad_r or (pad_l and two_handed) else []) + ([off] if pad_l and not two_handed else []):
 			slide(hh, Vector2(rs.x, -rs.y) * dt * 3.2 * sensitivity)
-	for i in PAD_ITEMS.size():
-		var down := Input.is_joy_button_pressed(d, PAD_ITEMS[i])
-		if down and not _pad_items_held.get(i, false):
-			use_item = i
-		_pad_items_held[i] = down
 
 ## Which hands are empty (a boxer's: no weapon, nothing readied in it), set by the match.
 var unarmed_r := false
@@ -388,6 +557,10 @@ static func _ease_to(h: Dictionary, to: Dictionary, k: float) -> void:
 
 ## The input for this step, in the same shape as the web game's.
 func sample(dt: float) -> Dictionary:
+	if _seen_release != _release_epoch:
+		_clear_pending()
+	if not enabled:
+		return {"main": main.duplicate(), "look": {"yaw": look_yaw, "pitch": look_pitch}}
 	_pad(dt)
 	# Empty-handed, a fist that is not being thrown goes back up into the guard (user: with no
 	# weapon he boxes, his hands in a boxer's guard); a weapon stays where it was last aimed. Only
@@ -403,7 +576,7 @@ func sample(dt: float) -> Dictionary:
 		lmb = false   # let go of the mouse with a button down: its release never reaches us
 		rmb = false
 		mmb = false
-	if not mmb:
+	if not mmb and _back_device < 0:
 		free_look = free_look.lerp(Vector2.ZERO, minf(1.0, dt * 6.0))
 	var hand_r := lmb or pad_r or (two_handed and (rmb or pad_l))
 	var hand_l := (rmb or pad_l) and not two_handed
@@ -412,7 +585,7 @@ func sample(dt: float) -> Dictionary:
 	if pressed("thrust"):
 		stab_left = STAB_MIN
 	stab_left = maxf(0.0, stab_left - dt)
-	var want := 1.0 if held("thrust") or _pad_holds("thrust") or stab_left > 0.0 else 0.0
+	var want := 1.0 if held("thrust") or stab_left > 0.0 else 0.0
 	thrust += (want - thrust) * minf(1.0, dt * 30.0)
 	var inp := {
 		"mx": clampf((1.0 if held("left") else 0.0) - (1.0 if held("right") else 0.0) - pad_move.x, -1.0, 1.0),
@@ -435,7 +608,7 @@ func sample(dt: float) -> Dictionary:
 		"jump": pressed("jump"),
 		"kick": pressed("kick"),
 		# (Held down: a kick whose key is not let go winds up into a push kick, Fighter.kick_wind.)
-		"kickHold": held("kick") or _pad_holds("kick"),
+		"kickHold": held("kick"),
 		"grab": pressed("grab"),
 		# G with a mouse button held grabs with that hand (both buttons: both hands).
 		"grabHands": "both" if hand_r and hand_l else ("R" if hand_r else ("L" if hand_l else null)),
@@ -469,8 +642,6 @@ func sample(dt: float) -> Dictionary:
 	jab_r = false
 	jab_l = false
 	wheel = 0.0
-	if not enabled:
-		return {"main": main.duplicate(), "look": {"yaw": look_yaw, "pitch": look_pitch}}
 	return inp
 
 ## Inputs travel over the network as small arrays.

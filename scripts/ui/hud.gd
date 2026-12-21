@@ -790,7 +790,7 @@ func _build_hotbar() -> void:
 		var picked := _plate(IRON_DEEP, GOLD_PALE, 3, 3)
 		picked.shadow_size = 6
 		picked.content_margin_left = 6; picked.content_margin_right = 6; picked.content_margin_top = 4; picked.content_margin_bottom = 4
-		slots.append({"panel": p, "name": nm, "pic": pic, "count": cnt, "id": "", "plain": sst, "picked": picked, "on": false})
+		slots.append({"panel": p, "num": num, "name": nm, "pic": pic, "count": cnt, "id": "", "plain": sst, "picked": picked, "on": false})
 	held_label = _label("", 13, GOLD, false, true)
 	held_label.anchor_left = 0.5
 	held_label.anchor_right = 0.5
@@ -1222,11 +1222,9 @@ func _ease_bar(key: String, v: float, dt: float, full := 100.0, cap := 1.0) -> v
 
 ## The key for an action, as the player has it bound.
 func _key(id: String) -> String:
-	var code := ""
-	if match_.input and match_.input.bindings.has(id):
-		code = str(match_.input.bindings[id])
-	else:
-		code = str(Data.controls.get("defaults", {}).get(id, ""))
+	if match_.input:
+		return match_.input.action_label(id)
+	var code := str(Data.controls.get("defaults", {}).get(id, ""))
 	return PlayerInput.label_of(code) if code != "" else id.to_upper()
 
 ## The pot in hand by its name at the market ("thunder pot"); a guest's copy knows only its kind.
@@ -1253,7 +1251,7 @@ func _prompt_for(f) -> Array:
 		return [["revive"], Loc.t("Hold to lift %s") % dying_friend.f.display_name]
 	var mnd: Dictionary = match_.local_mind()
 	if not mnd.is_empty():
-		return [["throw"], Loc.t("%s hangs in your grip · tap F hurls him, hold F slams him · %d s") % [mnd.t.display_name, ceili(float(mnd.left))]]
+		return [["throw"], Loc.t("%s hangs in your grip · tap %s to hurl, hold %s to slam · %d s") % [mnd.t.display_name, _key("throw"), _key("throw"), ceili(float(mnd.left))]]
 	var croc = f.get_meta("rolled_by") if f.has_meta("rolled_by") else null
 	if croc != null and is_instance_valid(croc) and croc.hug != null and croc.hug.get("target") == f:
 		return [["back", "forward"], "Pull away to prise its jaws open · strike its head"]
@@ -1303,12 +1301,16 @@ func _prompt_for(f) -> Array:
 		if not hands_seen.is_empty() and hands_seen[0] == f:
 			hands_t = Time.get_ticks_msec() / 1000.0
 		hands_seen = now_held
-	if Time.get_ticks_msec() / 1000.0 - hands_t < 6.0:
+	# The lesson already tells the player when to grip, swap or throw.
+	# A generic "Both hands" hint here can cancel the next exercise.
+	if match_.tut == null and Time.get_ticks_msec() / 1000.0 - hands_t < 6.0:
 		var w = f.weapons.R if f.weapons.R else f.weapons.L
-		if w and not w.is_shield and w.design.get("chain") == null:
+		if is_instance_valid(w) and not w.is_shield and w.design.get("chain") == null:
 			if f.two_handed:
 				return [["grip", "swap"], "One hand · other side"]
-			return [["grip", "swap"], "Both hands · swap hands"]
+			# Grip toggles the pending reach off. Don't suggest cancelling it.
+			if not f.grip_want and f.grip_wait <= 0.0:
+				return [["grip", "swap"], "Both hands · swap hands"]
 	if smoke_amt > 0.35:
 		return [[], Loc.t("In the smoke: you see to arm's length, and no one sees you from further off")]
 	return []
@@ -1514,6 +1516,7 @@ func _process(dt: float) -> void:
 		for i in slots.size():
 			var s: Dictionary = slots[i]
 			if i < bar.size():
+				s.num.text = ["↑", "→", "↓", "←"][i] if PlayerInput.pad_prompts and i < PlayerInput.PAD_ITEMS.size() else str(i + 1)
 				var id: String = bar[i]
 				if s.id != id:
 					s.id = id

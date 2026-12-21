@@ -11,7 +11,7 @@ func _check_layout(panel: Control, state: String) -> void:
 	var titles := ["Tutorial", "Start training", "Back"]
 	if state == "valid":
 		titles.append((Loc.t("Last defeat · bout %d") % 48) + Loc.t(" · solo practice of group bout"))
-		titles.append(Loc.t("Practise phase %d") % 3)
+		titles.append(Loc.t("Practise where you fell"))
 	var buttons := {}
 	for button in panel.find_children("*", "Button", true, false):
 		buttons[button.text] = button

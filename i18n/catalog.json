@@ -11275,5 +11275,119 @@
 ],
 "Select a family to favor it in future rewards. Select it again to clear your preference.": [
 "scripts/ui/evolution_coach.gd:13"
+],
+"Retry step": [
+"scripts/ui/menu.gd:5926"
+],
+"Pause and choose Retry step to reset this exercise.": [
+"scripts/game/tutorial.gd:101"
+],
+"Press %s near a weapon to pick it up, or pause and choose Retry step.": [
+"scripts/game/tutorial.gd:111",
+"scripts/game/tutorial.gd:125"
+],
+"Press %s to free your second hand first.": [
+"scripts/game/tutorial.gd:114"
+],
+"Press %s to swap hands, then swap back.": [
+"scripts/game/tutorial.gd:115"
+],
+"Hold %s to aim, then release to throw what you hold.": [
+"scripts/game/tutorial.gd:117"
+],
+"Throw the extra weapon with %s to free your hands.": [
+"scripts/game/tutorial.gd:131"
+],
+"Press %s near the longsword to pick it up again.": [
+"scripts/game/tutorial.gd:133"
+],
+"Keep the blade in front of you while your other hand takes the hilt.": [
+"scripts/game/tutorial.gd:129"
+],
+"Both hands on the hilt.": [
+"scripts/game/tutorial.gd:103"
+],
+"Walk with the left stick. Hold L3 to run.": [
+"scripts/game/player_input.gd:185"
+],
+"Look all the way around with the right stick.": [
+"scripts/game/player_input.gd:186"
+],
+"Hold Back and move the right stick to look around without turning.": [
+"scripts/game/player_input.gd:187"
+],
+"Hold %s and sweep the right stick. Hit the dummy twice.": [
+"scripts/game/player_input.gd:188"
+],
+"Hold Back and tap LB or RB a few times to turn the blade.": [
+"scripts/game/player_input.gd:189"
+],
+"Aim with the right stick. Tap RB to stab or hold it to keep the point out.": [
+"scripts/game/player_input.gd:190"
+],
+"Hold %s and push the right stick up to raise the shield.": [
+"scripts/game/player_input.gd:191"
+],
+"Hold either trigger and sweep the right stick. Punch the dummy twice.": [
+"scripts/game/player_input.gd:192"
+],
+"Hold a trigger and press X to grab the dummy. X lets go. Y throws.": [
+"scripts/game/player_input.gd:193"
+],
+"Press D-pad up for the smoke pot. Hold Y to aim and release to throw.": [
+"scripts/game/player_input.gd:194"
+],
+"Tap and release Back to taunt the crowd.": [
+"scripts/game/player_input.gd:195",
+"scripts/ui/settings_page.gd:507",
+"scripts/ui/settings_page.gd:554"
+],
+"Press Start to pause. Open Settings to see all controls.": [
+"scripts/game/player_input.gd:196"
+],
+"Between fights, approach a stall and press B to trade, heal or train.": [
+"scripts/game/player_input.gd:197"
+],
+"%s hangs in your grip · tap %s to hurl, hold %s to slam · %d s": [
+"scripts/ui/hud.gd:1254"
+],
+"A head injury knocked you out.": [
+"scripts/game/story_lesson.gd:126"
+],
+"Your wounds ended the fight.": [
+"scripts/game/story_lesson.gd:133"
+],
+"You could no longer fight.": [
+"scripts/game/story_lesson.gd:135"
+],
+"Practise where you fell": [
+"scripts/ui/menu.gd:1271"
+],
+"Back to checkpoint · bout %d": [
+"scripts/ui/menu.gd:5267"
+],
+"Campaign over": [
+"scripts/ui/menu.gd:5271"
+],
+"%s turned you to stone.": [
+"scripts/game/story_lesson.gd:121"
+],
+"You bled out after the last blow.": [
+"scripts/game/story_lesson.gd:123"
+],
+"You bled out.": [
+"scripts/game/story_lesson.gd:123"
+],
+"A head injury ended your fight.": [
+"scripts/game/story_lesson.gd:127"
+],
+"A heart wound ended your fight.": [
+"scripts/game/story_lesson.gd:129"
+],
+"Your statue shattered.": [
+"scripts/game/story_lesson.gd:131"
+],
+"Last recorded hit · %s · %s": [
+"scripts/game/story_lesson.gd:139"
 ]
 }

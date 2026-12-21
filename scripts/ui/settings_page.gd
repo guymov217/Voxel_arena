@@ -475,7 +475,10 @@ const PAD_GUIDE := [
 	["Walk", "Left stick"], ["Look", "Right stick"],
 	["Sword hand", "RT + R"], ["Shield hand", "LT + R"],
 	["Jump", "A"], ["Kick", "B"], ["Grab", "X"], ["Throw", "Y"],
-	["Shove", "LB"], ["Thrust", "RB"], ["Use the kit", "D-pad"]
+	["Shove", "LB"], ["Thrust", "RB"], ["Run", "L3"], ["Crouch", "R3"],
+	["Use the kit", "D-pad"], ["Paused", "Start"], ["Taunt", "Back"],
+	["Look round you", "Back + R"], ["Turn the blade", "Back + LB / RB"],
+	["Swap hands", PlayerInput.PAD_LABELS.swap], ["Two-handed grip", PlayerInput.PAD_LABELS.grip]
 ]
 
 func bindings_page(menu, parent: VBoxContainer) -> void:
@@ -498,6 +501,12 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 	var instructions := UIStyle.label(help, 15 if compact else 18, UIStyle.MUTED)
 	column.add_child(instructions)
 	column.move_child(instructions, body.get_index())
+	var show_group := func(group: String):
+		_select_tab(group)
+		if group == "Pad":
+			instructions.text = Loc.t("Hold a trigger and move the right stick to control that hand.") + " " + Loc.t("Tap and release Back to taunt the crowd.")
+		else:
+			instructions.text = help
 	var resume: Control
 	for a in Data.controls.get("actions", []):
 		var id: String = a.id
@@ -516,7 +525,7 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 		StationKit.shrink(b, 16 if compact else 20, 10, 7 if compact else 11)
 		var panel := _row(String(a.label), "", help, b)
 		_touch(panel, b, action)
-		b.focus_entered.connect(_select_tab.bind(group))
+		b.focus_entered.connect(show_group.bind(group))
 		rows.add_child(panel)
 		# Rebinding labels may use taller fallback glyphs than the Latin
 		# typeface. Measure with the actual theme once the key is in the tree.
@@ -528,11 +537,22 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 		if menu.binding_focus == id or pending:
 			resume = b
 	# Gamepad is a reference, not another set of keyboard bindings.
+	var lefty := bool(Save.get_value("settings", {}).get("leftHanded", false))
 	for pair in PAD_GUIDE:
-		var text := _value(pair[1])
+		var binding: String = pair[1]
+		if lefty and pair[0] in ["Sword hand", "Shield hand"]:
+			binding = "LT + R" if pair[0] == "Sword hand" else "RT + R"
+		var text := _value(binding)
+		if binding not in ["Left stick", "Right stick", "D-pad"]:
+			text.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
 		text.focus_mode = FOCUS_ALL
-		text.focus_entered.connect(_select_tab.bind("Pad"))
-		rows.add_child(_row(pair[0], "", "Hold a trigger and move the right stick to control that hand.", text))
+		text.focus_entered.connect(show_group.bind("Pad"))
+		var hint: String = pair[0]
+		if pair[0] in ["Sword hand", "Shield hand"]:
+			hint = "Hold a trigger and move the right stick to control that hand."
+		elif pair[0] == "Taunt":
+			hint = "Tap and release Back to taunt the crowd."
+		rows.add_child(_row(pair[0], "", hint, text))
 		if not anchors.has("Pad"):
 			anchors["Pad"] = text
 	footer("Reset to defaults", "Done", leave, func():
@@ -542,3 +562,5 @@ func bindings_page(menu, parent: VBoxContainer) -> void:
 		menu.show_screen("controls", "Back to the defaults"))
 	if resume:
 		resume.grab_focus.call_deferred()
+	elif PlayerInput.pad_prompts:
+		anchors.Pad.grab_focus.call_deferred()

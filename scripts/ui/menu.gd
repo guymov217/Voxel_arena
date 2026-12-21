@@ -18,6 +18,9 @@ const Page = preload("res://scripts/ui/menu_page.gd")
 var panel: PanelContainer
 var world_root: Node3D
 var pause_layer: CanvasLayer
+var _focus_before_pause: Control
+var _input_before_pause := false
+var _paused_here := false
 var last_result := {}
 var report_info := {}      # the bout's report on the screen (BoutReport, ReportScreen): {"report": the report, "title": its heading}
 const CampaignStory = preload("res://scripts/game/campaign_story.gd")
@@ -1226,7 +1229,7 @@ func _input_more(e: InputEvent) -> void:
 
 func _tutorial() -> void:
 	# (A kit of its own: the pot it hands over for the kit's step, and none of the campaign's.)
-	start({"mode": "training", "tutorial": true, "training": {"enemy": "none", "respawn": false}, "inventory_override": {}})
+	start(Tutorial.options())
 
 ## Give a wrapping notice the full panel width. Inside an HBox it can shrink
 ## to one letter and stretch every adjacent button to the height of the text.
@@ -1254,15 +1257,18 @@ func _practice_controls(parent: VBoxContainer, immediate: bool) -> void:
 	actions.add_theme_constant_override("h_separation", 10)
 	actions.add_theme_constant_override("v_separation", 6)
 	parent.add_child(actions)
-	var title := Loc.t("Practise gaze" if lesson.get("gaze", false) else "Practise from the start")
+	var title := Loc.t("Practise from the start")
 	if not immediate:
 		title = Loc.t("Last defeat · bout %d") % int(lesson.stage)
 	if lesson.get("party", false):
 		title += Loc.t(" · solo practice of group bout")
-	actions.add_child(UIStyle.button(title, _start_practice.bind(false, immediate)))
+	var full := UIStyle.button(title, _start_practice.bind(false, immediate))
+	if not immediate:
+		full.tooltip_text = Loc.t("Practise from the start")
+	actions.add_child(full)
 	var phase := int(lesson.get("phase", 1))
 	if phase > 1:
-		actions.add_child(UIStyle.button(Loc.t("Practise phase %d") % phase, _start_practice.bind(true, immediate)))
+		actions.add_child(UIStyle.button(Loc.t("Practise where you fell"), _start_practice.bind(true, immediate)))
 
 func _start_practice(at_phase: bool, immediate: bool) -> void:
 	if "story" in EvolutionDebug.solo("local", Save.coop(), Net.active()):
@@ -3617,6 +3623,16 @@ static func set_fullscreen(on: bool) -> void:
 ## F11 anywhere (in a fight too): full screen or back to the window.
 func _input(e: InputEvent) -> void:
 	StationKit.note_input(e)
+	PlayerInput.note_device(e)
+	# At cold start there may be no focus owner. The first directional
+	# press selects a safe starting point; further presses navigate normally.
+	if visible and panel.visible and not is_instance_valid(sale_dialog) and not is_instance_valid(active_editor) and rebinding == "" and get_viewport().gui_get_focus_owner() == null:
+		if e.is_action_pressed("ui_up") or e.is_action_pressed("ui_down") or e.is_action_pressed("ui_left") or e.is_action_pressed("ui_right"):
+			var first := StationKit.first_focus(panel)
+			if first:
+				first.grab_focus()
+				get_viewport().set_input_as_handled()
+				return
 	if is_instance_valid(sale_dialog) and e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_close_sale()
@@ -4116,6 +4132,9 @@ func _apply_input_settings() -> void:
 		match_.input.invert_y = bool(st.get("invertY", false))
 
 func _end_match() -> void:
+	# A host can leave the fight while a guest is browsing Pause.
+	if pause_layer:
+		_toggle_pause()
 	_stop_evo_lesson()
 	_centre_reset()
 	_gate_shut()
@@ -5196,17 +5215,18 @@ func _unhandled_input(e: InputEvent) -> void:
 	if InputMap.has_action("va_restart") and e.is_action_pressed("va_restart") and not e.is_echo() and match_ and not visible and pause_layer == null and not Net.active() and not last_start.is_empty() and not in_yard() and String(last_start.get("mode", "")) != "campaign":
 		start(last_start.duplicate(true))
 		return
-	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE and (in_yard() or over_match) and visible and match_:
+	if not match_ or pause_layer or e.is_echo():
+		return
+	if visible and (in_yard() or over_match) and e.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
 		_close_overlay()
 		return
-	# (The pad's B leaves a stall as Esc does.)
-	if e is InputEventJoypadButton and e.pressed and e.is_action_pressed("ui_cancel") and (in_yard() or over_match) and visible and match_:
-		_close_overlay()
-		return
-	if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE and match_ and not visible:
-		# Trying a weapon from the forge: Esc goes straight back to it, as the line at the top
-		# says (it opened the pause menu, and the way back was a click more in there).
-		if forge_trying != null and pause_layer == null:
+	# B kicks in play. Only Esc and Start open Pause; its own layer closes it.
+	var escape: bool = e is InputEventKey and e.keycode == KEY_ESCAPE
+	var start_button: bool = e is InputEventJoypadButton and e.button_index == JOY_BUTTON_START
+	if not visible and e.is_pressed() and (escape or start_button):
+		get_viewport().set_input_as_handled()
+		if forge_trying != null:
 			back_to_forge()
 			return
 		_toggle_pause()
@@ -5238,6 +5258,18 @@ func _report_data(r: Dictionary, was: Match = null) -> Dictionary:
 		var lines := []
 		if not r.won:
 			var note := StoryLesson.advice(r.get("story", {}))
+			# Use the actual settlement, never a previous bout's fell_back.
+			var restore = r.get("checkpoint_restore")
+			var outcome := ""
+			if restore is Array and restore.size() == 4:
+				var at := int(Net.num(restore[0]))
+				if at >= 1 and at <= int(info.stage) and at <= Ladder.BOUTS.size():
+					outcome = Loc.t("Back to checkpoint · bout %d") % at
+					info["banner"] = "" # no repeat upon returning to the yard
+			elif restore == null and was != null and was.result_saved and r.has("_settled"):
+				if was.role != "guest" or r.get("_run_ended", false):
+					outcome = Loc.t("Campaign over")
+			note = (note + " " + outcome).strip_edges()
 			if not note.is_empty():
 				info["advice"] = note
 				lines.append(note)
@@ -5380,7 +5412,11 @@ func _continue_campaign_report(saved: Dictionary) -> void:
 	Save.erase("evo_unread")
 
 func _report_wait(r: Dictionary, was: Match) -> void:
+	if pause_layer:
+		_toggle_pause()
 	report_info = r.saved_report if r.has("saved_report") else _report_data(r, was)
+	if was.story_lesson and not r.won and r.has("checkpoint_restore"):
+		last_result.erase("text")
 	report_wait = true
 	report_t0 = Time.get_ticks_msec()
 	if hud:
@@ -5862,17 +5898,34 @@ func _campaign_mode(v: VBoxContainer) -> void:
 
 func _toggle_pause() -> void:
 	if pause_layer:
+		pause_layer.process_mode = Node.PROCESS_MODE_DISABLED
+		pause_layer.hide()
 		pause_layer.queue_free()
 		pause_layer = null
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		if not Net.active():
+		if _paused_here:
 			get_tree().paused = false
+		if match_ and match_.input:
+			match_.input.enabled = _input_before_pause
+		if is_instance_valid(_focus_before_pause) and _focus_before_pause.is_visible_in_tree():
+			_focus_before_pause.grab_focus()
+		_focus_before_pause = null
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
+	_focus_before_pause = get_viewport().gui_get_focus_owner()
+	_paused_here = not Net.active() and not get_tree().paused
+	if match_ and match_.input:
+		_input_before_pause = match_.input.enabled
+		match_.input.enabled = false
 	pause_layer = CanvasLayer.new()
 	pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(pause_layer)
 	var dialog := preload("res://scripts/ui/pause_sheet.gd").new()
 	dialog.setup(self, pause_layer)
+	if not Net.active() and match_ and match_.tut and not match_.tut.finished:
+		var lesson_id := String(match_.tut.step().id)
+		dialog.action("refresh", "Retry step", func():
+			_toggle_pause()
+			start(Tutorial.options(lesson_id)))
 	if Net.active() and Net.is_host() and Net.room_kind == Net.KIND_ARENA and in_yard():
 		dialog.action("arena", "The Arena: pick a fight for the room", func():
 			_toggle_pause()

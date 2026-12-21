@@ -3360,6 +3360,9 @@ func guest_evo_result(data: Dictionary) -> void:
 	var restore = data.get("restore")
 	if restore is Array and restore.size() == 4:
 		_guest_result["checkpoint_restore"] = restore.map(func(value): return int(Net.num(value)))
+	elif restore is Array and restore.is_empty() and not _guest_result.won:
+		# A missing checkpoint field on an older receipt is inconclusive.
+		_guest_result["_run_ended"] = true
 	campaign_decided.emit(_guest_result)
 	if _guest_result.get("_save_failed", false):
 		over = true
@@ -4412,7 +4415,21 @@ func _check_round(dt: float) -> void:
 		return
 	# Beaten is beaten: dead, or out cold on the sand and never getting up again, or down on
 	# the sand unable to stand (crawling at most) for UNFIT_OUT seconds.
-	var alive_h := humans().filter(func(x): return not x.f.is_beaten() and x.f.dying <= 0.0 and not _unfit(x, dt))
+	# is_beaten() samples the KO hold and _unfit() advances a timer. Keep their
+	# short circuit order and record this decision before anyone is held down.
+	var alive_h := humans().filter(func(x):
+		var beaten: bool = x.f.is_beaten()
+		var fit: bool = not beaten and x.f.dying <= 0.0 and not _unfit(x, dt)
+		if story_lesson and role != "guest":
+			if fit or not x.f.alive:
+				x.erase("story_exit")
+			elif x.f.petrified:
+				story_lesson.record_exit(self, x, "gaze")
+			elif x.f.dying > 0.0:
+				story_lesson.record_exit(self, x, "wounds")
+			else:
+				story_lesson.record_exit(self, x, "ko" if beaten else "unfit")
+		return fit)
 	_lift_tick(dt)
 	var alive_e := enemies().filter(func(x): return _boss_fights_on(x) or (not x.get("beaten", false) and not x.f.is_beaten() and not _unfit(x, dt) and not yielded_out(x)))
 	if evolution and pace.ring and pace.elapsed < Pace.WINDOW:
@@ -4498,7 +4515,10 @@ func _check_round(dt: float) -> void:
 		var sub := Loc.t(why)
 		# A Legionary goes back to his checkpoint, not to the first bout (it said the campaign was over).
 		var back := CampaignRun.falls_back_to(coop) if mode == "campaign" else 0
-		if back > 0:
+		if story_lesson:
+			# The personal report shows the actual settled outcome once.
+			sub = ""
+		elif back > 0:
 			sub = Loc.t("You fell. Back to the last checkpoint: bout %d, as you left it.") % back
 		_end(false, "You can fight no more" if crawled else "You fall", sub)
 		return
@@ -4730,6 +4750,8 @@ func _lift_tick(dt: float) -> void:
 			e.lift_t = 0.0
 			var urgent: bool = who.f.dying > 0.0 and who.f.dying < 2.0
 			who.f.lift()
+			if story_lesson and who.f.dying <= 0.0:
+				who.erase("story_exit")
 			if urgent and who.f.dying <= 0.0:
 				spectacle.clutch(who.f)
 			_tally(f, "lifts")

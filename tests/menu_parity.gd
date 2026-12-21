@@ -286,7 +286,7 @@ func _training() -> void:
 	menu.show_screen("training")
 	await _settle()
 	_visit("training/rematch", menu)
-	for action in ["Last defeat · bout 48", "Practise phase 3"]:
+	for action in ["Last defeat · bout 48", "Practise where you fell"]:
 		_check(_find(menu, action) != null, action)
 	Save.data.erase(Lesson.KEY)
 	if split:
@@ -492,7 +492,7 @@ func _reports() -> void:
 		if detailed:
 			await _click(menu, "CloseReport")
 			_check(_find(menu, "FullReport") != null, "summary restored " + state)
-		for name_ in ["Practise from the start", "Practise phase 3"]:
+		for name_ in ["Practise from the start", "Practise where you fell"]:
 			_check((_find(menu, name_) != null) == (state == "loss"), "practice in " + state)
 		for i in 3:
 			if await _click(menu, "Verdict%d" % i):

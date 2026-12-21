@@ -44,7 +44,7 @@ func setup(menu, layer: CanvasLayer) -> void:
 	StationKit.shrink(resume, 17 if compact else 23, 18, 8 if compact else 14)
 	resume.custom_minimum_size.y = 43 if compact else 65
 	column.add_child(resume)
-	resume.grab_focus.call_deferred()
+	resume.grab_focus()
 
 func _context(menu) -> String:
 	if Net.active():
@@ -102,6 +102,10 @@ func warn(button: Button) -> void:
 		button.add_theme_stylebox_override(state, StationKit.plate(UIStyle.GOLD, 1, 9, 3, UIStyle.RED))
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton and event.is_action_pressed("ui_cancel"):
+	# This sheet inherits PROCESS_MODE_ALWAYS, including when Menu is frozen.
+	# Popups, focused controls and rebinding get first refusal.
+	var start_button: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
+	if is_visible_in_tree() and not event.is_echo() and (event.is_action_pressed("ui_cancel") or start_button):
+		PlayerInput.note_device(event)
 		get_viewport().set_input_as_handled()
 		resume.pressed.emit()

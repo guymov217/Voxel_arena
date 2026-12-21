@@ -359,10 +359,17 @@ func test_terminal_scroll_waits_for_live_loss_report_without_leaking_to_next_run
 		var loss := _receipt(4, 40)
 		loss.won = false
 		loss.report.won = false
+		if mode == "ironman":
+			loss.restore = []
+		else:
+			loss.erase("restore")
 		guest.result_id = loss.id
 		menu.match_ = guest
 		guest.campaign_decided.connect(menu._settle_evolution)
 		guest.guest_evo_result(loss)
+		var report := menu._report_data(guest._guest_result, guest)
+		var advice := str(report.get("advice", ""))
+		t.eq(advice.contains(Loc.t("Campaign over")), mode == "ironman", "only an explicit empty restore confirms the end of a guest run")
 		t.eq(menu._party_unread().get("id"), loss.id, "the live loss initially belongs to the original run")
 		menu._on_net("new_run", {"run": 224}, 1)
 		menu._on_net("scroll", {"result_id": loss.id, "s": {}}, 1)

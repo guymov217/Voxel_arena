@@ -6,13 +6,18 @@ const STALE := "The arena or foe has changed. Use regular training."
 const PARTY := "Practise solo from Training after leaving the party."
 var t
 
+class PracticeMenu extends "res://scripts/ui/menu.gd":
+	var started := []
+	func start(opts: Dictionary) -> void:
+		started.append(opts)
+
 func _menu():
 	# The default headless viewport is square and can hide bottom overflow.
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(1600, 900)
 	viewport.disable_3d = true
 	add_child(viewport)
-	var menu = load("res://scripts/ui/menu.gd").new()
+	var menu := PracticeMenu.new()
 	menu.backdrop_off = true
 	viewport.add_child(menu)
 	return menu
@@ -44,7 +49,13 @@ func _exercise_loss(phase: int, notice := "") -> void:
 	var old_transport := Net.transport
 	for language in Loc.LANGS:
 		Loc.apply(language[0])
-		menu.report_info = menu._report_data({"won": false, "stage": stage, "report": report, "story": fact}, m)
+		var result := {"won": false, "stage": stage, "report": report, "story": fact, "_settled": ""}
+		if stage > 1:
+			result.checkpoint_restore = [stage, 122, 1, 1]
+		menu.report_info = menu._report_data(result, m)
+		var outcome := Loc.t("Back to checkpoint · bout %d") % stage if stage > 1 else Loc.t("Campaign over")
+		t.eq(menu.report_info.advice, Lesson.advice(fact) + " " + outcome, "one cause and the actual outcome")
+		t.eq(menu.report_info.report.story_lines.count(menu.report_info.advice), 1, "identical single account in the full report")
 		menu.report_wait = true
 		if notice == PARTY:
 			Net.transport = "test"
@@ -82,7 +93,7 @@ func _check_footer(menu, expected_notice := "") -> void:
 	else:
 		t.eq(controls.size(), 6, "three feedback buttons, two practice choices and Continue")
 		t.check(controls.any(func(c): return c.text == Loc.t("Practise from the start")), "full practice remains available")
-		t.check(controls.any(func(c): return c.text == Loc.t("Practise phase %d") % 2), "phase practice remains available")
+		t.check(controls.any(func(c): return c.text == Loc.t("Practise where you fell")), "phase practice remains available")
 	for i in controls.size():
 		var rect := controls[i].get_global_rect()
 		t.check(controls[i].is_visible_in_tree() and rect.has_area() and viewport.encloses(rect),
@@ -100,3 +111,26 @@ func test_both_practice_choices_and_continue_fit_the_loss_report() -> void:
 
 func test_full_party_report_keeps_the_solo_practice_hint_and_continue_visible() -> void:
 	await _exercise_loss(2, PARTY)
+
+func test_practice_buttons_start_at_the_advertised_part_of_the_fight() -> void:
+	var menu = _menu()
+	Save.new_rules(true)
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "campaign", "stage": 48, "bout": 48, "evolution": true, "headless": true})
+	m.set_physics_process(false)
+	m.story_lesson.save_loss(m, {"phase": 3, "cause": "gaze"})
+	var actions := VBoxContainer.new()
+	add_child(actions)
+	menu._practice_controls(actions, true)
+	for b in actions.find_children("*", "Button", true, false):
+		b.pressed.emit()
+	t.eq(menu.started.map(func(o): return o.story_phase), [1, 3], "both real handlers, no phase number in either label")
+	t.check(menu.started.all(func(o): return o.story_practice and o.role == "local"), "practice stays solo")
+	var old_result := {"stage": 1, "won": false, "report": {}, "story": {"cause": "ko"}}
+	menu.fell_back = 13
+	var old := menu._report_data(old_result, m) as Dictionary
+	t.eq(old.advice, Loc.t("A head injury ended your fight."), "an old result does not borrow a checkpoint")
+	old_result.checkpoint_restore = [66, 122, 1, 1]
+	t.eq(menu._report_data(old_result, m).advice, old.advice, "an invalid checkpoint is omitted")
+	m.free()
