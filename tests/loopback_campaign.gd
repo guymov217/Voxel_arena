@@ -78,7 +78,7 @@ func _ready() -> void:
 		stable_owner = menu.evo_skill_session._links[joined_id]
 		menu._through_gate(0)
 	else:
-		if not await _wait(func(): return menu.match_.yard.gate_info.get("b", []).size() == 1, "one boss card from host"):
+		if not await _wait(func(): return _in_yard() and menu.match_.yard.gate_info.get("b", []).size() == 1, "one boss card from host"):
 			return
 		if Save.journal:
 			_check(Save.journal.at == Vector2i(4, 1), "journal observes host stage without consuming the gate")

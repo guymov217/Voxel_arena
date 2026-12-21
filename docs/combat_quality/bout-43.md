@@ -66,3 +66,40 @@ The hero bleed modifier includes the normal 0.6 player factor. Enemy parameters 
 ## Scope
 
 These are automated fights on three seeds. Different pilots on the same seed encounter the same opening equipment. The bot auto-faces its nearest target and bases defence on that target's right-hand weapon. A human can manage both threats differently. This test measures feasibility for these builds and pilots. A follow-up should hold the lorica fixed and compare the current and multi-threat defensive pilots with and without paid training.
+
+## Follow-up on campaign-evolution after 7b3aa5b
+
+Keep the earlier table as a separate cohort. A fresh control on the current branch
+reproduced all twelve JSON fight records of the preceding balance run. Each run
+used one worker, 120 Hz headless, the Colosseum and the same four solo styles.
+The production defaults have no new combat modifiers.
+
+| Opening test, seeds 1–3 | Wins | Defeats before 12 s | Median observed seconds |
+|---|---:|---:|---:|
+| Fixed kit | 0/12 | 5 | 14.97 |
+| First return to guard, 500 ms | 0/12 | 7 | 11.18 |
+
+The optional debug switch `VA_CAMPAIGN_TRIALS=regroup` delays the same
+attacker's next decision against the same target. In the separate [response
+probe](../../tools/campaign_response.md), the next commitment moved outside
+the first 1.25 seconds in ten of fifteen openings. Existing blade motion can
+still cause contact. Leave the trial off. These results provide no evidence
+that it resolves the early losses.
+
+| Purchased spear and scutum, seed 1 | Without cuisses, seconds down | With cuisses, seconds down | With cuisses, outcome |
+|---|---:|---:|---|
+| Novice | 29.66 | 6.38 | Bleeding |
+| Aggressive | 33.17 | 5.00 | Unfit |
+| Guard | 13.98 | 0.61 | Knockout |
+| Fast | 25.41 | 90.06 | Unresolved at 150 s |
+
+These are longest consecutive periods on the ground, including time still
+able to attack. The [loadout probe](../../tools/campaign_kit.md) verifies
+the actual armament and six training modifiers on the first tick. It uses
+a hypothetical budget. The extra bronze thigh plates cost 55 and increase
+armour mass from 35.11 to 42.17 kg. Three styles spent less time down. The
+fourth lost leg function at 59.95 s and was still on the ground at cutoff.
+The two archers released 110 arrows over the full fight. A follow-up should
+measure how often an injured player can close to melee and land a strike
+against surviving archers. Do not infer a general equipment recommendation
+or the human win rate from just one seed.
