@@ -212,6 +212,8 @@ func _rest(e: Dictionary, spec: Dictionary, st: Dictionary, missed := false) -> 
 		_finish_cast(e.f)
 		if missed and e.f.boss_warn_t <= 0.0:
 			e.f.boss_open(MISS_OPEN)
+			if e.f.campaign_boss_trial and e.f is Beast and e.f.species == "griffin" and e.gaze == "gust":
+				e.f.ai.gust_dive = true
 	st.phase = "rest"
 	st.t = float(spec.rest)
 	m.gaze_event(e, "off", st.o, st.d, 0.0)

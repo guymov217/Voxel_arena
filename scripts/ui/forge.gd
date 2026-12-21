@@ -11,6 +11,7 @@ extends Control
 var prompt: Control
 var design: Dictionary
 var original_value := 0
+var unpaid_stock := 0
 var purse := 0
 var done: Callable
 var origin := "smith"
@@ -155,6 +156,7 @@ func open(d: Dictionary, coins: int, cb: Callable) -> void:
 	done = cb
 	rng.randomize()
 	original_value = Arms.value(design)
+	unpaid_stock = mini(Arms.unpaid_materials(design), original_value) if not (free_build or workshop or scratch) else 0
 	# Any weapon may be made into any other (a stick into a sword): the smith charges what the
 	# new one is worth over the old. A blunt one starts with the blunt job in hand.
 	if Arms.family(design) == "blunt":
@@ -1501,13 +1503,18 @@ func _update_texts() -> void:
 
 ## What the weapon on the anvil comes to, spelled out: what it is made of and the smith's work,
 ## what is paid now, and what is left in the purse after (or how much is missing).
+func _reshape_price() -> int:
+	# The discount belongs to the purchased stock, even if a different
+	# design is loaded onto the anvil. Only paid material can be refunded.
+	return maxi(_value_now(), unpaid_stock) - original_value
+
 func price_text(d: Dictionary) -> String:
 	if free_build and not scratch and not workshop:
 		return "Free in training"
 	if workshop:
 		return Loc.t("Kept in My designs, free. Made at the smith in the campaign it would cost %d denarii.") % Arms.design_price(d)
 	# Just what he has and what it costs (user: the rest was more than anyone could follow).
-	var pay: int = Arms.design_price(d) if scratch else _value_now() - original_value
+	var pay: int = Arms.design_price(d) if scratch else _reshape_price()
 	if pay < 0:
 		return Loc.t("You have %d · you get %d back") % [purse, -pay]
 	if pay > purse:
@@ -1525,7 +1532,7 @@ func _value_now() -> int:
 func _price_now() -> Array:
 	if scratch:
 		return [Arms.design_price(_design_now()), purse]
-	return [_value_now() - original_value, purse]
+	return [_reshape_price(), purse]
 
 var price_badge: Label
 func _price_badge() -> void:
@@ -2697,10 +2704,13 @@ func _take() -> void:
 		cost_label.text = "It needs somewhere to be held: build a Grip block, or Move hand"
 		return
 	d.stats = st
-	var cost := 0 if free_build else _value_now() - original_value
+	var cost := 0 if free_build else _reshape_price()
 	if not (workshop or scratch or free_build) and cost > purse:
 		cost_label.text = "Not enough denarii for that (a keener edge costs more)"
 		return
+	d.erase("stock_discount")
+	if unpaid_stock > 0:
+		d.stock_discount = mini(unpaid_stock, _value_now())
 	done.call(d, cost)
 
 ## Closed: the music goes back to what played before the forge.

@@ -188,6 +188,10 @@
 "One more foe": [
 "scripts/ui/gate_screen.gd:124"
 ],
+"Double if all survive": [
+"scripts/game/yard_play.gd:181",
+"scripts/ui/gate_screen.gd:369"
+],
 "Double prize": [
 "scripts/ui/gate_screen.gd:125"
 ],

@@ -219,6 +219,7 @@ var tactical_clock := {"R": 0.0, "L": 0.0, "legR": 0.0, "legL": 0.0, "body": 0.0
 var tactical_warning := false
 var tactical_mark = null
 var tactical_target := 0
+var tactical_opening := false
 var tactical_heal: Fighter
 var tactical_heal_t := 0.0
 var tactical_hurt := 0
@@ -599,7 +600,7 @@ func _boss_missed() -> void:
 	if c.boss_key == "talos":
 		seconds = 1.2
 	elif c.boss_key == "giant":
-		seconds = 1.45
+		seconds = 1.60 if c.campaign_boss_trial else 1.45
 	c.boss_open(seconds + (0.2 if c.boss_phase == 3 else 0.0))
 
 func _boss_draw_time(normal: float) -> float:
@@ -990,6 +991,7 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 				state = "guard"   # (his own blow given up for it)
 				attack = []
 				tactical_warning = false
+				tactical_opening = false
 				tactical_mark = null
 	if dodge_t > 0.0:
 		if dodge == "side":
@@ -1123,6 +1125,8 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 				tactical_warning = _tactical_ambush(world, target)
 				tactical_mark = null
 				tactical_target = target.get_instance_id()
+				tactical_opening = coordinated and world.tactics.opening and w != null and stab_at == "" \
+					and attack != ATTACKS.thrust and feint_to.is_empty() and world.tactics.announce_opening(world.entity, target)
 				if tactical_warning:
 					world.tactics.arena.say(c, "grunt", 0.75, "windup")
 					feint_to = []
@@ -1210,6 +1214,8 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 			inp.faceAt = boss_mark
 		if tactical_warning and key == 0:
 			duration = 0.55
+		if coordinated and tactical_opening and key == 0:
+			duration += 0.15
 		if tactical_mark is Vector3 and key > 0:
 			inp.faceAt = tactical_mark
 		key_t += dt / duration
@@ -1247,6 +1253,9 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 		if key_t >= settle:
 			if tactical and key == 0:
 				tactical_mark = tp
+				tactical_opening = false
+				if coordinated and world.tactics.counter and stab_at == "" and attack != ATTACKS.thrust and is_instance_valid(c.weapons[att_side]):
+					world.tactics.watch_swing(world.entity, target, c.weapons[att_side])
 			if boss_draw > 0.0 and key == 0:
 				boss_mark = tp
 				boss_contacts = c.boss_contact
@@ -1259,6 +1268,8 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 					down_reach = lerpf(down_reach, low_h, DOWN_REACH_LEARN) if down_reach > 0.0 else low_h
 				low_seen = INF
 			if key >= attack.size():
+				if coordinated and world.tactics.counter:
+					world.tactics.finish_swing(c, tactical_target)
 				var chain := false
 				if boss_draw > 0.0:
 					boss_draw = 0.0
@@ -1469,6 +1480,7 @@ func _tactical_cancel() -> void:
 	attack = []
 	feint_to = []
 	tactical_warning = false
+	tactical_opening = false
 	tactical_mark = null
 	think = maxf(think, 0.2)
 
@@ -1689,8 +1701,10 @@ func _tactical_archer(dt: float, target: Node3D, world: Dictionary, inp: Diction
 		inp.power = true
 		inp.faceAt = tp
 		_lerp_hand(0.05, 0.55, dt * 8.0)
-	if draw_t > 1.1 + (1.0 - diff) * 0.7:
+	if draw_t > 1.1 + (1.0 - diff) * 0.7 and world.tactics.arrow_ready(target):
 		inp.tactical_bow_release = true
+		if world.tactics.volleys:
+			inp.tactical_bow_draw = draw_t
 		inp.power = false
 		draw_t = -rng.randf_range(0.9, 2.2) * (1.3 - diff * 0.5)
 
@@ -1744,6 +1758,9 @@ func _can_plant_kick() -> bool:
 			return false
 	return true
 
+func _foe_getting_up(target: Node3D) -> bool:
+	return target is Fighter and ((target.state == "rising" and not target.kneeling) or target._recovering_from_fall())
+
 ## A giant no longer carrying his weapon closes to the reach of his feet.
 ## Use the same timed, contact-only actions as the colossus. The shield can
 ## guard, but cannot grab or punch. A downed man can be stamped on.
@@ -1773,6 +1790,8 @@ func _disarmed_orders(dt: float, target: Node3D, world: Dictionary, inp: Diction
 			inp.sprint = dist > c.S and feet and c.stamina > 30.0
 			_round_the_cover(inp, world, me, tp, dist, c.S * 0.6)
 		if think > 0.0 or recover_t > 0.0 or c.kick_timer > 0.0 or c.stamina < maxf(12.0, c.breath_reserve()) or c.shove_t > 0.0:
+			return
+		if c.campaign_boss_trial and _foe_getting_up(target):
 			return
 		var move := ""
 		if feet and target.state != "stand" and dist < 0.70 * c.S:
@@ -1810,6 +1829,15 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 		cmove = ""
 		return
 	var foe_down: bool = target.get("state") != null and String(target.state) != "stand"
+	# Never choose a new stomp on a recovering player. A kick already
+	# committed to its mark still plays out and can be sidestepped.
+	if c.campaign_boss_trial:
+		if cmove == "" and _foe_getting_up(target):
+			return
+		if cmove in ["stamp", "punt"] and not cmove_fired and not _can_plant_kick():
+			c.boss_warn(cmove, 0.0)
+			cmove = ""
+			return
 	# A man who keeps out of his reach (backing off before him, a spear held out at him, standing off to throw) has a rock
 	# thrown at him: torn up and hurled two-handed at his head (the owner's #137: Polyphemus took next to nothing of a man
 	# who kept away from him, and he is the one who threw rocks after Odysseus's ship).
@@ -1844,6 +1872,9 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 				opts["punt"] = 1.0
 			if dist < 0.78 * S:
 				opts["stamp"] = 1.0
+		if c.campaign_boss_trial and not _can_plant_kick():
+			opts.erase("stamp")
+			opts.erase("punt")
 		if opts.is_empty():
 			return
 		var tot := 0.0
@@ -1870,7 +1901,7 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 	inp.mz = 0.0
 	inp.faceAt = tp
 	if cmove == "stamp" or cmove == "punt":
-		if giant_disarmed and cmove_t >= cmove_wind:
+		if (giant_disarmed or c.campaign_boss_trial) and cmove_t >= cmove_wind:
 			if not cmove_locked:
 				cmove_locked = true
 				cmove_at = tp
@@ -1897,6 +1928,8 @@ func _colossus(dt: float, target: Node3D, tp: Vector3, dist: float, inp: Diction
 				boulder_t = rng.randf_range(BOULDER_EVERY.x, BOULDER_EVERY.y) * (0.8 if c.boss_phase >= 2 else 1.0)
 				cmove = ""
 				c.boss_open(1.1)
+				if c.campaign_boss_trial:
+					c.boulder_contacts = c.boss_contact
 			return
 		"crush":
 			# The fist drawn up over his head, higher as the moment comes; the knees bend in the last half

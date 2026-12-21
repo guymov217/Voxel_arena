@@ -37,6 +37,21 @@ static func crowd_ok(b: int) -> bool:
 	var foes: Array = Ladder.bout(b).get("foes", [])
 	return not foes.is_empty() and not boss_bout(b) and not (foes[0] as Dictionary).has("name") and not (foes[0] as Dictionary).has("title")
 
+## A full party can exhaust the six slots before the extra crowd foe is added.
+## Compare the total, not the species: at bout 59 the copy replaces a hoplite.
+static func saturated(bout: int, players: int) -> bool:
+	if players != Net.CAMPAIGN_PLAYERS or bout < 1 or bout > Ladder.BOUTS.size() or not crowd_ok(bout):
+		return false
+	var bt := Ladder.bout(bout)
+	return bt.foes.size() + bt.get("late", []).size() + Data.PARTY_EXTRA[players - 1] >= Data.PARTY_FOES_MAX
+
+## Host-only rule selection. A guest receives a display marker, never a trial switch.
+static func survival_trial(bout: int, players: int) -> bool:
+	return preload("res://scripts/game/campaign_trials.gd").enabled("crowd") and saturated(bout, players)
+
+static func has_survival(cards: Array) -> bool:
+	return cards.any(func(card): return card.get("survival") == true)
+
 static func _rng(run_seed: int, salt: Array) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([run_seed] + salt)
@@ -143,8 +158,15 @@ static func at(stage: int, coop: bool) -> Array:
 	var disabled := EvolutionDebug.solo("local", coop, Net.active())
 	if "arenas" not in disabled:
 		assign_maps(cards, stage, lap, previous)
+	var relief := 0
+	if preload("res://scripts/game/campaign_trials.gd").enabled("relief") and not Save.arena():
+		relief = preload("res://scripts/game/campaign_trials.gd").relief_for(stage, Body.bout_pay(stage))
 	for card in cards:
 		card.evolution = true
+		if relief > 0 and card.kind in ["ladder", "other"]:
+			card.relief = relief
+		if coop and not Save.arena() and card.kind == "crowd" and survival_trial(int(card.bout), Net.peers.size() + 1):
+			card.survival = true
 		if "waves" in disabled:
 			card.diagnostic_classic_wave = true
 		if "terrain" in disabled:

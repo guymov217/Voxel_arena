@@ -2597,6 +2597,12 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	w.set_meta("nock", nock)
 	var draw: float = w.get_meta("draw", 0.0)
 	var hold_t: float = w.get_meta("hold_t", 0.0)
+	# Two archers can plan to loose before either input reaches the bow.
+	# Keep paying the normal hold cost and retry once the lane opens.
+	if not held and e.kind == "bot" and inp.has("tactical_bow_draw") and m.enemy_tactics != null \
+			and is_instance_valid(inp.get("tactical_bow")) and not m.enemy_tactics.arrow_ready(inp.tactical_bow):
+		e.bot.draw_t = float(inp.tactical_bow_draw)
+		held = true
 	if held and nock > 0.0 and draw <= 0.0:
 		return
 	if held:
@@ -2618,7 +2624,8 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	var tactical: bool = "ai" not in m.evo_off and m.enemy_tactics != null and m.enemy_tactics.eligible(e) and e.kind == "bot" and e.bot.p.get("bow", false)
 	var tactical_target: Fighter = inp.get("tactical_bow") if tactical else null
 	var from: Vector3 = w.global_transform * w.center_of_mass + Vector3(0, 0.15, 0)
-	if tactical and (not inp.get("tactical_bow_release", false) or not m.enemy_tactics.arrow_lane(e, tactical_target, from)):
+	if tactical and (not inp.get("tactical_bow_release", false) or not m.enemy_tactics.arrow_lane(e, tactical_target, from) \
+			or not m.enemy_tactics.arrow_ready(tactical_target)):
 		return
 	w.set_meta("nock", 0.8)
 	var vel: Vector3
@@ -2673,6 +2680,8 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 			c.arrow_pick = ""
 			type = _nock_type(w, c)
 	var it: Dictionary = m.items.spawn(type, from, vel, c)
+	if tactical:
+		m.enemy_tactics.arrow_fired(tactical_target)
 	it.power = draw * float(bow.power_k)   # (the harm goes with the bow: a stiff, long one strikes harder, a short, light one softer)
 	m.sfx("twang", from)
 	m.sfx("whoosh", from, 0.6)

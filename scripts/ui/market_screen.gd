@@ -511,25 +511,14 @@ func _buy() -> void:
 	var from := buy_btn.get_global_rect() if buy_btn != null else Rect2()
 	var id := sel
 	var unit := _cost(id)
-	var k2: Dictionary = menu.kit()
-	var got := 0
-	var why := ""
-	for i in qty:
-		if unit > menu.coins():
-			why = "Not enough denarii"
-			break
-		if not Throwables.bag_has_room(k2, id):
-			why = StationKit.carry_short(StationKit.carry_of(k2, id))
-			break
-		menu.add_coins(-unit)
-		k2[id] = int(k2.get(id, 0)) + 1
-		got += 1
+	var purchase: Dictionary = menu.buy_supplies(id, unit, qty, "market")
+	var got := int(purchase.got)
+	var why := str(purchase.why)
 	if got == 0:
 		StationKit.warn(menu, purse, why)
 		if buy_btn != null:
 			StationKit.pulse(buy_btn)
 		return
-	menu.set_kit(k2)
 	if Sfx:
 		Sfx.play("pickup", Vector3.ZERO, 0.6)
 	kit = menu.kit()

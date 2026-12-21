@@ -63,7 +63,9 @@ static func _snap(keys: Array) -> Dictionary:
 static func _put_back(snap: Dictionary, keys: Array) -> void:
 	var took: Array = snap.get("_keys", []) if snap.get("_keys") is Array else []
 	for key in keys:
-		if snap.has(key):
+		if key == "coins" and snap.has(key) and Save.journal:
+			Save.write_coins(int(snap[key]), "restore")
+		elif snap.has(key):
 			Save.set_value(key, _copy(snap[key]))
 		elif took.has(key):
 			Save.erase(key)
@@ -100,10 +102,12 @@ static func keep_own(stage: int, run: int, lap := 0) -> void:
 		snap["_at"].append(lap)
 	Save.set_value("evo_own_checkpoint" if lap > 0 else "coop_own_save", snap)
 
-## The party fallen and the host gone back to his checkpoint `stage` of run `run` (fall_back on
-## his side): a guest's own put back as he walked into that bout. False if he kept nothing there
-## (he came after it, or what he kept was another run's, another host's).
-static func fall_back_own(stage: int, run: int, lap := 0) -> bool:
+## A late entrant gets one baseline per checkpoint, not a new one on each retry.
+static func keep_first_entry(stage: int, run: int, lap: int) -> void:
+	if lap > 0 and not _owns_checkpoint(stage, run, lap):
+		keep_own(stage, run, lap)
+
+static func _owns_checkpoint(stage: int, run: int, lap: int) -> bool:
 	var snap = Save.get_value("evo_own_checkpoint" if lap > 0 else "coop_own_save", {})
 	if not (snap is Dictionary) or (snap as Dictionary).is_empty():
 		return false
@@ -111,9 +115,13 @@ static func fall_back_own(stage: int, run: int, lap := 0) -> bool:
 	var at = snap.get("_at")
 	if not (at is Array) or (at as Array).size() != (3 if lap > 0 else 2) or int(at[0]) != stage or int(at[1]) != run:
 		return false
-	if lap > 0 and int(at[2]) != lap:
+	return lap == 0 or int(at[2]) == lap
+
+## The party fell. Only this guest's matching run, segment and lap can be restored.
+static func fall_back_own(stage: int, run: int, lap := 0) -> bool:
+	if not _owns_checkpoint(stage, run, lap):
 		return false
-	_put_back(snap, OWN)
+	_put_back(Save.get_value("evo_own_checkpoint" if lap > 0 else "coop_own_save"), OWN)
 	return true
 
 ## The bout a death would send him back to now (0: none, the run would be over).

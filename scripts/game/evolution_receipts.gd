@@ -38,6 +38,23 @@ static func coordinates_match(id: String, data: Dictionary, require_fields := tr
 			return false
 	return true
 
+## Read only whitelisted facts from the host. The guest applies the counts to
+## their own mission board. An older packet has no counts but still identifies its boss.
+static func apply_credit(result: Dictionary, packet: Dictionary) -> void:
+	result.boss = GateChoice.boss_bout(int(result.bout))
+	result.personal_kills = 0
+	result.missions = {}
+	var credit = packet.get("credit")
+	if not credit is Dictionary:
+		return
+	result.personal_kills = clampi(int(Net.num(credit.get("kills"))), 0, Data.PARTY_FOES_MAX)
+	var counts = credit.get("missions")
+	if counts is Dictionary:
+		for mission in Yard.MISSIONS.values():
+			var n := clampi(int(Net.num(counts.get(mission.kind))), 0, int(mission.count))
+			if n > 0:
+				result.missions[mission.kind] = n
+
 static func outbox() -> Array:
 	var records = Save.get_value(OUTBOX, [])
 	return records if records is Array else []
@@ -79,9 +96,23 @@ static func paid_ids() -> Array:
 	return ids if ids is Array else []
 
 static func is_paid(id: String) -> bool:
-	return Save.get_value(LATEST, "") == id or paid_ids().has(id)
+	var ids := paid_ids()
+	if Save.get_value(LATEST, "") == id or ids.has(id):
+		return true
+	# A host can retain only 32 pending results. Once 64 newer awards have
+	# settled, a replay outside that window must not become payable again.
+	var run := Save.evolution_run(true)
+	var revision := Save.evolution_revision(true)
+	var serial := attempt(id, run, revision)
+	if serial <= 0 or ids.size() < PAID_LIMIT:
+		return false
+	return ids.all(func(old): return attempt(old, run, revision) >= serial)
 
 static func mark(id: String, serial: int, run: int, revision: int) -> void:
-	Save.set_value(PAID, (paid_ids() + [id]).filter(func(old): return attempt(old, run, revision) > 0).slice(-PAID_LIMIT))
+	var ids := (paid_ids() + [id]).filter(func(old): return attempt(old, run, revision) > 0)
+	if ids.size() > PAID_LIMIT:
+		ids.sort_custom(func(a, b): return attempt(a, run, revision) < attempt(b, run, revision))
+		ids = ids.slice(-PAID_LIMIT)
+	Save.set_value(PAID, ids)
 	if serial > attempt(Save.get_value(LATEST), run, revision):
 		Save.set_value(LATEST, id)

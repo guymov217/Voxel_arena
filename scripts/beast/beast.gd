@@ -476,7 +476,8 @@ func _campaign_injury_step(dt: float) -> void:
 		ai.volley = 0.0
 		if _boss_attack == "volley":
 			_campaign_abort_attack()
-	if (ai.mode == "breathe" or (ai.mode == "swoop" and ai.get("swoop_kind") == "fire")) and not can_breathe():
+	var preparing_fire: bool = ai.mode == "breathe" or (ai.mode == "swoop" and ai.get("swoop_kind") == "fire")
+	if preparing_fire and (not can_breathe() or (ai.has("sweep_mark") and not can_fly())):
 		ai.mode = "fly" if flying else "stalk"
 		ai.t = 0.5
 		if _boss_attack in ["breath", "venom"]:
@@ -505,6 +506,7 @@ func _campaign_injury_step(dt: float) -> void:
 		_campaign_leg_time = 0.0
 
 func _campaign_abort_attack() -> void:
+	_clear_boss_line()
 	_campaign_attack = false
 	_campaign_warning_part = null
 	if boss_attack_live():
@@ -542,6 +544,11 @@ func _boss_begin(kind_: String, warning: float, active: float) -> void:
 	_boss_contact_at_start = boss_contact
 	boss_warn(kind_, warning)
 
+func _clear_boss_line() -> void:
+	ai.erase("sweep_mark")
+	ai.erase("sweep_span")
+	ai.erase("dive_dir")
+
 func _boss_attack_tick(dt: float) -> void:
 	if not boss_attack_live():
 		return
@@ -550,10 +557,14 @@ func _boss_attack_tick(dt: float) -> void:
 		return
 	var missed := boss_contact == _boss_contact_at_start
 	var ranged := _boss_attack in ["breath", "venom", "volley"]
+	var sweep := ai.has("sweep_mark")
+	_clear_boss_line()
 	_boss_attack = ""
 	_campaign_warning_part = null
 	if missed or ranged or boss_phase == 3:
 		var pause := (1.3 if boss_phase == 3 else 0.9) if missed else (0.55 if boss_phase == 3 else 0.35)
+		if sweep:
+			pause = maxf(pause, 1.0)
 		if flying:
 			ai.mode = "landing"; ai.alt = 0.3; ai.t = 0.65
 			pause += 0.55
@@ -578,7 +589,7 @@ func _boss_mode_warning(to: Vector3) -> void:
 				ai.t = maxf(0.7, float(ai.t))
 				_boss_begin("venom" if sp.breath == "venom" else "breath", float(ai.t), 2.6)
 			"swoop":
-				ai.swoop_wind = 0.65 if boss_phase < 3 else 0.5
+				ai.swoop_wind = 0.8 if ai.has("dive_dir") else (0.65 if boss_phase < 3 else 0.5)
 				ai.t = float(ai.t) + float(ai.swoop_wind)
 				_boss_begin("breath" if ai.swoop_kind == "fire" else "dive", float(ai.swoop_wind), 2.4)
 
@@ -1587,6 +1598,20 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 	gait_rate = maxf(maxf(1.2, spd) * 4.6 / S, PI * spd / maxf(0.08, sweep)) if moving else 0.0
 	gait += dt * gait_rate
 
+## Having made room to turn, rake a short line across the flank. Both
+## endpoints are fixed before the warning. Running past either end is safe.
+func _prepare_sweep(t, to: Vector3) -> bool:
+	if not campaign_boss_trial or species != "dragon" or not _boss_can_start() or ai.breath_cool > 0.0:
+		return false
+	if not can_breathe() or not can_fly() or t.state != "stand" or to.is_zero_approx():
+		return false
+	ai.mode = "breathe"
+	ai.t = 0.9
+	ai.sweep_mark = t.torso.global_position
+	ai.sweep_span = Vector3(-to.z, 0.0, to.x) * float(ai.circle) * minf(1.2, S * 0.5)
+	flare_wings(0.9)
+	return true
+
 func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool, legs_left: int, grounded: bool, h_want: float, dist_g: float, mass: float) -> Vector3:
 	var want := Vector3.ZERO
 	if t == null:
@@ -1595,6 +1620,17 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 	if boss_phase > 0 and not boss_attack_live() and (boss_warn_t > 0.0 or has_meta("gaze_held")):
 		return want   # another ability, such as the Basilisk's gaze, is winding up
 	var spd: float = float(sp.speed)
+	# A missed gust always grants its normal opening first. This is a
+	# single chance to dive, never a queued attack on a rising fighter.
+	if ai.has("gust_dive") and _boss_can_start():
+		ai.erase("gust_dive")
+		if not collapsed and can_fly() and legs_left == legs.size() and t.state == "stand" and not t._recovering_from_fall() and dist > S and dist < 6.75 * S:
+			flying = true
+			ai.mode = "swoop"; ai.swoop_kind = "dive"; ai.t = 2.2
+			ai.alt = 1.8 * S; ai.fly_t = 3.5
+			ai.dive_dir = to
+			yaw = atan2(to.x, to.z)
+			return want
 	if sp.get("flies", false) and not flying:
 		ai.fly_cool -= dt
 		if not collapsed and legs_left == legs.size() and can_fly() and (ai.mode == "stalk" or ai.mode == "recover") and ai.fly_cool <= 0.0 and _boss_can_start():
@@ -1619,6 +1655,9 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 			if ai.fly_t <= 0.0 and (boss_phase <= 0 or ai.mode != "swoop"):
 				ai.mode = "landing"; ai.alt = 0.3; ai.t = 2.0
 		elif ai.mode == "swoop":
+			if ai.has("dive_dir"):
+				to = ai.dive_dir
+				yaw = atan2(to.x, to.z)
 			if float(ai.get("swoop_wind", 0.0)) > 0.0:
 				ai.swoop_wind = float(ai.swoop_wind) - dt
 				return want
@@ -1667,6 +1706,10 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 		if _boss_attack == "pounce":
 			_boss_attack_left = minf(_boss_attack_left, 0.2)
 		_campaign_attack = false
+	if ai.has("sweep_mark") and _boss_attack == "breath" and ai.mode == "stalk":
+		var heading: Vector3 = ai.sweep_mark - torso.global_position
+		yaw = atan2(heading.x, heading.z)
+		return Vector3.ZERO
 	if not _boss_can_start() and ai.mode in ["stalk", "recover", "rest", "snarl", "dodge"]:
 		return to * spd * hurt * (0.4 if _boss_attack == "pounce" else 0.1)
 	# A man under its chest a dragon cannot bite (no neck folds back beneath itself: a man with
@@ -1676,7 +1719,17 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 	if species == "dragon" and t and t.alive and by_name.has("neck") and not head.severed and not by_name.neck.severed and ["charge", "recover", "stalk", "snarl"].has(String(ai.mode)) and float(ai.room_cool) <= 0.0:
 		var nb: Vector3 = torso.global_transform * by_name.neck.pa
 		var flat := Vector2(t.torso.global_position.x - nb.x, t.torso.global_position.z - nb.z).length()
-		if flat < 0.6 * by_name.neck.half_ext.y * 2.0:
+		# Let a player cross its flank freely. Back away and face a player
+		# who stays there, but never abandon a charge to start a new move.
+		var flanked := false
+		if campaign_boss_trial and ai.mode != "charge" and ai.breath_cool <= 0.0:
+			var exposed := dist < 2.2 * S and torso.global_basis.z.dot(to) < 0.35
+			var age := float(ai.get("flank_t", 0.0)) if ai.get("flank_id") == t.get_instance_id() else 0.0
+			ai.flank_id = t.get_instance_id()
+			ai.flank_t = age + dt if exposed else 0.0
+			flanked = ai.flank_t >= 0.6
+		if flanked or flat < 0.6 * by_name.neck.half_ext.y * 2.0:
+			ai.flank_t = 0.0
 			ai.mode = "room"; ai.t = 0.8; ai.room_cool = 2.5
 	# Never a punching bag: a few seconds close in to him without going for him, it goes for him
 	# (user: a beast did next to nothing a whole bout and let a man take it apart).
@@ -1774,7 +1827,7 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 				ai.mode = "stalk"; ai.t = 0.8; ai.toil = 0
 		"room":
 			want = -to * spd * hurt * 0.9
-			if ai.t <= 0.0:
+			if ai.t <= 0.0 and not _prepare_sweep(t, to):
 				ai.mode = "crouch" if boss_phase > 0 else "charge"; ai.t = 0.5 if boss_phase > 0 else 1.5
 				ai.bite_cool = minf(float(ai.bite_cool), 0.0)
 		"backstep":
@@ -1783,13 +1836,17 @@ func _hunt(dt: float, t, to: Vector3, dist: float, hurt: float, collapsed: bool,
 				if ai.t <= 0.0:
 					ai.mode = "stalk"; ai.t = VOLLEY_WIND + 0.3
 					_start_volley()
-			elif dist > 1.6 * S or ai.t <= 0.0:
+			elif (dist > 1.6 * S or ai.t <= 0.0) and not _prepare_sweep(t, to):
 				ai.mode = "breathe"; ai.t = 0.7
 		"breathe":
 			# It fills its chest standing, then comes on a step with the fire, head out at the prey.
 			# It fills its chest standing, then comes on a step with the fire; close in it stands
 			# and pours (over a man at its feet it would only fold its neck under itself).
 			want = to * spd * hurt * (0.0 if ai.t > 0.4 or dist < 2.2 * S else 0.5)
+			if ai.has("sweep_mark"):
+				var heading: Vector3 = ai.sweep_mark - torso.global_position
+				yaw = atan2(heading.x, heading.z)
+				want = Vector3.ZERO
 			if ai.t <= 0.0 and (boss_phase <= 0 or _boss_attack in ["breath", "venom"]):
 				ai.mode = "stalk"; ai.t = (0.5 + rng.randf() * 0.5) if species == "dragon" else (1.0 + rng.randf()); ai.breath_cool = 4.5 if species == "dragon" else 7.0
 				if boss_phase >= 2 and species in ["basilisk", "chimera", "dragon"]:
@@ -2479,8 +2536,14 @@ func _trample(dt: float, lv: Vector3) -> void:
 	if Vector2(lv.x, lv.z).length() < 1.2 or Combat.current == null:
 		return
 	var inv := torso.global_transform.affine_inverse()
+	# Still knock over every contact, but spend only one crush per cooldown.
+	var strongest := campaign_boss_trial and species == "elephant"
+	var victim: Fighter
+	var contact: VoxelPart
+	var force := -1.0
+	var overlap := 0.0
 	for f in Combat.current.fighters:
-		if f == self or f is Beast or not is_instance_valid(f) or not f.alive or f.get("torso") == null:
+		if not is_instance_valid(f) or f == self or f is Beast or not f.alive or not is_instance_valid(f.get("torso")):
 			continue
 		var l: Vector3 = inv * f.torso.global_position
 		if absf(l.x) > torso.half_ext.x * 1.4 or absf(l.z) > torso.half_ext.z * 1.15 or l.y > 0.0:
@@ -2491,18 +2554,34 @@ func _trample(dt: float, lv: Vector3) -> void:
 			f.fall(1.5, true)
 		if ai.trample_t > 0.0:
 			continue
-		ai.trample_t = 0.4
+		if not strongest:
+			ai.trample_t = 0.4
 		# The part it is on, and the weight it bears on him, both from the physics.
 		var part: VoxelPart = Combat.current.touch_part(self, f, 0.3)
-		if part == null or part.severed:
+		if not is_instance_valid(part) or part.severed:
 			continue
-		var J := clampf(_touch_force(f) * 0.006, 8.0, 30.0) * harm_k
-		var at: Vector3 = part.global_position + Vector3(0, part.half_ext.y * 0.5, 0)
-		var was: bool = f.alive
-		var res: Dictionary = f.apply_hit(part, {"impulse": J, "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": at, "dir": Vector3.DOWN, "crush": minf(0.1, 0.003 * J * sqrt(S)), "heavy": 0.9})
-		f.last_attacker = self
-		f.fall(1.5, true)
-		Combat.current.hit.emit({"kind": "hit", "p": at, "dir": Vector3.DOWN, "J": J, "type": "blunt", "char": f, "part": part, "attacker": self, "res": res, "killed": was and not f.alive, "trample": true})
+		var load_n := _touch_force(f)
+		if not strongest:
+			_crush_contact(f, part, load_n)
+			continue
+		var depth := minf(torso.half_ext.x * 1.4 - absf(l.x), torso.half_ext.z * 1.15 - absf(l.z))
+		if victim == null or load_n > force or (load_n == force and (depth > overlap or (depth == overlap and f.slot < victim.slot))):
+			victim = f
+			contact = part
+			force = load_n
+			overlap = depth
+	if victim != null:
+		ai.trample_t = 0.4
+		_crush_contact(victim, contact, force)
+
+func _crush_contact(f: Fighter, part: VoxelPart, force: float) -> void:
+	var J := clampf(force * 0.006, 8.0, 30.0) * harm_k
+	var at: Vector3 = part.global_position + Vector3(0, part.half_ext.y * 0.5, 0)
+	var was: bool = f.alive
+	var res: Dictionary = f.apply_hit(part, {"impulse": J, "type": "blunt", "hardness": 0.6, "sharpness": 0.0, "point": at, "dir": Vector3.DOWN, "crush": minf(0.1, 0.003 * J * sqrt(S)), "heavy": 0.9})
+	f.last_attacker = self
+	f.fall(1.5, true)
+	Combat.current.hit.emit({"kind": "hit", "p": at, "dir": Vector3.DOWN, "J": J, "type": "blunt", "char": f, "part": part, "attacker": self, "res": res, "killed": was and not f.alive, "trample": true})
 
 ## Fire (or venom) in a cone in front of the head.
 func _breathe() -> void:
@@ -2985,6 +3064,8 @@ func _breath_mark_now() -> Variant:
 		return breath_mark
 	# Filling its chest, the jaws are already turned onto the prey, so the first of the fire goes
 	# where the rest will.
+	if ai.get("mode", "") == "breathe" and ai.has("sweep_mark"):
+		return ai.sweep_mark - ai.sweep_span
 	if ai.get("mode", "") == "breathe" and target and is_instance_valid(target) and target.get("torso"):
 		return target.torso.global_position
 	return null

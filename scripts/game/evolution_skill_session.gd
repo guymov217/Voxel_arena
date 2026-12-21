@@ -7,6 +7,8 @@ const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
 const PROFILE := "evo_skills"
 const PLAYER_SECRET := "evo_skill_owner"
 const PARTY_ROSTER := "coop_evo_skill_roster"
+const LOAN_ROSTER := "coop_evo_loan_roster"
+const Trials = preload("res://scripts/game/campaign_trials.gd")
 const MESSAGE := "evo_skills"
 
 var menu
@@ -78,10 +80,50 @@ func prepare(opts: Dictionary) -> void:
 			if not player.is_empty():
 				roster[id] = player
 				loadouts[id] = Skills.equipped(profiles.get(player), run_id)
+		if opts.get("coop") == true and Trials.enabled("loan"):
+			opts.evo_loans = _loans(opts, roster, profiles, run_id)
 	opts.evo_skill_run = run_id
 	opts.evo_skill_revision = revision()
 	opts.evo_skill_loadouts = loadouts
 	opts.evo_skill_roster = roster
+
+## Only the host records whether an identified guest entered this run late and
+## empty-handed. Selling personal arms later does not create a new entitlement.
+## This per-run roster contains no items. Boss credit ends the loan even before
+## the guest chooses a reward, regardless of which boss the gate offered.
+static func _starter_only(gear: Dictionary) -> bool:
+	if gear.get("off"):
+		return false
+	var weapon = gear.get("main")
+	if not weapon:
+		return true
+	# Compare the actual stick too, not just a player-editable design name.
+	if not Arms.is_stick(weapon):
+		return false
+	# JSON loads coordinates as floats, while Net sanitizes them to integers.
+	var clean = Net.clean_design(weapon)
+	return clean != null and clean == Net.clean_design(Data.shop.stick)
+
+static func _loans(opts: Dictionary, roster: Dictionary, profiles: Dictionary, run_id: int) -> Dictionary:
+	var raw = Save.get_value(LOAN_ROSTER)
+	var seen: Dictionary = raw.players.duplicate() if raw is Dictionary and raw.get("run") == run_id and raw.get("players") is Dictionary else {}
+	var loans := {}
+	var changed := false
+	var late := int(opts.get("stage", 1)) > 1 or int(opts.get("lap", 1)) > 1
+	for peer in opts.get("peers", []):
+		var id := int(peer.id)
+		if id == 1 or not roster.has(id):
+			continue
+		var player: String = roster[id]
+		var starter := peer.get("loadout") is Dictionary and _starter_only(peer.loadout)
+		if not seen.has(player):
+			seen[player] = late and starter
+			changed = true
+		if late and starter and seen[player] == true and Skills.state(profiles.get(player), run_id).receipts.is_empty():
+			loans[id] = player
+	if changed:
+		Save.set_value(LOAN_ROSTER, {"run": run_id, "players": seen})
+	return loans
 
 ## Called by the authoritative result transaction, before its checkpoint is captured.
 func awards(result: Dictionary, match_) -> void:

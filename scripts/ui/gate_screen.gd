@@ -115,7 +115,9 @@ static func arms_line(specs: Array) -> String:
 ## What sets a fight apart, a word each (the chips over a card's view).
 static func tags_of(o: Dictionary, specs: Array) -> Array:
 	var out := []
-	if String(o.get("kind", "")) == "crowd":
+	if o.get("survival") == true:
+		out.append("Double if all survive")
+	elif String(o.get("kind", "")) == "crowd":
 		out.append("One more foe")
 		out.append("Double prize")
 	if specs.any(func(f): return bool(f.get("late", false))):
@@ -237,11 +239,12 @@ func _card(i: int, o: Dictionary) -> Dictionary:
 	var portrait_map := PortraitStage.for_offer(o, stage)
 	var crowd := String(o.get("kind", "")) == "crowd"
 	var bout := int(o.get("bout", stage))
-	var data := Data.stage(stage, players, bout, crowd)
+	var survival: bool = crowd and o.get("survival") == true
+	var data := Data.stage(stage, players, bout, crowd and not survival)
 	Match.CampaignStory.place(data, o.get("rival", {}))
 	var first: Array = data.rounds[0]
 	var late: Array = data.late
-	var specs := Match.bout_foes(stage, players, bout, crowd, lap, o.get("rival", {}))
+	var specs := Match.bout_foes(stage, players, bout, crowd and not survival, lap, o.get("rival", {}))
 	var actual_map := ArenaMap.clean_choice(portrait_map)
 	var selection := portrait_selection(first + late, specs)
 	var view := _view()
@@ -357,11 +360,21 @@ func _card(i: int, o: Dictionary) -> Dictionary:
 	detail.alignment = BoxContainer.ALIGNMENT_CENTER
 	detail.add_theme_constant_override("separation", 7)
 	_line(detail, Loc.t("Prize"), 22, Journey.IVORY)
-	# The crowd multiplier is already included in the amount paid out.
-	var amount := Loc.t("%d denarii") % Body.bout_pay(stage, crowd)
+	# Show the guaranteed prize and the condition before anyone votes.
+	var amount := Loc.t("%d denarii") % (Body.bout_pay(stage, crowd and not survival) + int(o.get("relief", 0)))
 	var prize := _line(detail, amount, 32, Journey.HONEY, true)
 	prize.name = "GatePrize"
 	Journey.fit_text(prize, amount, 32, 368)
+	if survival:
+		var condition := Loc.t("Double if all survive")
+		var full := Loc.t("%d denarii") % Body.bout_pay(stage, true)
+		var condition_label := _line(detail, condition, 21, Journey.IVORY)
+		condition_label.name = "SurvivalCondition"
+		Journey.fit_text(condition_label, condition, 21, 368)
+		var bonus_label := _line(detail, full, 26, Journey.HONEY, true)
+		bonus_label.name = "SurvivalPrize"
+		Journey.fit_text(bonus_label, full, 26, 368)
+		panel.accessibility_name += " · " + amount + " · " + condition + " · " + full
 	if single and run_mode == "legionary":
 		var checkpoint = Data.stage(stage).get("checkpoint")
 		if checkpoint != null and int(checkpoint) <= Ladder.BOUTS.size() and not Edition.demo():

@@ -28,8 +28,9 @@ static func favourite(favour: Dictionary) -> String:
 	return best
 
 ## What the favourite brings the party's purse: FAV_SHARE of the bout's prize.
-static func bonus(prize: int) -> int:
-	return int(round(maxf(0.0, float(prize)) * FAV_SHARE))
+static func bonus(prize: int, evolution := false) -> int:
+	var share := 0.15 if evolution and preload("res://scripts/game/campaign_trials.gd").enabled("favourite") else FAV_SHARE
+	return int(round(maxf(0.0, float(prize)) * share))
 
 ## A bout's tallies (`bout`: name -> {kills, lifts, limbs}) set down on the run's scroll, a bout
 ## more for each of them, and the favourite's crown.

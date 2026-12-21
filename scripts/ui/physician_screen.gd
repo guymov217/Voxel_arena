@@ -476,7 +476,7 @@ func _treat(id: String, price: int) -> void:
 	if _paid or price > menu.coins() or not offers.any(func(o): return o.id == id and int(o.price) == price):
 		return
 	_paid = true
-	menu.add_coins(-price)
+	menu.add_coins(-price, "care", id)
 	if Sfx:
 		Sfx.play("pickup", Vector3.ZERO, 0.6)
 	menu.station_note = {"rise": "−%d" % price}
@@ -546,17 +546,12 @@ func _buy_supply(id: String, price: int) -> void:
 	if _paid:
 		return
 	menu.set_meta("physician_supplies", true)
-	var kit: Dictionary = menu.kit()
-	if price > menu.coins():
-		menu.show_screen("physician", "Not enough denarii")
-		return
-	if not Throwables.bag_has_room(kit, id):
-		menu.show_screen("physician", StationKit.carry_short(StationKit.carry_of(kit, id)))
-		return
 	_paid = true
-	menu.add_coins(-price)
-	kit[id] = int(kit.get(id, 0)) + 1
-	menu.set_kit(kit)
+	var purchase: Dictionary = menu.buy_supplies(id, price, 1, "supply")
+	if purchase.got == 0:
+		_paid = false
+		menu.show_screen("physician", Loc.t(purchase.why))
+		return
 	if Sfx:
 		Sfx.play("pickup", Vector3.ZERO, 0.6)
 	menu.station_note = {"rise": "−%d" % price}

@@ -167,18 +167,18 @@ static func board_texts(players: int) -> Array:
 		return ["B|FINIS\nF|" + Loc.t("The demo ends here")]
 	var out := []
 	for o in GateChoice.now(coop):
-		out.append(fight_text(st, players, int(o.bout), String(o.kind) == "crowd"))
+		out.append(fight_text(st, players, int(o.bout), String(o.kind) == "crowd", o.get("survival") == true, int(o.get("relief", 0))))
 	return out
 
 ## A fight in a few lines, each tagged with what it is: B the bout (its number, written as every
 ## number in the game is: user), K the crowd's fight, F a foe (by name, the same ones counted:
 ## "Veles ×2"; three at most, two on the crowd's, then "+N"), P the prize. (An untagged line, from
 ## an older host, is read as a foe.)
-static func fight_text(st: int, players: int, bout := 0, crowd := false) -> String:
-	var nx: Dictionary = Data.stage(st, clampi(players, 1, Net.CAMPAIGN_PLAYERS), bout, crowd)   # (four at most fight it)
+static func fight_text(st: int, players: int, bout := 0, crowd := false, survival := false, relief := 0) -> String:
+	var nx: Dictionary = Data.stage(st, clampi(players, 1, Net.CAMPAIGN_PLAYERS), bout, crowd and not survival)   # (four at most fight it)
 	var lines := [Loc.t("B|PVGNA %s") % str(st)]
 	if crowd:
-		lines.append(Loc.t("K|PRO POPVLO"))
+		lines.append("K|" + Loc.t("Double if all survive") if survival else Loc.t("K|PRO POPVLO"))
 	var foes: Array = ((nx.get("rounds", [[]]) as Array)[0] if not (nx.get("rounds", []) as Array).is_empty() else []).duplicate()
 	# The second wave through the other gate is on the stele too (user: it said two hyenas, and
 	# three came out).
@@ -201,9 +201,12 @@ static func fight_text(st: int, players: int, bout := 0, crowd := false) -> Stri
 		lines.append("F|" + Loc.t("and %d more") % rest)
 	if names.is_empty():
 		lines.append("F|%s" % String(nx.get("title", Loc.t("Bout %d") % st)))
-	var pay := Body.bout_pay(st, crowd)
+	var pay := Body.bout_pay(st, crowd) + relief
 	if pay > 0:
-		lines.append("P|PRAEMIVM · %d DENARII" % pay)
+		if survival:
+			lines.append("P|PRAEMIVM · %d / %d" % [Body.bout_pay(st), pay])
+		else:
+			lines.append("P|PRAEMIVM · %d DENARII" % pay)
 	return "\n".join(lines)
 
 ## A foe as the stele names him: his title, else what he is.
@@ -237,6 +240,7 @@ const MOST_FIGHTS := 3            # fights on offer at the gate at most
 var board_texts_now: Array = []   # the fights on offer as they read (the host's own, or what he sent)
 # The party's picks of the gate's fights (GateScreen): each one's the card he picked last on his
 # screen (the host's; his own under 1).
+var _conditional_offer := false
 var picks := {}                   # peer id -> fight
 var _picks_sent := []             # what the guests were told of them last
 var _picks_t := 0.0
@@ -292,6 +296,16 @@ func pick_roster() -> Array:
 			out.append([String(hs[j].f.display_name), int(st[j])])
 	return out
 
+## A fourth hero joining or leaving can change what the crowd demands.
+## A vote cast for an unconditional prize cannot carry over to a conditional one.
+func update_condition(active: bool) -> void:
+	if _conditional_offer == active:
+		return
+	_conditional_offer = active
+	picks.clear()
+	_picks_sent.clear()
+	_picks_t = 0.0
+
 ## The party's picks told to the guests when they change (their cards show them).
 func _send_picks(dt: float) -> void:
 	_picks_t -= dt
@@ -323,8 +337,18 @@ static func clean_gate(v) -> Dictionary:
 	var s = v.get("s", 1)
 	var l = v.get("l", 1)
 	if v.get("extra") is Array and v.extra.size() == b.size() and (s is int or s is float) and is_finite(float(s)):
+		# Preview only. Never set a guest's switches or purse from a packet.
+		var relief := 0
+		if v.has("relief") and s >= 1 and s <= n and int(s) % 4 != 0:
+			var offered := roundi(Body.bout_pay(int(s)) * 0.05)
+			if Net.num(v.relief) == offered:
+				relief = offered
 		for i in b.size():
+			if relief > 0 and b[i].kind in ["ladder", "other"]:
+				b[i].relief = relief
 			GateChoice.read_extra(b[i], v.extra[i], int(s))
+			if b[i].kind == "crowd" and Net.num(v.get("survival_bout")) == b[i].bout and GateChoice.saturated(int(b[i].bout), Net.CAMPAIGN_PLAYERS):
+				b[i].survival = true
 	return {"s": clampi(int(s), 1, n) if (s is int or s is float) and is_finite(float(s)) else 1, "l": clampi(int(l), 1, 99) if (l is int or l is float) and is_finite(float(l)) else 1, "b": b}
 
 ## The party's picks as a guest is told them, made safe: names a fight (names as names, four at

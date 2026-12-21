@@ -49,7 +49,17 @@ static func bout_pay(stage: int, crowd := false) -> int:
 ## What it paid before the raise (Match.PAY_RAISE): the pay the physician's prices are counted in,
 ## kept as they were.
 static func price_unit(stage: int) -> int:
-	var st := Data.stage(maxi(1, stage), 1, 0, false)
+	var n := clampi(stage, 1, Ladder.BOUTS.size())
+	# In the care trial the next boss's prize no longer sets today's bill.
+	# Smooth the price unit before applying treatment rates and bundle discounts.
+	if preload("res://scripts/game/campaign_trials.gd").enabled("care") and not Save.arena() and Save.evolution_active(Save.coop()) and GateChoice.boss_bout(n):
+		if n == Ladder.BOUTS.size():
+			return 2 * _ordinary_unit(n - 1) - _ordinary_unit(n - 2)
+		return roundi((_ordinary_unit(n - 1) + _ordinary_unit(n + 1)) * 0.5)
+	return _ordinary_unit(n)
+
+static func _ordinary_unit(stage: int) -> int:
+	var st := Data.stage(stage, 1, 0, false)
 	return int(round(float(st.get("stagePay", 30)) * Match.PAY_SCALE)) + int(round(float(st.get("roundPay", 10)) * Match.PAY_SCALE))
 
 static func elixir_price(stage: int) -> int:

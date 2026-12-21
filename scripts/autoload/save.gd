@@ -1,6 +1,9 @@
 extends Node
 ## Settings and campaign progress, saved in user://.
 
+const Journal := preload("res://scripts/game/campaign_journal.gd")
+var journal: Journal
+
 const PATH := "user://save.json"
 const DEFAULTS := {"name": "Gladiator", "coins": 150, "stage": 1, "checkpoint": 1, "arms": {}, "settings": {"sensitivity": 1.0, "volume": 0.8, "music": 0.6}}
 var data := DEFAULTS.duplicate(true)
@@ -17,22 +20,34 @@ signal write_failed(code: int)
 
 
 func _ready() -> void:
+	if OS.get_environment("WRECKSMITH_LEDGER") == "1":
+		journal = Journal.new()
 	# The tests and probes play on a save of their own, fresh each run: never on the player's
 	# campaign, and never on what an earlier run left (armour one test bought was worn in the next).
 	var args := OS.get_cmdline_user_args()
 	if args.has("--test") or args.has("--probe"):
+		if journal:
+			journal.isolate_session("test")
 		path = "user://test_save.json"
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return
 	# A friend who is not there (Friends, FriendPilot: a game the host's opens to try a room with) plays on a save of his own,
 	# new each time, never on the player's.
 	if args.has("--friend"):
+		if journal:
+			journal.isolate_session("friend")
 		var i := args.find("--persona")
 		path = "user://friend_%s.json" % (args[i + 1] if i >= 0 and args.size() > i + 1 else "0")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 		return
 	if Edition.demo():
 		path = "user://campaign_evolution_demo_v1.json"
+	# A study starts a clean, resumable campaign, never a copy of live money.
+	if journal:
+		path = Journal.profile_path(path)
+	path = preload("res://scripts/game/campaign_trials.gd").profile_path(path)
+	if journal and path.contains("_trial_"):
+		journal.path = path.trim_suffix(".json") + ".jsonl"
 	var isolated := EvolutionDebug.profile_path(path)
 	if isolated != path:
 		_debug_source = path
@@ -102,6 +117,8 @@ func save() -> void:
 	if _batch:
 		return
 	last_error = _write_profile()
+	if journal:
+		journal.flush(last_error)
 	if last_error != OK:
 		push_error("Could not save campaign profile (%s)" % error_string(last_error))
 		write_failed.emit(last_error)
@@ -130,6 +147,9 @@ func _write_profile() -> int:
 
 ## Group the campaign result, the loadout and its checkpoint into one durable replace.
 ## Never hold the batch over an await or a transition to another screen.
+func result_pending() -> bool:
+	return _batch
+
 func begin_result() -> void:
 	assert(not _batch)
 	_backup = data.duplicate(true)
@@ -190,7 +210,22 @@ func get_value(key: String, default = null):
 		return _box.get(key, default)
 	return data.get(key, default)
 
+func write_coins(amount: int, category: String, item := "", credit := 0, result := {}) -> void:
+	if journal and not arena():
+		journal.cash(self, amount, category, item, credit, result)
+	_store("coins", amount)
+
 func set_value(key: String, value) -> void:
+	if journal and not arena():
+		if key == "kit":
+			journal.stock(self, value)
+		elif key in ["checkpoint_save", "coop_checkpoint_save", "evo_own_checkpoint", "coop_own_save"] and value is Dictionary and value.has("coins"):
+			journal.checkpoint(self, int(value.coins))
+		elif key == "coins":
+			journal.cash(self, int(value), "adjustment", "", 0, {})
+	_store(key, value)
+
+func _store(key: String, value) -> void:
 	if boxed and BOX_KEYS.has(key):
 		_box[key] = value
 		save()

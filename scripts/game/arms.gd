@@ -163,7 +163,13 @@ static func buy(a: Dictionary, key: String, sell := "", hand := "", hands := {})
 	if b.is_empty():
 		return {"error": "The smith has no such thing"}
 	var d: Dictionary = Data.preset(key).duplicate(true)
-	return _acquire(a, d, base_price(b), b.slot == "off" or hand == "L", sell, hand == "R", hands)
+	var price := base_price(b)
+	# Some finished shields cost less than half the loose materials. Retain
+	# their unpaid portion on the owned copy only, including across edits.
+	var materials := value(d)
+	if materials / 2 >= price and price > 0:
+		d.stock_discount = materials - price
+	return _acquire(a, d, price, b.slot == "off" or hand == "L", sell, hand == "R", hands)
 
 ## Whether a base can go in the off hand as well as the main one: any weapon (a shield goes
 ## there anyway).
@@ -179,6 +185,7 @@ static func buy_design(a: Dictionary, d: Dictionary, sell := "", price := -1, ha
 	var nd := d.duplicate(true)
 	nd.erase("imbue")
 	nd.erase("oddity")
+	nd.erase("stock_discount")  # A gallery copy is bought at its own price.
 	return _acquire(a, nd, design_price(nd) if price < 0 else price, nd.get("kind", "weapon") == "shield" or hand == "L", sell, hand == "R", hands)
 
 # ---------- Vulcanus's masterworks: a few one-off weapons each bout ----------
@@ -297,7 +304,13 @@ static func _acquire(a: Dictionary, d: Dictionary, price: int, off_hand: bool, s
 ## What the smith gives for a weapon he takes, sold or traded in: half its worth (nothing for the
 ## training stick).
 static func sale_price(d) -> int:
-	return int(value(d) * 0.5) if d is Dictionary and not is_stick(d) else 0
+	if not (d is Dictionary) or is_stick(d):
+		return 0
+	return maxi(0, value(d) - unpaid_materials(d)) / 2
+
+static func unpaid_materials(d: Dictionary) -> int:
+	var n = d.get("stock_discount", 0)
+	return maxi(0, int(n)) if n is int or n is float else 0
 
 ## Sells the weapon in a hand (`side` "R" or "L") to the smith for half its worth (user): the main
 ## hand is left with the training stick, the off hand empty. "cost" is what the purse pays, so

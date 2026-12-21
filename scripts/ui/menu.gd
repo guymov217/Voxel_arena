@@ -285,16 +285,28 @@ func _row(parent: Control, items: Array) -> HBoxContainer:
 ## A beginner's purse: a dagger (35) or a leather cap and a few blocks on the stick at the forge,
 ## not a proper weapon from the rack.
 const START_COINS := 60
+const CampaignTrials := preload("res://scripts/game/campaign_trials.gd")
+# Restart precedes the rules picker. Keep the pending constructor in memory
+# for this run only, never infer a fresh start from an existing balance.
+var _opening_run := -1
+
+func _finish_opening(run: int, evolved: bool) -> void:
+	if _opening_run != run or run != (Save.box_run if Save.coop() else 0):
+		return
+	_opening_run = -1
+	var amount := CampaignTrials.opening_coins(START_COINS, evolved)
+	if not Save.arena() and amount != START_COINS and coins() == START_COINS:
+		Save.write_coins(amount, "reset")
 
 func coins() -> int:
 	if Save.arena():
 		return Save.UNLIMITED   # (the friends' Arena: money is no object, and never the campaign's)
 	return int(Save.get_value("coins", START_COINS))
 
-func add_coins(n: int) -> void:
+func add_coins(n: int, category := "other", item := "", credit := 0, result := {}) -> void:
 	if Save.arena():
 		return
-	Save.set_value("coins", maxi(0, coins() + n))
+	Save.write_coins(maxi(0, coins() + n), category, item, credit, result)
 
 func arms() -> Dictionary:
 	return Arms.sanitize(Save.get_value("arms", {}))
@@ -465,6 +477,44 @@ func set_body(b: Dictionary) -> void:
 func set_kit(k: Dictionary) -> void:
 	var clean := Net.sanitize_kit(k)
 	Save.set_value("kit", clean)
+	_publish_kit(clean)
+
+## A stack is a single durable transaction. Never debit a unit that will not
+## fit, write a half-filled order to disk or publish a rolled-back bag.
+func buy_supplies(id: String, unit: int, qty: int, category: String) -> Dictionary:
+	var failed := {"got": 0, "why": "Could not save. Check your storage and try again."}
+	if Save.result_pending() or not Data.shop.throwables.has(id) or unit < 0 or qty <= 0:
+		return failed
+	var new_kit := kit()
+	var got := 0
+	var why := ""
+	var available := coins()
+	for i in qty:
+		if unit > available:
+			why = "Not enough denarii"
+			break
+		if not Throwables.bag_has_room(new_kit, id):
+			why = StationKit.carry_short(StationKit.carry_of(new_kit, id))
+			break
+		if not Save.arena():
+			available -= unit
+		new_kit[id] = int(new_kit.get(id, 0)) + 1
+		got += 1
+	if got > 0:
+		Save.begin_result()
+		for i in got:
+			add_coins(-unit, category, id)
+	if Save.journal and not Save.arena():
+		Save.journal.order(Save, id, qty, got, "" if got == qty else ("cash" if unit > available else "capacity"))
+	if got > 0:
+		var clean := Net.sanitize_kit(new_kit)
+		Save.set_value("kit", clean)
+		if not Save.commit_result():
+			return failed
+		_publish_kit(clean)
+	return {"got": got, "why": why}
+
+func _publish_kit(clean: Dictionary) -> void:
 	Net.my_kit = clean
 	Net.push_me()
 	# Bought in the yard: the gladiator walking about in it has it in his bag at once (and the
@@ -715,6 +765,16 @@ func enter_yard(banner_text := "", banner_title := "Back in the yard") -> void:
 	if banner_text != "":
 		match_._banner(banner_title, banner_text)
 
+## Record the stock at entry and the actual loadout taken through the gate.
+## A guest first gets the yard with no stage yet, then its gate from the host.
+func _journal_start(options: Dictionary, kind: String) -> void:
+	if not Save.journal or Save.arena() or options.mode not in ["campaign", "yard"]:
+		return
+	var yard: bool = options.mode == "yard"
+	var at := Vector2i.ZERO if kind == "guest" and yard else _market_at()
+	var size: int = maxi(1, Net.room_list().size()) if kind == "guest" else 1 + options.get("peers", []).size()
+	Save.journal.boundary(Save, "yard" if yard else "gate", {} if yard else options, at, size, kind)
+
 func _open_station(id: String) -> void:
 	if id == "team_go":
 		_team_go()
@@ -818,6 +878,7 @@ func _coop_on(run: int, purse := -1) -> void:
 	if Save.boxed:
 		Save.box_end()
 	Net.coop_run = run
+	_opening_run = -1
 	Save.box_begin(_coop_fresh(purse), "coop", run)
 	Net.my_kit = kit()
 	Net.my_body = body()
@@ -839,11 +900,14 @@ func _coop_run_id() -> int:
 ## A new run of the party's campaign (the old one lost with no checkpoint to go back to, or begun again), the host's doing: a new
 ## number, and every player's gladiator begun anew as a new campaign begins him (the stick, the beginner's purse, a whole body, no
 ## armour): the host's now, each guest's on the host's word. The same group of friends: the slot is theirs still.
-func _coop_new_run(announce := true) -> void:
+func _coop_new_run(announce := true, choosing_rules := false) -> void:
 	var old := Net.coop_run
 	var run := randi_range(1, 2147483000)
+	var evolved := not choosing_rules and Save.evolution_active(true)
 	Save.coop_restart(run)
-	_coop_on(run, START_COINS)
+	_coop_on(run, CampaignTrials.opening_coins(START_COINS, evolved))
+	if choosing_rules and CampaignTrials.enabled("purse"):
+		_opening_run = run
 	if old > 0 and old != run:
 		Save.coop_forget(old)
 	if announce and Net.active() and Net.is_host():
@@ -954,8 +1018,14 @@ func _gate_open() -> void:
 		match_.input.enabled = false
 	if hud:
 		hud.visible = false
-	gate_screen = GateScreen.open(self, offers, st, match_.humans().size() if coop else 1, o)
+	var conditional := GateChoice.has_survival(offers)
+	var count := match_.humans().size() if coop else 1
+	gate_screen = GateScreen.open(self, offers, st, Net.CAMPAIGN_PLAYERS if conditional else count, o)
 	gate_screen.chosen.connect(func(i: int):
+		if coop and not guest and CampaignTrials.enabled("crowd") and conditional != GateChoice.has_survival(GateChoice.now(true)):
+			_gate_shut()
+			_gate_open()
+			return
 		var try_ring := gate_screen.ring_requested and i == 0
 		_gate_shut()
 		_through_gate(i, try_ring))
@@ -978,6 +1048,11 @@ func _gate_open() -> void:
 ## (A guest's) the party's picks on his cards, as the host told them.
 func _gate_seen() -> void:
 	var yard: YardPlay = match_.yard if match_ and is_instance_valid(match_) else null
+	if gate_screen and is_instance_valid(gate_screen) and yard and not yard.gate_info.is_empty():
+		if GateChoice.has_survival(gate_screen.offers) != GateChoice.has_survival(yard.gate_info.b):
+			_gate_shut()
+			_gate_open()
+			return
 	if gate_screen and is_instance_valid(gate_screen) and yard and not yard.picks_seen.is_empty():
 		gate_screen.set_votes(yard.picks_seen.v, int(yard.picks_seen.l), yard.picks_seen.get("r", []))
 
@@ -1169,11 +1244,11 @@ func _settle_missions(r: Dictionary, mode: String) -> String:
 	var ms := missions()
 	var done := Yard.apply_counts(ms, r.get("missions", {}))
 	var rep := int(Save.get_value("rep", 0))
-	var kills_me := int(r.get("kills", {}).get(Save.get_value("name", "Gladiator"), 0))
+	var kills_me := int(r.personal_kills) if r.has("personal_kills") else int(r.get("kills", {}).get(Save.get_value("name", "Gladiator"), 0))
 	var gain := Yard.fight_rep(r.get("won", false), kills_me, r.get("boss", false))
 	var pay := Yard.payout(done, rep)
 	gain += int(pay.rep)
-	add_coins(int(pay.coins))
+	add_coins(int(pay.coins), "missions", "", 0, r)
 	var before := Yard.rank_of(rep)
 	Save.set_value("rep", rep + gain)
 	var after := Yard.rank_of(rep + gain)
@@ -1912,7 +1987,7 @@ func _keep_sale(col: VBoxContainer, caption: String) -> void:
 	col.add_child(keep)
 	keep.grab_focus()
 
-func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable(), design: Dictionary = {}) -> void:
+func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable(), design: Dictionary = {}, category := "weapon", item := "") -> void:
 	var v := _sale_sheet(Loc.t("Both your hands are full. Which one does Vulcanus take for the %s?") % Loc.t(nm), design)
 	var dialog := sale_dialog
 	for sd in sides:
@@ -1925,7 +2000,7 @@ func _sell_choice(nm: String, buy: Callable, sides: Array, bought := Callable(),
 			var got: Dictionary = buy.call(side)
 			if bought.is_valid() and not got.has("error") and int(got.get("cost", 0)) <= coins():
 				bought.call()
-			_pay(got))
+			_pay(got, category, item))
 		b.disabled = r.has("error") or int(r.get("cost", 0)) > coins()
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		StationKit.shrink(b, 19, 15, 12)
@@ -1947,7 +2022,7 @@ func _sell_confirm(side: String) -> void:
 	v.add_child(UIStyle.label(Loc.t("You get %d denarii · you will have %d") % [got, coins() + got], 20, UIStyle.GOLD))
 	var sell := UIStyle.button("Sell it", func():
 		if dialog == sale_dialog and _close_sale():
-			_pay(Arms.sell(arms(), side)), true)
+			_pay(Arms.sell(arms(), side), "weapon", "sale"), true)
 	v.add_child(sell)
 	_keep_sale(v, "Keep it")
 
@@ -1963,7 +2038,7 @@ func _mend_all_armour() -> void:
 	if int(m.cost) > coins():
 		show_screen("yard", "Not enough denarii")
 		return
-	add_coins(-int(m.cost))
+	add_coins(-int(m.cost), "armour_repair", "all")
 	set_armor_wear(m.wear)
 	_armour_on_him()
 	show_screen("yard")
@@ -2193,7 +2268,7 @@ func _forge_armour(final: Dictionary) -> void:
 	if t.has("error"):
 		show_screen("yard", t.error)
 		return
-	add_coins(-int(t.cost))   # what it costs, less what any piece it replaces fetches
+	add_coins(-int(t.cost), "armour", "custom", int(t.get("refund", 0)))   # what it costs, less what any piece it replaces fetches
 	set_worn_armor(t.worn)
 	Achievements.unlock("armourer")
 	show_screen("yard")
@@ -2676,14 +2751,14 @@ func _doctor_visit(b: Dictionary, news: Array, stage_: int, done: Callable) -> v
 				rebuild.call(rebuild)})
 	build.call(build)
 
-func _pay(r: Dictionary) -> void:
+func _pay(r: Dictionary, category := "weapon", item := "") -> void:
 	if r.has("error"):
 		show_screen("yard", r.error)
 		return
 	if int(r.cost) > coins():
 		show_screen("yard", "Not enough denarii")
 		return
-	add_coins(-int(r.cost))
+	add_coins(-int(r.cost), category, item, int(r.get("trade_in", 0)))
 	set_arms(r.arms)
 	show_screen("yard")
 
@@ -2695,7 +2770,7 @@ func _pay_body(r: Dictionary) -> void:
 	if int(r.cost) > coins():
 		show_screen("yard", "Not enough denarii")
 		return
-	add_coins(-int(r.cost))
+	add_coins(-int(r.cost), "prosthetic")
 	set_body(r.body)
 	show_screen("yard")
 
@@ -2719,9 +2794,9 @@ func _scratch_forge(hand := "") -> void:
 			return
 		var r := Arms.buy_design(arms(), design, "", -1, hand, Arms.hands_of(body()))
 		if r.has("choose"):
-			_sell_choice(str(design.get("name", "it")), func(sd): return Arms.buy_design(arms(), design, sd, -1, hand, Arms.hands_of(body())), r.choose, Callable(), design)
+			_sell_choice(str(design.get("name", "it")), func(sd): return Arms.buy_design(arms(), design, sd, -1, hand, Arms.hands_of(body())), r.choose, Callable(), design, "forge", "new")
 		else:
-			_pay(r))
+			_pay(r, "forge", "new"))
 	f._show_mode("voxels")
 
 func open_forge(side: String) -> void:
@@ -2734,7 +2809,7 @@ func open_forge(side: String) -> void:
 		if design != null:
 			var arms2 := arms()
 			arms2["main" if side == "R" else "off"] = design
-			add_coins(-cost)
+			add_coins(-cost, "forge", "reshape")
 			set_arms(arms2)
 		f.queue_free()
 		show_screen("yard"))
@@ -3825,7 +3900,7 @@ func start(opts: Dictionary) -> void:
 			peers.append(spec)
 		opts.peers = peers
 		hold_told = Match.start_hold_expected(opts)   # (a start in a room with a screen waits for everyone to be built: the guests are told, and wait for the host's "go")
-		Net.send_all("start", {"mode": opts.mode, "evolution": opts.get("evolution", false), "rev": opts.get("rev", 0), "ring": opts.get("ring", false), "bout": opts.get("bout", 1), "lap": opts.get("lap", 1), "result_id": opts.get("result_id", ""), "restore": Save.get_value("coop_evo_restore", []), "stage": opts.get("stage", 1), "coop": opts.get("coop", false), "rounds": int(opts.get("rounds", 0)), "series": opts.get("series", {}), "decrees": opts.get("decrees", []), "hazards": opts.get("hazards", []), "circus": {"day": opts.get("circus", {}).get("day", 0), "bout_index": opts.get("circus", {}).get("bout_index", 0)}, "fight_s": float(opts.get("fight_s", 0.0)), "sky": String(opts.get("sky", "noon")), "arena": ArenaMap.clean_choice(opts.get("arena", ArenaMap.COLOSSEUM)), "keep": checkpoint_bout, "run": int(Save.get_value("run_seed", 0)), "hold": hold_told, "tr": opts.get("tr", {}), "trd": bool(opts.get("tr_draw", false)), "pr": opts.get("pair") is Array and not (opts.pair as Array).is_empty()})
+		Net.send_all("start", {"mode": opts.mode, "evolution": opts.get("evolution", false), "rev": opts.get("rev", 0), "ring": opts.get("ring", false), "bout": opts.get("bout", 1), "lap": opts.get("lap", 1), "result_id": opts.get("result_id", ""), "restore": Save.get_value("coop_evo_restore", []), "stage": opts.get("stage", 1), "coop": opts.get("coop", false), "rounds": int(opts.get("rounds", 0)), "series": opts.get("series", {}), "decrees": opts.get("decrees", []), "hazards": opts.get("hazards", []), "circus": {"day": opts.get("circus", {}).get("day", 0), "bout_index": opts.get("circus", {}).get("bout_index", 0)}, "fight_s": float(opts.get("fight_s", 0.0)), "sky": String(opts.get("sky", "noon")), "arena": ArenaMap.clean_choice(opts.get("arena", ArenaMap.COLOSSEUM)), "checkpoint_at": CampaignRun.falls_back_to(true) if opts.mode == "campaign" and opts.get("evolution", false) and opts.get("coop", false) else 0, "keep": checkpoint_bout, "run": int(Save.get_value("run_seed", 0)), "hold": hold_told, "tr": opts.get("tr", {}), "trd": bool(opts.get("tr_draw", false)), "pr": opts.get("pair") is Array and not (opts.pair as Array).is_empty()})
 		if Net.room_kind == Net.KIND_ARENA:
 			Net.set_lobby_info(Loc.t("Arena") + (" · " + Modes.title_of(String(opts.mode)) if opts.mode != "yard" else ""))
 		else:
@@ -3841,6 +3916,7 @@ func start(opts: Dictionary) -> void:
 	match_ = Match.new()
 	world_root.add_child(match_)
 	match_.setup(opts)
+	_journal_start(opts, match_.role)
 	ArenaMap.prefetch("")
 	_apply_input_settings()
 	match_.finished.connect(_on_finished)
@@ -4213,7 +4289,7 @@ func _campaign_lost(r: Dictionary) -> void:
 			if evolved:
 				r["next_run"] = Net.coop_run
 		return
-	Save.set_value("coins", START_COINS)
+	Save.write_coins(CampaignTrials.opening_coins(START_COINS, evolved), "reset")
 	set_body(Body.empty())
 	set_arms(Arms.empty())
 	set_kit({})   # the pots in his bag went with him (user)
@@ -4569,6 +4645,7 @@ func _recover_evo_receipt(packet: Dictionary) -> bool:
 	var lap := int(packet.lap)
 	var r := {"won": true, "stage": int(packet.stage), "bout": int(packet.bout), "pay": clampi(int(Net.num(packet.get("pay"))), 0, 999999),
 		"fell": packet.get("fell") == true, "guest_gear": packet.get("gear", {}), "story": StoryLesson.clean(packet.get("story"))}
+	EvolutionReceipts.apply_credit(r, packet)
 	if packet.get("report") is Dictionary:
 		r["report"] = BoutReport.receipt(packet.report, r.pay)
 	return _write_evo_guest_receipt(r, id, lap)
@@ -4594,6 +4671,12 @@ func _write_evo_guest_receipt(r: Dictionary, id: String, lap: int, live: Match =
 	Save.begin_result()
 	EvolutionReceipts.mark(id, attempt, run, revision)
 	var story := live == null or live.evo_feature("story")
+	# Match the host's ordering on a loss. A checkpoint restores the old purse,
+	# while mission progress and reputation persist. Late wins use the same facts.
+	if apply_gear or r.won:
+		var rep_before := int(Save.get_value("rep", 0))
+		r["_settled"] = _settle_missions(r, "campaign")
+		r["story_rep"] = int(Save.get_value("rep", 0)) - rep_before
 	if apply_gear:
 		evo_skill_session.accept_result(r.get("skills"))
 		var restore: Array = r.get("checkpoint_restore", [])
@@ -4607,19 +4690,12 @@ func _write_evo_guest_receipt(r: Dictionary, id: String, lap: int, live: Match =
 				set_body(gear.body)
 			if gear.get("armor") is Dictionary:
 				set_armor_wear(Armory.add_wear(armor_wear(), gear.armor, worn_armor()))
-		var rep_before := int(Save.get_value("rep", 0))
-		r["_settled"] = _settle_missions(r, "campaign")
-		r["story_rep"] = int(Save.get_value("rep", 0)) - rep_before
 		var blades = gear.get("weapons")
 		_apply_guest_progress(r, blades if blades is Dictionary else {})
 		if live and not r.won and live.story_lesson:
 			live.story_lesson.save_loss(live, r.get("story", {}))
 	elif r.won:
-		add_coins(int(r.pay))
-		var gain := Yard.fight_rep(true, 0, false)
-		Save.set_value("rep", int(Save.get_value("rep", 0)) + gain)
-		r["story_rep"] = gain
-		r["_settled"] = Loc.t("+%d reputation") % gain
+		add_coins(int(r.pay), "purse_late", "", 0, r)
 	if story:
 		CampaignStory.settle_guest(r, lap)
 	_remember_party_report(r, id, live)
@@ -4676,7 +4752,7 @@ func _apply_guest_progress(r: Dictionary, wear: Dictionary) -> void:
 	if not (fitted.moved as Array).is_empty():
 		set_arms(fitted.arms)
 	if r.get("won", false):
-		add_coins(int(r.get("pay", 0)))
+		add_coins(int(r.get("pay", 0)), "purse", "", 0, r)
 		last_result = {"text": Loc.t("Stage %d cleared: %d denarii.") % [int(r.get("stage", 0)), int(r.get("pay", 0))]}
 		if r.get("fell", false):
 			last_result.text += " " + Loc.t(CARRIED_OFF)
@@ -4720,7 +4796,7 @@ func _apply_inventory_and_progress(r: Dictionary, was: Match, mode: String) -> v
 					mine = row
 			Save.set_value("run_scroll", RunScroll.add_bout(_run_scroll(), mine, bool(r.won)))
 		if r.won:
-			add_coins(int(r.pay))
+			add_coins(int(r.pay), "purse", "", 0, r)
 			if was.evolution:
 				_evo_skill_awards(r, was)
 			if was.evo_feature("story"):
@@ -4907,6 +4983,11 @@ func _on_net(type: String, data, _from: int) -> void:
 		evo_skill_session.receive(data, _from)
 		return
 	match type:
+		"yard_next":
+			if Save.journal and Save.coop() and not Net.is_host() and in_yard() and Save.journal.at == Vector2i.ZERO and data is Dictionary:
+				var info := YardPlay.clean_gate(data.get("g"))
+				if not info.is_empty():
+					Save.journal.boundary(Save, "yard_gate", {}, Vector2i(info.s, info.l), maxi(1, Net.room_list().size()), "guest")
 		"entry_skip":
 			if Net.is_host() and match_ and match_.presentation and data is Dictionary:
 				match_.presentation.vote(_from, int(Net.num(data.get("id"), -1.0)))
@@ -4920,6 +5001,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				var evolved: bool = data.get("evolution") == true
 				if Save.coop():
 					Save.accept_host_rules(evolved, Save.box_run, int(Net.num(data.get("rev"))))
+					_finish_opening(Save.box_run, evolved)
 					if evolved and not _sync_evo_checkpoint(data.get("restore")):
 						if data.get("hold") == true:
 							Net.send_host("ready", {})
@@ -4936,9 +5018,15 @@ func _on_net(type: String, data, _from: int) -> void:
 				if data.mode == "campaign" and data.get("keep") == true:
 					# Into the checkpoint's bout (the host's word): what a fall brings me back to.
 					CampaignRun.keep_own(int(Net.num(data.get("stage"))), int(Net.num(data.get("run"))), start_lap if evolved else 0)
+				elif data.mode == "campaign" and evolved and Save.coop():
+					# A guest joining between checkpoints has no earlier snapshot for this segment.
+					var at := int(Net.num(data.get("checkpoint_at")))
+					if at > 0 and at < int(Net.num(data.get("stage"))):
+						CampaignRun.keep_first_entry(at, int(Net.num(data.get("run"))), start_lap)
 				series_note = {}
 				var local_skills := evo_skill_session.equipped_for_guest() if data.mode == "campaign" else {}
 				match_.setup({"mode": data.mode, "evo_skill_loadouts": {1: local_skills}, "evolution": evolved, "bout": int(Net.num(data.get("bout", data.stage))), "lap": start_lap, "result_id": str(data.get("result_id", "")).left(96), "ring": data.get("ring") == true, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": ArenaMap.sky_of(ArenaMap.clean_choice(data.get("arena")), Arena.clean_sky(data.get("sky"))), "arena": ArenaMap.clean_choice(data.get("arena")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
+				_journal_start(data, "guest")
 				ArenaMap.prefetch("")
 				_apply_input_settings()
 				if evolved and data.mode == "campaign":
@@ -5076,7 +5164,13 @@ func _on_net(type: String, data, _from: int) -> void:
 			if not Net.is_host() and Net.room_kind == Net.KIND_CAMPAIGN and data is Dictionary:
 				var old := Net.coop_run
 				var run := clampi(int(Net.num(data.get("run"))), 1, 2147483647)
+				# Guests learn the new rules only when the host starts this run.
+				# Replayed new_run packets and existing profiles are never a grant.
+				var profiles = Save.data.get(Save.COOP_KEY, {})
+				var fresh: bool = CampaignTrials.enabled("purse") and run != old and profiles is Dictionary and not profiles.has(str(run))
 				_coop_on(run, START_COINS)
+				if fresh:
+					_opening_run = run
 				if old > 0 and old != run:
 					Save.coop_forget(old)
 				fell_back = 0
@@ -5810,7 +5904,7 @@ func restart_campaign() -> void:
 		Save.set_value("coop_scroll", {})
 		Save.set_value("coop_favourite", "")
 		GateChoice.clear(true)
-		_coop_new_run()
+		_coop_new_run(true, true)
 		if match_:
 			_end_match()
 		show_screen("campaign_mode")
@@ -5819,7 +5913,8 @@ func restart_campaign() -> void:
 	Save.set_value("run_scroll", {})
 	GateChoice.clear(false)
 	Save.set_value("oddities_sold", {})
-	Save.set_value("coins", START_COINS)
+	Save.write_coins(START_COINS, "reset")
+	_opening_run = 0 if CampaignTrials.enabled("purse") else -1
 	Save.set_value("stage", 1)
 	Save.set_value("checkpoint", 1)
 	Save.set_value("lap", 1)
@@ -5857,8 +5952,11 @@ func _campaign_mode(v: VBoxContainer) -> void:
 		var m := String(modes.get_pressed_button().get_meta("mode"))
 		Save.begin_result()
 		Save.new_rules(rules.selected == 0, coop)
+		var pending := _opening_run
+		_finish_opening(Save.box_run if coop else 0, rules.selected == 0)
 		CampaignRun.begin(m, coop)
 		if not Save.commit_result():
+			_opening_run = pending
 			note.text = Loc.t("Could not save. Check your storage and try again.")
 			return
 		var title := Loc.t("Go to the gate") if not coop and rules.selected == 0 else "Back in the yard"

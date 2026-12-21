@@ -6,6 +6,9 @@ const INTERVAL := 0.2
 const ROLE_TIMEOUT := 1.5
 const START_WINDOW := 0.8
 const VETERAN_GAP := 0.45
+const Trials := preload("res://scripts/game/campaign_trials.gd")
+const COUNTER_TIME := 0.65
+const VOLLEY_GAP := 0.25
 
 ## Optional host-side diagnostics. No changes to eligibility or targeting.
 var observe_denial: Callable
@@ -20,8 +23,80 @@ var next_step := 0.0
 var now := 0.0
 var place := 1
 
+# Snapshot the trials once on the authoritative side, outside the per-bot loop.
+var gradual := false
+var opening := false
+var counter := false
+var volleys := false
+var announced := {}
+var first_swings := {}
+var last_arrow := {}
+
 func _init(match_: Node) -> void:
 	arena = match_
+	if arena.mode != "campaign" or arena.role == "guest" or arena.attract or not arena.evo_feature("ai"):
+		return
+	gradual = Trials.enabled("tactics")
+	volleys = Trials.enabled("volleys")
+	if arena.evolution_bout == 43:
+		opening = Trials.enabled("opening")
+		counter = Trials.enabled("counter")
+		if counter:
+			arena.combat.hit.connect(_watch_contact)
+
+func start_gap() -> float:
+	if not gradual:
+		return START_WINDOW if place < 17 else VETERAN_GAP
+	return lerpf(START_WINDOW, VETERAN_GAP, clampf((place - 9) / 23.0, 0.0, 1.0))
+
+# Under the Arrows follows the gate's chosen bout, not the stage number.
+# Each human gets one readable first wind-up even in a split co-op fight.
+func announce_opening(e: Dictionary, target: Fighter) -> bool:
+	var id := target.get_instance_id()
+	if not opening or announced.has(id) or not target.player or arena.pace.entered > 0 or e.spec.get("tactical_kind") != "murmillo":
+		return false
+	announced[id] = true
+	return true
+
+# The counter experiment can be run independently of the longer draw. Only
+# an actual first release qualifies, never a cancelled preparation or a kick.
+func watch_swing(e: Dictionary, target: Fighter, weapon: Weapon) -> void:
+	var id := target.get_instance_id()
+	if not counter or first_swings.has(id) or not target.player or arena.pace.entered > 0 or e.spec.get("tactical_kind") != "murmillo":
+		return
+	first_swings[id] = {"actor": e.f.get_instance_id(), "weapon": weapon.get_instance_id(),
+		"landed": false, "end": INF, "until": -INF}
+
+func _watch_contact(h: Dictionary) -> void:
+	var victim = h.get("char")
+	var source = h.get("attacker")
+	var w = h.get("weapon")
+	if not is_instance_valid(victim) or not is_instance_valid(source) or not is_instance_valid(w):
+		return
+	var swing: Dictionary = first_swings.get(victim.get_instance_id(), {})
+	# Contact reports from the last physics step may arrive one tick later.
+	if swing.is_empty() or now > float(swing.end) + Match.TICK + 0.00001 \
+			or source.get_instance_id() != swing.actor or w.get_instance_id() != swing.weapon or h.get("thrown", false):
+		return
+	var res: Dictionary = h.get("res", {})
+	if not res.get("blocked", false) and float(res.get("dmg", 0.0)) > 0.0:
+		swing.landed = true
+		swing.until = -INF
+
+func finish_swing(actor: Fighter, target_id: int) -> void:
+	var swing: Dictionary = first_swings.get(target_id, {})
+	if swing.is_empty() or swing.actor != actor.get_instance_id() or swing.end != INF:
+		return
+	swing.end = now
+	if not swing.landed:
+		swing.until = now + COUNTER_TIME
+
+func arrow_ready(target: Fighter) -> bool:
+	return not volleys or now - float(last_arrow.get(target.get_instance_id(), -INF)) + 0.00001 >= VOLLEY_GAP
+
+func arrow_fired(target: Fighter) -> void:
+	if volleys:
+		last_arrow[target.get_instance_id()] = now
 
 static func standing(e: Dictionary) -> bool:
 	var f = e.get("f")
@@ -220,8 +295,13 @@ func can_begin(e: Dictionary, f: Fighter) -> bool:
 			observe_denial.call("rise", e, f, {})
 		return false
 	var start: Dictionary = starts.get(f.get_instance_id(), {})
-	var gap := START_WINDOW if place < 17 else VETERAN_GAP
-	if now - float(start.get("at", -100.0)) + 0.00001 < gap:
+	if counter:
+		var swing: Dictionary = first_swings.get(f.get_instance_id(), {})
+		if now + 0.00001 < float(swing.get("until", -INF)) and e.f.get_instance_id() != swing.actor:
+			if observe_denial.is_valid():
+				observe_denial.call("counter", e, f, {})
+			return false
+	if now - float(start.get("at", -100.0)) + 0.00001 < start_gap():
 		if observe_denial.is_valid():
 			observe_denial.call("spacing", e, f, {})
 		return false

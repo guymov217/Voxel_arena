@@ -442,7 +442,7 @@ func _buy(id: String) -> void:
 		menu.show_screen("trainer")
 		return
 	menu.trainer_prev = current
-	menu.add_coins(-int(result.cost))
+	menu.add_coins(-int(result.cost), "training", selected)
 	menu.set_training_stats(result.stats)
 	if int(result.stats[selected]) >= int(Training.ABILITIES[selected].max):
 		Achievements.unlock("trained")

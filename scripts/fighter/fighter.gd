@@ -151,6 +151,8 @@ signal boss_warning(fighter: Fighter)
 const BOSS_PRESS_AT := 0.70
 const BOSS_FURY_AT := 0.35
 var boss_key := ""
+var campaign_boss_trial := false
+var boulder_contacts := -1
 var boss_phase := 0
 var boss_contact := 0
 var boss_warn_kind := ""
@@ -184,9 +186,16 @@ func boss_step(dt: float, authority := true) -> bool:
 	if boss_phase == 0:
 		return false
 	if not alive or petrified:
+		boulder_contacts = -1
 		boss_open_t = 0.0
 		boss_warn("", 0.0)
 		return false
+	# At release the rock has not landed yet. Only extend the original
+	# recovery if nothing hit an opponent during the flight.
+	if boulder_contacts >= 0 and boss_open_t <= dt:
+		if boss_contact == boulder_contacts:
+			boss_open_t += 0.15
+		boulder_contacts = -1
 	boss_open_t = maxf(0.0, boss_open_t - dt)
 	if boss_warn_t > 0.0:
 		boss_warn_t -= dt
@@ -4961,10 +4970,9 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	if dying > 0.0:
 		# At death's door: no blood comes back, and the door shuts when the time is up.
 		blood = minf(blood, 12.0)
-		dying -= dt
-		if dying <= 0.0:
-			dying = 0.0
-			die("bleed")
+		_advance_dying(dt)
+		if not alive:
+			live = false
 			inp = {}
 	# Out cold on the sand with his wounds staunched, he comes round: the blood comes back up
 	# to where his legs will hold him and his head clears, faster lying still than on his
@@ -9828,6 +9836,7 @@ func die(cause := "") -> void:
 	if not spared and spare.is_valid() and not beyond_saving(cause) and spare.call(self, cause):
 		_fall_dying()
 		return
+	dying = 0.0
 	state = "dead"
 	set_standing(false)
 	VoxelPart.to_corpse(parts)
@@ -9868,9 +9877,16 @@ func _fall_dying() -> void:
 	concussion = minf(concussion, 0.5)
 	note.emit(self, Loc.t("%s is at death's door") % display_name)
 
+## A blow can use up the last seconds between control ticks. Zero means
+## the timer is inactive, so both paths must resolve death immediately.
+func _advance_dying(seconds: float) -> void:
+	dying -= seconds
+	if dying <= 1e-9:
+		die("bleed")
+
 ## A friend's hands: up from death's door with a little blood, able to fight on.
 func lift() -> void:
-	if dying <= 0.0 or beyond_saving():
+	if not alive or dying <= 0.0 or beyond_saving():
 		return
 	dying = 0.0
 	spared = false
@@ -9936,6 +9952,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	organs_hit = []
 	var torso_bleed0 := torso.bleed
 	var detached := part.severed
+	var was_dying := dying > 0.0
 	var keep_stagger := stagger
 	var keep_conc := concussion
 	var cracked_before := skull_cracked
@@ -10461,8 +10478,6 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	# its own matter (part.artery), and wound on wound still adds up.
 	if not detached:
 		part.bleed = minf(part.bleed, bleed_before + BLEED_BLOW * (BITE_BLEED if hit.get("bite", false) else 1.0))
-	if dying > 0.0 and not detached:
-		dying = maxf(0.0, dying - 2.5)   # every blow on a man at death's door hurries it
 	if detached:
 		stagger = keep_stagger
 		concussion = keep_conc
@@ -10595,6 +10610,8 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 		die("ko")
 	if part == torso and part.hp <= 0.0:
 		die("wounds")
+	if was_dying and alive and not detached:
+		_advance_dying(2.5)
 	if not organs_hit.is_empty():
 		res.organs = organs_hit.map(func(o): return Anatomy.organ_name(o))
 		if res.get("spilled", false) and not res.organs.has("guts"):

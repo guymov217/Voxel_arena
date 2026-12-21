@@ -785,8 +785,11 @@ func shove(e: Dictionary, clinch_id := 0) -> bool:
 			c.boss_open(0.55)
 		return true
 	var t: Fighter = best.f
-	if e == m.me and t.team != c.team and m.has_method("mission_event"):
-		m.mission_event("shove")
+	if t.team != c.team and m.has_method("mission_event"):
+		if e == m.me:
+			m.mission_event("shove")
+		elif e.kind == "remote":
+			m.mission_event("shove", 1, e)
 	if m.enemy_tactics != null and "ai" not in m.evo_off and e.kind in ["local", "remote"] and t.team != c.team:
 		m.enemy_tactics.record_shove(c)
 	var dir: Vector3 = t.torso.global_position - c.torso.global_position

@@ -303,7 +303,7 @@ func _detail() -> void:
 				if int(m.cost) > menu.coins():
 					menu.show_screen("yard", "Not enough denarii")
 					return
-				menu.add_coins(-int(m.cost))
+				menu.add_coins(-int(m.cost), "armour_repair", sel)
 				menu.set_armor_wear(m.wear)
 				menu._armour_on_him()
 				menu.station_note = {"rise": "−%d" % int(m.cost)}
@@ -318,7 +318,7 @@ func _detail() -> void:
 		var off := StationKit.button(Loc.t("Take off · %d denarii back") % (price / 2), func():
 			var t: Dictionary = Armory.take_off(menu.worn_armor(), sel)
 			if not t.has("error"):
-				menu.add_coins(-int(t.cost))
+				menu.add_coins(-int(t.cost), "armour", sel)
 				menu.set_worn_armor(t.worn)
 			menu.show_screen("yard"))
 		acts.add_child(off)
@@ -332,7 +332,7 @@ func _detail() -> void:
 			elif int(t.cost) > menu.coins():
 				menu.show_screen("yard", "Not enough denarii")
 			else:
-				menu.add_coins(-int(t.cost))
+				menu.add_coins(-int(t.cost), "armour", sel, int(t.get("refund", 0)))
 				menu.set_worn_armor(t.worn)
 				menu.station_note = {"rise": ("−%d" % int(t.cost)) if int(t.cost) > 0 else ""}
 				menu.show_screen("yard"), true)

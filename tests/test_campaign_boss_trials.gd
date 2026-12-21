@@ -1,0 +1,158 @@
+extends Node
+## Exercise the host's real attack selection, warning and contact code in
+## isolation. No simulated victories, extra damage or changes to the solver.
+
+const Trials := preload("res://scripts/game/campaign_trials.gd")
+const DT := 1.0 / 120.0
+var t
+
+func _ring() -> Match:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "headless": true, "seed": 5,
+		"training": {"enemy": "none", "respawn": false}, "decrees": [], "hazards": []})
+	m.mode = "campaign"
+	m.evolution = true
+	return m
+
+func _beast(m: Match, species: String) -> Beast:
+	Trials.set_for_test("bosses")
+	var b: Beast = m.spawn_beast(m.enemy_spec({"beast": species, "boss": true}, 0, 1)).f
+	Trials.set_for_test("")
+	b.target = m.me.f
+	return b
+
+func _hunt(b: Beast, direction := Vector3.FORWARD) -> Vector3:
+	return b._hunt(DT, b.target, direction, 2.0 * b.S, 1.0, false, b.legs.size(), true, 1.0, 1.0, 100.0)
+
+func test_trial_only_changes_an_authoritative_campaign_boss() -> void:
+	var m := _ring()
+	m.mode = "training"
+	t.check(not _beast(m, "lion").campaign_boss_trial, "training retains its normal opponents")
+	m.mode = "campaign"
+	t.check(_beast(m, "lion").campaign_boss_trial, "an opted-in campaign boss uses the trial")
+	t.check(not m.spawn_beast(m.enemy_spec({"beast": "lion", "boss": true}, 0, 1)).f.campaign_boss_trial, "default flag is off")
+	m.free()
+
+func test_elephant_crushes_by_load_then_overlap_then_slot() -> void:
+	var m := _ring()
+	var b := _beast(m, "elephant")
+	var a: Fighter = m.me.f
+	var other: Fighter = m.spawn_fighter(m.enemy_spec({"e": "giant"}, 0, 1)).f
+	var hits := []
+	m.combat.hit.connect(func(h):
+		if h.get("trample", false):
+			hits.append(h.char))
+	var row := {
+		a.get_instance_id(): [m.combat.time, b.torso, a.torso, 1.0, 1.0],
+		other.get_instance_id(): [m.combat.time, b.torso, other.torso, 3.0, 3.0],
+	}
+	m.combat.touches[b.get_instance_id()] = row
+	a.torso.global_position = b.torso.global_transform * Vector3(0, -0.3, 0)
+	other.torso.global_position = b.torso.global_transform * Vector3(0.2, -0.3, 0)
+	b._trample(DT, Vector3.FORWARD * 3)
+	t.eq(hits, [other], "the heavier contact gets the crush, even if it comes last")
+	t.check(a.state == "down" and other.state == "down", "both contacts still topple")
+	m.combat.fighters.reverse()
+	b._trample(0.39, Vector3.FORWARD * 3)
+	t.eq(hits.size(), 1, "no second crush before the 0.4 s cooldown")
+	b._trample(0.02, Vector3.FORWARD * 3)
+	t.eq(hits, [other, other], "same target with reversed order")
+	row[a.get_instance_id()][3] = 3.0
+	b._trample(0.41, Vector3.FORWARD * 3)
+	t.eq(hits.back(), a, "deeper overlap breaks a force tie")
+	other.torso.global_position = a.torso.global_position
+	b._trample(0.41, Vector3.FORWARD * 3)
+	t.eq(hits.back(), a, "equal overlap selects the earlier stable player slot")
+	m.free()
+
+func test_polyphemus_only_begins_a_legal_blow() -> void:
+	var m := _ring()
+	Trials.set_for_test("bosses")
+	var e: Dictionary = m.spawn_fighter(m.enemy_spec({"e": "giant", "boss": true}, 0, 1))
+	Trials.set_for_test("")
+	var bot: Bot = e.bot
+	var f: Fighter = e.f
+	var man: Fighter = m.me.f
+	bot._boss_missed()
+	t.eq(f.boss_open_t, 1.6, "a missed swing leaves another 150 ms to counter")
+	f.boss_step(1.61, false)
+	man.state = "rising"
+	bot.think = 0.0
+	bot._colossus(DT, man, man.torso.global_position, 0.3 * f.S, {})
+	t.eq(bot.cmove, "", "no new stomp during recovery")
+	man.state = "stand"
+	bot.boulder_t = 0.0
+	var inp := {}
+	bot._colossus(1.5, man, man.torso.global_position, 8.0, inp)
+	t.eq(inp.get("ability", {}).get("type"), "boulder", "the boulder still releases")
+	f.boss_step(1.1, false)
+	t.check(is_equal_approx(f.boss_open_t, 0.15), "a missed rock also grants an extra 150 ms")
+	f.boss_step(0.16, false)
+	bot.boulder_t = 0.0
+	bot._colossus(1.5, man, man.torso.global_position, 8.0, inp)
+	f.boss_contact += 1
+	f.boss_step(1.1, false)
+	t.eq(f.boss_open_t, 0.0, "hitting the player retains the original throw recovery")
+	m.free()
+
+func test_griffin_missed_gust_leaves_an_opening_then_commits_to_one_line() -> void:
+	var m := _ring()
+	var b := _beast(m, "griffin")
+	var e: Dictionary = m.entity_of(b)
+	var eye := Gaze.eye_of(b)
+	m.me.f.torso.global_position = eye[0] + eye[1] * 3.0
+	m.gaze.update(0.0)
+	m.gaze.states[e.id].t = 0.0
+	m.gaze.update(DT)
+	m.me.f.teleport(Vector3(12.0, 0.0, 0.0))
+	m.gaze.update(1.26)
+	t.check(b.boss_open_t > 0.0 and b.ai.has("gust_dive"), "escaping the cone keeps the original opening")
+	b.boss_step(b.boss_open_t + DT, false)
+	_hunt(b)
+	b._boss_mode_warning(Vector3.FORWARD)
+	t.eq(b.boss_warn_kind, "dive", "a second warning precedes the new dive")
+	t.eq(b.boss_warn_t, 0.8, "full extra warning")
+	t.eq(_hunt(b, Vector3.RIGHT), Vector3.ZERO, "no dive during the tell")
+	b.ai.swoop_wind = 0.0
+	t.check(_hunt(b, Vector3.RIGHT).normalized().is_equal_approx(Vector3.FORWARD), "sidestepping cannot redirect the dive")
+	m.free()
+
+func test_dragon_sweep_has_a_fixed_exit_and_a_real_opening() -> void:
+	var m := _ring()
+	var b := _beast(m, "dragon")
+	b.ai.mode = "backstep"
+	b.ai.breath_cool = 0.0
+	var mark: Vector3 = b.target.torso.global_position
+	_hunt(b)
+	b._boss_mode_warning(Vector3.FORWARD)
+	t.eq(b.boss_warn_t, 0.9, "full warning before the lateral breath")
+	var start: Vector3 = b._breath_mark_now()
+	t.check(start.distance_to(mark) > 0.1, "the head starts to one side")
+	b.target.teleport(Vector3(12, 0, 0))
+	b.ai.t = 0.0
+	_hunt(b, Vector3.RIGHT)
+	t.eq(m.streams.size(), 1, "one ordinary stream of physical fire")
+	if not m.streams.is_empty():
+		var st: Dictionary = m.streams[0]
+		t.check(st.prey == null and st.mark.is_equal_approx(start), "fire cannot follow the dodging player")
+		t.check(st.has("sweep_end") and (st.sweep_end as Vector3).is_equal_approx(2.0 * mark - start), "the far endpoint was set before the dodge")
+		st.wait = 1.3
+		m._update_streams(0.45)
+		t.check((b.breath_mark as Vector3).is_equal_approx(mark), "the jaws sweep across the original mark")
+	b.boss_contact += 1
+	b._boss_attack_tick(4.0)
+	t.check(b.boss_open_t >= 1.0 and not b.ai.has("sweep_mark"), "the neck remains exposed even after a hit")
+	m.free()
+
+func test_severing_a_dragon_wing_interrupts_only_the_sweep() -> void:
+	var m := _ring()
+	var b := _beast(m, "dragon")
+	b.ai.breath_cool = 0.0
+	t.check(b._prepare_sweep(m.me.f, Vector3.FORWARD), "healthy dragon has a sweep")
+	b._boss_mode_warning(Vector3.FORWARD)
+	b.wings[0].severed = true
+	b._campaign_injury_step(DT)
+	t.check(not b.boss_attack_live() and not b.ai.has("sweep_mark"), "the announced wing-assisted turn is cancelled")
+	t.check(b.can_breathe() and not b._prepare_sweep(m.me.f, Vector3.FORWARD), "ordinary fire is still available")
+	m.free()

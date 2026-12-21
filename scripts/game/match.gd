@@ -134,6 +134,7 @@ var kills := {}
 ## limbs left on the sand), the one the crowd crowned at its end, and the one who wears the laurel
 ## through it (the crowd's favourite of the bout before: the host's word, opts "crowned").
 var party_tally := {}
+var _campaign_labels := {}     # labels are only for the report, never the receipt owner
 var favourite_now := ""
 var crowned := ""
 var rng := RandomNumberGenerator.new()
@@ -552,6 +553,10 @@ func _setup(opts: Dictionary) -> void:
 	for p in opts.get("peers", []):
 		var peer_at := map_place("a", entities.size() + staged_peers.size()) if on_map() else Vector3(1.2 * float(entities.size() + staged_peers.size()), 0, -6)
 		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": peer_at, "yaw": ArenaMap.face_middle(peer_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
+		if mode == "campaign" and evolution and coop and role == "host" and (stage > 1 or lap > 1) and preload("res://scripts/game/campaign_trials.gd").enabled("loan"):
+			var player: String = evo_skill_roster.get(int(p.id), "")
+			if not player.is_empty() and opts.get("evo_loans", {}).get(int(p.id)) == player:
+				_lend_campaign_arms(pspec)
 		if friends_staged:
 			staged_peers.append(pspec)
 			kits[int(p.id)] = Net.sanitize_kit(p.get("kit", {}))
@@ -580,7 +585,14 @@ func _setup(opts: Dictionary) -> void:
 		me.bot = Bot.new(me.f, float(opts.get("autopilot_diff", 0.9)), "standard", 99)
 	if mode == "campaign":
 		# (The bout chosen at the gate: the ladder's own, another of its stretch, the crowd's fight.)
-		stage_info = Data.stage(stage, players_count, int(opts.get("bout", 0)), bool(opts.get("crowd", false)))
+		var crowd_card := bool(opts.get("crowd", false))
+		var survival: bool = crowd_card and evolution and coop and GateChoice.survival_trial(evolution_bout, players_count)
+		stage_info = Data.stage(stage, players_count, int(opts.get("bout", 0)), crowd_card and not survival)
+		if survival:
+			# Keep the standard formation and price. Only victory with all original
+			# fighters alive pays double, using the same pre-rounding values as usual.
+			stage_info.crowd = true
+			stage_info.survival_ids = humans().map(func(e): return e.id)
 		if evo_feature("story"):
 			CampaignStory.place(stage_info, CampaignStory.rival_for(stage, evolution_bout, coop))
 		if pace.ring:
@@ -1229,6 +1241,18 @@ func _apply_spawn_decrees(spec: Dictionary) -> void:
 
 ## A fighter made for `spec` (in the tree, not yet built) and how he is to be built.
 func _new_fighter(spec: Dictionary) -> Array:
+	# Preserve distinct report rows for friends sharing a name, including after one leaves.
+	# Only the host assigns the labels. A reconnect reuses the existing fighter.
+	if role == "host" and evolution and coop and mode == "campaign" and spec.kind in ["local", "remote"]:
+		var base := Net.clean_name(spec.name)
+		var label := base
+		var serial := 1
+		while _campaign_labels.has(label):
+			serial += 1
+			var suffix := " #%d" % serial
+			label = base.left(24 - suffix.length()) + suffix
+		_campaign_labels[label] = true
+		spec.name = label
 	# Pieces designed at the armourer's bench come with the spec (a guest has never seen them).
 	if spec.get("loadout") is Dictionary and spec.loadout.get("armor_defs") is Dictionary:
 		Armory.register(spec.loadout.armor_defs)
@@ -1249,6 +1273,18 @@ func _new_fighter(spec: Dictionary) -> Array:
 		opts["body"] = Body.sanitize(spec.body)
 	return [f, opts]
 
+## Borrowed weapons exist on this fighter only, never in the yard, the
+## player's saved arms, rack, or consumable bag. Keep injuries and armour.
+static func _lend_campaign_arms(spec: Dictionary) -> void:
+	var hands := Arms.hands_of(spec.body)
+	if not hands.R and not hands.L:
+		return
+	spec.loadout = spec.loadout.duplicate()
+	spec.loadout.main = "gladius" if hands.R else ""
+	spec.loadout.off = ("roundShield" if hands.R else "gladius") if hands.L else ""
+	spec.worn = {}
+	spec.loan = true
+
 ## A built fighter into the fight: his weapons' chips and his armour's wear, and the entity.
 func _fighter_in(f: Fighter, spec: Dictionary) -> Dictionary:
 	# Chips the weapons came in with (the campaign's arms, unmended): the arms' own weapon only,
@@ -1257,6 +1293,10 @@ func _fighter_in(f: Fighter, spec: Dictionary) -> Dictionary:
 	for side in spec.get("worn", {}):
 		if f.weapons.get(side) and not f.fixed_hand[side]:
 			f.weapons[side].remove_voxels(spec.worn[side])
+	if spec.get("loan") == true:
+		for side in ["R", "L"]:
+			if f.weapons[side] and not f.fixed_hand[side]:
+				f.weapons[side].set_meta("campaign_loan", true)
 	# And the plates his armour came in without.
 	if spec.get("loadout") is Dictionary and spec.loadout.get("armor_wear") is Dictionary:
 		f.apply_armor_wear(spec.loadout.armor_wear)
@@ -1480,6 +1520,8 @@ func _register(e: Dictionary) -> void:
 		if story_practice:
 			e.f.blood = StoryLesson.LIFE[story_phase]
 		e.f.boss_key = String(e.spec.get("beast", e.spec.get("boss_key", "")))
+		e.f.campaign_boss_trial = (mode == "campaign" and role != "guest" and e.boss and not attract
+			and evo_feature("ai") and preload("res://scripts/game/campaign_trials.gd").enabled("bosses"))
 		if role != "guest":
 			e.f.boss_warning.connect(_boss_warning)
 	e.f.died.connect(_on_death)
@@ -1541,7 +1583,7 @@ static func clean_worn(raw) -> Dictionary:
 
 ## Build a joining guest's world from the host's current map and actors before ordinary updates resume.
 func _send_world_to(id: int, resuming := false) -> void:
-	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "restore": Save.get_value("coop_evo_restore", []), "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "keep": not resuming and mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
+	Net.send_to(id, "start", {"mode": mode, "stage": stage, "coop": coop, "evolution": party_rules, "bout": evolution_bout, "ring": pace.ring and pace.elapsed < Pace.WINDOW, "rev": Save.evolution_revision(true), "lap": lap, "result_id": result_id, "restore": Save.get_value("coop_evo_restore", []), "decrees": decrees.map(func(d): return d.id), "hazards": hazard_specs.filter(func(h): return not ArenaMap.MAP_HAZARDS.has(String(h.get("type", "")))), "checkpoint_at": CampaignRun.falls_back_to(true) if evolution and coop and not resuming and mode == "campaign" else 0, "keep": not resuming and mode == "campaign" and CampaignRun.walks_in(stage, coop), "run": int(Save.get_value("run_seed", 0)),
 		"arena": ArenaMap.clean_choice(_map_id), "sky": arena.time_of_day})
 	if evolution:
 		Net.send_to(id, "fstat", fight_status(true).left(120))
@@ -1550,6 +1592,8 @@ func _send_world_to(id: int, resuming := false) -> void:
 			var spawn := _spawn_msg(e)
 			if resuming:
 				spawn["resume_status"] = e.f.status_packed()
+				if spawn.get("loan") == true:
+					_resume_loan(spawn, e.f)
 			Net.send_to(id, "spawn", spawn)
 			if _map_id == "lava_cave":
 				for hit in LavaImpact.replay(e.f, e.id):
@@ -1570,6 +1614,18 @@ func _send_world_to(id: int, resuming := false) -> void:
 			if not wear.is_empty():
 				loose["wear"] = wear
 			Net.send_to(id, "wspawn", loose)
+
+## A returning guest must not see a replacement for a dropped loan or an
+## unchipped blade. Update only the outgoing copy, never the saved loadout.
+static func _resume_loan(spawn: Dictionary, f: Fighter) -> void:
+	for side in ["R", "L"]:
+		var slot := "main" if side == "R" else "off"
+		var w: Weapon = f.stowed[side] if is_instance_valid(f.stowed[side]) else f.weapons[side]
+		if not is_instance_valid(w) or not w.has_meta("campaign_loan"):
+			spawn.loadout[slot] = ""
+			continue
+		spawn.loadout[slot] = "roundShield" if w.is_shield else "gladius"
+		spawn.worn[side] = _weapon_chips(w)
 
 ## The yard gives a new guest a body. The campaign reconnect path reuses the live one.
 func add_peer(id: int, p: Dictionary) -> void:
@@ -1605,6 +1661,14 @@ func reserve_bout_peer(id: int, seat: int) -> void:
 		return
 	for e in entities:
 		if e.kind == "remote" and e.peer == id and is_instance_valid(e.f):
+			# Reserve the body, never the last command or the progress of a rescue.
+			_reset_lift(e)
+			for helper in humans():
+				if helper.get("lift_target") == e.id:
+					_reset_lift(helper)
+			e.erase("input")
+			e.erase("inp_skipped")
+			_fair_lines.erase(e.id)
 			e["resume_seat"] = seat
 			e["resume_until"] = Time.get_ticks_msec() + Seats.KEEP_MS
 			return
@@ -1620,12 +1684,12 @@ func resume_bout_peer(id: int, seat: int) -> bool:
 		e.spec.peer = id
 		e.erase("resume_seat")
 		e.erase("resume_until")
-		if evo_skill_roster.has(old):
+		if old != id and evo_skill_roster.has(old):
 			evo_skill_roster[id] = evo_skill_roster[old]
 			evo_skill_roster.erase(old)
 			evo_skill_loadouts[id] = evo_skill_loadouts.get(old, {})
 			evo_skill_loadouts.erase(old)
-		elif _pending_skill_peers.has(old):
+		elif old != id and _pending_skill_peers.has(old):
 			_pending_skill_peers[id] = _pending_skill_peers[old]
 			_pending_skill_peers.erase(old)
 		_send_world_to(id, true)
@@ -1645,7 +1709,14 @@ func _send_yard_next() -> void:
 		var cs := int(Save.get_value("coop_stage", 1))
 		var g := {"s": cs, "l": int(Save.get_value("coop_lap", 1)), "b": [] if Edition.demo_over(cs) else GateChoice.now(true).map(func(o): return [int(o.bout), String(o.kind)] + ([String(o.arena)] if o.has("arena") else []))}
 		if party_rules and not g.b.is_empty():
-			g.extra = GateChoice.preview_extra(GateChoice.now(true))
+			var cards := GateChoice.now(true)
+			g.extra = GateChoice.preview_extra(cards)
+			yard.update_condition(GateChoice.has_survival(cards))
+			for card in cards:
+				if card.has("relief"):
+					g.relief = int(card.relief)
+				if card.get("survival") == true:
+					g.survival_bout = int(card.bout)
 			g.upcoming = yard.boss_preview
 		Net.send_all("yard_next", {"t": yard.next_text, "o": yard.board_texts_now, "g": g})
 
@@ -1663,6 +1734,7 @@ func drop_peer(id: int) -> void:
 				var name_: String = e.f.display_name
 				_departed_guests[player] = {"gear": _settlement_gear(e, body_now), "bonus": pace.eligible.has(e.id),
 					"story": story_lesson.verdict(self, e) if story_lesson else {},
+					"credit": _guest_credit(e, false, false),
 					"report_row": {"name": name_, "alive": e.f.alive, "favour": spectacle.get_favor(e.f),
 						"tally": party_tally.get(name_, {}).duplicate(true)}}
 			feed.emit(Loc.t("%s left") % e.f.display_name)
@@ -1916,28 +1988,78 @@ func enemy_spec(en: Dictionary, i: int, total: int) -> Dictionary:
 				armor.append(id)
 	return spec
 
+const Formation := preload("res://scripts/game/campaign_formation.gd")
+var _party_reserve := {}
+
+func _entry_warning(at: Vector3) -> void:
+	sfx("horn", at + Vector3.UP * 2.0, 0.45)
+	if not headless:
+		Pace.wave_flag(arena, at)
+	if role == "host":
+		Net.send_all("wave_flag", [at.x, at.z])
+	var warning := Loc.t("Reinforcements at the gate")
+	feed.emit(warning)
+	if role == "host":
+		Net.send_all("feed", warning)
+
+## Independent of CampaignPace. The reserve belongs to the opening group
+## and must neither consume nor restart the late wave's deadline.
+func _try_party_reserve(cleared: bool) -> bool:
+	var reserve := _party_reserve
+	if cleared:
+		reserve.at = minf(reserve.at, time + Formation.LEAD)
+	var next_event := float(reserve.at) - (0.0 if reserve.warned else Formation.LEAD)
+	if time + Pace.EPS < maxf(next_event, reserve.get("retry", 0.0)):
+		return false
+	var spec: Dictionary = reserve.spec
+	var entry := Formation.reserve_place(self, spec)
+	if entry == Vector3.INF:
+		reserve.retry = time + 0.1
+		return false
+	spec.pos = entry
+	if not reserve.warned:
+		reserve.warned = true
+		reserve.at = maxf(reserve.at, time + Formation.LEAD)
+		_entry_warning(entry)
+		return false
+	spec.yaw = ArenaMap.face_middle(entry)
+	_party_reserve = {}
+	bring_in([spec])
+	if arena and arena.has_method("open_gate"):
+		arena.open_gate(1 if entry.x > 0 else -1)
+	return true
+
 func _spawn_round(r: int) -> void:
 	round = r
 	var rounds: Array = stage_info.get("rounds", [])
 	if r >= rounds.size():
 		return
 	var list: Array = rounds[r]
-	if staging() or (r == 0 and stage_start()):
-		# (A later round's foes, while the players stand on the sand: over the frames that follow. The first round's too, with a screen: the
-		# gates swing open and the foes come through them one after another, not all built before the bout's first frame, a stop of
-		# some seconds at its start (user): the players are in at once, the foes within the first seconds.)
-		var specs := []
-		for i in list.size():
-			specs.append(enemy_spec(list[i], i, list.size()))
+	var trial := Formation.choice(self, r, list)
+	var staged := staging() or (r == 0 and stage_start())
+	var specs := []
+	for i in list.size():
+		var spec := enemy_spec(list[i], i, list.size())
+		if i == list.size() - 1 and trial == "reserve":
+			if not staged:
+				# Preserve the order of the original synchronous loadout
+				# and AI rolls, including those for any late wave.
+				if spec.kind == "bot":
+					_apply_spawn_decrees(spec)
+				spec._training_seed = rng.randi()
+			_party_reserve = {"spec":spec, "at":time + Formation.RESERVE_AT, "warned":false}
+			continue
+		if i == list.size() - 1 and trial == "flank":
+			Formation.flank(self, spec, specs)
+		if staged:
+			specs.append(spec)
+		elif spec.kind == "beast":
+			spawn_beast(spec)
+		else:
+			spawn_fighter(spec)
+	if staged:
 		bring_in(specs, Callable(), r == 0)
-	else:
-		for i in list.size():
-			var spec := enemy_spec(list[i], i, list.size())
-			if spec.kind == "beast":
-				spawn_beast(spec)
-			else:
-				spawn_fighter(spec)
-	_open_gates(list.size())
+	_open_gates(list.size() - int(not _party_reserve.is_empty()))
 	late_wave = stage_info.get("late", []).duplicate(true) if r == 0 else []
 	late_specs = _late_specs(late_wave)
 	late_at = time + Ladder.LATE_AFTER
@@ -2011,11 +2133,37 @@ func apply_decree(d: Dictionary) -> void:
 	_banner(String(d.get("name", "")), String(d.get("desc", "")))
 	sfx("horn", Vector3.ZERO, 1.0)
 
-## Something the local player did that a mission may count (yard.js missionEvent).
-func mission_event(kind: String, n := 1) -> void:
+## A guest's mission counters follow the actual actor, including a reconnected peer.
+func mission_event(kind: String, n := 1, actor = null) -> void:
 	if mode == "yard" or mode == "training" or role == "guest":
 		return
-	mcount[kind] = int(mcount.get(kind, 0)) + n
+	var counts := mcount
+	if actor != null and actor != me:
+		if not (evolution and coop and mode == "campaign" and actor.kind == "remote"):
+			return
+		if not actor.has("mission_counts"):
+			actor.mission_counts = {}
+		counts = actor.mission_counts
+	counts[kind] = int(counts.get(kind, 0)) + n
+
+func _mission_actor(f):
+	if not is_instance_valid(f):
+		return null
+	if me and f == me.f:
+		return me
+	if evolution and coop and mode == "campaign" and role == "host" and f is Fighter and f.player:
+		var actor = entity_of(f)
+		if actor != null and actor.kind == "remote":
+			return actor
+	return null
+
+func _guest_credit(e: Dictionary, won: bool, present := true) -> Dictionary:
+	var counts: Dictionary = e.get("mission_counts", {}).duplicate()
+	if present and is_instance_valid(e.f) and e.f.alive:
+		counts.survive = 1
+		if won and e.f.blood > 66.0:
+			counts.clean = 1
+	return {"kills": int(e.get("campaign_kills", 0)), "missions": counts}
 
 func circus_status() -> String:
 	var head := Loc.t("Day %s · bout %d") % [["I", "II", "III", "IV", "V", "VI", "VII"][clampi(int(circus.get("day", 0)), 0, 6)], int(circus.get("bout_index", 0)) + 1]
@@ -3351,6 +3499,7 @@ func guest_evo_result(data: Dictionary) -> void:
 		return
 	_guest_result = {"won": data.get("won") == true, "stage": stage, "bout": evolution_bout, "pay": clampi(int(Net.num(data.get("pay"))), 0, 999999),
 		"fell": data.get("fell") == true, "story": StoryLesson.clean(data.get("story"))}
+	ReceiptCoordinates.apply_credit(_guest_result, data)
 	if data.get("report") is Dictionary:
 		_guest_result["report"] = BoutReport.receipt(data.report, _guest_result.pay)
 	if data.get("gear") is Dictionary:
@@ -3443,7 +3592,11 @@ func guest_message(type: String, data) -> void:
 					yard.set_boards((data.o as Array).slice(0, YardPlay.MOST_FIGHTS).map(func(x): return str(x).left(400)))
 				else:
 					yard.set_next(str(data.get("t", "")))
+				var was_conditional := GateChoice.has_survival(yard.gate_info.get("b", []))
 				yard.gate_info = YardPlay.clean_gate(data.get("g"))
+				if was_conditional != GateChoice.has_survival(yard.gate_info.get("b", [])):
+					yard.picks_seen.clear()
+					gate_picks.emit()
 				var upcoming := int(Net.num(data.g.get("upcoming", 0))) if data.get("g") is Dictionary else 0
 				yard.boss_preview = upcoming if party_rules and upcoming >= 1 and upcoming <= Ladder.BOUTS.size() and GateChoice.boss_bout(upcoming) else 0
 		"teams":
@@ -3598,7 +3751,10 @@ func guest_message(type: String, data) -> void:
 					var mk: Vector3 = eb.f.mouth_point() + bd.normalized() * 4.0
 					if data.get("m") is Array and (data.m as Array).size() == 3:
 						mk = Vector3(float(data.m[0]), float(data.m[1]), float(data.m[2]))
-					stream(eb.f, "venom" if data.get("kind") == "venom" else "fire", mk, clampf(float(data.get("r", 6.0)), 1.0, 30.0), 0.9)
+					var span := Vector3.ZERO
+					if data.get("sweep") is Array and data.sweep.size() == 2:
+						span = Vector3(float(data.sweep[0]), 0.0, float(data.sweep[1])).limit_length(1.2)
+					stream(eb.f, "venom" if data.get("kind") == "venom" else "fire", mk, clampf(float(data.get("r", 6.0)), 1.0, 30.0), 0.9, null, span)
 		"douse":
 			# The host's man poured a water skin over himself: his fire and acid out here too.
 			if data is Dictionary:
@@ -4403,6 +4559,20 @@ func humans() -> Array:
 func enemies() -> Array:
 	return entities.filter(func(x): return x.team == ENEMY_TEAM)
 
+## Evaluate after the final rescue tick. A disconnect leaves an attackable body
+## until the seat expires. Do not let the next periodic cleanup grant extra time.
+func _whole_party_survived(now_ms: int) -> bool:
+	var left: Array = stage_info.get("survival_ids", []).duplicate()
+	if left.size() != Net.CAMPAIGN_PLAYERS:
+		return false
+	for e in humans():
+		if not left.has(e.id) or not is_instance_valid(e.f) or not e.f.alive or e.f.dying > 0.0:
+			return false
+		if e.has("resume_until") and int(e.resume_until) <= now_ms:
+			return false
+		left.erase(e.id)
+	return left.is_empty()
+
 func _check_round(dt: float) -> void:
 	if over:
 		return
@@ -4445,6 +4615,10 @@ func _check_round(dt: float) -> void:
 			pace.court_fault = true
 			push_warning("Centre unavailable after confirmation, preserving bonus on victory")
 		pace.advance(dt, alive_h.any(pace.in_ring))
+	if not _party_reserve.is_empty() and not alive_h.is_empty():
+		var opening_cleared := alive_e.is_empty() and coming == 0
+		if _try_party_reserve(opening_cleared) or opening_cleared:
+			return
 	if role != "guest" and not late_wave.is_empty() and (not evolution or not alive_h.is_empty()):
 		var cleared := alive_e.is_empty() and coming == 0
 		var due := time >= late_at or cleared
@@ -4453,21 +4627,13 @@ func _check_round(dt: float) -> void:
 			if pace.pattern == "reactive" and not pace.alerted:
 				# Staged spawns are still inbound, not defeated. A dropped foe or a
 				# functional loss can trigger this even if others are still standing.
-				hurt = alive_e.size() + coming < stage_info.rounds[0].size() or alive_e.any(func(e): return e.f.vitality() <= 0.65)
+				hurt = alive_e.size() + coming + int(not _party_reserve.is_empty()) < stage_info.rounds[0].size() or alive_e.any(func(e): return e.f.vitality() <= 0.65)
 			var was_alerted := pace.alerted
 			due = pace.due(time, cleared, hurt)
 			late_at = pace.deadline
 			if pace.alerted and not was_alerted:
 				var at: Vector3 = late_specs[0].pos if not late_specs.is_empty() else Vector3(-Arena.RADIUS, 0, 0)
-				sfx("horn", at + Vector3.UP * 2.0, 0.45)
-				if not headless:
-					Pace.wave_flag(arena, at)
-				if role == "host":
-					Net.send_all("wave_flag", [at.x, at.z])
-				var warning := Loc.t("Reinforcements at the gate")
-				feed.emit(warning)
-				if role == "host":
-					Net.send_all("feed", warning)
+				_entry_warning(at)
 		if due and (not evo_feature("waves") or coming == 0):
 			_spawn_late()
 			return
@@ -4532,7 +4698,8 @@ func _check_round(dt: float) -> void:
 		return
 	if alive_e.is_empty() and coming == 0:
 		if mode == "campaign":
-			round_pay += paid(float(stage_info.get("roundPay", 10)))
+			var multiplier := 2 if stage_info.has("survival_ids") and _whole_party_survived(Time.get_ticks_msec()) else 1
+			round_pay += paid(float(stage_info.get("roundPay", 10)) * multiplier)
 			if round + 1 < int(stage_info.get("rounds", []).size()):
 				between = 2.5
 				_settle_beaten(true)
@@ -4541,13 +4708,17 @@ func _check_round(dt: float) -> void:
 					_round_wounds()
 				_round_replay()
 				return
-			var base := paid(float(stage_info.get("stagePay", 30)))
+			var base := paid(float(stage_info.get("stagePay", 30)) * multiplier)
 			var crowd := int(round(base * CROWD_BONUS * spectacle.heat(humans())))
 			# A party: the crowd crowns its favourite of them, who brings the purse a share more
 			# and wears the laurel through the next bout (PartyGlory).
 			favourite_now = PartyGlory.favourite(party_favour()) if coop else ""
-			var fav := PartyGlory.bonus(base) if favourite_now != "" else 0
+			var fav := PartyGlory.bonus(base, evolution) if favourite_now != "" else 0
 			var extra := pace.bonus(base)
+			# The relief supplement is computed on the ordinary purse only. It
+			# cannot compound the crowd, favourite or optional centre bonus.
+			if evolution and not stage_info.get("crowd", false):
+				base += preload("res://scripts/game/campaign_trials.gd").relief_for(stage, base + round_pay)
 			var pay := base + round_pay + crowd + fav + extra
 			bout_purse = {"each": pay, "base": base, "rounds": round_pay, "crowd": crowd, "fav": fav, "favourite": favourite_now}
 			var purse := ("%d denarii to each of you" if players_count > 1 else "%d denarii") % pay
@@ -4692,6 +4863,12 @@ func _credit_kill(victim, attacker, weapon = null) -> void:
 		attacker.evo_skills.defeat(attacker, victim)
 	if modes != null:
 		modes.on_kill(victim, attacker)
+	if evolution and coop and mode == "campaign":
+		if attacker.team == victim.team:
+			return
+		var actor = _mission_actor(attacker)
+		if actor != null:
+			actor.campaign_kills = int(actor.get("campaign_kills", 0)) + 1
 	kills[attacker.display_name] = int(kills.get(attacker.display_name, 0)) + 1
 	_tally(attacker, "kills")
 	if weapon != null and is_instance_valid(weapon) and String(weapon.design.get("name", "")) != "":
@@ -4740,47 +4917,71 @@ func party_favour() -> Dictionary:
 			out[e.f.display_name] = spectacle.get_favor(e.f)
 	return out
 
-## A friend beside a man at death's door holds the revive key LIFT_T seconds to lift him.
+func _reset_lift(e: Dictionary) -> void:
+	e.lift_t = 0.0
+	e.erase("lift_target")
+
+## Progress belongs to one helper and one fallen fighter. Resolve after every
+## helper has chosen, so a successful lift cannot redirect a second hold.
 func _lift_tick(dt: float) -> void:
 	if role == "guest" or not party_lifts_allowed():
 		return
-	for e in humans():
+	var party := humans()
+	var ready = null
+	for e in party:
 		var f = e.f
-		if not (f is Fighter) or not f.alive or f.state != "stand" or not bool(e.get("input", {}).get("revive", false)):
-			e.lift_t = 0.0
+		if e.has("resume_seat") or not is_instance_valid(f) or not (f is Fighter) or not f.alive or f.state != "stand" or f.dying > 0.0 or not bool(e.get("input", {}).get("revive", false)):
+			if e.has("lift_target"):
+				_reset_lift(e)
 			continue
 		var who = dying_friend_of(e)
 		if who == null:
-			e.lift_t = 0.0
+			_reset_lift(e)
 			continue
-		e.lift_t = float(e.get("lift_t", 0.0)) + dt
-		if float(e.lift_t) >= Fighter.LIFT_T:
+		if e.get("lift_target") != who.id:
+			e.lift_target = who.id
 			e.lift_t = 0.0
-			var urgent: bool = who.f.dying > 0.0 and who.f.dying < 2.0
-			who.f.lift()
-			if story_lesson and who.f.dying <= 0.0:
-				who.erase("story_exit")
-			if urgent and who.f.dying <= 0.0:
-				spectacle.clutch(who.f)
-			_tally(f, "lifts")
-			if story_lesson:
-				var rescuer = entity_of(f)
-				if rescuer:
-					rescuer.story_lifts = int(rescuer.get("story_lifts", 0)) + 1
-			feed.emit(Loc.t("%s lifts %s") % [f.display_name, who.f.display_name])
+		e.lift_t += dt
+		if e.lift_t + 1e-9 < Fighter.LIFT_T:
+			continue
+		if ready == null:
+			ready = {}
+		var best = ready.get(who.id)
+		# Earlier completion within this tick wins, then the stable fighter ID.
+		if best == null or e.lift_t > best.helper.lift_t or (e.lift_t == best.helper.lift_t and e.id < best.helper.id):
+			ready[who.id] = {"helper": e, "patient": who}
+	if ready == null:
+		return
+	for helper in party:
+		if ready.has(helper.get("lift_target")):
+			_reset_lift(helper)
+	for pair in ready.values():
+		var helper: Dictionary = pair.helper
+		var who: Dictionary = pair.patient
+		var urgent: bool = who.f.dying < 2.0
+		who.f.lift()
+		if not who.f.alive or who.f.dying > 0.0:
+			continue
+		if urgent:
+			spectacle.clutch(who.f)
+		_tally(helper.f, "lifts")
+		if story_lesson:
+			who.erase("story_exit")
+			helper.story_lifts = int(helper.get("story_lifts", 0)) + 1
+		feed.emit(Loc.t("%s lifts %s") % [helper.f.display_name, who.f.display_name])
 
 ## The nearest friend at death's door within reach of `e`, if any.
 func dying_friend_of(e: Dictionary):
-	if not party_lifts_allowed():
+	if not party_lifts_allowed() or not is_instance_valid(e.f) or not e.f.alive or e.f.dying > 0.0 or e.f.state != "stand" or e.has("resume_seat"):
 		return null
 	var p: Vector3 = e.f.torso.global_position
 	var best = null
 	var bd := 1.8 * float(e.f.S)
 	for o in humans():
-		if o == e or o.team != e.team or not (o.f is Fighter) or not o.f.alive or o.f.dying <= 0.0 or o.f.beyond_saving():
+		if o == e or o.team != e.team or not is_instance_valid(o.f) or not (o.f is Fighter) or not o.f.alive or o.f.dying <= 0.0 or o.f.beyond_saving():
 			continue
 		var d: float = o.f.torso.global_position.distance_to(p)
-		if d < bd:
+		if d < bd or (d == bd and best != null and o.id < best.id):
 			bd = d
 			best = o
 	return best
@@ -4908,6 +5109,13 @@ func _check_circus(alive_h: Array, alive_e: Array) -> void:
 func my_wear() -> Dictionary:
 	return wear_of(me) if me else {}
 
+static func _weapon_chips(w: Weapon) -> Array:
+	var lost := []
+	for i in w.alive.size():
+		if w.alive[i] == 0:
+			lost.append(i)
+	return lost
+
 ## What a bout left of a man's gear: the chips in his weapons (R, L: indices, or "lost" with
 ## the arm) and the plates off his armour ("armor": Armory wear). A weapon that fell to the sand
 ## with the arm holding it is picked up after the bout with the chips it had (it was "lost": all
@@ -4916,6 +5124,9 @@ func wear_of(e: Dictionary) -> Dictionary:
 	var wear := {}
 	if e and e.get("f") != null and is_instance_valid(e.f) and e.f is Fighter:
 		for side in ["R", "L"]:
+			# A loan never charges his saved arms, even when shed with an arm.
+			if e.get("spec", {}).get("loan") == true:
+				continue
 			var w = e.f.weapons.get(side)
 			# (A torch lent to the hand is not part of his arms: what it was put in the place of is.)
 			if w and is_instance_valid(w) and w.design.get("torch", false):
@@ -4923,11 +5134,9 @@ func wear_of(e: Dictionary) -> Dictionary:
 			if not (w and is_instance_valid(w)) and e.f.arm[side].fore.severed:
 				w = e.f.fell_with_arm.get(side)
 			if w and is_instance_valid(w):
-				var lost := []
-				for i in w.alive.size():
-					if w.alive[i] == 0:
-						lost.append(i)
-				wear[side] = lost
+				# The weapon may also have been picked up by someone else.
+				if not w.has_meta("campaign_loan"):
+					wear[side] = _weapon_chips(w)
 			elif e.f.arm[side].fore.severed:
 				wear[side] = "lost"
 		wear["armor"] = e.f.armor_wear()
@@ -5083,6 +5292,8 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 	var wear := my_wear()
 	var result := {"won": won, "stage": stage, "bout": int(stage_info.get("bout", stage)), "coop": coop, "pay": pay, "checkpoint": stage_info.get("checkpoint"), "wear": wear, "kills": kills.duplicate(), "boss": stage_info.get("boss", false)}
 	var saved_bout := evolution and mode == "campaign"
+	if saved_bout and coop and me:
+		result["personal_kills"] = int(me.get("campaign_kills", 0))
 	var guest_packets := {}
 	var earned := {}
 	if (coop or mode == "campaign") and role != "guest":
@@ -5125,6 +5336,7 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 					if saved_bout:
 						var fact: Dictionary = result.get("story_guests", {}).get(str(e.peer), {})
 						var packet := _settlement_packet(_settlement_gear(e, body_now), fact, pay, won, pace.eligible.has(e.id), result.report)
+						packet.credit = _guest_credit(e, won)
 						guest_packets[int(e.peer)] = packet
 						var player: String = evo_skill_roster.get(int(e.peer), "")
 						if won and not player.is_empty():
@@ -5147,6 +5359,7 @@ func _end(won: bool, text: String, sub: String, pay := 0, _linger := false) -> v
 					if not name_.is_empty() and not report.rows.any(func(row): return row.name == name_):
 						report = _bout_report(true, player)
 					earned[player] = _settlement_packet(prior.gear, prior.story, pay, true, prior.bonus, report)
+					earned[player].credit = prior.get("credit", {})
 			result["earned_guest_receipts"] = earned
 		campaign_decided.emit(result)
 		if result.get("_save_failed", false):
@@ -5372,17 +5585,23 @@ func _on_hit(h: Dictionary) -> void:
 	# along the blow (only one that lands solidly; a third of what a blow taken does at the most).
 	if me and cam and h.get("attacker") == me.f and h.get("char") != me.f and (h.get("punch", false) or h.get("kick", false)) and h.get("dir") is Vector3 and float(h.get("J", 0.0)) > 8.0:
 		cam.jolt(-(h.dir as Vector3), float(h.get("J", 0.0)) / 90.0)
-	if me and h.get("attacker") == me.f and h.get("char") is Fighter and h.char.team != me.f.team:
-		hit_by_me[h.char] = true
-		if h.get("p") is Vector3:
-			my_hit = {"p": h.p, "f": h.char, "t": time}
+	var actor = _mission_actor(h.get("attacker"))
+	if actor != null and is_instance_valid(h.get("char")) and h.char is Fighter and h.char.team != actor.f.team:
+		if actor == me:
+			hit_by_me[h.char] = true
+			if h.get("p") is Vector3:
+				my_hit = {"p": h.p, "f": h.char, "t": time}
+		elif h.char.boss or h.char.S >= 1.8:
+			if not actor.has("big_hits"):
+				actor.big_hits = {}
+			actor.big_hits[h.char] = true
 		if h.get("punch", false):
-			mission_event("punch")
+			mission_event("punch", 1, actor)
 		if h.get("part") == h.char.head:
-			mission_event("head")
+			mission_event("head", 1, actor)
 		var res = h.get("res")
 		if res is Dictionary and not res.get("severed", []).is_empty():
-			mission_event("sever", res.severed.size())
+			mission_event("sever", res.severed.size(), actor)
 	if role != "guest":
 		spectacle.on_hit(h)
 	# Blood where it struck (a party of colours under Confetti Blood), and on the sand below.
@@ -5812,12 +6031,13 @@ func _on_death(f: Fighter, cause: String) -> void:
 		release_stone_of(int(dead_e.id))
 		if f is Beast:
 			ashes.begin(dead_e)   # (the Phoenix: its ashes, and its rising from them)
-	if me and f != me.f and f.last_attacker == me.f:
-		mission_event("kill")
+	var actor = _mission_actor(f.last_attacker)
+	if actor != null and f != actor.f and (not (evolution and coop and mode == "campaign") or f.team != actor.f.team):
+		mission_event("kill", 1, actor)
 		var lw = last_hit_of.get(f, {}).get("weapon")
 		if lw != null and is_instance_valid(lw) and lw.holder == null:
-			mission_event("throwKill")
-		if not headless and not attract and not story_practice:
+			mission_event("throwKill", 1, actor)
+		if actor == me and not headless and not attract and not story_practice:
 			Achievements.unlock("first_blood")
 			if f.kind == "beast":
 				Achievements.unlock("beast_slayer")
@@ -5825,8 +6045,13 @@ func _on_death(f: Fighter, cause: String) -> void:
 				Achievements.unlock("javelin")
 			if f.get("head") != null and f.head.severed:
 				Achievements.count("headsman")
-	if me and (f.boss or f.S >= 1.8) and hit_by_me.has(f):
-		mission_event("bigKill")
+	if f.boss or f.S >= 1.8:
+		if me and hit_by_me.has(f):
+			mission_event("bigKill")
+		if evolution and coop and mode == "campaign" and role == "host":
+			for human in humans():
+				if human.kind == "remote" and human.get("big_hits", {}).has(f):
+					mission_event("bigKill", 1, human)
 	if cause != "shattered" and (f.kind != "beast" or not Data.beasts.get(f.get("species") if f.get("species") else "", {}).get("bloodless", false)):
 		fx.pool(f.torso.global_position, 1.4 * f.S, 8.0)
 		arena.set_excitement(1.0)
@@ -6474,16 +6699,23 @@ func _breath(b: Beast, kind_: String, rng_: float) -> void:
 	# Where it is meant to land: on the prey if it is in reach, else ahead on the sand.
 	var mark := mouth + aim * rng_ * 0.8
 	var prey = null
-	if is_instance_valid(b.target) and b.target.get("torso") and (b.target.torso.global_position - mouth).length() < rng_ * 1.4:
+	var span := Vector3.ZERO
+	if b.ai.has("sweep_mark"):
+		mark = b.ai.sweep_mark
+		span = b.ai.sweep_span
+	elif is_instance_valid(b.target) and b.target.get("torso") and (b.target.torso.global_position - mouth).length() < rng_ * 1.4:
 		mark = b.target.torso.global_position
 		prey = b.target
 	aim = (b.mouth_dir() as Vector3)
 	breath_at(b, kind_, aim, rng_, 0.9)
-	stream(b, kind_, mark, rng_, 0.9, prey)
+	stream(b, kind_, mark, rng_, 0.9, prey, span)
 	if role == "host":
 		var e0 = entity_of(b)
 		if e0:
-			Net.send_all("breath", {"id": e0.id, "kind": kind_, "d": [aim.x, aim.y, aim.z], "r": rng_, "m": [snappedf(mark.x, 0.01), snappedf(mark.y, 0.01), snappedf(mark.z, 0.01)]})
+			var packet := {"id": e0.id, "kind": kind_, "d": [aim.x, aim.y, aim.z], "r": rng_, "m": [snappedf(mark.x, 0.01), snappedf(mark.y, 0.01), snappedf(mark.z, 0.01)]}
+			if span != Vector3.ZERO:
+				packet.sweep = [span.x, span.z]
+			Net.send_all("breath", packet)
 	sfx("whoosh", mouth, 1.5)
 	feed.emit(("%s spits venom!" if kind_ == "venom" else "%s breathes FIRE!") % b.display_name)
 
@@ -6506,8 +6738,12 @@ static func mouth_faces(b: Beast, mark: Vector3) -> bool:
 		return true
 	return absf(a.angle_to(c)) < deg_to_rad(15.0) and absf(b.breath_err) < 0.35
 
-func stream(b: Beast, kind_: String, mark: Vector3, rng_: float, secs: float, prey = null) -> void:
-	streams.append({"b": b, "kind": "acid" if kind_ == "venom" else "fire", "mark": mark, "prey": prey, "speed": stream_speed(rng_), "t": secs, "acc": 0.0})
+func stream(b: Beast, kind_: String, mark: Vector3, rng_: float, secs: float, prey = null, span := Vector3.ZERO) -> void:
+	var st := {"b": b, "kind": "acid" if kind_ == "venom" else "fire", "mark": mark - span, "prey": prey, "speed": stream_speed(rng_), "t": secs, "acc": 0.0}
+	if span != Vector3.ZERO:
+		st.sweep_end = mark + span
+		st.sweep_rate = 2.0 * span / secs
+	streams.append(st)
 
 func _update_streams(dt: float) -> void:
 	for st in streams.duplicate():
@@ -6522,6 +6758,8 @@ func _update_streams(dt: float) -> void:
 			if is_instance_valid(b):
 				b.breath_mark = null
 			continue
+		if st.has("sweep_end"):
+			st.mark = st.sweep_end - st.sweep_rate * float(st.t)
 		b.breath_mark = st.mark
 		b.breath_t = maxf(b.breath_t, 0.15)   # the jaws stay wide as long as it pours
 		var head: VoxelPart = b.breath_part()

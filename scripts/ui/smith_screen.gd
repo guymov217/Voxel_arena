@@ -500,7 +500,7 @@ func _base_cost(key: String) -> Dictionary:
 	var trade := 0
 	if choose:
 		for sd in pre.choose:
-			trade = maxi(trade, Arms.value(a.main if sd == "R" else a.off) / 2)
+			trade = maxi(trade, Arms.sale_price(a.main if sd == "R" else a.off))
 	else:
 		trade = int(pre.get("trade_in", 0))
 	return {"pre": pre, "choose": choose, "trade": trade, "afford": Arms.base_price(b) <= menu.coins() + trade}
@@ -850,7 +850,7 @@ func _commit(id: String, side: String, price: int) -> void:
 		return
 	_work(func():
 		var current: Dictionary = menu.arms()
-		menu._pay(Arms.repair(current, side) if id == "repair" else Arms.upgrade(current.duplicate(true), side, id)), 3, price)
+		menu._pay(Arms.repair(current, side) if id == "repair" else Arms.upgrade(current.duplicate(true), side, id), "weapon_repair" if id == "repair" else "forge", id), 3, price)
 
 func _detail_arm(col: VBoxContainer) -> void:
 	var side := String(sel.side)
@@ -892,7 +892,7 @@ func _detail_rack(col: VBoxContainer) -> void:
 	col.add_child(racts)
 	for hs in ["R", "L"]:
 		var side_: String = hs
-		var tb := StationKit.button("Take it in the main hand" if hs == "R" else "Take it in the off hand", func(): menu._pay(Arms.take_from_rack(menu.arms(), i, side_)))
+		var tb := StationKit.button("Take it in the main hand" if hs == "R" else "Take it in the off hand", func(): menu._pay(Arms.take_from_rack(menu.arms(), i, side_), "weapon", "rack"))
 		tb.disabled = not hands[hs]
 		tb.tooltip_text = Loc.t("Your right hand cannot hold it" if hs == "R" else "Your left hand cannot hold it") if not hands[hs] else Loc.t("Off the rack into that hand; what the hand holds now goes up in its place")
 		racts.add_child(tb)
@@ -944,16 +944,16 @@ func _detail_base(col: VBoxContainer) -> void:
 	var buy := StationKit.button("Buy", func():
 		var r := Arms.buy(menu.arms(), key, "", "", Arms.hands_of(menu.body()))
 		if r.has("choose"):
-			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd, "", Arms.hands_of(menu.body())), r.choose, Callable(), Data.preset(key))
+			menu._sell_choice(str(b.name), func(sd): return Arms.buy(menu.arms(), key, sd, "", Arms.hands_of(menu.body())), r.choose, Callable(), Data.preset(key), "weapon", key)
 		else:
-			menu._pay(r), bool(c.afford))
+			menu._pay(r, "weapon", key), bool(c.afford))
 	buy.disabled = not bool(c.afford)
 	buy.tooltip_text = "" if c.afford else "Not enough in your purse"
 	row.add_child(buy)
 	if Arms.off_hand_ok(key) and Arms.hands_of(menu.body()).L and Arms.hands_of(menu.body()).R:
 		var pre_l := Arms.buy(a, key, "", "L")
 		var afford_l: bool = Arms.base_price(b) <= menu.coins() + int(pre_l.get("trade_in", 0))
-		var buy_l := StationKit.button("For the off hand", func(): menu._pay(Arms.buy(menu.arms(), key, "", "L")), afford_l)
+		var buy_l := StationKit.button("For the off hand", func(): menu._pay(Arms.buy(menu.arms(), key, "", "L"), "weapon", key), afford_l)
 		buy_l.disabled = not afford_l
 		buy_l.tooltip_text = (Loc.t("Into the off hand, %s") % Loc.t("handing in what is there" if int(pre_l.get("trade_in", 0)) > 0 else "the main hand keeps its weapon")) if afford_l else "Not enough in your purse"
 		row.add_child(buy_l)
@@ -992,12 +992,12 @@ func _detail_odd(col: VBoxContainer) -> void:
 		var buy := StationKit.button("Buy", func():
 			var r := Arms.buy_design(menu.arms(), d, "", price, "", Arms.hands_of(menu.body()))
 			if r.has("choose"):
-				menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, price, "", Arms.hands_of(menu.body())), r.choose, mark_sold, d)
+				menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, price, "", Arms.hands_of(menu.body())), r.choose, mark_sold, d, "weapon", "oddity")
 			else:
 				if not (r.has("error") or int(r.get("cost", 0)) > menu.coins()):
 					mark_sold.call()
-				menu._pay(r), true)
-		buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
+				menu._pay(r, "weapon", "oddity"), true)
+		buy.disabled = price > menu.coins() + Arms.sale_price(a.main) + Arms.sale_price(a.off)
 		row.add_child(buy)
 	var keep := d.duplicate(true)
 	keep.erase("oddity")
@@ -1019,10 +1019,10 @@ func _detail_design(col: VBoxContainer) -> void:
 	var buy := StationKit.button("Have it made", func():
 		var r := Arms.buy_design(menu.arms(), d, "", -1, "", Arms.hands_of(menu.body()))
 		if r.has("choose"):
-			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, -1, "", Arms.hands_of(menu.body())), r.choose, Callable(), d)
+			menu._sell_choice(str(d.get("name", "it")), func(sd): return Arms.buy_design(menu.arms(), d, sd, -1, "", Arms.hands_of(menu.body())), r.choose, Callable(), d, "forge", "design")
 		else:
-			menu._pay(r), true)
-	buy.disabled = price > menu.coins() + (Arms.value(a.main) + Arms.value(a.off)) / 2
+			menu._pay(r, "forge", "design"), true)
+	buy.disabled = price > menu.coins() + Arms.sale_price(a.main) + Arms.sale_price(a.off)
 	col.add_child(buy)
 
 func _empty(c: Node) -> void:
