@@ -213,3 +213,18 @@ func test_party_flow_only_scales_drain_and_preserves_talos_weakness() -> void:
 	giant.party_boss_flow = 1.0
 	t.eq(giant.blood_lost(12.0, DT), open, "a pulled plug still drains at full speed")
 	m.free()
+
+func test_party_flow_uses_roster_when_boss_was_ordered() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"campaign", "headless":true, "evolution":true, "stage":40, "bout":40,
+		"decrees":[], "hazards":[], "coop":true, "role":"host", "peers":[{"id":2, "name":"Guest"}]})
+	m.set_physics_process(false)
+	var factor := 1.0 / sqrt(1.35)
+	t.check(is_equal_approx(m.enemies()[0].f.party_boss_flow, factor), "boss registered for two")
+	# A departure during construction updates the live roster before _register.
+	m.players_count = 1
+	t.check(is_equal_approx(m._party_boss_flow(), factor), "use same roster as toughness")
+	m.role = "guest"
+	t.eq(m._party_boss_flow(), 1.0, "the guest never rescales a snapshot")
+	m.free()

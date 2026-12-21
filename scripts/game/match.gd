@@ -80,6 +80,7 @@ var time := 0.0
 var tick := 0
 var stage_info: Dictionary = {}
 var players_count := 1
+var _campaign_seats := 0   # the roster used for Data.stage, before asynchronous enemy construction
 var round_pay := 0
 var bout_purse := {}   # what the won stage's purse is made of (BoutReport.build: each, base, rounds, crowd, fav, favourite), for the bout's report
 ## A fight of several rounds (Series): where the match stands, as the host tells it (Series.to_dict) and as the HUD reads it.
@@ -587,7 +588,8 @@ func _setup(opts: Dictionary) -> void:
 		# (The bout chosen at the gate: the ladder's own, another of its stretch, the crowd's fight.)
 		var crowd_card := bool(opts.get("crowd", false))
 		var survival: bool = crowd_card and evolution and coop and GateChoice.survival_trial(evolution_bout, players_count)
-		stage_info = Data.stage(stage, players_count, int(opts.get("bout", 0)), crowd_card and not survival)
+		_campaign_seats = players_count
+		stage_info = Data.stage(stage, _campaign_seats, int(opts.get("bout", 0)), crowd_card and not survival)
 		if survival:
 			# Keep the standard formation and price. Only victory with all original
 			# fighters alive pays double, using the same pre-rounding values as usual.
@@ -1503,12 +1505,13 @@ func _evolution_beast_route(from: Vector3, destination: Vector3) -> Vector3:
 
 # Party toughness already softens a direct blow. Bleeding bypasses it. Use
 # half the exponent for sustained wounds, phased in from chapters 3 to 5.
-# Freeze at spawn just like the other boss multipliers, including reconnects.
+# Use the original roster even if someone leaves while the boss is building.
 func _party_boss_flow() -> float:
+	var seats := _campaign_seats if _campaign_seats > 0 else players_count
 	if role != "host" or mode != "campaign" or not evolution or not coop or attract or story_practice \
-			or players_count not in [2, 3, 4] or stage <= 16:
+			or seats not in [2, 3, 4] or stage <= 16:
 		return 1.0
-	var scale := 1.0 + Data.BOSS_HEALTH * (players_count - 1)
+	var scale := 1.0 + Data.BOSS_HEALTH * (seats - 1)
 	return lerpf(1.0, 1.0 / sqrt(scale), clampf((stage - 16) / 24.0, 0.0, 1.0))
 
 func _register(e: Dictionary) -> void:
