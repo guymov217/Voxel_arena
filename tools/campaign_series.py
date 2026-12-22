@@ -16,13 +16,19 @@ BOUNDARIES = {1: (33, 38, 133, 143), 2: (17, 27), 3: (14, 17), 4: (11, 14)}
 TACTICS = ("RECOVERY", "ADAPT", "SPACE", "VOLLEY")
 
 
-def segments(players, seed, seconds, budget):
+def segments(players, seed, seconds, budget, *, midpoint=False, budget_armour=False):
+    if players != 1 and (midpoint or budget_armour):
+        raise ValueError("midpoint and budget armour trials require solo play")
     first = 1
     setting = {}
     for key, at in [*zip(TACTICS, BOUNDARIES[players]), (None, budget + 1)]:
         end = min(at - 1, budget)
         spec = dict(id=f"full-p{players}", seed=seed, players=players, opening=150, policy=0,
                     route="ladder", host=False, budget=end - first + 1, seconds=seconds)
+        if midpoint:
+            spec.update(midpoint=True, id="midpoint-p1")
+        if budget_armour:
+            spec.update(budget_armour=True, id="midpoint-budget-armour-p1" if midpoint else "budget-armour-p1")
         yield spec, setting, end
         if end == budget:
             return
@@ -40,6 +46,8 @@ def read_end(log, case, end):
                 last = json.loads(line.split(" ", 1)[1])
     journey.check(last and last["id"] == case["id"] and last["players"] == case["players"],
                   f"wrong or missing end in {log}")
+    journey.check(last.get("budget_armour", False) is case.get("budget_armour", False),
+                  f"wrong armour policy in {log}")
     if last["reason"] == "completed":
         journey.check(last["stage"] == 64 and last["bouts"] <= end, f"invalid finish in {log}")
         return True
@@ -59,10 +67,8 @@ def run(args):
                 GODOT_SILENCE_ROOT_WARNING="1", VA_EVOLUTION_OFF="", VA_CAMPAIGN_TRIALS="",
                 VA_RELIEF_CHAPTERS="", WRECKSMITH_LEDGER="0")
     build = journey.build_id(project)
-    plan = {p: list(segments(p, args.seed, args.seconds, args.budget)) for p in args.players}
-    if args.midpoint:
-        for case, _, _ in plan[1]:
-            case.update(midpoint=True, id="midpoint-p1")
+    plan = {p: list(segments(p, args.seed, args.seconds, args.budget, midpoint=args.midpoint,
+                             budget_armour=getattr(args, "budget_armour", False))) for p in args.players}
     (out/"schedule.json").write_text(json.dumps(dict(build=build, segments=plan), indent=2))
     logs = []
     for p, parts in plan.items():
@@ -96,7 +102,11 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=480)
     parser.add_argument("--budget", type=int, default=400)
     parser.add_argument("--midpoint", action="store_true", help="test solo Legionary saves after every second win")
+    parser.add_argument("--budget-armour", action="store_true",
+                        help="try a skull plate and jerkin on solo checkpoint retries without armour")
     options = parser.parse_args()
+    if options.budget_armour and options.players != [1]:
+        parser.error("--budget-armour requires --players 1")
     if options.midpoint and options.players != [1]:
         parser.error("--midpoint requires --players 1")
     if min(options.seed, options.seconds, options.budget) <= 0 or len(set(options.players)) != len(options.players):

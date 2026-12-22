@@ -71,7 +71,11 @@ func test_campaign_mode_selection_does_not_start_or_write_until_confirmed() -> v
 	var hard: Button = menu.panel.find_child("ironman", true, false)
 	var regular: Button = menu.panel.find_child("legionary", true, false)
 	var before := Save.data.duplicate(true)
+	var desc: Label = menu.panel.find_child("LegionaryDescription", true, false)
+	t.eq(desc.text, CampaignRun.SOLO_DESC, "new solo Evolution shows the two-bout rule")
 	rules.select(1)
+	rules.item_selected.emit(1)
+	t.eq(desc.text, CampaignRun.MODES.legionary.desc, "Original shows the four-bout rule")
 	hard.button_pressed = true
 	hard.pressed.emit()
 	t.check(not regular.button_pressed and hard.button_pressed, "only Ironman selected")

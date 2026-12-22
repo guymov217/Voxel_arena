@@ -188,7 +188,7 @@ order to close on a bow user. It cannot establish contact or damage.
 Use this for isolated comparisons without purchases, injuries from previous bouts
 or campaign skills. It does not estimate the cost of reaching a stage. The last
 `bows` seats use a permanent poison bow. Other seats alternate upgraded spear and
-gladius with scutum. Use 1–4 seats, 0–players bows and bouts 33–64. Keep the same
+gladius with scutum. Use 1–4 seats, 0–players bows and bouts 24 or 33–64. Keep the same
 ordered cases, Godot version and physics settings on both builds.
 
 ```sh
@@ -198,6 +198,8 @@ XDG_DATA_HOME="$tmp/data" XDG_CONFIG_HOME="$tmp/config" XDG_CACHE_HOME="$tmp/cac
   VA_JOURNEYS='[{"fixed":46,"players":1,"bows":1,"seed":1,"seconds":360},{"fixed":58,"players":1,"bows":1,"seed":1,"seconds":360}]' \
   godot --headless --fixed-fps 120 --path . -- --probe campaign_lineup >"$tmp/lineup.log"
 ```
+
+For multi-headed bosses, `VA_JOURNEY_BOSS_TRACE=1` includes the health and severance of each head, the number still functional, blood and the cause of death. A beast can bleed out with intact heads.
 
 Match `LINEUP_SEAT` by ID, seat and fingerprint before interpreting results.
 `arrivals` samples the late-wave count on the next pilot tick. An empty list means
@@ -255,22 +257,55 @@ this either for the blocks ending at 40 and 60 or for every block. The
 filtered time assumes unchanged downstream outcomes, purchases and tactics.
 It cannot predict which wounds or equipment a player would actually carry.
 
-To exercise a real alternative with the solo pilot and disposable profiles,
-use a **new** directory. This experiment applies to this probe only. It leaves
-the shipped Legionary checkpoint schedule, co-op and Ironman unchanged.
+The pilot defaults to the historical four-stage schedule for reproducibility.
+To use the two-stage checkpoints of a new solo Evolution Legionary campaign
+in the full game, pass `--midpoint` and use a **new** directory.
 
 ```sh
 python3 -B tools/campaign_series.py /tmp/saves-every-two --players 1 --midpoint
 python3 -B tools/campaign_progress.py /tmp/saves-every-two
 ```
 
-The solo pilot requests a checkpoint on winning positions 2, 6, …, 62
-before normal result settlement. It keeps the four-bout checkpoints too.
+The game saves on winning positions 2, 6, …, 62 in addition to the usual
+four-bout checkpoints. Boss rewards stay on the four-bout schedule.
 Retries for weapon adaptation count from the new segment start. Each
 combat logs `midpoint: true`. The audit checks the matching two-position
 rollback rule, the retained wallet and the absence of duplicate win credit.
 The rule is part of the persisted run configuration. Do not combine
 these rows with standard journeys or the four-position replay projection.
+
+## A cheaper pair on solo checkpoint retries
+
+Use a fresh directory for each run and change only the armour option.
+This compares the usual melee shopper with a pilot who sometimes buys
+two lighter pieces after the full helm is refused.
+
+```sh
+python3 -B tools/campaign_series.py /tmp/control --players 1 --midpoint
+python3 -B tools/campaign_series.py /tmp/budget --players 1 --midpoint --budget-armour
+python3 -B tools/campaign_progress.py /tmp/budget --json
+```
+
+Omit `--midpoint` from **both** runs for the historical four-stage schedule.
+The budget option sets `budget_armour` to true in every continuous case
+and uses `midpoint-budget-armour-p1` or `budget-armour-p1` as its ID. The
+same flag must be present on every resume. The probe rejects co-op, host,
+fixed loadout and dedicated hunter configurations.
+
+The pilot keeps its usual care, weapon and shield priorities. It considers
+the pair only on a repeat visit to the opening fight of a saved segment,
+while wearing no armour, after failing to afford a Murmillo helm. It skips
+boss stages. Both pieces must fit the remaining purse at the smith's current
+prices. With 95 denarii the skull plate and leather jerkin cost 45 each,
+leaving 5 before supplies. The usual walk-in save retains both purchases.
+Normal upgrades, adaptation to archery and actual trade-in credits still
+apply. Compare replay time, supplies and later upgrades as well as wins.
+
+Visits log `budget_armour`, `unarmoured_on_arrival`, receipts and the
+departure loadout. The audit checks policy consistency, the refused helm,
+both payments and the checkpoint retry. Its `budget_armour_attempts`
+lists visits that bought the pair. Historical runs omit these fields.
+The experiment changes only the disposable shopper.
 
 ## Did the runner reach the archer?
 

@@ -79,6 +79,31 @@ class Study(unittest.TestCase):
         self.assertEqual(d["stuck_after_five"],1.)
         self.assertEqual(d["status"],"review")
 
+    def test_solo_midpoints_do_not_change_party_retries_or_first_exposures(self):
+        rows = [row("a", s) for s in (57, 58)] + [row("a", 59, "loss")]
+        rows += [row("a", 59, visit=2)] + [row("a", s) for s in range(60, 65)]
+        rows += [row("b", s, players=2) for s in range(57, 65)]
+        reference = cb.analyse(rows, samples=2)["teams"]
+        trial = cb.analyse(rows, samples=2, solo_checkpoint_interval=2)["teams"]
+        self.assertEqual(reference[1]["checkpoint_interval"], 4)
+        self.assertEqual(trial[1]["checkpoint_interval"], 2)
+        self.assertEqual(reference[1]["first"], trial[1]["first"])
+        self.assertEqual(reference[2], trial[2])
+        self.assertEqual(trial[2]["chapters"][8]["retries"]["completed"], 2)
+        ordinary = reference[1]["chapters"][8]["retries"]
+        measured = trial[1]["chapters"][8]["retries"]
+        self.assertEqual((ordinary["completed"], ordinary["censored"]), (1, 1))
+        self.assertEqual((measured["completed"], measured["censored"]), (4, 0))
+        self.assertEqual(measured["median_replayed_time_share"], ordinary["median_replayed_time_share"])
+        self.assertEqual(cb.retry_stats(rows[:5], 8, 2)["median_attempts"], 1.5)
+        self.assertEqual(cb.retry_stats(rows[:4], 8, 2)["censored"], 1)
+        with self.assertRaises(ValueError):
+            cb.analyse(rows, solo_checkpoint_interval=3)
+        with self.assertRaises(ValueError):
+            cb.analyse([row("a", 1, midpoint="true")])
+        with self.assertRaises(ValueError):
+            cb.analyse([row("a", 1, players=2, checkpoint_interval="2")], solo_checkpoint_interval=2)
+
     def test_invalid_log_and_human_ratings(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/"log.csv"
@@ -110,6 +135,14 @@ class Study(unittest.TestCase):
             out = json.loads(result.read_text())
             self.assertEqual(out["simulation"]["teams"]["1"]["first"]["win_decided"], 1)
             self.assertEqual(out["human"]["teams"]["1"]["first"]["win_decided"], 0)
+
+            args = ["study", str(sim), "--humans", str(teams), "--output", str(result),
+                    "--solo-checkpoint-interval", "2"]
+            with patch.object(sys, "argv", args):
+                cb.main()
+            for study in json.loads(result.read_text()).values():
+                self.assertEqual(study["teams"]["1"]["checkpoint_interval"], 2)
+                self.assertEqual(study["teams"]["2"]["checkpoint_interval"], 4)
 
     def test_diagnostics(self):
         rows = [row(str(i),1,card="crowd",survival="1",double_paid="1",control_seconds="0") for i in range(20)]

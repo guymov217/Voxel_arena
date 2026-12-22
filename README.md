@@ -411,9 +411,10 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   counted bout by bout in `Match._tally`), unrolled when the run ends, by the rudis or by a death.
 - **Ironman or Legionary** (`scripts/game/campaign_run.gd`): chosen when a campaign begins (in
   co-op the host chooses in the room). A legionary who falls goes back to the last checkpoint
-  (every four bouts) with the purse, arms, armour, body and training he had there; an ironman
-  starts over at bout 1. The rudis won on Ironman gives the Unbroken laurel (a hat) and Virtus
-  at the trainer (a little of every ability, never lost), both for good.
+  with the purse, arms, armour, body and training he had there. New solo Evolution runs in
+  the full game keep a checkpoint every two bouts. Existing saves, Original rules, the demo
+  and co-op keep the four-bout schedule. An ironman starts over at bout 1. The rudis won
+  on Ironman gives the Unbroken laurel (a hat) and Virtus at the trainer (a little of every ability, never lost), both for good.
 - **Bread & Circuses**: the seven-day campaign (`scripts/game/circus.gd`). Every day has its
   bouts and bosses. The special bouts are in `scripts/game/bout_rules.gd`: gold rush, chariots,
   the Emperor's whims, hot potato, escorting the senator, holding the circle, and bringing back a

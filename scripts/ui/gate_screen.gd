@@ -375,8 +375,8 @@ func _card(i: int, o: Dictionary) -> Dictionary:
 		bonus_label.name = "SurvivalPrize"
 		Journey.fit_text(bonus_label, full, 26, 368)
 		panel.accessibility_name += " · " + amount + " · " + condition + " · " + full
-	if single and run_mode == "legionary":
-		var checkpoint = Data.stage(stage).get("checkpoint")
+	if run_mode == "legionary" and (single or CampaignRun.solo_midpoints(party)):
+		var checkpoint = stage + 1 if CampaignRun.midpoint_after(stage, party) else data.get("checkpoint")
 		if checkpoint != null and int(checkpoint) <= Ladder.BOUTS.size() and not Edition.demo():
 			var next := HBoxContainer.new()
 			next.name = "NextCheckpoint"

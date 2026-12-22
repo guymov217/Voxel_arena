@@ -46,6 +46,26 @@ static func _order(j, key: String, hand: String, hands: Dictionary) -> bool:
 	j.menu.set_arms(sale.arms)
 	return true
 
+# Limited to a repeat walk into a saved segment after the full helm was
+# refused. Quote both pieces before spending so one cannot strand the other.
+static func _budget_pair(j, worn: Array, helm: Dictionary) -> void:
+	if not j.continuous or j.party or j.loadout_test or not worn.is_empty():
+		return
+	if not helm.has("worn") or helm.cost <= j.menu.coins() or int(j.visits.get(j.stage, 0)) < 2:
+		return
+	if GateChoice.boss_bout(j.stage) or not CampaignRun.walks_in(j.stage):
+		return
+	var head := Armory.buy(worn, "skullPlate")
+	if not head.has("worn"):
+		return
+	var vest := Armory.buy(head.worn, "leatherJerkin")
+	if not vest.has("worn") or vest.worn.size() != 2 or head.cost + vest.cost > j.menu.coins():
+		return
+	if j.buy("armour", "skullPlate", head.cost):
+		j.menu.set_worn_armor(head.worn)
+		if j.buy("armour", "leatherJerkin", vest.cost):
+			j.menu.set_worn_armor(vest.worn)
+
 static func _outfit(j) -> bool:
 	var a: Dictionary = Arms.fit_hands(j.menu.arms(), j.menu.body()).arms
 	j.menu.set_arms(a)
@@ -71,6 +91,8 @@ static func _outfit(j) -> bool:
 			continue
 		var sale := Armory.buy(worn, id)
 		if not sale.has("worn") or not j.buy("armour", id, sale.cost):
+			if j.budget_armour and id == "murmilloHelm":
+				_budget_pair(j, worn, sale)
 			return false
 		j.menu.set_worn_armor(sale.worn)
 	# Alternate reach and close fighting in a team. Main hand exchanges

@@ -43,6 +43,7 @@ var archers := 0
 var alternate: GDScript
 var continuous := false
 var midpoint := false
+var budget_armour := false
 var resets := 0
 var campaign_seed := 0
 var state_prefix := ""
@@ -159,6 +160,7 @@ func _configure(spec: Dictionary) -> void:
 	stage = int(spec.get("fixed", 1))
 	loadout_test = spec.has("fixed")
 	midpoint = spec.get("midpoint", false) == true
+	budget_armour = spec.get("budget_armour") is bool and spec.budget_armour
 	visits.clear()
 	serial = 0
 	profiles.clear()
@@ -194,7 +196,8 @@ func _new_profiles(spec: Dictionary) -> void:
 			opening = menu.coins()
 			Save.set_value("run_seed",sd)
 		Save.set_value("evolution_run", run_id)
-		CampaignRun.begin("legionary", party)
+		# Historical pilots default to four stages. Explicit midpoint pilots use the new game rule.
+		CampaignRun.begin("legionary", party, midpoint)
 		menu.missions()
 	activate(0)
 
@@ -309,6 +312,7 @@ func visit(i: int, card: Dictionary, checkpoint_bout := false) -> Dictionary:
 	activate(i)
 	purchases = []
 	var before := menu.coins()
+	var unarmoured := budget_armour and menu.worn_armor().is_empty()
 	var quote := {"cost":null,"reason":"unavailable"}
 	if quote_script and quote_script.has_method("minimum_cost") and not loadout_test:
 		quote = quote_script.minimum_cost(menu.body(),menu.arms(),stage)
@@ -329,13 +333,17 @@ func visit(i: int, card: Dictionary, checkpoint_bout := false) -> Dictionary:
 		lo = {"main":"gladius","off":"roundShield","armor":["helmet","manica","greaves"]}
 	var spec := {"id":i+1,"name":"Pilot%d" % (i+1),"loadout":lo,"worn":arms.worn,
 		"body":menu.body(),"kit":menu.kit(),"mods":Training.mods_for("campaign",false,menu.training_stats())}
-	print("JOURNEY_VISIT ",JSON.stringify({"id":trial, "player":i+1, "stage":stage,
+	var record := {"id":trial, "player":i+1, "stage":stage,
 		"attempt":serial, "bout":card.bout, "visit":visits[stage], "before":before,
 		"after":menu.coins(),"recovery_from":recovery_from,"adapt_from":adapt_from,"space_from":space_from,"volley_from":volley_from,"kite_from":kite_from,"refit_from":refit_from,
 		"ranged":_hunter_for(i) != null,"minimum":quote,"receipts":purchases,"body_missing":menu.body().get("missing",[]),
 		"fractures":menu.body().get("fractures",{}),"armor":lo.armor,"wear":lo.get("armor_wear",{}),
 		"main":_name_of(lo.main),"off":_name_of(lo.off),"weapon_wear":arms.worn,"kit":menu.kit(),
-		"training":menu.training_stats(),"skills":Skills.equipped(Save.get_value("evo_skills"),run_id)}))
+		"training":menu.training_stats(),"skills":Skills.equipped(Save.get_value("evo_skills"),run_id)}
+	if budget_armour:
+		record.budget_armour = true
+		record.unarmoured_on_arrival = unarmoured
+	print("JOURNEY_VISIT ", JSON.stringify(record))
 	return spec
 
 func _name_of(item) -> String:
@@ -487,6 +495,7 @@ func replay(snapshot: Dictionary) -> Dictionary:
 	visits[stage] = int(snapshot.visit)
 	loadout_test = spec.has("fixed")
 	midpoint = false
+	budget_armour = false
 	Save.reset()
 	Save.path = "user://journey_replay.json"
 	Save.data = snapshot.host
@@ -509,6 +518,11 @@ static func _boss_snapshot(f, cause: String, sample: Dictionary, m: Match) -> vo
 	sample.blood_lost = float(sample.start_blood) - float(f.blood)
 	sample.torso_hp = f.torso.hp if is_instance_valid(f.torso) else null
 	sample.head_hp = f.head.hp if is_instance_valid(f.head) else null
+	if f is Beast and f.sp.get("multiHead", false):
+		sample.heads_left = f.heads_left().size()
+		sample.heads = []
+		for h in f.heads:
+			sample.heads.append({"name":h.part_name, "primary":h == f.head, "hp":h.hp, "severed":h.severed})
 
 func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary, balances: Array, replaying: bool, capture: bool) -> Dictionary:
 	seed(opts.seed)
@@ -664,10 +678,6 @@ func _fingerprint() -> String:
 func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> void:
 	menu.match_=m
 	menu.fell_back=0
-	# Only the disposable solo pilot may try an extra save. Change the
-	# checkpoint instruction before the normal atomic payment and snapshot.
-	if midpoint and result.won and stage % 4 == 2:
-		result.checkpoint = stage + 1
 	menu._settle_evolution(result)
 	menu.match_=null
 	if not m.result_saved or result.has("_save_failed"):
@@ -821,6 +831,10 @@ func _open_progress(spec: Dictionary, directory: String) -> String:
 	var fixed := spec.duplicate(true)
 	fixed.erase("budget")
 	fixed.erase("seconds")
+	# The enabled policy is part of the persisted scope. Preserve historical
+	# scopes when explicitly disabling it, just as if the option was omitted.
+	if not budget_armour:
+		fixed.erase("budget_armour")
 	if hunter:
 		fixed["ranged_policy"] = true
 		if plain_bow:
@@ -893,6 +907,11 @@ func _open_progress(spec: Dictionary, directory: String) -> String:
 		activate(i)
 		if Save.evolution_run(party) != run_id or menu.coins() < 0:
 			return "invalid campaign state for seat %d" % (i+1)
+		# Only a previously verified synthetic midpoint pilot can predate the marker.
+		if midpoint and not Save.data.has(CampaignRun.SOLO_MIDPOINTS):
+			Save.data[CampaignRun.SOLO_MIDPOINTS] = true
+		if not party and CampaignRun.solo_midpoints() != midpoint:
+			return "stored campaign checkpoint rule does not match the pilot"
 		Save.save()
 		if Save.last_error != OK:
 			return "cannot restore seat %d" % (i+1)
@@ -922,6 +941,13 @@ func _advance(row: Dictionary, played: int) -> String:
 func play(spec: Dictionary) -> Dictionary:
 	_configure(spec)
 	var stop := {"id":trial,"reason":"limit","bouts":0,"players":players}
+	var solo_build := continuous and not party and not loadout_test and build != null and hunter == null
+	if not (spec.get("budget_armour", false) is bool) or (budget_armour and not solo_build):
+		stop.reason = "error"
+		stop.detail = "budget armour requires a continuous solo melee build and a boolean option"
+		return stop
+	if budget_armour:
+		stop.budget_armour = true
 	if midpoint and (not continuous or party or loadout_test):
 		stop.reason = "error"
 		stop.detail = "midpoint saves require a continuous solo journey"
@@ -948,6 +974,8 @@ func play(spec: Dictionary) -> Dictionary:
 		var start := Time.get_ticks_msec()
 		var row := await fight(gate(),int(spec.seconds),spec)
 		if continuous:
+			if budget_armour:
+				row.budget_armour = true
 			if midpoint:
 				row.midpoint = true
 			row.run_id = run_id

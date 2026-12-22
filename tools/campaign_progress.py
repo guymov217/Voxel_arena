@@ -226,6 +226,11 @@ def audit(track):
         return dict(status="pending", inflight=len(track.pending), attempts=0,
                     next_stage=pos, saved_attempt=track.start, missing_prefix=track.start > 0)
     first = track.fights[0][0]
+    budget_armour = first.get("budget_armour", False)
+    require(type(budget_armour) is bool and
+            (not budget_armour or (first.get("players") == 1 and "run_id" in first and not first.get("fixed"))),
+            "invalid solo armour trial")
+    pair_attempts = []
     if first.get("fixed") is True:
         require(all(b.get("fixed") is True for b, _ in track.fights), "mixed fixed and campaign")
         require(len(track.fights) == 1, "duplicate fixed fight")
@@ -261,6 +266,8 @@ def audit(track):
         require(b["attempt"] == serial and b["players"] == size and not b.get("fixed")
                 and b.get("seed") == first.get("seed"), f"attempt {serial} identity")
         require(b.get("midpoint", False) is midpoint, f"checkpoint rule changed at {serial}")
+        require(b.get("budget_armour", False) is budget_armour and (not budget_armour or "run_id" in b),
+                f"armour policy changed at {serial}")
         require(stage <= 64 and (pos is None or pos == stage), f"stage skip at {serial}, expected {pos}, got {stage}")
         require(1 <= integer(b["bout"], "bout") <= 64, "invalid bout")
         require(isinstance(b.get("card"), str) and math.isfinite(b["seconds"]) and b["seconds"] >= 0, "bout metadata")
@@ -272,7 +279,17 @@ def audit(track):
         for i, v in enumerate(rows):
             require(v["player"] == i+1 and all(v[k] == b[k] for k in ("attempt", "stage", "visit", "bout")),
                     f"seat or stage mismatch at {serial}")
+            require(v.get("budget_armour", False) is budget_armour, f"armour visit mismatch at {serial}")
             cash.append(wallet(v, previous[i]))
+            if budget_armour:
+                require(type(v.get("unarmoured_on_arrival")) is bool, f"missing armour state at {serial}")
+                orders = [(r.get("item"), r["paid"]) for r in v["receipts"] if r["category"] == "armour"]
+                if ("skullPlate", True) in orders:
+                    require(visit > 1 and stage > 1 and stage % interval == 1 and v.get("ranged") is False
+                            and v["unarmoured_on_arrival"] and v.get("armor") == ["skullPlate", "leatherJerkin"]
+                            and orders == [("murmilloHelm", False), ("skullPlate", True), ("leatherJerkin", True)],
+                            f"invalid budget armour purchase at {serial}")
+                    pair_attempts.append(serial)
         if not opening:
             opening = [v["before"] for v in rows]
             retained_opening = opening.copy()
@@ -355,12 +372,14 @@ def audit(track):
         require(kept_stages == list(range(1,expected_wins+1)), "retained victories skip a stage")
     end = track.end
     if end:
+        require(end.get("budget_armour", False) is budget_armour, "armour policy mismatch at END")
         require(not track.pending and (end["bouts"],end["stage"],end["players"]) == (serial,stage,size), "END mismatch")
         allowed = {terminal} if terminal else ({"reset","limit"} if outcome == "loss" and not b["back"] else {"limit"})
         require(end["reason"] in allowed, "unverified ending")
     if track.pending:
         require(len(track.pending) <= size and not terminal, "invalid unfinished attempt")
         for i, v in enumerate(track.pending):
+            require(v.get("budget_armour", False) is budget_armour, "pending armour policy mismatch")
             require(v["attempt"] == serial+1 and v["stage"] == pos and v["player"] == i+1, "invalid pending visit")
     metrics = Metrics()
     seats = [Metrics() for _ in range(size)]
@@ -387,7 +406,8 @@ def audit(track):
         balances.append(dict(player=i+1, opening=opening[i], retained_opening=retained_opening[i],
                              closing=previous[i], **seat.result()))
     complete = bool(end and end["reason"] == "completed" and not partial and len(visits) == 64)
-    return dict(status="complete" if complete else "partial", ending=end["reason"] if end else "active",
+    policy = dict(budget_armour=True, budget_armour_attempts=pair_attempts) if budget_armour else {}
+    return dict(status="complete" if complete else "partial", ending=end["reason"] if end else "active", **policy,
                 players=size, checkpoint_interval=interval, resumed=track.resumes, missing_prefix=partial, discarded=track.discarded,
                 last_attempt=serial, last_stage=stage, next_stage=pos, reached=max(visits), positions=len(visits),
                 real_starts=len(run_ids) if run_ids else 1 + sum(1 for c in changes if c["back"] == 0 and c["attempt"] < serial),

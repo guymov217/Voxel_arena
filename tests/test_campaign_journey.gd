@@ -68,10 +68,55 @@ func test_solo_journeys_settle_once_across_restart_and_second_lap() -> void:
 			Save.load_save()
 			t.eq(int(Save.get_value("stage")), 1 if stage == 64 else stage + 1, "one step on disk")
 			t.eq(int(Save.get_value("lap", 1)), 2 if stage == 64 else 1, "lap boundary")
+			var expected: int = 1 if stage == 64 else stage - stage % 2 + 1
+			if mode == "ironman" or stage == 1:
+				expected = 0
+			t.eq(CampaignRun.falls_back_to(), expected, "checkpoint after position %d in %s" % [stage, mode])
 			t.eq(menu.evo_skill_session.profile().receipts.size(), stage / 4, "one earned choice per actual boss")
 		t.eq(GateChoice.won_list(false), [], "fresh lap")
 		t.eq(menu.evo_skill_session.profile().pending.size(), 16, "unselected rewards carry over")
 		t.eq(CampaignRun.unbroken(), mode == "ironman", "Ironman distinction")
+	menu.queue_free()
+	await get_tree().process_frame
+
+func test_midpoint_restores_purchases_and_route_once_without_a_boss_reward() -> void:
+	var menu := Menu.new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	Save.new_rules(true)
+	CampaignRun.begin("legionary")
+	Save.set_value("evo_skill_owner", OWNER)
+	Save.set_value("stage", 2)
+	Save.set_value("coins", 20)
+	GateChoice.mark_won(1, false)
+	var battle := Match.new()
+	menu.match_ = battle
+	battle.mode = "campaign"
+	battle.stage = 2
+	battle.evolution = true
+	battle.evolution_bout = 5
+	battle.result_id = "midpoint"
+	menu._settle_evolution({"won":true, "stage":2, "bout":5, "pay":10})
+	t.eq(CampaignRun.falls_back_to(), 3, "a different card still saves at the next position")
+	t.eq(menu.evo_skill_session.profile().pending.size(), 0, "midpoints never offer skills")
+	var wallet := menu.coins() - 5
+	Save.set_value("coins", wallet)
+	Save.set_value("kit", {"pot":1})
+	CampaignRun.walk_in(3)
+	GateChoice.mark_won(3, false)
+	Save.set_value("stage", 4)
+	Save.set_value("coins", wallet + 30)
+	Save.set_value("kit", {})
+	var revision := Save.evolution_revision()
+	t.eq(CampaignRun.fall_back(), 3, "lost the boss and returned to the midpoint")
+	t.eq(GateChoice.won_list(false), [1, 5], "only retained cards")
+	t.eq(menu.coins(), wallet, "no accumulated payout from a replay")
+	t.eq(Save.get_value("kit"), {"pot":1}, "shopping at the midpoint is retained")
+	t.eq(Save.get_value("evo_skill_owner"), OWNER, "owner unchanged")
+	t.eq(Save.evolution_revision(), revision + 1, "new revision on rollback")
+	menu.match_ = null
+	battle.free()
 	menu.queue_free()
 	await get_tree().process_frame
 

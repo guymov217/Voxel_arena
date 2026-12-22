@@ -3,13 +3,16 @@ class_name CampaignRun
 ## Ironman: a death ends the run, back to bout 1 with nothing, as it always was; win the rudis
 ## that way and the Emperor gives what nobody else gets (the Unbroken laurel, and the trainer
 ## teaches Virtus). Legionary: a death sends him back to the last checkpoint (every few bouts,
-## the campaign's own `checkpoint` rows), as he walked out of it: the purse, the arms, the armour,
+## including midpoints on new solo Evolution runs), as he walked out of it: the purse, the arms, the armour,
 ## the body and the training he had then. Alone and in co-op each keeps its own (`coop_` keys).
 
 const MODES := {
 	"legionary": {"name": "Legionary", "desc": "A death sends you back to the last checkpoint (every four bouts), with the purse, arms, armour, body and training you had there."},
 	"ironman": {"name": "Ironman", "desc": "One life. A death ends the run: back to bout 1 with nothing. Win the rudis this way and the Emperor gives you what no one else gets."},
 }
+
+const SOLO_DESC := "A death sends you back to the last checkpoint (every two bouts), with the purse, arms, armour, body and training you had there."
+const SOLO_MIDPOINTS := "evo_solo_midpoints"
 
 ## What a checkpoint keeps: every key a death takes. (The trainer's teaching is kept under
 ## "trainer" and Virtus under its own: under "training", an old save's key for it now holding the
@@ -34,9 +37,19 @@ static func chosen(coop := false) -> bool:
 	return MODES.has(str(Save.get_value(_k("campaign_mode", coop), "")))
 
 ## A new run in `m`: the checkpoint it may fall back to is the start.
-static func begin(m: String, coop := false) -> void:
+static func begin(m: String, coop := false, midpoints := true) -> void:
 	Save.set_value(_k("campaign_mode", coop), m if MODES.has(m) else "legionary")
 	Save.set_value(_k("checkpoint_save", coop), {})
+	# A rule of the run. An existing campaign without a marker keeps its old schedule.
+	if not coop:
+		Save.set_value(SOLO_MIDPOINTS, midpoints and m == "legionary" and Save.evolution_active() and not Edition.demo())
+
+static func solo_midpoints(coop := false) -> bool:
+	return not coop and not Save.boxed and not Edition.demo() and Save.evolution_active() and mode() == "legionary" and Save.get_value(SOLO_MIDPOINTS, false) == true
+
+## Count wins along the route. The chosen fight can be from a different stage.
+static func midpoint_after(stage: int, coop := false) -> bool:
+	return stage > 0 and stage < Ladder.BOUTS.size() and stage % 4 == 2 and solo_midpoints(coop)
 
 ## A checkpoint bout won: what he walks out with is kept, to come back to after a death (and the
 ## bouts won by then, chosen at the gate: GateChoice).

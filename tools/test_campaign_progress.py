@@ -103,6 +103,39 @@ class ProgressTests(unittest.TestCase):
         next(row for kind, row in rows if kind == "BOUT" and row["attempt"] == 4).pop("midpoint")
         self.assertEqual(report(rows)["status"], "invalid")
 
+    def test_budget_armour_checks_the_arrival_retry_and_receipts(self):
+        rows = simulate(["win"] * 4 + ["loss", "win"])
+        for tag, row in rows:
+            if tag in ("VISIT", "BOUT", "END"):
+                row["budget_armour"] = True
+            if tag == "VISIT":
+                row.update(unarmoured_on_arrival=True, ranged=False)
+        v = next(row for kind, row in rows if kind == "VISIT" and row["attempt"] == 6)
+        b = next(row for kind, row in rows if kind == "BOUT" and row["attempt"] == 6)
+        v.update(armor=["skullPlate", "leatherJerkin"], receipts=[], after=v["before"])
+        for item, price, paid in [("murmilloHelm", 120, False), ("skullPlate", 45, True),
+                                  ("leatherJerkin", 45, True)]:
+            before = v["after"]
+            v["after"] -= price if paid else 0
+            v["receipts"].append(dict(category="armour", item=item, price=price, paid=paid,
+                                      before=before, after=v["after"]))
+        b["accounts"][0].update(before=v["after"], after=v["after"]+10)
+        run = report(rows)
+        self.assertEqual(run["budget_armour_attempts"], [6])
+        self.assertEqual(run["retained_spent"], 115)
+        for obj, key, wrong in [(v, "unarmoured_on_arrival", False), (v, "ranged", True),
+                                (v, "budget_armour", False), (b, "budget_armour", False),
+                                (rows[-1][1], "budget_armour", False), (v, "armor", ["skullPlate"]),
+                                (v["receipts"][0], "price", 100)]:
+            saved = obj[key]
+            obj[key] = wrong
+            self.assertEqual(report(rows)["status"], "invalid")
+            obj[key] = saved
+        for tag, row in rows:
+            if tag == "VISIT" and row["attempt"] == 5:
+                row["receipts"][0].update(category="armour", item="skullPlate")
+        self.assertEqual(report(rows)["status"], "invalid")
+
     def test_full_defeat_resets_cash_and_repeats_are_separate(self):
         run = report(simulate(["win","loss","win","win"], 2))
         self.assertEqual(run["resets"], 1)

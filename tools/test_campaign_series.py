@@ -17,6 +17,20 @@ class SeriesTest(unittest.TestCase):
             for prev, (_, settings, _) in zip(expected, parts[1:]):
                 self.assertEqual(list(settings.values()), [str(prev + 1)])
 
+    def test_budget_armour_keeps_distinct_solo_schedules(self):
+        for midpoint, default_id, budget_id in [(False, "full-p1", "budget-armour-p1"),
+                                                (True, "midpoint-p1", "midpoint-budget-armour-p1")]:
+            control = list(series.segments(1, 5, 480, 400, midpoint=midpoint))
+            trial = list(series.segments(1, 5, 480, 400, midpoint=midpoint, budget_armour=True))
+            self.assertEqual(len(control), len(trial))
+            for (a, settings, end), (b, opts, until) in zip(control, trial):
+                self.assertNotIn("budget_armour", a)
+                self.assertEqual(a["id"], default_id)
+                self.assertEqual(b, dict(a, id=budget_id, budget_armour=True))
+                self.assertEqual((settings, end), (opts, until))
+        with self.assertRaises(ValueError):
+            list(series.segments(2, 5, 480, 400, budget_armour=True))
+
     def test_short_plan_has_no_unearned_settings(self):
         parts = list(series.segments(4, 5, 480, 11))
         self.assertEqual(len(parts), 2)
@@ -34,6 +48,8 @@ class SeriesTest(unittest.TestCase):
             self.assertTrue(series.read_end(log, case, 400))
             write("limit", 32, 9)
             self.assertFalse(series.read_end(log, case, 32))
+            with self.assertRaises(ValueError):
+                series.read_end(log, dict(case, budget_armour=True), 32)
             for args in [("limit", 30, 9), ("completed", 24, 14), ("timeout", 32, 9)]:
                 write(*args)
                 with self.assertRaises(ValueError):

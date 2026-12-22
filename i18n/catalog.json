@@ -6548,6 +6548,9 @@
 "A death sends you back to the last checkpoint (every four bouts), with the purse, arms, armour, body and training you had there.": [
 "scripts/game/campaign_run.gd:10"
 ],
+"A death sends you back to the last checkpoint (every two bouts), with the purse, arms, armour, body and training you had there.": [
+"scripts/game/campaign_run.gd:14"
+],
 "Ironman": [
 "scripts/game/campaign_run.gd:11"
 ],

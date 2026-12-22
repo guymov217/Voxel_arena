@@ -96,8 +96,10 @@ def decision(ci, low, high, ready=True):
     return "inconclusive"
 
 
-def retry_stats(rows, chapter):
+def retry_stats(rows, chapter, checkpoint_interval=4):
     """A segment starts on its first stage. A team still playing is censored."""
+    if checkpoint_interval not in (2, 4):
+        raise ValueError("checkpoint interval must be 2 or 4")
     groups = defaultdict(list)
     for r in rows:
         groups[r["group"]].append(r)
@@ -113,8 +115,8 @@ def retry_stats(rows, chapter):
                 won.add(r["stage"])
         if spent:
             repeat_share.append(repeated/spent)
-        for start in (chapter*8-7, chapter*8-3):
-            part = [r for r in team if start <= r["stage"] < start+4]
+        for start in range(chapter*8-7, chapter*8+1, checkpoint_interval):
+            part = [r for r in team if start <= r["stage"] < start+checkpoint_interval]
             if not part:
                 continue
             expected, tries, done = start, 0, False
@@ -128,7 +130,7 @@ def retry_stats(rows, chapter):
                     if tries == 5:
                         stuck.append(True)
                     expected = start
-                elif expected == start+3:
+                elif expected == start+checkpoint_interval-1:
                     segments.append(tries)
                     if tries <= 5:
                         stuck.append(False)
@@ -221,7 +223,9 @@ def diagnostics(rows):
                 survival_review=paid.count("0") < .15*len(paid) if paid and len(paid) == len(survival) else None)
 
 
-def analyse(rows, baseline=None, samples=10000, seed=23, human=False):
+def analyse(rows, baseline=None, samples=10000, seed=23, human=False, solo_checkpoint_interval=4):
+    if solo_checkpoint_interval not in (2, 4):
+        raise ValueError("solo checkpoint interval must be 2 or 4")
     first = list(primary(rows))
     weights = defaultdict(Counter)
     for r in first if baseline is None else primary(baseline):
@@ -231,6 +235,14 @@ def analyse(rows, baseline=None, samples=10000, seed=23, human=False):
     chapter_draws = {}
     for p in SIZES:
         all_rows = [r for r in rows if r["players"] == p]
+        span = solo_checkpoint_interval if p == 1 else 4
+        for r in all_rows:
+            if r.get("checkpoint_interval") not in (None, "", span, str(span)):
+                raise ValueError(f"checkpoint interval mismatch in {r['id']}")
+            if r.get("midpoint") not in (None, ""):
+                flag = str(r["midpoint"]).lower()
+                if flag not in ({"1", "true"} if span == 2 else {"0", "false"}):
+                    raise ValueError(f"midpoint rule mismatch in {r['id']}")
         subset = [r for r in first if r["players"] == p]
         seen, repeats = set(), []
         for r in all_rows:
@@ -256,10 +268,10 @@ def analyse(rows, baseline=None, samples=10000, seed=23, human=False):
             chapters[c] = dict(target=mean_goal, mean=statistics.mean(values) if None not in values else None,
                                ci95=ci, valid_draws=len(estimates)-estimates.count(None),
                                status=decision(ci, mean_goal-.06, mean_goal+.06, ready),
-                               retries=retry_stats([r for r in all_rows if r["stage"] in ss], c))
+                               retries=retry_stats([r for r in all_rows if r["stage"] in ss], c, span))
         means = [v["mean"] for v in chapters.values()]
         trend = None if None in means else sum((i-3.5)*v for i, v in enumerate(means)) < 0
-        result["teams"][p] = dict(all=counts(all_rows), first=counts(subset),
+        result["teams"][p] = dict(checkpoint_interval=span, all=counts(all_rows), first=counts(subset),
                                   repeats=counts(repeats), diagnostics=checks,
                                   stages=stages, chapters=chapters, declining_trend=trend)
     for a, b in combinations(SIZES, 2):
@@ -311,6 +323,8 @@ def main():
         parser.add_argument("--"+key, type=Path)
     parser.add_argument("--samples", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=23)
+    parser.add_argument("--solo-checkpoint-interval", type=int, choices=(2, 4), default=4,
+                        help="stages per solo segment in this study (default 4). Co-op stays at 4.")
     a = parser.parse_args()
     if a.samples <= 0 or (a.ratings and not a.humans):
         parser.error("samples must be positive and ratings require --humans")
@@ -321,10 +335,11 @@ def main():
         parser.error("use separate files for pilot, simulation, human encounters and ratings")
     try:
         base = list(bouts(a.baseline)) if a.baseline else None
-        out = {"simulation": analyse(list(bouts(a.csv)), base, a.samples, a.seed)}
+        out = {"simulation": analyse(list(bouts(a.csv)), base, a.samples, a.seed,
+                                     solo_checkpoint_interval=a.solo_checkpoint_interval)}
         if a.humans:
             human = list(bouts(a.humans, True))
-            out["human"] = analyse(human, base, a.samples, a.seed, True)
+            out["human"] = analyse(human, base, a.samples, a.seed, True, a.solo_checkpoint_interval)
             if a.ratings:
                 out["human"]["ratings"] = ratings(a.ratings, human)
         text = json.dumps(out, indent=2, allow_nan=False)

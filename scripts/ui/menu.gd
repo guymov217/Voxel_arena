@@ -4612,6 +4612,9 @@ func _settle_evolution(r: Dictionary) -> void:
 	Save.begin_result()
 	Save.set_value(key, was.result_id)
 	if r.won:
+		# Use the same payment, inventory and checkpoint transaction as an ordinary win.
+		if was.role == "local" and not was.coop and CampaignRun.midpoint_after(int(r.stage), bool(r.get("coop", false))):
+			r.checkpoint = int(r.stage) + 1
 		Save.set_value("coop_last_map" if was.coop else "last_map", was._map_id)
 		if was.coop and r.has("earned_guest_receipts"):
 			EvolutionReceipts.keep(r.earned_guest_receipts, Save.evolution_run(true), Save.evolution_revision(true))
@@ -5996,6 +5999,12 @@ func _campaign_mode(v: VBoxContainer) -> void:
 		content.add_child(choice)
 		var desc := UIStyle.label(md.desc, 21)
 		content.add_child(desc)
+		if m == "legionary" and not coop and not Edition.demo():
+			desc.name = "LegionaryDescription"
+			var update_desc := func(index: int):
+				desc.text = CampaignRun.SOLO_DESC if index == 0 else String(CampaignRun.MODES.legionary.desc)
+			rules.item_selected.connect(update_desc)
+			update_desc.call(rules.selected)
 		if m == "ironman":
 			content.add_child(UIStyle.label("Earned: the Unbroken laurel, and Virtus from the trainer." if CampaignRun.unbroken() else "The reward: the Unbroken laurel, and Virtus from the trainer.", 18, UIStyle.GOLD))
 	v.add_child(HSeparator.new())

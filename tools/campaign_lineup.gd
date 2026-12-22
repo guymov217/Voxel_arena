@@ -25,9 +25,9 @@ func play(spec: Dictionary) -> Dictionary:
 	var bows := int(spec.get("bows", 0))
 	var bout := int(spec.get("fixed", 0))
 	if continuous or hunter or not coach or not supplies or count not in range(1, 5) \
-			or bows < 0 or bows > count or bout not in range(33, 65) \
+			or bows < 0 or bows > count or (bout != 24 and bout not in range(33, 65)) \
 			or int(spec.get("seed", 0)) < 1 or int(spec.get("seconds", 240)) < 1:
-		push_error("Use BUILD + SUPPLIES with a fixed bout 33–64, positive seed and 0–players bows.")
+		push_error("Use BUILD + SUPPLIES with a fixed bout 24 or 33–64, positive seed and 0–players bows.")
 		return {"id":spec.get("id", ""), "reason":"error"}
 	archers = bows
 	alternate = RANGED

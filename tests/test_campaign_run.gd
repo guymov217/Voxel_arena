@@ -13,6 +13,30 @@ func test_an_old_save_is_an_ironman_run_and_a_new_one_is_chosen() -> void:
 	t.check(CampaignRun.chosen(), "and it is remembered")
 	t.eq(CampaignRun.mode(true), "ironman", "the co-op campaign keeps its own")
 
+func test_solo_midpoints_are_an_explicit_rule_of_new_evolution_runs() -> void:
+	Save.new_rules(true)
+	Save.set_value("campaign_mode", "legionary")
+	t.check(not CampaignRun.midpoint_after(2), "an existing save keeps its four-bout schedule")
+	CampaignRun.begin("legionary", false, false)
+	t.check(not CampaignRun.midpoint_after(2), "historical pilot control")
+	CampaignRun.begin("legionary")
+	t.check(CampaignRun.midpoint_after(2) and CampaignRun.midpoint_after(62), "first and last midpoint")
+	t.check(not CampaignRun.midpoint_after(3) and not CampaignRun.midpoint_after(4), "ordinary and boss stages retain their own rules")
+	Save.new_rules(true, true)
+	CampaignRun.begin("legionary", true)
+	t.check(not CampaignRun.midpoint_after(2, true), "even a host alone is still co-op")
+	t.check(CampaignRun.midpoint_after(2), "co-op did not overwrite the local rule")
+	CampaignRun.begin("ironman")
+	t.check(not CampaignRun.midpoint_after(2), "no Ironman checkpoint")
+	var forced = Edition.forced
+	Edition.forced = true
+	CampaignRun.begin("legionary")
+	Edition.forced = forced
+	t.check(not CampaignRun.midpoint_after(2), "a campaign from the demo keeps its schedule")
+	Save.new_rules(false)
+	CampaignRun.begin("legionary")
+	t.check(not CampaignRun.midpoint_after(2), "Original rules")
+
 func test_a_legionary_goes_back_to_the_checkpoint_as_he_left_it() -> void:
 	CampaignRun.begin("legionary")
 	t.eq(CampaignRun.fall_back(), 0, "fallen before any checkpoint: the run is over")

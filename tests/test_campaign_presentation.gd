@@ -26,6 +26,23 @@ func test_gate_allocates_its_layout_only_when_shown() -> void:
 	gate.free()
 	t.check(not is_instance_valid(sheet), "closing the gate frees the layout immediately")
 
+func test_focus_shows_one_midpoint_on_the_compact_gate() -> void:
+	Save.new_rules(true)
+	CampaignRun.begin("legionary")
+	var view := _view(Vector2i(1067, 600))
+	var bounds := Rect2(Vector2.ZERO, view.size)
+	var gate := GateScreen.open(view, GateChoice.offers(2, 7, [1]), 2, 1, {"previews": false})
+	for i in gate.cards.size():
+		gate._focus(i, false)
+		await _settle()
+		var notices := gate.find_children("NextCheckpoint", "", true, false).filter(func(c): return c.is_visible_in_tree())
+		t.eq(notices.size(), 1, "one visible save notice at a time")
+		if not notices.is_empty():
+			t.eq(notices[0].get_child(-1).text, Loc.t("Next checkpoint · bout %d") % 3, "position matters regardless of the card")
+			t.check(bounds.encloses(notices[0].get_global_rect()), "checkpoint stays on screen")
+			t.check(not notices[0].get_global_rect().intersects(gate.cards[i].go.get_global_rect()), "checkpoint clears the action")
+	gate.free()
+
 func test_compact_gate_has_a_reachable_action_and_honest_checkpoint() -> void:
 	var view := _view(Vector2i(1067, 600))
 	var bounds := Rect2(Vector2.ZERO, view.size)
