@@ -23,6 +23,26 @@ game. Only bout 43 is simulated. The budget omits earlier repairs, medical
 care, bonuses, skills and consumables. Use [campaign_journey.md](campaign_journey.md)
 for full journeys with spending and injuries.
 
+Use `KIT_SPEAR_AIM=1` for a separate spear control. This supplies the
+pilot's chosen crosshair point on the first frame of each thrust and
+keeps it in world coordinates until release. It never follows a moving
+target mid-thrust. Compare `spacing.aim_presses` with the unassisted run
+using the same seed, order, armour, shield and lessons. This option does
+not change opponents or the input path of a live player.
+
+For outgoing damage, set `KIT_SPEAR_TRACE=1` on both arms. The
+`spear_output` object separates the paid spear's melee hits from all other
+attacks. `dealt` and `taken` count damaging contacts. Use `spear.damage`
+for summed direct impact damage, `clean_points` for damaging point contacts
+that were neither stopped by armour nor blocked, and `by_part` and `by_target`
+to locate the hits. A shield interception is inferred from a blocked
+contact on a non-stone, non-invulnerable fighter in this encounter.
+
+With `KIT_SPEAR_AIM=1`, add `KIT_SPEAR_LEGS=1` on the second arm to
+sample the nearer usable thigh on a low thrust against a standing target.
+`spear_output.marks` and `redirected` count decisions at button press.
+A pilot that never picked the legs did not test this change.
+
 Add `KIT_SPEAR_RANGE=1` in a separate run with the spear to use its normal
 weapon spacing while it remains in the right hand. This overrides any
 personality-specific preferred distance on the player pilot only. Other

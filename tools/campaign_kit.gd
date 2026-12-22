@@ -22,6 +22,11 @@ var reserve_delay := -1 # Seconds before melee entry, 0 for the simultaneous con
 var deferred := {}
 var keep_spear_range := false
 var spacing := {}
+var spear_aim := false
+var held_point = null
+var thigh_aim := false
+var spear_trace := false
+var output := {}
 
 func _list(key: String, fallback: String) -> Array:
 	if key == "BOUTS":
@@ -31,6 +36,13 @@ func _list(key: String, fallback: String) -> Array:
 	return super._list(key, fallback)
 
 func _ready() -> void:
+	spear_aim = OS.get_environment("KIT_SPEAR_AIM") == "1"
+	thigh_aim = OS.get_environment("KIT_SPEAR_LEGS") == "1"
+	spear_trace = thigh_aim or OS.get_environment("KIT_SPEAR_TRACE") == "1"
+	if (thigh_aim and not spear_aim) or OS.get_environment("KIT_SPEAR_LEGS") not in ["", "0", "1"] or OS.get_environment("KIT_SPEAR_TRACE") not in ["", "0", "1"]:
+		push_error("Use KIT_SPEAR_TRACE=0/1 or KIT_SPEAR_LEGS=0/1. Leg aim requires KIT_SPEAR_AIM=1.")
+		get_tree().quit(2)
+		return
 	keep_spear_range = OS.get_environment("KIT_SPEAR_RANGE") == "1"
 	if OS.has_environment("KIT_ARCHERS"):
 		var selected := OS.get_environment("KIT_ARCHERS")
@@ -69,7 +81,7 @@ func _ready() -> void:
 		blade = OS.get_environment("KIT_MAIN")
 	if OS.has_environment("KIT_LESSONS"):
 		lessons = int(OS.get_environment("KIT_LESSONS"))
-	if (blade not in ["spear", "gladius"] or lessons not in [0, 8] or (keep_spear_range and blade != "spear")
+	if (blade not in ["spear", "gladius"] or lessons not in [0, 8] or ((keep_spear_range or spear_aim or spear_trace) and blade != "spear")
 			or (OS.has_environment("KIT_LESSONS") and str(lessons) != OS.get_environment("KIT_LESSONS"))
 			or (OS.has_environment("BOUTS") and OS.get_environment("BOUTS") != str(BOUT))
 			or (OS.has_environment("RULES") and OS.get_environment("RULES") != "evolution")):
@@ -248,6 +260,13 @@ func _verify(m: Match) -> void:
 	observed = {"armor_kg": hero.armor_weight(), "reach_m": hero.weapons.R.reach,
 		"sharpness": hero.weapons.R.design.sharpness, "two_handed": hero.two_handed}
 	_sample_range(m, hero)
+	if spear_trace:
+		output = {"thigh_aim": thigh_aim, "marks": {}, "redirected": 0, "spear": {}, "other": {},
+			"by_part": {}, "by_target": {}}
+		m.combat.hit.connect(_outgoing.bind(m, hero.weapons.R.get_instance_id()))
+	if spear_aim:
+		held_point = null
+		m.me.drive = _crosshair_input.bind(m)
 
 	if archers >= 0:
 		if trial.is_empty() or m.late_specs.size() != archers or m.late_wave.size() != archers:
@@ -257,6 +276,88 @@ func _verify(m: Match) -> void:
 		m.combat.hit.connect(_contact.bind(m))
 		_sample_opening(m)
 
+# Repeat the normal local bot update. The human input path supplies aimAt
+# on a thrust. This probe takes the bot's chosen mark once at the beginning
+# of a press and holds it in world space. Never steer a committed thrust.
+func _crosshair_input(e: Dictionary, m: Match) -> Dictionary:
+	var f: Fighter = e.f
+	var target = m.nearest_enemy(e)
+	if target != null:
+		var delta: Vector3 = target.f.torso.global_position - f.torso.global_position
+		f.yaw = atan2(delta.x, delta.z)
+	var bot: Bot = e.bot
+	var inp := bot.update(1.0 / HZ, target.f if target else null, m._world_of(e))
+	if float(inp.get("thrust", 0.0)) <= 0.5 or Bot.style_of(f.weapons.R) != "spear":
+		held_point = null
+	elif held_point == null and target != null and bot.stab_at != "":
+		held_point = Bot.stab_mark(target.f, bot.stab_at)
+		if spear_trace:
+			output.marks[bot.stab_at] = int(output.marks.get(bot.stab_at, 0)) + 1
+		# The normal low mark is the midline between the legs. Sample a single
+		# exposed target at press time, retaining the old mark if neither is usable.
+		if thigh_aim and bot.stab_at == "legs" and target.f.state == "stand":
+			var origin: Vector3 = f.weapons.R.grip_world()
+			var nearest := INF
+			for key in ["thighL", "thighR"]:
+				var part: VoxelPart = target.f.by_name.get(key)
+				if not is_instance_valid(part) or part.severed or part.missing or part.hanging or part.hp <= 0.0:
+					continue
+				var dist := origin.distance_squared_to(part.global_position)
+				if dist < nearest:
+					nearest = dist
+					held_point = part.global_position
+			if nearest < INF:
+				output.redirected += 1
+		spacing.aim_presses += 1
+	if held_point != null:
+		inp.aimAt = held_point
+	return inp
+
+# Combat emits the original impact type even when a plate turns a point
+# into a bruise. Keep those reports distinct from damaging, unblocked points.
+static func _count_impact(stats: Dictionary, h: Dictionary, shield: bool) -> void:
+	var res: Dictionary = h.res
+	var damage := float(res.get("dmg", 0.0))
+	var point: bool = h.get("type") == "point"
+	var stopped: bool = res.get("stopped", false)
+	var blocked: bool = res.get("blocked", false)
+	var clean_point := point and not stopped and not blocked and damage > 0.0
+	stats.contacts = int(stats.get("contacts", 0)) + 1
+	stats.positive = int(stats.get("positive", 0)) + int(damage > 0.0)
+	stats.damage = float(stats.get("damage", 0.0)) + damage
+	stats.armor = int(stats.get("armor", 0)) + int(res.get("armor", false))
+	stats.stopped = int(stats.get("stopped", 0)) + int(stopped)
+	stats.blocked = int(stats.get("blocked", 0)) + int(blocked)
+	stats.shield = int(stats.get("shield", 0)) + int(shield)
+	stats.points = int(stats.get("points", 0)) + int(point)
+	stats.clean_points = int(stats.get("clean_points", 0)) + int(clean_point)
+	stats.clean_point_damage = float(stats.get("clean_point_damage", 0.0)) + (damage if clean_point else 0.0)
+
+func _outgoing(h: Dictionary, m: Match, main_id: int) -> void:
+	var hero: Fighter = m.me.f
+	var victim = h.get("char")
+	if h.get("attacker") != hero or victim == hero or not h.get("res") is Dictionary:
+		return
+	var w = h.get("weapon")
+	# Use the original paid weapon ID, even if the hit dislodged it before
+	# the batch of combat signals was delivered. Throws are not melee.
+	var spear: bool = is_instance_valid(w) and w.get_instance_id() == main_id and not h.get("thrown", false)
+	var part = h.get("part")
+	# Fighter.apply_hit also sets blocked for invulnerability and stone.
+	var shield: bool = h.res.get("blocked", false) and is_instance_valid(victim) and not victim.untouchable \
+		and is_instance_valid(part) and not part.stone
+	_count_impact(output.spear if spear else output.other, h, shield)
+	if not spear:
+		return
+	var region := String(part.part_name) if is_instance_valid(part) else "unknown"
+	var id := "unknown"
+	for e in m.entities:
+		if e.f == victim:
+			id = str(e.id)
+			break
+	_count_impact(output.by_part.get_or_add(region, {}), h, shield)
+	_count_impact(output.by_target.get_or_add(id, {}), h, shield)
+
 # The stock personalities are shared with opponents. Override only this
 # pilot's copy and restore its normal preference if the spear is lost.
 func _sample_range(m: Match, hero: Fighter) -> void:
@@ -264,7 +365,7 @@ func _sample_range(m: Match, hero: Fighter) -> void:
 	var normal := bot.p
 	var extended := normal.duplicate()
 	extended.erase("ideal")
-	spacing = {"spear_range":keep_spear_range, "ticks":0, "without_spear":0,
+	spacing = {"spear_aim":spear_aim, "aim_presses":0, "spear_range":keep_spear_range, "ticks":0, "without_spear":0,
 		"standing_pair":0, "inside_thrust":0}
 	while is_instance_valid(m) and not m.is_queued_for_deletion() and not m.over and is_instance_valid(hero) and hero.alive:
 		var weapon = hero.weapons.R
@@ -336,6 +437,8 @@ func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dicti
 	var row := await super._play(id, pilot, sd, seconds, rule)
 	row.kit = bill.merged(observed)
 	row.spacing = spacing
+	if spear_trace:
+		row.spear_output = output
 	if archers >= 0:
 		row.archer_trial = trial
 	return row
