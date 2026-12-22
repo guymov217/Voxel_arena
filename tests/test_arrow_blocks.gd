@@ -43,3 +43,19 @@ func test_untouchable_and_unprotected_bodies_receive_different_arrow_effects() -
 	m.throwables._dart("pot_arrow_poison", p, null, dir, f, f.torso)
 	t.check(f.torso.bleed > 0.0 and not f.torso.spots.is_empty() and f.slow_timer > 0.0, "an unblocked arrow poisons and bleeds")
 	m.queue_free()
+
+func test_an_arrow_needs_a_body_contact_even_beside_a_fallen_target() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"training", "headless":true, "seed":3, "training":{"enemy":"none"}})
+	var f: Fighter = m.me.f
+	var miss := f.torso.global_position + Vector3.RIGHT * 0.85
+	var before := f.total_hp()
+	var hits := []
+	m.combat.hit.connect(func(h): hits.append(h.res))
+	for type in ["pot_arrow", "pot_arrow_poison", "pot_arrow_ice", "pot_arrow_pierce", "pot_arrow_barb", "pot_arrow_fire"]:
+		m.throwables.explode(type, miss, null, Vector3.DOWN, null, null)
+	t.check(hits.is_empty() and f.total_hp() == before, "no substitute victim within one metre of a miss")
+	t.check(f.slow_timer == 0.0 and f.parts.all(func(p): return p.stuck.is_empty() and p.spots.is_empty()), "missed arrows cannot coat the body")
+	t.check(m.throwables.zones.size() == 1, "the missed fire arrow still ignites the ground")
+	m.queue_free()

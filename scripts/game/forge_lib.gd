@@ -1597,7 +1597,7 @@ const MODIFIERS := {
 	"heavyDraw": {"label": "Heavy draw", "blurb": "A stiffer bow: arrows hit harder, slower to draw.", "word": "War", "fits": ["bow"], "set": {"width": 2}, "blade": 2},
 	"quickDraw": {"label": "Short bow", "blurb": "Draws fast, hits softer.", "word": "Short", "fits": ["bow"], "blade": -3},
 	"fireArrows": {"label": "Fire arrows", "blurb": "Arrows set the sand ablaze where they land.", "word": "Fire", "fits": ["bow"], "set": {"gem": "fire"}},
-	"poisonArrows": {"label": "Poison arrows", "blurb": "Wounds that keep bleeding.", "word": "Venom", "fits": ["bow"], "set": {"gem": "poison"}},
+	"poisonArrows": {"label": "Poison arrows", "blurb": "Slows and wounds. In Evolution co-op, the party shares one dose per foe every 5s. Bought poison arrows are exempt.", "word": "Venom", "fits": ["bow"], "set": {"gem": "poison"}},
 	"iceArrows": {"label": "Ice arrows", "blurb": "A hit slows them to a crawl.", "word": "Frost", "fits": ["bow"], "set": {"gem": "ice"}},
 	"ironRim": {"label": "Iron rim", "blurb": "A harder shield, heavier.", "word": "Iron-rimmed", "fits": ["shield"], "set": {"mat": "iron"}, "width": 1},
 	"tower": {"label": "Tower", "blurb": "A door. A very safe door.", "word": "Tower", "fits": ["shield"], "blade": 4, "width": 2},

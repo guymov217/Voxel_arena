@@ -18,6 +18,7 @@ const ARROWS := {"fireArrow": "pot_arrow_fire", "poisonArrow": "pot_arrow_poison
 const ARROW_IDS := ["", "fireArrow", "poisonArrow", "frostArrow", "blastArrow", "bodkinArrow", "barbedArrow"]
 ## A blasting arrow's burst: a small blast that wounds what is round it (a thunder pot's is THUNDER).
 const BLAST_ARROW := {"power": 12.0, "radius": 1.8}
+const VENOM_SECONDS := 5.0
 ## Kit items that are no more, and what an old bag's are now (user: the sand pot and the smoke
 ## pot made one; the beehive and the fireball gone, the honey pot's bees and Greek fire in their
 ## place).
@@ -758,7 +759,7 @@ func _chickens_out(chicken: Dictionary, p: Vector3) -> void:
 const THUNDER := {"power": 30.0, "radius": 3.3, "reach": 3.0, "shove": 110.0, "stun": 0.4, "fell": 0.4}
 const BOMB_BLAST := {"power": 44.0, "radius": 3.8, "reach": 3.5, "shove": 160.0, "stun": 0.55, "fell": 0.35}
 
-func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = null, hit_part = null, power := 1.0, bomb := false) -> void:
+func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = null, hit_part = null, power := 1.0, bomb := false, projectile := {}) -> void:
 	if is_pot(type):
 		shatter(p, type, dir)
 	match type:
@@ -971,7 +972,7 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 				m.feed.emit(Loc.t("%s reeled in %s!") % [owner_.display_name, hv.display_name])
 				m.crowd_add(owner_, 8, "catch of the day")
 		"pot_bolt", "pot_arrow", "pot_arrow_fire", "pot_arrow_poison", "pot_arrow_ice", "pot_arrow_blast", "pot_arrow_pierce", "pot_arrow_barb", "pot_dart", "nail":
-			_dart(type, p, owner_, dir, hit_char, hit_part, power)
+			_dart(type, p, owner_, dir, hit_char, hit_part, power, false, projectile)
 		"rock":
 			if hit_char and hit_part:
 				_hit(hit_char, hit_part, 9.0 * arm_blow(owner_), "blunt", p, dir if dir != null else Vector3.DOWN, owner_, {"hardness": 0.7})
@@ -1140,13 +1141,18 @@ func _nail_hits_tick() -> void:
 		part.apply_impulse(hd * 0.9, entry - part.global_position)
 
 var _arrow_pierced := false   # the arrow in `_dart` stays in the man it has gone through (a bodkin)
-func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1.0, blocked := false) -> void:
+func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1.0, blocked := false, projectile := {}) -> void:
 	# A nail only wounds what it actually met: one that reaches the sand lies there, a thing
 	# of iron on the sand (it bounces, rolls and stays), not gone.
 	if type == "nail" and (hit_char == null or hit_part == null):
 		return
+	# The string travel governs incidental wounds and built-in coatings.
+	# Power also includes the stave's stiffness, so a fully drawn short
+	# bow still gets the whole dose. Paid heads carry their own payload.
+	var pull := float(projectile.get("bow_draw", 1.0))
+	var coating := 1.0 if projectile.get("bought_arrow", false) else pull
 	if type == "pot_arrow_fire":
-		add_zone("fire", Vector3(p.x, 0.0, p.z), 0.8, 3.0, owner_)
+		add_zone("fire", Vector3(p.x, 0.0, p.z), 0.8, 3.0 * coating, owner_)
 	if type == "pot_arrow_blast":
 		# Bursts where it lands, on a man or on the sand: a small blast, a third of a thunder pot's.
 		m.sfx("boom", p, 0.55)
@@ -1159,6 +1165,11 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 	# A trunk stops the projectile. Its elemental effect still goes off,
 	# but never substitute a nearby fighter on the far side for a direct hit.
 	if blocked:
+		return
+	# Items already swept the arrow against the body. A miss beside a
+	# downed fighter can ignite the ground or explode, never stick in him.
+	if type.begins_with("pot_arrow") and (not is_instance_valid(hit_char) or hit_char == owner_ \
+			or not hit_char.alive or not is_instance_valid(hit_part) or hit_part.severed or not hit_char.parts.has(hit_part)):
 		return
 	# (A nail goes into whoever it met, the thrower too; the rest find the one they struck.)
 	var c = hit_char if hit_char and hit_char.alive and (hit_char != owner_ or type == "nail") else null
@@ -1224,6 +1235,8 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 		part.stick("nail", entry + hd * 0.03, hd)
 		return
 	var J := (17.0 if type == "pot_bolt" else ((3.0 + 13.0 * clampf(power, 0.0, 1.6)) * arrow_blow(owner_) if arrow else 10.0 * arm_blow(owner_))) * ((1.2 if c.S >= 1.5 else 1.8) if headshot else 1.0)
+	var limited: bool = projectile.get("party_venom", false) and type == "pot_arrow_poison" and c.team == Match.ENEMY_TEAM
+	var wound_limit := part.bleed + Fighter.BLEED_BLOW
 	# (A bodkin's head is narrow and hard: it goes in a little deeper, through his armour, and through him.)
 	var through_res: Dictionary = _hit(c, part, J, "point", p, hdir, owner_, {"hardness": 1.0, "sharpness": 1.0, "through": true, "pierce_armor": true} if type == "pot_arrow_pierce" else {})
 	# The physical hit already resolved the block, plate wear or bruise.
@@ -1231,7 +1244,7 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 	if through_res.get("blocked", false) or through_res.get("stopped", false):
 		return
 	if headshot:
-		c.concussion = minf(1.0, c.concussion + (0.2 if c.S >= 1.5 else 0.5))
+		c.concussion = minf(1.0, c.concussion + pull * (0.2 if c.S >= 1.5 else 0.5))
 		var down_now: bool = was_alive and not c.alive
 		if owner_:
 			m.feed.emit(Loc.t("HEADSHOT! %s puts one in %s's head. Down and out." if down_now else "HEADSHOT! %s puts one in %s's head") % [owner_.display_name, c.display_name])
@@ -1241,20 +1254,30 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 		part.bleed += 1.0
 		part.stick("pot_bolt", p, hdir)
 	if arrow:
-		part.bleed += (0.5 + 1.0 * clampf(power, 0.0, 1.6)) / maxf(1.0, c.S * 0.6)
+		var shaft := pull * (0.5 + clampf(power, 0.0, 1.6)) / maxf(1.0, c.S * 0.6)
+		# Charge only the unused wound allowance. Never reduce an existing wound or organ damage.
+		part.bleed += minf(shaft, maxf(0.0, wound_limit - part.bleed)) if limited else shaft
 		# (A bodkin stays in him through and through if its channel went out of his far side: its point stands out of it.)
 		# (As deep as it was driven: a full draw as it always went in, a quarter draw less than half as far, VoxelPart.stick.)
 		part.stick(type, p, hdir, _arrow_pierced and bool(through_res.get("through", false)), 0.25 + 0.75 * clampf(power, 0.0, 1.0))
 	if type == "pot_arrow_barb":
 		part.bleed += 2.0   # (barbs that hold in the flesh: it bleeds on)
 	if type == "pot_arrow_fire":
-		m.add_spot(c, part, "fire", 4.0, owner_, p)
+		m.add_spot(c, part, "fire", 4.0 * coating, owner_, p)
 	if type == "pot_arrow_poison":
-		part.bleed += 2.0
-		c.slow(3.0, 0.7)
-		m.add_spot(c, part, "acid", 5.0, owner_, p)
+		if limited:
+			# A shared dose per foe, regardless of who loosed the shaft or where it struck.
+			# Use match time so pausing cannot refill it. Other acid sources are independent.
+			if not c.alive or part.severed or m.time + 1e-8 < float(c.get_meta("party_venom_until", 0.0)):
+				return
+			c.set_meta("party_venom_until", m.time + VENOM_SECONDS)
+			part.bleed += minf(2.0 * coating, maxf(0.0, wound_limit - part.bleed))
+		else:
+			part.bleed += 2.0 * coating
+		c.slow(3.0 * coating, 0.7)
+		m.add_spot(c, part, "acid", VENOM_SECONDS * coating, owner_, p)
 	if type == "pot_arrow_ice":
-		c.slow(4.0, 0.45)
+		c.slow(4.0 * coating, 0.45)
 		burst(p, Color(0.66, 0.91, 1.0), 12, 1.5, 0.6, 0.03)
 
 ## Normal impact speed keeps glancing hits light. The heavy items use the
@@ -1285,7 +1308,7 @@ func _wood_impact(ev: Dictionary) -> void:
 	if strength >= Breakable.J_MIN and is_instance_valid(body) and body is Breakable and is_instance_valid(body.timber):
 		body.struck(ev.p, strength, ev.dir)
 	if ev.item.dart:
-		_dart(type, ev.p, owner_, ev.dir, null, null, float(ev.item.get("power", 1.0)), true)
+		_dart(type, ev.p, owner_, ev.dir, null, null, float(ev.item.get("power", 1.0)), true, ev.item)
 	elif is_pot(type) or type == "torch":
 		explode(type, ev.p, owner_, ev.dir)
 	elif type == "tomato":
@@ -1360,7 +1383,7 @@ func on_item(ev: Dictionary) -> void:
 				burst(ev.p, Color(0.82, 0.16, 0.11), 10, 1.5, 0.5, 0.03)
 			else:
 				_arrow_pierced = bool(ev.get("pierced", false))
-				explode(ev.type, ev.p, owner_, ev.get("dir"), c, ev.get("part"), float(it.get("power", 1.0)))
+				explode(ev.type, ev.p, owner_, ev.get("dir"), c, ev.get("part"), float(it.get("power", 1.0)), false, it)
 				_arrow_pierced = false
 		"eat":
 			match ev.type:
@@ -2381,13 +2404,13 @@ func use_item(e: Dictionary, slot: int) -> bool:
 	return true
 
 ## Picks the arrow of kit item `id` for the bow, or (if it is the one picked) puts it back: the
-## arrows loosed are plain again.
+## bow returns to its own arrows, including the ones from its gem.
 func pick_arrow(e: Dictionary, id: String) -> void:
 	var c = e.f
 	c.arrow_pick = "" if String(c.arrow_pick) == id else id
 	if e.kind == "local":
 		var nm := Loc.t(String(Data.shop.throwables.get(id, {}).get("name", id)))
-		m.feed.emit((Loc.t("%s ready: the bow looses it till it is used up (its number again puts it back)") % nm) if c.arrow_pick != "" else (Loc.t("%s put back: plain arrows again") % nm))
+		m.feed.emit((Loc.t("%s ready: the bow looses it till it is used up (its number again puts it back)") % nm) if c.arrow_pick != "" else (Loc.t("%s put back") % nm))
 
 ## A pot readied in the free hand (the left, or the right if the left is busy): held where it
 ## can be seen until F throws it.
@@ -2559,11 +2582,24 @@ func update_shooters(dt: float) -> void:
 		if c.kind == "beast" or not c.alive:
 			continue
 		c.off_goal = null
+		c.bow_tension = false   # also clears a broken draw, a dropped bow or a weapon switch
 		for side in ["R", "L"]:
 			var w = c.weapons.get(side)
 			if w == null or not w.design.has("shoots"):
 				continue
 			var inp: Dictionary = e.get("input", {})
+			# One sight and one trigger, even if both slots contain ranged
+			# weapons. Use the same priority as the crosshair and camera.
+			if side == "L" and w.design.shoots in ["arrow", "bolt"] and w != m._shooter_of(c):
+				if w.design.shoots == "bolt":
+					w.set_meta("pw", bool(inp.get("power", false)))
+					_crossbow(e, w, 0.0, dt, inp)
+				else:
+					w.set_meta("nock", maxf(0.0, float(w.get_meta("nock", 0.0)) - dt))
+					# If the second bow was drawn before switching, slacken
+					# only its string. Keep the sighted bow's off-hand goal.
+					cancel_draw(w)
+				continue
 			match String(w.design.shoots):
 				"arrow":
 					_draw_bow(e, w, inp, dt)
@@ -2578,15 +2614,34 @@ func update_shooters(dt: float) -> void:
 				"flame":
 					_flame(e, w, float(inp.get("thrust" if side == "R" else "offThrust", 0.0)), dt)
 
+# Drop only the tension. An interrupted shot spends neither ammo nor a nock delay.
+static func cancel_draw(w: Weapon) -> void:
+	if float(w.get_meta("draw", 0.0)) <= 0.0 and float(w.get_meta("hold_t", 0.0)) <= 0.0:
+		return
+	w.set_meta("draw", 0.0)
+	w.set_meta("hold_t", 0.0)
+	var vis: Node3D = w.get_node_or_null("DrawVis")
+	if vis:
+		vis.hide()
+
+# A hard hit to either arm breaks a draw. Ordinary grazes leave the archer
+# in control. A conscious fighter with disabled legs can still shoot prone.
+const BOW_ARM_FLINCH := 0.18
+
+static func _bow_interrupted(c: Fighter) -> bool:
+	if c.limp or c.petrified or c.dying > 0.0 or (c.state != "stand" and not c.fights_down()):
+		return true
+	if c.stagger > 0.25 or c.daze_t > 0.0 or is_instance_valid(c.grabbed_by) or c._beast_has_me():
+		return true
+	return maxf(maxf(c.arm.R.fore.flinch_t, c.arm.R.upper.flinch_t),
+			maxf(c.arm.L.fore.flinch_t, c.arm.L.upper.flinch_t)) >= BOW_ARM_FLINCH
+
 func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	var c = e.f
 	# A bow takes two good hands, one to hold it and one to draw the string (user: with one hand out the player can shoot no more, whichever hand it is,
 	# and a bow taken up by the one good hand is no use either): a draw begun is let down, not loosed, and the player is told, now and then.
 	if not c.bow_hands_ok():
-		if float(w.get_meta("draw", 0.0)) > 0.0:
-			w.set_meta("draw", 0.0)
-			w.set_meta("hold_t", 0.0)
-			_show_draw(w, c, 0.0)
+		cancel_draw(w)
 		if e.kind == "local" and bool(inp.get("power", false)) and m.time - float(w.get_meta("hands_note", -99.0)) > 4.0:
 			w.set_meta("hands_note", m.time)
 			m.feed.emit(Loc.t("A bow takes two good hands: with one out you cannot draw it"))
@@ -2601,6 +2656,14 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 	w.set_meta("nock", nock)
 	var draw: float = w.get_meta("draw", 0.0)
 	var hold_t: float = w.get_meta("hold_t", 0.0)
+	# A stunned archer can neither hold a draw nor release a banked shot.
+	# Keep any prior nock delay ticking, and leave the selected arrow in the bag.
+	if e.has("resume_seat") or _bow_interrupted(c):
+		cancel_draw(w)
+		c.off_goal = null
+		if e.get("bot") is Bot:
+			e.bot.draw_t = minf(e.bot.draw_t, 0.0)
+		return
 	# Two archers can plan to loose before either input reaches the bow.
 	# Keep paying the normal hold cost and retry once the lane opens.
 	if not held and e.kind == "bot" and inp.has("tactical_bow_draw") and m.enemy_tactics != null \
@@ -2609,7 +2672,10 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 		held = true
 	if held and nock > 0.0 and draw <= 0.0:
 		return
+	var campaign_pull: bool = m.mode == "campaign" and m.evolution and not m.attract
 	if held:
+		if campaign_pull:
+			c.bow_tension = true
 		if draw <= 0.0:
 			m.sfx("draw", w.global_position, 0.6)
 		draw = minf(1.0, draw + dt / draw_time)
@@ -2670,26 +2736,42 @@ func _draw_bow(e: Dictionary, w: Weapon, inp: Dictionary, dt: float) -> void:
 		from += dd.normalized() * 0.5
 	var type: String = _nock_type(w, c)
 	# An arrow picked from the bag is loosed in place of the bow's own, one out of the bag a shot, and
-	# the bag running out puts plain arrows back.
+	# the bag running out puts the bow's own arrows back. Remember the debit on release:
+	# the last bought arrow clears the pick and an empty slot falls back to the bow's gem.
+	var bought := false
 	var pick: String = c.arrow_pick
 	if pick != "":
 		var inv: Dictionary = e.get("inventory", {})
 		if int(inv.get(pick, 0)) > 0:
 			inv[pick] = int(inv[pick]) - 1
+			bought = true
 			if int(inv[pick]) <= 0:
 				c.arrow_pick = ""
 				if e.kind == "local":
-					m.feed.emit(Loc.t("Out of %s: plain arrows again") % Loc.t(String(Data.shop.throwables.get(pick, {}).get("name", pick))))
+					m.feed.emit(Loc.t("Out of %s") % Loc.t(String(Data.shop.throwables.get(pick, {}).get("name", pick))))
 		else:
 			c.arrow_pick = ""
 			type = _nock_type(w, c)
 	var it: Dictionary = m.items.spawn(type, from, vel, c)
+	if campaign_pull:
+		it.bow_draw = draw
+		if bought:
+			it.bought_arrow = true
+	if player and not bought and type == "pot_arrow_poison" and campaign_pull \
+			and m.coop and m.role == "host" and m.players_count in [2, 3, 4] and not m.story_practice:
+		it.party_venom = true
 	if tactical:
 		m.enemy_tactics.arrow_fired(tactical_target)
 	it.power = draw * float(bow.power_k)   # (the harm goes with the bow: a stiff, long one strikes harder, a short, light one softer)
 	m.sfx("twang", from)
 	m.sfx("whoosh", from, 0.6)
-	c.spend_breath(9.0 * float(bow.breath))
+	# A full Hunting Bow costs 33 at ordinary strength, a half draw 15.
+	# Charge the work of bending the limbs only on a real release, after
+	# resolving the shot. The existing tired draw slows the next pull.
+	var cost := 9.0 * float(bow.breath)
+	if campaign_pull:
+		cost += 24.0 * draw * draw * sqrt(float(bow.breath)) / clampf(arm_speed(c), 0.75, 1.5)
+	c.spend_breath(cost)
 
 ## Where a bot's arrow or bolt is aimed: a man's shot, not a machine's. He picks a mark on the man
 ## (the chest most often, the belly, now and then the head or a thigh), anywhere on it, leads him

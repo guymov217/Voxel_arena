@@ -102,3 +102,25 @@ func test_largest_scale_keeps_shop_and_tools_available_in_translation() -> void:
 		await _check(f, lang + " lesson")
 		f.get_parent().free()
 	Loc.apply(was)
+
+func test_party_venom_description_fits_the_small_forge() -> void:
+	var was := Loc.code()
+	for lang in ["en", "de", "fr", "ru", "ja"]:
+		Loc.apply(lang)
+		var f = _open(Vector2(1066, 600), true)
+		f._pick_base("w:bow")
+		if not f._twists_open:
+			f._toggle_twists()
+		await _settle()
+		var index: int = f.dealt.find("poisonArrows")
+		t.check(index >= 0, lang + " venom twist offered")
+		if index >= 0:
+			var b: Button = f.mode_box.get_child(0).get_child(index)
+			var summary: Label = b.get_child(0)
+			var text := Loc.t(ForgeLib.MODIFIERS.poisonArrows.blurb)
+			t.eq(summary.text, text, lang + " dose limit shown directly on the card")
+			t.eq(b.tooltip_text, text, lang + " matching tooltip")
+			t.check(b.get_global_rect().grow(1).encloses(summary.get_global_rect()), lang + " description fits")
+			t.check(summary.position.y >= b.get_theme_font("font").get_height(b.get_theme_font_size("font_size")), lang + " clear of title")
+		f.get_parent().free()
+	Loc.apply(was)

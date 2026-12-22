@@ -661,10 +661,11 @@ func reflow() -> void:
 func add_twist(cards: VBoxContainer, b: Button, effects: Array, selected: bool) -> void:
 	# A modifier such as elemental arrows changes a property without
 	# changing any of the figures. Keep its description available by touch.
-	var description := Loc.t(b.tooltip_text)
+	b.tooltip_text = Loc.t(b.tooltip_text)
+	var description := b.tooltip_text
 	if not effects.is_empty():
 		description = "    ".join(effects)
-		b.tooltip_text = Loc.t(b.tooltip_text) + "\n" + description
+		b.tooltip_text += "\n" + description
 	b.toggle_mode = true
 	b.button_pressed = selected
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT

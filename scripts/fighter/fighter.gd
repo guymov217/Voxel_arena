@@ -257,6 +257,8 @@ const JOLT_GRACE := 1.2
 const LEAN_MAX := 0.75
 var blood := 100.0
 var stamina := 100.0
+const BOW_DRAW_PACE := 0.78
+var bow_tension := false   # set by Throwables after control, while the string is under load
 var stagger := 0.0
 var daze_t := 0.0   # rocked by a blow (a fist on the jaw): his hands and his feet answer less for a moment
 var concussion := 0.0
@@ -2558,12 +2560,23 @@ func _point_part(p: VoxelPart, from: Vector3, to: Vector3, a: Vector3, b: Vector
 		bs = Basis(Quaternion(cur, want)) * bs
 	p.global_transform = Transform3D(bs, a - bs * from)
 
+# Charge belongs to the current grip. A bow put away for a pot or picked
+# up from the sand must not release on the next frame of empty input.
+func _let_down_bow(w: Weapon) -> void:
+	if not is_bow(w):
+		return
+	if float(w.get_meta("draw", 0.0)) > 0.0:
+		bow_tension = false
+		off_goal = null
+	Throwables.cancel_draw(w)
+
 func release(side: String) -> Weapon:
 	var w: Weapon = weapons[side]
 	if not w:
 		return null
 	if fixed_hand[side] and not arm[side].fore.severed:
 		return null
+	_let_down_bow(w)
 	throw_hold[side] = 0.0
 	throw_loose[side] = false
 	if weapon_joints[side]:
@@ -2604,6 +2617,7 @@ func stow(side: String) -> bool:
 	var w: Weapon = weapons[side]
 	if w == null or stowed[side] != null or fixed_hand[side]:
 		return false
+	_let_down_bow(w)
 	if side == two_side and two_handed:
 		toggle_grip()
 	if weapon_joints[side]:
@@ -5257,6 +5271,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	var speed := (3.8 if sprint else 2.1) * (1.0 - 0.55 * minf(1.0, daze_t / 0.3)) * (1.0 - CONC_SLOW * ringing_now) * (1.0 + LUNGE_BOOST * lunge_burst) * sqrt(S) * float(mods.speed) * load_pace * (0.3 if one_leg else 0.4 + 0.6 * leg_avg) * blood_f * heavy * (1.0 - crouch * 0.45) / (1.0 + carrying * 0.9 + 0.05 * stuck_load) * (slow_factor if slow_timer > 0.0 else 1.0) * (0.25 if net_timer > 0.0 else 1.0)
 	if grounded and standing and not rising:
 		speed *= map_ground_speed
+	# A drawn string needs a braced step. Leave knockback, ground
+	# impulses and movement between shots to the normal controller.
+	if bow_tension:
+		speed *= BOW_DRAW_PACE
 	pace_now = speed / (3.8 if sprint else 2.1)
 	var world_dir := yaw_q * move_local
 	last_move = world_dir if live else Vector3.ZERO
@@ -5640,6 +5658,10 @@ func control(dt: float, inp_in: Dictionary) -> void:
 	var still := Vector2(v_smooth.x, v_smooth.z).length() < 0.4
 	# He gets his wind back between strokes and even while he works, if more slowly.
 	var regen := 7.0 if stamina_use > 0.02 * dt * 60.0 else (22.0 if still else 12.0)
+	# Pulling a bow, even standing still, is work. Potions and direct
+	# restoration still apply. Resting and nocking regain wind as usual.
+	if bow_tension:
+		regen = 0.0
 	# A chest cut open or stove in: he gets his breath back slowly.
 	regen *= (0.35 + 0.65 * torso.function()) * float(mods.get("wind", 1.0))   # (wind: the trainer's)
 	if evo_skills != null:

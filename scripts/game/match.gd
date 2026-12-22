@@ -1681,6 +1681,11 @@ func reserve_bout_peer(id: int, seat: int) -> void:
 			for helper in humans():
 				if helper.get("lift_target") == e.id:
 					_reset_lift(helper)
+			# Losing a connection is not a release, even on an immediate reconnect.
+			for bow in e.f.weapons.values():
+				if Fighter.is_bow(bow):
+					Throwables.cancel_draw(bow)
+			e.f.bow_tension = false
 			e.erase("input")
 			e.erase("inp_skipped")
 			_fair_lines.erase(e.id)

@@ -52,6 +52,93 @@ func test_a_stuck_arrow_is_point_first_in_the_wound() -> void:
 		t.check(absf(tail_l.z) > h.z, "and the fletching stands out of him")
 	m.queue_free()
 
+func test_campaign_bow_recovery_for_host_guest_and_bot() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.stage_in = false
+	m.setup({"mode":"campaign", "role":"host", "stage":1, "evolution":true, "coop":true,
+		"headless":true, "seed":8, "decrees":[], "hazards":[], "loadout":{"main":"bow"},
+		"peers":[{"id":77, "name":"Guest", "loadout":{"main":"bow"}}]})
+	m.set_physics_process(false)
+	var guest: Dictionary = m.entities.filter(func(e): return e.kind == "remote")[0]
+	var bot: Dictionary = m.spawn_fighter({"kind":"bot", "name":"Archer", "personality":"archer",
+		"team":1, "pos":Vector3(0, 0, 7), "yaw":PI, "loadout":{"main":"bow"}})
+	var archers := [m.me, guest, bot]
+	# Advance the bow handlers in isolation. No physics, hit, AI or item tick.
+	for e in archers:
+		e.f.mods.strength = 1.0
+		e.f.stamina = 100.0
+		e.input = {"power":true}
+	for i in 193:
+		m.throwables.update_shooters(Match.TICK)
+	for e in archers:
+		t.check(e.f.bow_tension and e.f.weapons.R.get_meta("draw", 0.0) == 1.0, "fresh full draw in 1.6 seconds")
+		e.input = {"power":false, "aimAt":Vector3(1, 1, 12)}
+	m.throwables.update_shooters(Match.TICK)
+	for e in archers:
+		var shots := m.items.list.filter(func(it): return it.owner == e.f and it.type == "pot_arrow")
+		t.check(shots.size() == 1 and is_equal_approx(shots[0].power, 1.0), "first shot retains full power")
+		t.check(not e.f.bow_tension and absf(e.f.stamina - 67.0) < 0.3, "same release cost for %s" % e.kind)
+		# Credit the entire nock interval at the best untrained rest rate.
+		e.f.stamina += 22.0 * 0.8
+		e.input = {"power":true}
+	for i in 95:
+		m.throwables.update_shooters(Match.TICK)
+	t.check(not guest.f.bow_tension and guest.f.weapons.R.get_meta("draw") == 0.0, "nocking still allows rest")
+	for i in 193:
+		m.throwables.update_shooters(Match.TICK)
+	var draw: float = guest.f.weapons.R.get_meta("draw")
+	t.check(draw > 0.87 and draw < 0.96, "an immediate repeat needs a longer draw")
+	var before: float = guest.f.stamina
+	guest.f.control(Match.TICK, guest.input)
+	t.check(guest.f.stamina <= before, "standing with a taut string no longer refills stamina")
+	var braced: float = guest.f.pace_now
+	guest.input = {"power":false, "aimAt":Vector3(1, 1, 12)}
+	m.throwables.update_shooters(Match.TICK)
+	guest.f.control(Match.TICK, guest.input)
+	t.check(absf(braced / guest.f.pace_now - 0.78) < 0.01, "release restores full movement during the nock")
+	m.queue_free()
+
+func test_a_disconnect_does_not_loose_the_guests_paid_arrow() -> void:
+	var m := _match()
+	m.set_physics_process(false)
+	m.mode = "campaign"
+	m.coop = true
+	m.evolution = true
+	m.role = "host"
+	m.hold = false
+	var guest: Dictionary = _guest(m)
+	guest.input = {"power":true}
+	guest.inventory = {"frostArrow":1}
+	guest.f.arrow_pick = "frostArrow"
+	var w: Weapon = guest.f.weapons.R
+	for step in 120:
+		m.throwables.update_shooters(Match.TICK)
+	t.check(guest.f.bow_tension and w.get_meta("draw") > 0.2, "a guest is ready to loose")
+	var n := m.items.list.size()
+	m.reserve_bout_peer(77, 2)
+	t.check(guest.has("resume_seat") and not guest.f.bow_tension and w.get_meta("draw") == 0.0, "disconnected seat drops the string immediately")
+	m.throwables.update_shooters(Match.TICK)
+	t.eq([m.items.list.size(), guest.inventory.frostArrow, guest.f.arrow_pick], [n, 1, "frostArrow"], "no automatic shot")
+	m.queue_free()
+
+func test_bow_effort_tracks_release_and_leaves_training_unchanged() -> void:
+	var m := _match()
+	var e: Dictionary = _guest(m)
+	var w: Weapon = e.f.weapons.R
+	for sample in [["training", false, 1.0, 1.0, 9.0], ["campaign", false, 1.0, 1.0, 9.0],
+			["campaign", true, 0.2, 1.0, 0.0], ["campaign", true, 0.5, 1.0, 15.0],
+			["campaign", true, 1.0, 1.2, 29.0]]:
+		m.mode = sample[0]
+		m.evolution = sample[1]
+		w.set_meta("nock", 0.0)
+		w.set_meta("draw", sample[2])
+		e.f.mods.strength = sample[3]
+		e.f.stamina = 100.0
+		m.throwables._draw_bow(e, w, {"aimAt":Vector3(0, 1, 12)}, Match.TICK)
+		t.check(is_equal_approx(100.0 - e.f.stamina, sample[4]), "release effort %s" % [sample])
+	m.queue_free()
+
 func test_the_bow_is_hard_to_shoot_well() -> void:
 	var m := _match()
 	var f: Fighter = m.me.f
@@ -206,6 +293,107 @@ func _volley(m: Match, e, break_at := -1, side := "L") -> Dictionary:
 	Net.inputs.erase(77)
 	return {"before": before, "after": after, "flew": flew}
 
+func test_putting_away_or_dropping_a_drawn_bow_cannot_bank_a_shot() -> void:
+	var m := _match()
+	m.set_physics_process(false)
+	m.mode = "campaign"
+	m.evolution = true
+	var e: Dictionary = _guest(m)
+	var f: Fighter = e.f
+	var w: Weapon = f.weapons.R
+	e.inventory = {"frostArrow":1}
+	f.arrow_pick = "frostArrow"
+	var before := m.items.list.size()
+	for action in ["stow", "drop"]:
+		e.input = {"power":true, "aimAt":Vector3(0, 1, 12)}
+		for step in 120:
+			m.throwables.update_shooters(Match.TICK)
+		t.check(f.bow_tension and w.get_meta("draw") > 0.2, "ready to loose before " + action)
+		if action == "stow":
+			t.check(f.stow("R"), "the bow can be put away")
+		else:
+			t.check(f.release("R") == w, "the bow leaves the hand")
+		t.eq([w.get_meta("draw"), w.get_meta("hold_t"), w.get_meta("nock")], [0.0, 0.0, 0.0], "string slack immediately after " + action)
+		t.check(not f.bow_tension and f.off_goal == null, "hands free immediately after " + action)
+		if action == "stow":
+			f.unstow("R")
+		else:
+			t.check(f.pick_up("R", w), "the same bow can be recovered")
+		t.check(f.weapons.R == w, "same bow back in hand")
+		e.input = {}
+		m.throwables.update_shooters(Match.TICK)
+		t.eq([m.items.list.size(), e.inventory.frostArrow, f.arrow_pick], [before, 1, "frostArrow"], "no automatic shot after " + action)
+	e.input = {"power":true, "aimAt":Vector3(0, 1, 12)}
+	for step in 120:
+		m.throwables.update_shooters(Match.TICK)
+	e.input.power = false
+	m.throwables.update_shooters(Match.TICK)
+	t.eq([m.items.list.size(), e.inventory.frostArrow], [before + 1, 0], "a fresh draw still works")
+	f.stow("R")
+	f.unstow("R")
+	t.check(w.get_meta("nock") > 0.0, "switching items cannot skip an existing nock delay")
+	m.queue_free()
+
+func test_one_trigger_looses_one_arrow_even_with_two_saved_bows() -> void:
+	var m := _match()
+	m.set_physics_process(false)
+	var main := Arms.buy(Arms.empty(), "bow", "", "R")
+	var custom := ForgeLib.build_from_ware("bow", ["poisonArrows"])
+	var both := Arms.buy_design(main.arms, custom, "", -1, "L")
+	var gear := Arms.loadout(both.arms)
+	var e: Dictionary = m.spawn_fighter({"kind":"remote", "peer":77, "name":"Archer",
+		"loadout":gear, "team":0, "pos":Vector3.ZERO, "yaw":0.0})
+	var f: Fighter = e.f
+	var right: Weapon = f.weapons.R
+	var left: Weapon = f.weapons.L
+	t.check(Fighter.is_bow(right) and Fighter.is_bow(left) and m._shooter_of(f) == right, "both equipped and the camera uses the right bow")
+	e.inventory = {"frostArrow":2}
+	f.arrow_pick = "frostArrow"
+	left.set_meta("draw", 0.9)
+	left.set_meta("hold_t", 1.5)
+	e.input = {"power":true, "aimAt":Vector3(0.0, 1.0, 12.0)}
+	for i in 300:
+		m.throwables.update_shooters(Match.TICK)
+	t.check(float(right.get_meta("draw")) > 0.5, "primary bow draws")
+	t.eq([left.get_meta("draw"), left.get_meta("hold_t")], [0.0, 0.0], "the second bow cannot bank a shot")
+	var before := m.items.list.size()
+	e.input.power = false
+	m.throwables.update_shooters(Match.TICK)
+	t.eq([m.items.list.size() - before, e.inventory.frostArrow], [1, 1], "one release and one payment")
+	t.check(f.weapons.L == left and f.weapons.R == right, "no item was removed")
+	f.release("R")
+	t.check(m._shooter_of(f) == left, "a lone left-hand bow becomes active")
+	m.throwables.update_shooters(Match.TICK)
+	t.eq(m.items.list.size(), before + 1, "changing hands cannot release stale charge")
+	e.input.power = true
+	for i in 300:
+		m.throwables.update_shooters(Match.TICK)
+	e.input.power = false
+	m.throwables.update_shooters(Match.TICK)
+	t.eq([m.items.list.size() - before, e.inventory.frostArrow], [2, 0], "a new left-hand draw can fire normally")
+	m.queue_free()
+
+func test_mixed_ranged_slots_do_not_both_receive_the_trigger() -> void:
+	var m := _match()
+	m.set_physics_process(false)
+	var e: Dictionary = m.spawn_fighter({"kind":"remote", "peer":77, "name":"Archer",
+		"loadout":{"main":"bow", "off":"crossbow"}, "team":0, "pos":Vector3.ZERO, "yaw":0.0})
+	t.check(is_instance_valid(e.f.weapons.L), "the legacy crossbow is equipped")
+	e.input = {"power":true, "offThrust":1.0, "aimAt":Vector3(0, 1.2, 12)}
+	var before := m.items.list.size()
+	m.throwables.update_shooters(Match.TICK)
+	t.eq(m.items.list.size(), before, "the off-hand crossbow did not shoot on draw")
+	e.input.offThrust = 0.0
+	e.f.release("R")
+	m.throwables.update_shooters(Match.TICK)
+	t.eq(m.items.list.size(), before, "switching while held cannot invent a click")
+	e.input.power = false
+	m.throwables.update_shooters(Match.TICK)
+	e.input.power = true
+	m.throwables.update_shooters(Match.TICK)
+	t.eq(m.items.list.size(), before + 1, "a new click fires the lone crossbow")
+	m.queue_free()
+
 func test_a_bow_is_drawn_with_two_good_hands() -> void:
 	var m := _match()
 	var e = _guest(m)
@@ -298,4 +486,68 @@ func test_an_archer_who_cannot_draw_comes_in_instead_of_circling_at_range() -> v
 	_break_arm(e.f, "L")
 	inp = b.update(1.0 / 120.0, v, m._world_of(e))
 	t.check(float(inp.mz) > 0.3, "with an arm broken he walks in on the man (mz %.2f)" % float(inp.mz))
+	m.queue_free()
+
+func test_a_hard_hit_interrupts_both_players_before_release_without_spending_the_arrow() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.stage_in = false
+	var forged := ForgeLib.build_from_ware("bow", ["poisonArrows"])
+	m.setup({"mode":"campaign", "role":"host", "stage":1, "evolution":true, "coop":true,
+		"headless":true, "seed":8, "decrees":[], "hazards":[], "loadout":{"main":"bow"},
+		"peers":[{"id":77, "name":"Guest", "loadout":{"main":forged}}]})
+	m.set_physics_process(false)
+	var guest: Dictionary = m.entities.filter(func(e): return e.kind == "remote")[0]
+	var loose := {"power":false, "aimAt":Vector3(0, 1.2, 12)}
+	for e in [m.me, guest]:
+		var f: Fighter = e.f
+		var w: Weapon = f.weapons.R
+		e.inventory = {"frostArrow":1}
+		f.arrow_pick = "frostArrow"
+		var count := m.items.list.size()
+		w.set_meta("draw", 0.95)
+		w.set_meta("hold_t", 1.5)
+		f.stagger = 0.5
+		m.throwables._draw_bow(e, w, loose, Match.TICK)
+		t.eq([w.get_meta("draw"), w.get_meta("hold_t"), f.off_goal], [0.0, 0.0, null], "release under stagger lets the string down")
+		f.stagger = 0.0
+		m.throwables._draw_bow(e, w, loose, Match.TICK)
+		t.eq([m.items.list.size(), e.inventory.frostArrow, f.arrow_pick], [count, 1, "frostArrow"], "no delayed shot or inventory cost")
+		t.eq(float(w.get_meta("nock", 0.0)), 0.0, "no reload for a cancelled shot")
+		f.arm.L.fore.flinch_t = 0.09
+		m.throwables._draw_bow(e, w, {"power":true}, Match.TICK)
+		t.check(float(w.get_meta("draw")) > 0.0, "a graze leaves the string under control")
+		for limb in [f.arm.R.fore, f.arm.L.upper]:
+			limb.flinch_t = 0.22
+			w.set_meta("draw", 0.95)
+			m.throwables._draw_bow(e, w, {"power":true}, Match.TICK)
+			t.eq(w.get_meta("draw"), 0.0, "a solid hit to either arm breaks the draw")
+			limb.flinch_t = 0.0
+		for i in 320:
+			m.throwables._draw_bow(e, w, {"power":true}, Match.TICK)
+		m.throwables._draw_bow(e, w, loose, Match.TICK)
+		t.eq([m.items.list.size(), e.inventory.frostArrow, m.items.list.back().type], [count+1, 0, "pot_arrow_ice"], "a fresh draw spends exactly one chosen arrow")
+	m.queue_free()
+
+func test_bow_control_recovers_without_precharging_on_the_ground() -> void:
+	var m := _match()
+	var e: Dictionary = _guest(m)
+	var f: Fighter = e.f
+	var w: Weapon = f.weapons.R
+	for posture in ["down", "rising", "dazed", "grabbed", "held"]:
+		f.state = posture if posture in ["down", "rising"] else "stand"
+		f.daze_t = 0.2 if posture == "dazed" else 0.0
+		f.grabbed_by = m.me.f if posture == "grabbed" else null
+		if posture == "held":
+			f.set_meta("beast_hold", m.me.f)
+		w.set_meta("draw", 0.75)
+		for i in 3:
+			m.throwables._draw_bow(e, w, {"power":true}, Match.TICK)
+		t.eq(float(w.get_meta("draw")), 0.0, "no draw while %s" % posture)
+	f.remove_meta("beast_hold")
+	f.state = "down"
+	f.cord_legs = 0.0
+	t.check(f.fights_down(), "the fighter can no longer stand but is conscious")
+	m.throwables._draw_bow(e, w, {"power":true}, Match.TICK)
+	t.check(float(w.get_meta("draw")) > 0.0, "a conscious prone fighter can still fight")
 	m.queue_free()

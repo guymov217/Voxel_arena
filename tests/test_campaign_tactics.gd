@@ -506,3 +506,22 @@ func test_party_shield_intercepts_a_frontal_arrow_with_its_actual_geometry() -> 
 	t.check(impact.size() == 1 and impact[0].get("blocked", false), "the real shield catches a frontal shot")
 	t.check(guard.head.bleed == 0.0 and guard.head.stuck.is_empty(), "the covered face is untouched")
 	m.queue_free()
+
+func test_interrupted_bot_resets_its_plan_without_reserving_the_lane() -> void:
+	var m := _room()
+	var archer := _unit(m, "sagittarius", Vector3(0.0, 0.1, 8.0))
+	var w: Weapon = archer.f.weapons.R
+	m.enemy_tactics.tick(1.0, 37, m.entities)
+	archer.f.daze(0.25)
+	archer.bot.draw_t = 1.3
+	w.set_meta("draw", 0.95)
+	var inp := {"tactical_bow":m.me.f, "tactical_bow_release":true, "tactical_bow_draw":1.3}
+	m.throwables._draw_bow(archer, w, inp, Match.TICK)
+	t.eq([archer.bot.draw_t, w.get_meta("draw")], [0.0, 0.0], "the archer must start a new draw")
+	t.check(m.enemy_tactics.arrow_ready(m.me.f) and m.items.list.is_empty(), "no projectile took the lane")
+	w.set_meta("nock", 0.5)
+	archer.bot.draw_t = -0.3
+	m.throwables._draw_bow(archer, w, {"power":true}, Match.TICK)
+	t.check(float(w.get_meta("nock")) > 0.0 and float(w.get_meta("nock")) < 0.5, "prior reload keeps ticking")
+	t.eq(archer.bot.draw_t, -0.3, "interruption cannot skip a prior shot delay")
+	m.queue_free()

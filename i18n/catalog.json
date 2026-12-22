@@ -5615,8 +5615,8 @@
 "%s ready: the bow looses it till it is used up (its number again puts it back)": [
 "scripts/game/throwables.gd:2314"
 ],
-"%s put back: plain arrows again": [
-"scripts/game/throwables.gd:2314"
+"%s put back": [
+"scripts/game/throwables.gd:2408"
 ],
 "%s lit: swing it like a weapon, or hold F to aim and let go to throw": [
 "scripts/game/throwables.gd:2340"
@@ -5630,8 +5630,8 @@
 "A bow takes two good hands: with one out you cannot draw it": [
 "scripts/game/throwables.gd:2513"
 ],
-"Out of %s: plain arrows again": [
-"scripts/game/throwables.gd:2592"
+"Out of %s": [
+"scripts/game/throwables.gd:2747"
 ],
 "The smith has no such thing": [
 "scripts/game/arms.gd:163"
@@ -7212,8 +7212,8 @@
 "Poison arrows": [
 "scripts/game/forge_lib.gd:1523"
 ],
-"Wounds that keep bleeding.": [
-"scripts/game/forge_lib.gd:1523"
+"Slows and wounds. In Evolution co-op, the party shares one dose per foe every 5s. Bought poison arrows are exempt.": [
+"scripts/game/forge_lib.gd:1600"
 ],
 "Ice arrows": [
 "scripts/game/forge_lib.gd:1524"
