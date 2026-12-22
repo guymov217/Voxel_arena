@@ -206,6 +206,20 @@ Match `LINEUP_SEAT` by ID, seat and fingerprint before interpreting results.
 no entry was observed before the decision. Fixed probes use the Colosseum except
 for the final dragon. Keep them separate from the first-visit curve.
 
+For a direct comparison, keep the banner and all seat, bout and end records.
+Pass the expected number of cases to detect shared truncation. For example, with
+the two cases above on both revisions, run
+
+```sh
+python3 tools/campaign_archery.py --expected 2 before.log after.log > archery.csv
+```
+
+The CSV follows the order of the supplied files, starting with build 0. The
+tool rejects unmatched lineups and unresolved encounters. Read the original
+log to diagnose a timeout before comparing completed fights. Damage and
+blood drop are team sums. Each seat's drop is measured from entry to its
+lowest recorded blood level, so healing can hide part of the total loss.
+
 Use `VA_LINEUP_SAMPLE_HEAD=1` only on a separate lineup run. This samples the
 head offset when acquiring the target and with the torso at intervals of at
 least 120 ms. The reference pilot applies a live head correction to the same
