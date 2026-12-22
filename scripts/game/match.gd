@@ -1514,6 +1514,11 @@ func _party_boss_flow() -> float:
 	var scale := 1.0 + Data.BOSS_HEALTH * (seats - 1)
 	return lerpf(1.0, 1.0 / sqrt(scale), clampf((stage - 16) / 24.0, 0.0, 1.0))
 
+# Only the host rolls encounters. The opening roster survives a disconnect.
+func first_legionary_lap() -> bool:
+	return mode == "campaign" and lap == 1 and role != "guest" and not attract and not story_practice \
+		and evo_feature("ai") and CampaignRun.mode(coop) == "legionary"
+
 func _register(e: Dictionary) -> void:
 	if e.kind == "bot" and mode == "campaign" and not attract and evo_feature("models") and evo_feature("ai"):
 		var outfit := int(e.spec.get("costume", 0)) if role == "guest" else RoleCostume.at_spawn(e, entities)
@@ -1532,6 +1537,9 @@ func _register(e: Dictionary) -> void:
 		e.f.boss_phase = story_phase if story_practice else 1
 		if e.boss and e.team == ENEMY_TEAM and not e.spec.get("practice_boss", false):
 			e.f.party_boss_flow = _party_boss_flow()
+			if e.f is Beast and e.f.species == "dragon" and stage == 64 and first_legionary_lap():
+				var seats := _campaign_seats if _campaign_seats > 0 else players_count
+				e.f.finale_seats = clampi(seats, 1, 4) if coop and role == "host" else 1
 		if story_practice:
 			e.f.blood = StoryLesson.LIFE[story_phase]
 		e.f.boss_key = String(e.spec.get("beast", e.spec.get("boss_key", "")))
@@ -2652,6 +2660,7 @@ func _physics_process(dt: float) -> void:
 		if f.evo_skills != null and tick % 3 == 0:
 			_evo_skill_nearby(f, inp)
 		if e.kind == "beast":
+			Social.tick_taunt(e, dt)
 			f.control(dt)   # (a beast's control stays on the main thread: _threadable is the men's)
 		else:
 			# (The players, and a test's driven men; the yard's keepers are seen to by _stands_idle.)
@@ -4074,6 +4083,23 @@ func nearest_enemy(e: Dictionary, blind := false, tactics: ENEMY_TACTICS = null,
 		return st
 	if tactics != null:
 		return tactics.target_for(e, cands) if occupied.is_empty() and tactics.order_for(e).has("target") else tactics.pick_target(e, cands, occupied)
+	if beast and cands.size() >= 2 and e.f.finale_seats >= 3 and e.f.can_check_line() and e.f.can_fly():
+		# Smoke, decoys and taunts take priority. Once the dragon commits,
+		# the sweep uses the marked line even if the closest player changes.
+		var rear = null
+		var far: float = 1.5 * e.f.S
+		var reach: float = float(e.f.sp.breathRange) * e.f.S * 0.8
+		for o in cands:
+			var f: Fighter = o.f
+			if not f.player or f.state != "stand" or f._recovering_from_fall() or f.petrified or f.limp or f.dying > 0.0:
+				continue
+			var at := f.torso.global_position
+			var d := Vector2(at.x - p.x, at.z - p.z).length()
+			if d > far and d < reach and ArenaMap.line_clear(_map_obs, p, at):
+				rear = o
+				far = d
+		if rear != null:
+			return rear
 	return _closest_foe(cands, p)
 
 static func _closest_foe(cands: Array, p: Vector3, prefer_awake := false):

@@ -827,6 +827,15 @@ func shove(e: Dictionary, clinch_id := 0) -> bool:
 	m.sfx("slap", t.torso.global_position)
 	return true
 
+# Beasts have their own control path and never enter before().
+static func tick_taunt(e: Dictionary, dt: float) -> void:
+	if e.get("taunt_t", 0.0) <= 0.0:
+		return
+	e.taunt_t = maxf(0.0, e.taunt_t - dt)
+	if e.taunt_t <= 0.0 or not is_instance_valid(e.taunted_by.f) or not e.taunted_by.f.alive:
+		e.erase("taunted_by")
+		e.erase("taunt_t")
+
 ## T: taunt. The nearest enemies come for you (all of them with a megaphone); the crowd likes it.
 func taunt(e: Dictionary) -> bool:
 	var c: Fighter = e.f
@@ -959,8 +968,7 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 			e.erase("mind_f_block")
 	if c.taunt_t > 0.0:
 		c.taunt_t -= dt
-	if e.get("taunt_t", 0.0) > 0.0:
-		e.taunt_t -= dt
+	tick_taunt(e, dt)
 	if c.taunt_pose > 0.0:
 		c.taunt_pose -= dt
 		inp = inp.duplicate()
@@ -1548,8 +1556,11 @@ static func prefers_awake(e: Dictionary) -> bool:
 ## Bots: a taunt pulls them onto the taunter; nobody bothers a man playing dead while someone
 ## else is awake.
 func target_for(e: Dictionary, candidates: Array):
-	if e.get("taunted_by") != null and e.get("taunt_t", 0.0) > 0.0 and e.taunted_by.f.alive:
-		return e.taunted_by
+	if e.get("taunted_by") != null and e.get("taunt_t", 0.0) > 0.0:
+		# A disconnected or smoke-hidden opponent is absent from the visible list.
+		for candidate in candidates:
+			if is_same(candidate, e.taunted_by) and is_instance_valid(candidate.f) and candidate.f.alive:
+				return candidate
 	if prefers_awake(e):
 		var awake := []
 		for o in candidates:

@@ -228,3 +228,181 @@ func test_party_flow_uses_roster_when_boss_was_ordered() -> void:
 	m.role = "guest"
 	t.eq(m._party_boss_flow(), 1.0, "the guest never rescales a snapshot")
 	m.free()
+
+func _finale(m: Match, seats := 1) -> Dictionary:
+	m.stage = 64
+	m.coop = seats > 1
+	m.role = "host" if m.coop else "local"
+	m._campaign_seats = seats
+	CampaignRun.begin("legionary", m.coop)
+	return m.spawn_beast(m.enemy_spec({"beast":"dragon", "boss":true}, 0, 1))
+
+func test_finale_belongs_only_to_an_authoritative_first_legionary_lap() -> void:
+	var m := _ring()
+	t.check(not m.first_legionary_lap(), "Ironman")
+	var b: Beast = _finale(m, 4).f
+	t.eq(b.finale_seats, 4, "original roster")
+	m.lap = 2
+	t.check(not m.first_legionary_lap(), "other laps")
+	m.lap = 1
+	m.role = "guest"
+	t.check(not m.first_legionary_lap(), "guest")
+	m.role = "host"
+	m.attract = true
+	t.check(not m.first_legionary_lap(), "menu")
+	m.attract = false
+	m.story_practice = true
+	t.check(not m.first_legionary_lap(), "practice")
+	m.story_practice = false
+	m.evo_off = PackedStringArray(["ai"])
+	t.check(not m.first_legionary_lap(), "AI switch")
+	m.evo_off = PackedStringArray()
+	m.evolution = false
+	t.check(not m.first_legionary_lap(), "classic rules")
+	m.evolution = true
+	m.mode = "training"
+	t.check(not m.first_legionary_lap(), "training")
+	m.free()
+
+func test_first_phase_keeps_the_original_breath() -> void:
+	var m := _ring()
+	var b: Beast = _finale(m).f
+	b.target = m.me.f
+	b.ai.mode = "fly"
+	b.flying = true
+	b.ai.fly_t = 4.0
+	b.ai.last_fire = true
+	b.ai.t = 0.0
+	b.ai.breath_cool = 0.0
+	_hunt(b)
+	t.eq(b.ai.swoop_kind, "fire", "no forced dive at full vitality")
+	t.check(not b.ai.has("dive_dir"), "no extra thrust")
+	m.free()
+
+func test_final_dragon_dive_commits_at_the_warning() -> void:
+	var m := _ring()
+	var b: Beast = _finale(m).f
+	b.boss_phase = 2
+	b.target = m.me.f
+	b.ai.mode = "fly"
+	b.flying = true
+	b.ai.fly_t = 4.0
+	b.ai.last_fire = true
+	b.ai.t = 0.0
+	b.ai.breath_cool = 0.0
+	_hunt(b)
+	b._boss_mode_warning(Vector3.FORWARD)
+	t.check(b.boss_warn_kind == "dive" and b.boss_warn_t >= 0.8, "a clearly announced dive follows fire")
+	t.eq(_hunt(b, Vector3.RIGHT), Vector3.ZERO, "no strike movement during warning")
+	b.ai.swoop_wind = 0.0
+	t.check(_hunt(b, Vector3.RIGHT).normalized().is_equal_approx(Vector3.FORWARD), "does not home on a sidestep")
+	b._boss_attack_tick(4.0)
+	t.check(b.boss_open_t > 1.0 and not b.ai.has("dive_dir"), "missed dive exposes the dragon")
+	m.free()
+
+func test_airborne_dive_really_moves_along_the_announced_line() -> void:
+	var m := _ring()
+	var b: Beast = _finale(m).f
+	b.boss_phase = 2
+	b.teleport(Vector3(0, 0, -6))
+	m.me.f.teleport(Vector3(0, 0, 7))
+	var lift := Vector3.UP * (2.4 * b.S - b.torso.global_position.y)
+	for part in b.parts:
+		part.global_position += lift
+	b.flying = true
+	b.ai.mode = "fly"
+	b.ai.alt = 2.4 * b.S
+	b.ai.t = 0.0
+	b.ai.fly_t = 5.0
+	b.ai.last_fire = true
+	b.ai.breath_cool = 0.0
+	for frame in 12:
+		await get_tree().physics_frame
+		if b.boss_warn_kind == "dive":
+			break
+	t.eq(b.boss_warn_kind, "dive", "match announces dive")
+	m.me.f.teleport(Vector3(10.0, 0.0, -5.0))
+	var start := b.torso.global_position
+	for frame in 80:
+		await get_tree().physics_frame
+	var warned := b.torso.global_position
+	t.check(absf(warned.z - start.z) < 0.7, "no drive during the tell")
+	for frame in 100:
+		await get_tree().physics_frame
+	var travel := b.torso.global_position - warned
+	t.check(travel.z > 1.0 and travel.z > absf(travel.x), "physical movement after the tell %s" % travel)
+	m.free()
+
+func test_rear_threat_respects_cover_and_an_injured_dragon_can_still_breathe() -> void:
+	var m := _ring()
+	var dragon: Dictionary = _finale(m, 3)
+	var b: Beast = dragon.f
+	b.teleport(Vector3.ZERO)
+	m.me.f.teleport(Vector3(0, 0, 2))
+	var spec: Dictionary = m.me.spec.duplicate(true)
+	spec.erase("id")
+	spec.pos = Vector3(0, 0, 10)
+	var rear: Dictionary = m.spawn_fighter(spec)
+	rear.f.teleport(spec.pos)
+	b.ai.mode = "stalk"
+	b.ai.breath_cool = 0.0
+	t.eq(m.nearest_enemy(dragon, true).id, m.me.id, "starts with closest")
+	b._boss_begin("bite", 0.6, 0.6)
+	b._boss_attack_tick(1.3)
+	t.eq(m.nearest_enemy(dragon, true).id, m.me.id, "no new mark during opening")
+	b.boss_open_t = 0.0
+	b.boss_warn_t = 0.0
+	t.eq(m.nearest_enemy(dragon, true).id, rear.id, "exposed second rank")
+	m._map_obs = [{"min":Vector2(-2, 6), "max":Vector2(2, 7)}]
+	t.eq(m.nearest_enemy(dragon, true).id, m.me.id, "cover hides the second rank")
+	m._map_obs.clear()
+	b.target = rear.f
+	b.ai.check_line = false
+	b.campaign_injury = true
+	b._campaign_weak_legs = true
+	b.ai.fly_cool = 0.0
+	_hunt(b)
+	b._boss_mode_warning(Vector3.FORWARD)
+	t.check(not b.flying and b.boss_warn_kind == "breath" and b.boss_warn_t >= 0.9, "bad leg prevents takeoff, intact jaws can still breathe")
+	t.eq(_hunt(b, Vector3.RIGHT), Vector3.ZERO, "planted during the warning")
+	b.by_name.neck.severed = true
+	b._campaign_injury_step(DT)
+	t.check(not b.boss_attack_live() and not b.ai.has("sweep_mark"), "a severed neck still cancels the breath")
+	m.free()
+
+func test_beast_taunt_expires_and_respects_smoke_and_disconnect() -> void:
+	var m := _ring()
+	var e := _finale(m, 3)
+	e.f.teleport(Vector3.ZERO)
+	m.me.f.teleport(Vector3(0,0,10))
+	t.check(m.social.taunt(m.me), "real taunt")
+	t.eq(e.taunt_t, 5.0, "normal duration")
+	m.throwables.zones.append({"type":"smoke", "p":m.me.f.torso.global_position, "r":2.0, "t":2.0})
+	t.check(m.nearest_enemy(e, true) == null, "smoke hides even a taunting player")
+	m.throwables.zones.clear()
+	t.eq(m.nearest_enemy(e, true).id, m.me.id, "visible again")
+	e.taunt_t = 1.5 * DT
+	for frame in 4:
+		await get_tree().physics_frame
+	t.check(not e.has("taunted_by") and not e.has("taunt_t"), "the match expires the lock")
+	var freed := Fighter.new()
+	e.taunted_by = {"f":freed}
+	e.taunt_t = 3.0
+	freed.free()
+	t.check(m.social.target_for(e, []) == null, "disconnect is safe")
+	Social.tick_taunt(e, DT)
+	t.check(not e.has("taunted_by"), "released stale reference")
+	m.free()
+
+func test_committed_dive_cannot_redirect_its_bite() -> void:
+	var m := _ring()
+	var b: Beast = _finale(m, 3).f
+	b.teleport(Vector3.ZERO)
+	b.ai.dive_dir = Vector3.FORWARD
+	m.me.f.teleport(Vector3.FORWARD * 5.0)
+	t.check(b._dive_can_land(m.me.f), "on the announced line")
+	m.me.f.teleport(Vector3.RIGHT * 5.0)
+	t.check(not b._dive_can_land(m.me.f), "sidestep clears the bite")
+	m.me.f.teleport(Vector3.BACK * 2.0)
+	t.check(not b._dive_can_land(m.me.f), "passed the target")
+	m.free()
