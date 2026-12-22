@@ -264,6 +264,20 @@ static func _sight(f: Fighter, inp: Dictionary) -> void:
 	inp.aimFrom = from
 	inp.aimAt = hit.get("position", from + dir * 40.0)
 
+# Fixed lineup only. Delay the observed aim point, never movement, the
+# release button or the ray origin. A new target starts with a fresh mark.
+static func delayed_mark(e: Dictionary, point: Vector3) -> Vector3:
+	var delay := int(e.get("hunter_mark_delay", 0))
+	if delay <= 0:
+		return point
+	if not e.has("hunter_history"):
+		e.hunter_history = []
+	var history: Array = e.hunter_history
+	history.append(point)
+	if history.size() > delay:
+		return history.pop_front()
+	return history.front()
+
 static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictionary:
 	var f: Fighter = e.f
 	if m.mode != "campaign" or normal.get("revive", false) or not f.alive or f.dying > 0.0 or f.petrified:
@@ -275,6 +289,7 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 	if slot >= 0:
 		inp.useItem = slot
 	if foe == null:
+		e.erase("hunter_history")
 		if bow:
 			inp.look = {"yaw":f.yaw, "pitch":0.0}
 		e.hunter_hold = 0.0
@@ -282,6 +297,7 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 	var at := foe.torso.global_position
 	var range_m := f.torso.global_position.distance_to(at)
 	if not bow:
+		e.erase("hunter_history")
 		var delta := at - f.torso.global_position
 		inp.look = {"yaw":Match.ease_yaw(f.yaw, atan2(delta.x, delta.z), Match.TICK), "pitch":0.0}
 		e.hunter_hold = 0.0
@@ -290,6 +306,7 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 	# velocity, AI or intended targets. A new mark takes time to acquire.
 	if e.get("hunter_foe") != target.id:
 		e.hunter_foe = target.id
+		e.erase("hunter_history")
 		e.erase("hunter_head_offset")
 		e.hunter_mark = at
 		e.hunter_seen = m.time
@@ -309,7 +326,7 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 	if not _kite(e, foe) and has_head and (foe.boss_phase > 0 or range_m < 9.0 or e.get("hunter_volley", false)):
 		var offset: Vector3 = e.hunter_head_offset if e.get("hunter_sample_head", false) else foe.head.global_position - at
 		point += offset * (0.95 if foe is Beast or e.get("hunter_volley", false) else 0.78)
-	var to := point - f.head.global_position
+	var to := delayed_mark(e, point) - f.head.global_position
 	var yaw := Match.ease_yaw(f.yaw, atan2(to.x, to.z), Match.TICK)
 	var pitch := atan2(to.y, Vector2(to.x, to.z).length())
 	inp.look = {"yaw":yaw, "pitch":pitch}

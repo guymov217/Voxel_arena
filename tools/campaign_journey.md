@@ -228,6 +228,34 @@ and the drop from `start_blood` to `min_blood` on each seat. Blood can be
 replenished, so that drop is a lower bound on cumulative loss. Neither metric
 captures all status effects. This switch has no effect on continuous runs.
 
+### Short two-archer check
+
+From an imported project, run both aim policies in isolated profiles. Drop
+`--workers 2` to run them sequentially on a constrained machine.
+
+```sh
+python3 -B tools/campaign_openings.py results/openings --workers 2
+python3 -B tools/campaign_openings.py results/openings --read
+```
+
+The first command needs a new or empty output directory and writes
+`reference.log`, `delayed.log` and `openings.csv`. The second rechecks both
+logs and prints the CSV without starting Godot. Both use bouts 38, 58 and 63,
+seeds 5 and 6, two archers and up to 2,880 physics steps each. The CSV
+reports late-wave arrivals, team contact damage in each direction and the
+longest continuous recoverable knockdown. The opening group's third
+fighter is separate from the late wave. A timeout means the observation
+ended without a decision. Include the actual duration when reporting damage.
+
+The reference uses the regular pilot. With `VA_LINEUP_MARK_TICKS=18` the
+pilot aims at its estimate from 18 active aim samples earlier, typically
+150 ms at 120 Hz. On target acquisition it holds the first estimate until
+it has enough history. Movement, target selection, the draw timer and the
+origin of the aim ray still use the current state. This measures sensitivity
+to aim information alone. For player difficulty, use the separate
+[human records](campaign_balance.md#combat-csv) and compare first attempts
+and retries by skill and party size.
+
 To test a purchase after an adaptive seat had to take a plain bow, copy the
 settled state to an isolated directory. Keep the same case ID and set
 `VA_JOURNEY_REFIT_FROM` to a future attempt in the new process. This requires

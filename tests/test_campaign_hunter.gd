@@ -273,3 +273,15 @@ func test_refit_needs_own_money_and_cannot_charge_again() -> void:
 	Save.box_end()
 	Save.path = old_path
 	Save.reset()
+
+func test_lineup_delay_samples_only_past_positions_per_archer() -> void:
+	var first := {"hunter_mark_delay":2}
+	var second := {"hunter_mark_delay":2}
+	var normal := {}
+	for tick in 8:
+		var sample := Vector3(float(tick),1.0,2.0)
+		var past := Vector3(float(maxi(0,tick - 2)),1.0,2.0)
+		t.eq(Hunter.delayed_mark(first, sample), past, "mark from two physics ticks ago")
+		t.eq(Hunter.delayed_mark(second, -sample), -past, "independent sight history")
+		t.eq(Hunter.delayed_mark(normal, sample), sample, "normal pilot keeps its mark")
+	t.check(first.hunter_history.size() == 2 and not normal.has("hunter_history"), "bounded and opt-in")

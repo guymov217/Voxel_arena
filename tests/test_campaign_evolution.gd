@@ -62,7 +62,7 @@ func test_warning_gives_time_and_never_delays_a_clear() -> void:
 func test_solo_melee_waits_for_room_without_retracting_a_cue() -> void:
 	var p := Pace.new()
 	for bout in [46, 58]:
-		p.begin(bout, 0.0, true)
+		p.begin(bout, 0.0, 1)
 		t.check(not p.due(12.0, false, true, false, 2), "two active foes")
 		t.check(not p.due(21.0, false, false, false, 2) and not p.alerted, "avoid a three-way pileup")
 		t.check(not p.due(21.01, false, false, false, 1) and p.alerted, "a free place gives a warning")
@@ -71,7 +71,7 @@ func test_solo_melee_waits_for_room_without_retracting_a_cue() -> void:
 		t.check(not p.due(36.0, false, false, false, 2) and not p.alerted, "second responder also waits")
 		t.check(not p.due(36.01, true, false, false, 0) and p.alerted, "clearing starts the cue")
 		t.check(p.due(37.0, true, false, false, 0), "no missed second entry")
-	p.begin(58, 0.0, false)
+	p.begin(58, 0.0, 0)
 	t.check(p.due(16.0, false, false, false, 3), "party capacity untouched")
 
 func test_solo_melee_pairs_react_once_and_warn_for_each_entrant() -> void:
@@ -79,7 +79,7 @@ func test_solo_melee_pairs_react_once_and_warn_for_each_entrant() -> void:
 	for bout in [46, 58]:
 		var first := 28.0 if bout == 46 else 30.0
 		var second := first + (4.0 if bout == 46 else 5.0)
-		p.begin(bout, 20.0, true)
+		p.begin(bout, 20.0, 1)
 		t.check(not p.due(21, false, true) and not p.alerted, "an early wound is remembered without a premature cue")
 		t.eq(p.deadline, first, "response floor from the start of this bout")
 		t.check(not p.listens_for_hurt(), "do not re-arm on a persistent injury")
@@ -89,16 +89,74 @@ func test_solo_melee_pairs_react_once_and_warn_for_each_entrant() -> void:
 		t.eq(p.deadline, second, "full spacing while occupied")
 		t.check(not p.due(second - 1.0, false, false) and p.alerted, "second cue")
 		t.check(p.due(second, false, false) and p.take(second, 1) == 1, "second responder")
-		p.begin(bout, 0.0, true)
+		p.begin(bout, 0.0, 1)
 		t.check(not p.due(14, false, false) and p.alerted and p.due(15, false, false), "unchanged deadline if nobody calls")
-	p.begin(46, 0.0, true)
+	p.begin(46, 0.0, 1)
 	t.check(not p.due(1, true, false) and p.alerted and p.due(2, true, false), "clear still speeds the first entry")
 	t.eq(p.take(2, 2, true), 1, "staged first fighter")
 	t.check(not p.due(7, false, false, true) and not p.alerted, "no cue while the first responder is still building")
 	t.check(not p.due(8, false, false) and p.deadline == 12.0, "measure from arrival on the sand")
-	p.begin(29, 0.0, true)
+	p.begin(29, 0.0, 1)
 	t.check(not p.due(1, false, true) and p.alerted and p.due(5, false, false), "unrelated solo pair keeps its original response")
 	t.eq(p.take(5, 2), 2, "both doctors still enter together")
+
+func test_duo_waves_remember_injury_and_time_each_horn() -> void:
+	var p := Pace.new()
+	for bout in [38,58]:
+		p.begin(bout, 20.0, 2)
+		var first := 32.0 if bout == 38 else 30.0
+		t.check(not p.due(21.0, false, true, false, 3) and not p.alerted, "early injury does not announce early")
+		t.eq(p.deadline, first, "measured from the start of the bout")
+		t.check(not p.due(first - 1.0, false, false, false, 3) and p.alerted, "one second of warning")
+		t.check(p.due(first, false, false, false, 3), "no solo active limit")
+		t.eq(p.take(first, 1 if bout == 38 else 2), 1, "one arrival")
+		if bout == 58:
+			t.check(not p.due(first + 4, false, true) and p.alerted, "second horn")
+			t.check(p.due(first + 5, false, false), "second brute arrives")
+	p.begin(63, 0.0, 2)
+	t.check(not p.due(11, false, true) and p.alerted and p.due(12, false, false), "first guard unchanged")
+	t.eq(p.take(12, 2), 1, "one at a time")
+	t.check(not p.due(13, false, false) and p.alerted and p.due(14, false, false), "original two second spacing")
+	p.begin(58, 0.0, 2)
+	t.check(not p.due(12, false, true) and p.due(13, false, false), "wound after floor")
+	t.eq(p.take(13, 2, true), 1, "first fighter staged")
+	t.check(not p.due(16, false, false, true), "still building")
+	t.check(not p.due(17, false, false) and p.deadline == 22.0, "gap from actual arrival")
+	t.check(not p.due(17.1, true, false) and not p.alerted, "a clear accelerates entry")
+	t.check(not p.due(18, true, false) and p.alerted and p.due(19, true, false), "clear keeps horn and two-second minimum")
+	for seats in [0,3,4]:
+		p.begin(58, 0.0, seats)
+		t.check(not p.due(1.0, false, true) and p.alerted and p.due(5.0, false, false), "ordinary group timing")
+		t.eq(p.take(5.0, 2), 2, "unmodified group still arrives together")
+
+func test_duo_wave_uses_selected_encounter_and_preserves_fighters() -> void:
+	for trial in [[38,4],[58,5],[63,4]]:
+		var m := Match.new()
+		add_child(m)
+		m.setup({"mode":"campaign","stage":int(trial[0])-1,"bout":trial[0],"role":"host","coop":true,"headless":true,
+			"evolution":true,"peers":[{"id":2,"name":"Friend"}],"decrees":[],"hazards":[]})
+		m.set_physics_process(false)
+		if trial[0] in [38, 58]:
+			t.eq(m.enemies().size(), 2, "two initial opponents")
+			m.time = 5.0
+			m._check_round(Match.TICK)
+			t.check(m._party_reserve.get("warned", false) and not m.over, "third fighter announced")
+			m.time = 6.0
+			m._check_round(Match.TICK)
+			t.check(m._party_reserve.is_empty() and m.enemies().size() == 3, "third arrives once")
+			t.eq(m.late_at, 15.0, "the reserve did not trigger a call for help")
+		m.time = 15.0 if trial[0] != 63 else 12.0
+		m._check_round(Match.TICK)
+		if trial[0] != 38:
+			t.check(not m.over and m.late_wave.size() == 1, "still waiting for the second fighter")
+			m.time += 2.0
+			m._check_round(Match.TICK)
+			if trial[0] == 58:
+				t.eq(m.late_wave.size(), 1, "still separated after two seconds")
+				m.time += 3.0
+				m._check_round(Match.TICK)
+		t.check(not m.over and m.late_wave.is_empty() and m.enemies().size() == trial[1], "original roster fights at %d" % trial[0])
+		m.free()
 
 func test_gate_sequence_label_requires_multiple_arrivals() -> void:
 	var previous := Loc.code()

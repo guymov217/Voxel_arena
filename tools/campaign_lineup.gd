@@ -5,8 +5,18 @@ const RANGED = preload("res://tools/campaign_hunter.gd")
 const ARMOUR := ["murmilloHelm", "steelLorica", "manica", "manicaL", "cuisses", "steelGreaves"]
 var arrivals := []
 var sample_head := false
+var mark_delay_ticks := 0
 
 func _ready() -> void:
+	# Measure sensitivity to an older aim point, not network or human skill.
+	# No effect on the live game or continuous campaign.
+	var delay := OS.get_environment("VA_LINEUP_MARK_TICKS")
+	if not delay.is_empty():
+		if not delay.is_valid_int() or int(delay) < 0 or int(delay) > HZ:
+			push_error("VA_LINEUP_MARK_TICKS must be between 0 and 120")
+			get_tree().quit(2)
+			return
+		mark_delay_ticks = int(delay)
 	sample_head = OS.get_environment("VA_LINEUP_SAMPLE_HEAD") == "1"
 	if OS.has_environment("VA_REPLAY_BOUT") or OS.has_environment("VA_CAPTURE_BOUT"):
 		push_error("Lineups do not support snapshot capture or replay")
@@ -66,6 +76,7 @@ func visit(i: int, _card: Dictionary, _checkpoint_bout := false) -> Dictionary:
 
 func _drive(e: Dictionary, m: Match) -> Dictionary:
 	e.hunter_sample_head = sample_head
+	e.hunter_mark_delay = mark_delay_ticks
 	while arrivals.size() < m.pace.entered:
 		arrivals.append(snappedf(m.time, 0.01))
 	return super._drive(e, m)
@@ -75,4 +86,6 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 	row.arrivals = arrivals.duplicate()
 	row.bows = archers
 	row.sample_head = sample_head
+	row.mark_delay_ticks = mark_delay_ticks
+	row.limit_s = limit
 	return row

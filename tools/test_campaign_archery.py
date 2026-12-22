@@ -54,6 +54,7 @@ class Archery(unittest.TestCase):
                     original.replace('"seat": 2', '"seat": 1'), original.replace('"id": 1', '"id": 2'),
                     original.replace('"stage": 43', '"stage": 44'), original.replace('"seed": 1', '"seed": 9'),
                     original.replace('"bows": 1', '"bows": 0'), original.replace('"players": 2', '"players": 1'),
+                    original.replace('"fixed": true', '"fixed": true, "mark_delay_ticks": 18'),
                     original.replace('"reason": "fixed"', '"reason": "error"'),
                     original.replace('"win"', '"timeout"'), original.replace('"damage": 2', '"damage": NaN')):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

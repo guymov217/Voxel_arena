@@ -1,5 +1,21 @@
 # Legionary campaign field notes
 
+## Duo opening checks after 326f44a
+
+Two Venom Hunting Bow pilots, fixed seeds 5 and 6, Colosseum, Godot 4.7.2 headless at 120 steps per second. All 12 seat fingerprints matched. The table sums incoming direct damage over two openings per encounter. Each observation stops at the decision or 2,880 physics steps. One baseline 58 ended in a loss at 20.30 seconds. All other baseline and final openings reached the cap without a decision. These totals include unequal exposure at 58 and exclude ongoing bleeding.
+
+| Selected bout | Before | Final | Entry rule for a regular pair |
+| --- | ---: | ---: | --- |
+| 38 | 730 | 443 | Two opponents first, third scheduled at 6 s. A wound can bring the berserker at 12 s or later. |
+| 58 | 574 | 426 | Two executioners first, third scheduled at 6 s. A wound can call the first brute from 10 s. The next normally follows 5 s later. |
+| 63 | 202 | 202 | Original two-second spacing retained. |
+
+Clearing the gate early can speed up arrivals. Blocked entries wait for space. For the pair at 58 the second brute has a two-second minimum gap and a separate warning. The authored rosters, rewards and bow mechanics are unchanged. The experimental five-second gap at 63 raised the total to 316, with damage lower in one case and higher in the other. In a separate continuation of attempt 141 it rose from 171 to 182. We dropped that change.
+
+On the same synthetic campaign save at attempt 128, simply spacing the late wave still produced a loss at 13.70 seconds. Delaying the third opening opponent as well kept the encounter undecided through 23.99 seconds. Outgoing direct damage rose from 14 to 95 during those different observation windows. This is one replay with prior skills, purchases and injuries. It cannot establish a change in the chance of winning.
+
+The [short paired check](campaign_journey.md#short-two-archer-check) also compared the final archer policy against an older aim estimate. Outgoing direct damage totaled 484 with the reference policy and 355 with an 18-sample delay. Damage fell in 5 of six cases. No human players participated. Experienced players can coordinate targets and tactics while newcomers may struggle with aiming and movement. Test those hypotheses separately by skill and team size.
+
 ## Sustained archery in Evolution
 
 Tested on one headless Godot 4.7.2 host, 120 fixed steps per second. Each seat used its normal input path. This covers local and guest seats on the host. It does not test real network jitter, human aim or rendered clients.

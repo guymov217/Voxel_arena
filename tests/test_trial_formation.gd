@@ -142,7 +142,15 @@ func test_champion_opens_before_his_second_and_the_berserker() -> void:
 	t.check(m.late_wave.is_empty() and m.enemies().size() == 3, "all scheduled fighters appear")
 	m.free()
 	var duo := _party(2, 38, "")
-	t.check(duo._party_reserve.is_empty() and duo.enemies().size() == 3, "unchanged party opening")
+	t.check(not duo._party_reserve.is_empty() and duo.enemies().size() == 2, "third opponent waits")
+	for e in duo.enemies():
+		e.beaten = true
+	duo.time = 0.5
+	duo._check_round(Match.TICK)
+	t.check(duo._party_reserve.get("warned", false) and not duo.over, "early clear warns the duo")
+	duo.time = 1.5
+	duo._check_round(Match.TICK)
+	t.check(duo.enemies().size() == 3 and not duo.over and duo.late_wave.size() == 1, "no skipped enemy")
 	duo.free()
 
 func test_champion_clear_never_skips_a_reserved_fighter() -> void:
@@ -163,8 +171,14 @@ func test_champion_clear_never_skips_a_reserved_fighter() -> void:
 	t.eq(m.late_at, 12.0, "last fighter's cue follows the selected bout")
 	m.free()
 
-func test_butchers_opening_stays_together_outside_regular_solo() -> void:
-	for opts in [{"coop":true, "role":"host", "peers":[{"id":2,"name":"Friend"}]}, {"crowd":true}, {"evolution":false}]:
+func test_butchers_opening_stays_together_outside_regular_solo_and_duo() -> void:
+	var friend := {"id":2, "name":"Friend"}
+	var third := {"id":3, "name":"Ally"}
+	for opts in [{"coop":true, "role":"host", "peers":[friend,third]},
+			{"coop":true, "role":"host", "peers":[friend,third,{"id":4, "name":"Fourth"}]},
+			{"coop":true, "role":"host", "peers":[friend], "crowd":true},
+			{"coop":true, "role":"host", "peers":[friend], "evolution":false},
+			{"crowd":true}, {"evolution":false}]:
 		var m := Match.new()
 		add_child(m)
 		opts.merge({"mode":"campaign", "stage":58, "bout":58, "headless":true, "evolution":true, "decrees":[], "hazards":[]})

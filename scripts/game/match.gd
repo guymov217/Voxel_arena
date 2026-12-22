@@ -2056,10 +2056,16 @@ func _spawn_round(r: int) -> void:
 		return
 	var list: Array = rounds[r]
 	var trial := Formation.choice(self, r, list)
-	# Give a solo player one opening exchange in The Last of the Ludus and The Butchers.
-	# Reuse the normal gate warning and the pre-rolled executioner.
-	var split_opening: bool = r == 0 and mode == "campaign" and role != "guest" and players_count == 1 and evolution_bout in [38, 58] \
-		and not attract and not stage_info.get("crowd", false) and evo_feature("waves") and list.size() == 2
+	# Keep the opening and late reinforcements tied to the roster rolled at
+	# setup, including while the host is still building a connected friend.
+	var seats := _campaign_seats if _campaign_seats > 0 else players_count
+	var regular: bool = mode == "campaign" and role != "guest" and not attract and not stage_info.get("crowd", false)
+	if seats > 1 and (role != "host" or not coop):
+		regular = false
+	# Give each player one opening opponent, then bring in the pre-rolled
+	# fighter through the gate. Full groups keep their original opening.
+	var split_opening: bool = regular and r == 0 and seats in [1, 2] and evolution_bout in [38, 58] \
+		and evo_feature("waves") and list.size() == seats + 1
 	var staged := staging() or (r == 0 and stage_start())
 	var specs := []
 	for i in list.size():
@@ -2088,10 +2094,7 @@ func _spawn_round(r: int) -> void:
 	late_specs = _late_specs(late_wave)
 	late_at = time + Ladder.LATE_AFTER
 	if evo_feature("waves") and not late_wave.is_empty():
-		# A host alone faces the solo roster. The optional double-purse crowd
-		# contract deliberately keeps its original pressure, even for one player.
-		var regular_solo: bool = mode == "campaign" and players_count == 1 and not attract and not stage_info.get("crowd", false)
-		pace.begin(evolution_bout, time, regular_solo)
+		pace.begin(evolution_bout, time, seats if regular else 0)
 		late_at = pace.deadline
 
 ## The bout's second wave (Ladder "late"): through the other gate, LATE_AFTER seconds in or as

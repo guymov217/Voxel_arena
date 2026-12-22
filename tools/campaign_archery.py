@@ -43,7 +43,9 @@ def bout(row, seats, end):
         check(loss >= 0, f"invalid blood range for {key}")
         drop += loss
     # The ID includes stage, party size, bow count and seed. Preserve both run and seat order.
-    signature = key, row["sample_head"], row.get("arena"), seats
+    delay = row.get("mark_delay_ticks", 0)
+    check(type(delay) is int and 0 <= delay <= 120, f"invalid mark delay for {key}")
+    signature = key, row["sample_head"], row.get("arena"), seats, delay
     return signature, dict(id=key, stage=stage, players=players, bows=bows, seed=seed,
                            result=row["result"], seconds=row["seconds"], taken=taken, damage=damage,
                            blood_drop=drop, matching_seats=len(seats))
@@ -75,7 +77,7 @@ def read(path):
                 elif tag == "JOURNEY_END" and row is not None:
                     sig, result = bout(row, seats, data)
                     check(result["id"] not in seen, "duplicate case")
-                    check(not signatures or sig[1] == signatures[0][1], "mixed aim modes")
+                    check(not signatures or (sig[1], sig[4]) == (signatures[0][1], signatures[0][4]), "mixed aim modes")
                     seen.add(result["id"])
                     signatures.append(sig)
                     rows.append(result)

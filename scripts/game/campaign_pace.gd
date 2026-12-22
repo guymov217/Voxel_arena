@@ -14,6 +14,12 @@ const SOLO_PRESSURE := {
 	46: {"first": 8.0, "gap": 4.0},
 	58: {"first": 10.0, "gap": 5.0},
 }
+# Duos have time to meet the third fighter before the late wave.
+# They do not use the solo limit on concurrent opponents.
+const DUO_PRESSURE := {
+	38: {"first": 12.0, "gap": 0.0},
+	58: {"first": 10.0, "gap": 5.0},
+}
 const RADIUS := 3.5
 const WINDOW := 20.0
 const TARGET := 12.0
@@ -28,6 +34,7 @@ var entered := 0
 var _wound_floor := 5.0
 var _called := false
 var _limit_front := false
+var _timed_cue := false
 var _pair_gap := 0.0
 var _pair_inbound := false
 var _clear_floor := 0.0
@@ -53,14 +60,19 @@ static func wave_hint(bout: int) -> String:
 		return Loc.t("Reinforcements arrive in sequence")
 	return Loc.t("A second wave")
 
-func begin(bout: int, start: float, regular_solo := false) -> void:
+func begin(bout: int, start: float, regular_seats := 0) -> void:
 	entered = 0
 	alerted = false
 	_called = false
 	_pair_inbound = false
 	_clear_floor = 0.0
-	var pair: Dictionary = SOLO_PRESSURE.get(bout, {}) if regular_solo else {}
-	_limit_front = not pair.is_empty()
+	var pair := {}
+	if regular_seats == 1:
+		pair = SOLO_PRESSURE.get(bout, {})
+	elif regular_seats == 2:
+		pair = DUO_PRESSURE.get(bout, {})
+	_timed_cue = not pair.is_empty()
+	_limit_front = regular_seats == 1 and _timed_cue
 	_pair_gap = pair.get("gap", 0.0)
 	_wound_floor = start + float(pair.first) if not pair.is_empty() else 5.0
 	pattern = "reactive" if bout in REACTIVE else ("staggered" if bout in STAGGERED else "classic")
@@ -85,7 +97,7 @@ func due(now: float, cleared: bool, hurt: bool, building := false, active := 0) 
 	elif hurt and listens_for_hurt():
 		_called = true
 		deadline = minf(deadline, maxf(_wound_floor, now + 1.0))
-		if not _limit_front:
+		if not _timed_cue:
 			alerted = true
 	# Never announce a third close fighter over two still fighting. A place
 	# opens on defeat, surrender or incapacity. Once the horn has sounded
