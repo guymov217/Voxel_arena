@@ -165,3 +165,22 @@ The last row uses one longer replay for the seed 2 aggressive pilot. The incomin
 The retained solo wallet reconciles to 60 opening plus 49,586 credited less 45,281 net spending. Another 40,136 in net purchases reverted after losses. In the trio the respective clinical expenses were 11,824, 8,106 and 1,163. Retained income includes the difference between displayed pay and actual credits, reported separately where the source is unknown.
 
 Arm guard repair bills were 80, 87 and 91 for the left arm and 69 for the right. The net repurchase price was 35 in each case. Across five paid repairs the difference was 232. The opt-in repair experiment now has a regression test for these bills. A fixed-shopping calculation lowering the favourite bonus from 20% to 15% at the start makes at least one purchase infeasible by stage 5 for both the pair and the trio and by stage 4 for four seats. This is an affordability calculation, not a new playthrough. Keep the default purse pending independent validation. A missing minimum cost stays outside the denominator. Free unarmed attacks may satisfy a minimum quote even for an injured character unable to hold a weapon.
+
+### Post-bow follow-up and separate combat probes through 9f99d8b
+
+One seed-5 pilot party per size, Evolution Legionary ladder, 64 positions. These are descriptive records. The historical routes and the new routes diverged in purchases, equipment and tactics. Neither route measures a human completion probability. The newer AI changes were tested separately from these campaigns.
+
+| Party | First starts won / 64 | First decisions won / 64 | Decided bouts | Losses | Unresolved attempts | Boss first wins |
+|---|---:|---:|---:|---:|---:|---:|
+| Historical trio | 62 | 62 | 70 | 4 | 0 | 16/16 |
+| Post-bow trio | 59 | 59 | 84 | 10 | 0 | 16/16 |
+| Historical four | 60 | 61 | 74 | 6 | 1 | 16/16 |
+| Post-bow four | 60 | 62 | 81 | 7 | 3 | 16/16 |
+
+Both post-bow parties missed the 80-decision budget and finished within 120, without a reset. The trio lost four times at 42 and three at 51. Four seats lost twice at 21 and five times at 51. Both won their first visit to 43. Neither size demonstrated the intended rare finish. Do not raise difficulty globally on this evidence.
+
+- The post-bow code was frozen at b47cef3. The original 83-decision trio emitted stale collider errors at attempt 65. Exclude it. Keep the verified prefix through decision 61 and resume from the saved state before 62 with only the skin guard from 9f99d8b. The clean replay finished at 84. Replay trajectories differed.
+- Four seats reached the 480 s simulation limit at 23, on a return to 49, and at 63. Keep those attempts separate from the settled ledger. Resume from the preceding state with a paid bow purchase policy at attempt 25, a moving draw at 54 and the spacing policy at 80. No timeout paid a reward. Retained win credit / retained net spending was 173613 / 146280 for three and 230531 / 192549 for four. These totals cannot establish affordability for each seat.
+- With matched shopping records and the original policies, the isolated ground spacing change still timed out at 23. Adding the failed pickup limit yielded a win in 244.55 s. The combined candidate resolved the saved return to 49 in 86.08 s. No forced outcome or free weapon.
+- In six 24 s opening comparisons, all 21 seat records matched. A flank increased total damage taken at 46 and 55 for both sizes. At 59 the changes had opposite signs, so it was left alone. In separate whole fights with the combined candidate, four seats still won 55, taking 308.16 s against 41.42 s on the saved reference. Check for excessive duration before extending the flank. The comparisons cover multiple changes together.
+- Four historical dragon saves against 1c5c4a9 and 0fdd0a3 gave wins at both revisions. Times in seconds from one to four seats were 43.02 to 43.00, 39.24 to 46.11, 36.48 to 32.33 and 30.29 to 30.86. The last archers in the larger parties spent 4.20 and 1.98 seconds burning, previously zero. More exposure did not translate into a loss in this sample.
