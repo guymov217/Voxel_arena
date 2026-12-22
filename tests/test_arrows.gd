@@ -384,6 +384,9 @@ func _on_armour(type: String, armor: Array, aim: Vector3) -> Dictionary:
 	it.power = 1.0
 	await _steps(60)
 	var out := {"dmg": 0.0, "voxels": 0, "plates": before - int(plates.call()), "stopped": seen.any(func(r): return r.get("stopped", false)), "pierced": seen.any(func(r): return r.get("pierced_armor", false)), "through": seen.any(func(r): return r.get("through", false)), "stuck": _stuck(v)}
+	out.bleed = _bleed(v)
+	out.slow = v.slow_timer
+	out.spots = v.parts.any(func(p): return not p.spots.is_empty())
 	for r in seen:
 		out.dmg += float(r.get("dmg", 0.0))
 		for rr in r.get("removed", []):
@@ -400,12 +403,15 @@ func test_a_bodkin_goes_through_armour_a_plain_arrow_does_not() -> void:
 		var bodkin: Dictionary = await _on_armour("pot_arrow_pierce", armor, Vector3(0.08, 0.05, 0))
 		var name_ := String(armor[0])
 		t.check(plain.stopped and not plain.pierced and plain.voxels == 0, "%s stops a plain arrow: a bruise, no wound (%.1f hp, %d voxels)" % [name_, plain.dmg, plain.voxels])
+		t.check(plain.stuck == 0 and plain.bleed == 0, name_ + " no shaft or bleeding under intact plate")
 		t.check(bodkin.pierced and not bodkin.stopped, "%s does not stop a bodkin" % name_)
 		t.check(bodkin.voxels >= 30, "which wounds the man under it (%d voxels, a bare man's is about 40)" % bodkin.voxels)
 		t.check(bodkin.dmg > plain.dmg * 3.0, "and does far more harm than the plain arrow (%.1f hp against %.1f)" % [bodkin.dmg, plain.dmg])
 		t.check(bodkin.through, "%s: right through him" % name_)
 		t.eq(bodkin.plates, 2, "%s: it punches out the plate it met and the one it came out through, no more" % name_)
 		t.eq(bodkin.stuck, 1, "and stays in him")
+	var poison: Dictionary = await _on_armour("pot_arrow_poison", ["steelLorica"], Vector3(0.08, 0.05, 0))
+	t.check(poison.stopped and poison.slow == 0 and not poison.spots and poison.bleed == 0, "intact plate stops venom too")
 	# On a bare man the two are not so far apart: the bodkin is what armour is for.
 	var bare_plain: Dictionary = await _on_armour("pot_arrow", [], Vector3(0.08, 0.05, 0))
 	var bare_bodkin: Dictionary = await _on_armour("pot_arrow_pierce", [], Vector3(0.08, 0.05, 0))

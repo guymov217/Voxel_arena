@@ -428,3 +428,81 @@ func test_party_with_several_bows_has_one_shared_pursuit() -> void:
 			a.observe_target(runner, m.me)
 			t.check(a.order_for(runner).role != "pursuit" and not a.order_for(runner).has("pursue_until"), "new target inherits no extra sprint")
 	m.queue_free()
+
+func _shield_lane(m: Match) -> Dictionary:
+	m.me.f.teleport(Vector3(-9, 0.1, -6))
+	var shooter: Dictionary = m.spawn_fighter({"kind": "remote", "peer": 77, "name": "Archer", "team": 0,
+		"loadout": {"main": "bow"}, "pos": Vector3(0, 0.1, -4), "yaw": 0.0})
+	var guard := _unit(m, "shieldbearer", Vector3(0, 0.1, 5))
+	m.mode = "campaign"
+	m.evolution = true
+	m.evolution_bout = 58
+	m.role = "host"
+	m.coop = true
+	m.players_count = 2
+	m.enemy_tactics = Tactics.new(m)
+	return {"guard": guard, "shooter": shooter}
+
+func test_party_shield_needs_a_visible_draw_and_drops_after_release() -> void:
+	var m := _room()
+	var lane := _shield_lane(m)
+	var e: Dictionary = lane.guard
+	var w: Weapon = lane.shooter.f.weapons.R
+	var a := m.enemy_tactics
+	w.set_meta("draw", 0.7)
+	a.tick(1.0, 16, m.entities)
+	t.check(not a.order_for(e).has("bow_seen"), "no early guard order")
+	m.throwables.zones.append({"type": "smoke", "p": lane.shooter.f.torso.global_position, "r": 1.5, "t": 3.0})
+	a.tick(1.25, 17, m.entities)
+	t.check(not a.order_for(e).has("bow_seen"), "no sight through smoke")
+	m.throwables.zones.clear()
+	a.tick(1.5, 17, m.entities)
+	t.check(not a.order_for(e).has("bow_seen"), "the partner still has his attention after the smoke")
+	a.tick(2.5, 17, m.entities)
+	t.check(a.order_for(e).has("bow_seen") and not a.order_for(e).has("cover_until"), "recognition takes time")
+	a.tick(3.0, 17, m.entities)
+	var world := m._tactical_world(e)
+	var normal := {"mx": 0.1, "mz": 0.6, "off": {"x": -0.28, "y": 0.27}}
+	var raised := normal.duplicate(true)
+	e.bot._tactical_position(world, lane.shooter.f, raised, 0.0)
+	t.check(raised.off.y > 0.6 and raised.off.x > 0.0, "a trained guard covers his face")
+	e.f.arm.L.fore.fractured = true
+	e.bot._tactical_position(world, lane.shooter.f, normal, 0.0)
+	t.check(normal.off.y == 0.27, "a broken arm cannot raise the shield")
+	raised.off = normal.off
+	t.eq(raised, normal, "only the shield mark changed")
+	e.f.arm.L.fore.fractured = false
+	w.set_meta("draw", 0.0)
+	w.set_meta("nock", 0.8)
+	a.tick(3.25, 17, m.entities)
+	t.check(a.order_for(e).has("cover_until"), "already raised for the arrow in flight")
+	a.tick(3.75, 17, m.entities)
+	t.check(not a.order_for(e).has("cover_until"), "reloading cannot renew cover")
+	w.set_meta("draw", 0.9)
+	a.tick(4.0, 17, m.entities)
+	a.tick(6.1, 17, m.entities)
+	t.check(not a.order_for(e).has("cover_until"), "a held draw cannot pin the guard")
+	m.queue_free()
+
+func test_party_shield_intercepts_a_frontal_arrow_with_its_actual_geometry() -> void:
+	var m := _room()
+	var lane := _shield_lane(m)
+	var e: Dictionary = lane.guard
+	var guard: Fighter = e.f
+	var shooter: Fighter = lane.shooter.f
+	shooter.weapons.R.set_meta("draw", 0.8)
+	var dt := 1.0 / 120.0
+	for i in 120:
+		m.enemy_tactics.tick(i * dt, 58, m.entities)
+		shooter.control(dt, {})
+		guard.control(dt, e.bot.update(dt, shooter, m._tactical_world(e)))
+		await get_tree().physics_frame
+	t.check(m.enemy_tactics.order_for(e).has("cover_until"), "the shield is actually raised when the arrow lands")
+	var dir := (guard.head.global_position - shooter.head.global_position).normalized()
+	var point := guard.head.global_position - dir * guard.head.half_ext.z
+	var impact := []
+	m.combat.hit.connect(func(h): impact.append(h.res))
+	m.throwables._dart("pot_arrow", point, shooter, dir, guard, guard.head, 1.0)
+	t.check(impact.size() == 1 and impact[0].get("blocked", false), "the real shield catches a frontal shot")
+	t.check(guard.head.bleed == 0.0 and guard.head.stuck.is_empty(), "the covered face is untouched")
+	m.queue_free()

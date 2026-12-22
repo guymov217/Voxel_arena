@@ -1226,6 +1226,10 @@ func _dart(type: String, p: Vector3, owner_, dir, hit_char, hit_part, power := 1
 	var J := (17.0 if type == "pot_bolt" else ((3.0 + 13.0 * clampf(power, 0.0, 1.6)) * arrow_blow(owner_) if arrow else 10.0 * arm_blow(owner_))) * ((1.2 if c.S >= 1.5 else 1.8) if headshot else 1.0)
 	# (A bodkin's head is narrow and hard: it goes in a little deeper, through his armour, and through him.)
 	var through_res: Dictionary = _hit(c, part, J, "point", p, hdir, owner_, {"hardness": 1.0, "sharpness": 1.0, "through": true, "pierce_armor": true} if type == "pot_arrow_pierce" else {})
+	# The physical hit already resolved the block, plate wear or bruise.
+	# Only a point that reached the body can lodge, coat it or open a wound.
+	if through_res.get("blocked", false) or through_res.get("stopped", false):
+		return
 	if headshot:
 		c.concussion = minf(1.0, c.concussion + (0.2 if c.S >= 1.5 else 0.5))
 		var down_now: bool = was_alive and not c.alive

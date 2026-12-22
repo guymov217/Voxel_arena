@@ -1659,6 +1659,19 @@ func _tactical_position(world: Dictionary, target: Node3D, inp: Dictionary, inco
 				inp.mx = clampf(v.dot(side) * 0.35, -0.7, 0.7)
 				inp.faceAt = foe
 
+	# Raise just the shield hand. Keep the existing route, sprint and weapon
+	# mark. No thrust, which would also make the fighter lunge.
+	if order.has("cover_until") and world.get("coordinated", true) and world.tactics.now < order.cover_until \
+			and not world.tactics._front_committed(world.entity) and c.held_item == null and c.holding == null \
+			and not is_instance_valid(c.grabbed_by) and c.net_timer <= 0.0 and not c.limp and not c.petrified \
+			and not inp.get("power", false) and not inp.get("throw", false) and not inp.has("ability") \
+			and not inp.get("grab", false) and float(inp.get("charging", 0.0)) <= 0.0:
+		for side in ["L", "R"]:
+			var shield: Weapon = c.weapons[side]
+			if is_instance_valid(shield) and shield.is_shield and shield.holder == c and c.hand_works(side) and c.reach[side] == null:
+				inp["main" if side == c.two_side else "off"] = {"x": 0.36 if side == "L" else -0.36, "y": 0.75}
+				break
+
 func _tactical_move(world: Dictionary, inp: Dictionary, goal: Vector3, focus: Vector3, speed: float) -> bool:
 	var from := c.torso.global_position
 	var step = world.tactics.route(from, goal)

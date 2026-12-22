@@ -305,6 +305,9 @@ func tick(at: float, stage: int, entities: Array) -> void:
 		_apply_progress(e, o, past.get(e.id, {}), p)
 	if party_pressure and place >= 17 and arena.players_count in [2, 3, 4]:
 		_pressure_archer(foes, entities, past, occupied)
+		for e in foes:
+			if e.kind == "bot" and e.bot.p.get("shield", false) and _shield(e):
+				_watch_bow(e, orders[e.id], past.get(e.id, {}))
 	if ground_handoff:
 		_archer_standoff(foes, entities)
 	for id in starts.keys():
@@ -393,13 +396,45 @@ static func _active_partner(e: Dictionary) -> bool:
 	return f.player and not f.limp and f.played_dead <= 0.0 and f.dying <= 0.0 and f.net_timer <= 0.0 \
 		and not is_instance_valid(f.grabbed_by) and f.holding == null
 
-static func _drawing(f: Fighter) -> bool:
+static func _drawing(f: Fighter, include_reload := true) -> bool:
 	if f.held_item != null or not f.bow_hands_ok():
 		return false
 	for w in [f.weapons.R, f.weapons.L]:
-		if is_instance_valid(w) and Fighter.is_bow(w) and (float(w.get_meta("draw", 0.0)) > 0.2 or float(w.get_meta("nock", 0.0)) > 0.0):
+		if is_instance_valid(w) and Fighter.is_bow(w) and (float(w.get_meta("draw", 0.0)) > 0.2 or (include_reload and float(w.get_meta("nock", 0.0)) > 0.0)):
 			return true
 	return false
+
+# Observe only the mark already in front of this shield user, once per squad
+# update. A visible draw gives him time to cover up. Nocking alone does not.
+func _watch_bow(e: Dictionary, o: Dictionary, prev: Dictionary) -> void:
+	var f: Fighter = e.f
+	if o.target == null or not _active_partner(o.target) or _front_committed(e) or f.stamina < 20.0 \
+			or o.has("retreat") or o.get("shaken", false) or now < o.quiet_until:
+		return
+	var archer: Fighter = o.target.f
+	var drawing := _drawing(archer, false)
+	var same: bool = o.target == prev.get("target")
+	var until := float(prev.get("cover_until", -INF)) if same else -INF
+	if not drawing and now >= until:
+		return
+	var pos := f.torso.global_position
+	var aim := archer.torso.global_position
+	var delta := flat(aim - pos)
+	if delta.length_squared() < 9.0 or delta.length_squared() > 256.0:
+		return
+	var dir := delta.normalized()
+	if dir.dot(Vector3(sin(f.yaw), 0, cos(f.yaw))) < 0.8 or dir.dot(Vector3(sin(archer.yaw), 0, cos(archer.yaw))) > -0.7 \
+			or not visible(pos, aim):
+		return
+	if drawing:
+		var seen := float(prev.get("bow_seen", now)) if same else now
+		o.bow_seen = seen
+		if now - seen >= 0.15 + Bot.see_time(e.bot.skill, f.ringing()):
+			# Hold briefly past release for the flight. Waiting out the guard
+			# or baiting it with an early feint leaves the face exposed again.
+			until = minf(now + 0.55, seen + 1.9)
+	if now < until:
+		o.cover_until = until
 
 func _free_runner(e: Dictionary, o: Dictionary, party: Array) -> bool:
 	if e.kind != "bot" or e.f.S > 1.3 or e.bot.p.has("keepAway") or o.role != "" \
@@ -520,6 +555,8 @@ func observe_target(e: Dictionary, target) -> void:
 	o.erase("goal")
 	o.erase("buddy")
 	o.erase("pursue_until")
+	o.erase("bow_seen")
+	o.erase("cover_until")
 	if String(o.role) in ["assassin", "duelist", "guard", "wolf_flank", "screen", "shield_flank", "pursuit"]:
 		o.role = ""
 

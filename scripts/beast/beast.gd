@@ -830,12 +830,19 @@ func comes_off_whole(part: VoxelPart) -> bool:
 ## Parts that carry weight or other parts: beaten past what they can take they hang broken.
 const HANG_FIRST := ["neck", "goatNeck", "arm", "coil", "wing", "trunk", "abdomen"]
 
+func _drop_bite(part: VoxelPart) -> void:
+	# A disabled head drops its live bite. Pending campaign combinations
+	# are cancelled together in _tick_strikes, including the warning.
+	if heads.has(part) and strikes.has(part) and (not campaign_injury or not wind.has(part)):
+		_cancel_wind(part)
+
 ## A part with no hp left is broken: a leg, a neck, a wing or a tail hangs useless from then
 ## on. Nothing comes off by the number on it: a part falls only when its voxels no longer
 ## join it to the body (break_loose), cut or blasted free, the same as a man's (user).
 func _break_by_damage(part: VoxelPart, res: Dictionary) -> void:
 	if part == torso or part.severed or part.missing or part.hp > 0.0 or torso.freeze:
 		return
+	_drop_bite(part)
 	if part == head and not sp.get("multiHead", false):
 		return
 	var n := String(part.part_name)
@@ -852,6 +859,12 @@ func live_mass() -> float:
 
 func heads_left() -> Array:
 	return heads.filter(func(h): return not h.severed and h.hp > 0.0)
+
+## Use the same survival rule as control() even when the last head is a side head.
+func _knocked_out_by(part: VoxelPart) -> bool:
+	if not sp.get("multiHead", false):
+		return super._knocked_out_by(part)
+	return heads.has(part) and heads_left().is_empty()
 
 func _box_low(p: VoxelPart) -> float:
 	var b := p.global_transform
@@ -1071,6 +1084,7 @@ func on_severed(part: VoxelPart) -> void:
 	while not stack.is_empty():
 		var q: VoxelPart = stack.pop_back()
 		_leg_motor_off(q)
+		_drop_bite(q)
 		stack.append_array(q.child_parts)
 	if part == head and not sp.get("multiHead", false):
 		die("decap")
@@ -1148,14 +1162,13 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 	var bleed := 0.0
 	var beat := 0.5 + 0.5 * sin(time * TAU * 1.1) if alive and blood > 5.0 and heart_t < 0.0 else 0.0
 	for p in parts:
-		bleed += p.bleed + p.artery
-		p.bleed = maxf(0.0, p.bleed - dt * 0.1)
-		p.update_drips()
-		p.update_blood(dt, beat)
+		# Detached pieces still drip. Only connected wounds and the stump
+		# on the surviving side drain the beast, at its usual clot rate.
+		var total: float = p.bleed_step(bleed, dt, beat, dt * 0.1, 0.0)
+		if not p.severed:
+			bleed = total
 		if p.flinch_t > 0.0:
 			p.flinch_t -= dt
-	if torso.stump:
-		bleed += 2.5
 	blood = maxf(0.0, blood - blood_lost(bleed, dt))
 	_organs_tick(dt)
 	# What fire or acid ate away from under a part (a leg's hip, a jaw's hinge) lets it fall, as on
@@ -1176,7 +1189,7 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 		push_t -= dt
 	# Slowed (a caltrop in a foot) and netted (a bola, a weighted net) as a man is, for as long (its
 	# own step never ran them down: a netted beast wore the net for good, and was not slowed by it).
-	slow_timer = maxf(0.0, slow_timer - dt)
+	_tick_slow(dt)
 	if net_timer > 0.0:
 		net_timer -= dt
 		if net_timer <= 0.0:

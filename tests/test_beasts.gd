@@ -95,3 +95,63 @@ func test_a_broken_neck_kills_the_ostrich() -> void:
 	await get_tree().physics_frame
 	t.check(not b.alive and cause[0] == "neck", "its neck broken, it is dead (%s)" % cause[0])
 	w.queue_free()
+
+## Finish each head with a real blow. The primary head can be the first or last to fall.
+func test_only_the_last_head_knocks_out_a_beast() -> void:
+	var w := _world()
+	var x := -9.0
+	for species in ["hydra", "cerberus", "chimera", "wolf"]:
+		var b := _beast(w, species, Vector3(x, 0.2, 0))
+		x += 6.0
+		var order := b.heads.duplicate()
+		order.erase(b.head)
+		order.push_front(b.head)
+		if species == "cerberus":
+			order.reverse()
+		var deaths := []
+		b.died.connect(func(_b, cause): deaths.append(cause))
+		for i in order.size():
+			var h: VoxelPart = order[i]
+			var label := "%s head %d" % [species, i + 1]
+			b._strike(h, 0.5, 1.0, [], 0.0)
+			t.check(b.strikes_with(h), label + " started a bite")
+			h.hp = 0.01
+			var res := b.apply_hit(h, {"impulse": 6.0, "type": "blunt", "hardness": 0.6,
+				"point": h.global_position, "dir": Vector3.FORWARD})
+			t.check(res.dmg > 0.0 and h.hp <= 0.0, label + " took a disabling blow")
+			var left := order.size() - i - 1
+			t.check(b.heads_left().size() == left, label + " exhausted just one head")
+			t.check(not b.biting_heads().has(h), label + " can no longer bite")
+			t.check(not b.strikes_with(h), label + " cannot finish the bite")
+			if left > 0:
+				t.check(b.alive and b.vitality() > 0.0 and deaths.is_empty(), label + " survived")
+				b.control(1.0 / 120.0)
+				t.check(b.alive and b.biting_heads().has(order[i + 1]), label + " can still fight")
+			else:
+				t.check(not b.alive and deaths == ["ko"], label + " caused one immediate KO")
+	w.queue_free()
+
+func test_only_the_attached_stump_drains_the_beast() -> void:
+	var w := _world()
+	var b := _beast(w, "hydra", Vector3.ZERO)
+	var h: VoxelPart = b.head
+	var neck: VoxelPart = h.parent_part
+	b._strike(h, 0.5, 1.0, [], 0.0)
+	h.bleed = 6.0
+	h.artery = 4.0
+	b.detach_limb(h, {"severed": []})
+	t.check(h.severed and neck.stump and b.alive, "the head came off the living neck")
+	t.check(not b.strikes_with(h), "a detached head cannot land a bite")
+	var dt := 1.0 / 120.0
+	var start := b.blood
+	b.control(dt)
+	var loss := b.blood_lost(2.5 * (1.0 - dt / 12.0), dt)
+	t.check(absf(start - b.blood - loss) < 0.00001, "only the fresh neck wound drains blood")
+	neck.stump_t = 12.0
+	start = b.blood
+	b.control(dt)
+	t.check(b.blood == start and h.bleed > 0.0, "a severed head cannot drain a closed neck")
+	neck.bleed = 2.0
+	b.control(dt)
+	t.check(b.blood < start, "new wounds on the neck still bleed")
+	w.queue_free()

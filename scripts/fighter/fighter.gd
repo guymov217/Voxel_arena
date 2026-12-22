@@ -434,6 +434,8 @@ var emote_kind := -1
 # What pots, nets and arrows do to a man (throwables.gd).
 var slow_timer := 0.0
 var slow_factor := 1.0
+var _slow_clock := 0.0  # Pauses with the movement timers while petrified.
+var _slow_until := {}  # pace factor -> expiry on _slow_clock
 var net_timer := 0.0
 var bee_timer := 0.0
 var swarmed := 0.0       # a honey pot's bees on him (Throwables.hives): a bot swats at them
@@ -2903,14 +2905,33 @@ func switch_two_side() -> bool:
 	haft_i = Vector3.ZERO
 	return true
 
-## Slowed for `seconds` to `factor` of the pace (ice, honey, poison); a weaker slow does not
-## replace a stronger one.
+## Overlapping slows run together. A poison hit during frost can outlast the
+## ice at its own strength, but can never prolong the freeze.
 func slow(seconds: float, factor: float) -> void:
-	if slow_timer > 0.0 and slow_factor < factor:
-		slow_timer = maxf(slow_timer, seconds * 0.5)
+	if seconds <= 0.0 or factor >= 1.0:
 		return
-	slow_timer = seconds
-	slow_factor = factor
+	_slow_until[factor] = maxf(_slow_clock + seconds, float(_slow_until.get(factor, 0.0)))
+	_select_slow()
+
+func _tick_slow(dt: float) -> void:
+	if slow_timer <= 0.0:
+		return
+	_slow_clock += dt
+	slow_timer -= dt
+	if slow_timer <= 1e-8:
+		_select_slow()
+
+## Scan only on an application or expiry. Keep the strongest live effect.
+func _select_slow() -> void:
+	slow_timer = 0.0
+	slow_factor = 1.0
+	for factor in _slow_until.keys():
+		var left := float(_slow_until[factor]) - _slow_clock
+		if left <= 1e-8:
+			_slow_until.erase(factor)
+		elif factor < slow_factor:
+			slow_factor = factor
+			slow_timer = left
 
 ## Caught in a net (bola, weighted net): a quarter of the pace until it is off. A thrown net hangs on him as the net it is (Items, NetSim: `box` false); the bola's tangle is the haze of rope round him.
 func set_net(on: bool, seconds := 4.0, box := true) -> void:
@@ -4893,7 +4914,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 		push_t -= dt
 	var live := state != "dead"
 	shove_t = maxf(0.0, shove_t - dt)
-	slow_timer = maxf(0.0, slow_timer - dt)
+	_tick_slow(dt)
 	swarmed = maxf(0.0, swarmed - dt)
 	if throw_anim != null:
 		throw_anim.t -= dt
@@ -9935,6 +9956,11 @@ static func past_cap(x: float, cap: float, dims := 1.0) -> float:
 	if x <= cap or cap <= 0.0:
 		return minf(x, cap)
 	return cap * minf(PAST_MAX, pow(x / cap, PAST_CAP / dims))
+
+## Called after a blow exhausts this part's HP. Beasts can have several heads.
+func _knocked_out_by(part: VoxelPart) -> bool:
+	return part == head
+
 ## A blow lands on `part` (the same hit as the web game's applyHit: impulse, type, hardness,
 ## sharpness, point, dir, axis, edge, heavy...). Returns what it did.
 func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
@@ -10611,7 +10637,7 @@ func apply_hit(part: VoxelPart, hit: Dictionary) -> Dictionary:
 	# cracked, to leave him senseless (CONC_PER_BLOW).
 	if not detached and not cracked_before:
 		concussion = minf(concussion, maxf(keep_conc, keep_conc + CONC_PER_BLOW))
-	if part == head and part.hp <= 0.0:
+	if part.hp <= 0.0 and _knocked_out_by(part):
 		die("ko")
 	if part == torso and part.hp <= 0.0:
 		die("wounds")
@@ -12192,6 +12218,8 @@ func bind_wounds() -> void:
 	pain = 0.0
 	daze_t = 0.0
 	limp = false
+	_slow_clock = 0.0
+	_slow_until.clear()
 	slow_timer = 0.0
 	slow_factor = 1.0
 	skull_fracture = 0

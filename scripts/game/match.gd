@@ -7700,6 +7700,8 @@ func _process_frame(dt: float) -> void:
 				continue
 			var bleed := 0.0
 			for prt in f.parts:
+				if prt.severed and f is Beast:
+					continue
 				bleed += prt.bleed + prt.artery
 				# A spurting artery throws its blood a pace off and pools under the wound.
 				if prt.artery > 0.3 and not prt.severed and randf() < 0.7:
