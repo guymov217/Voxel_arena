@@ -203,6 +203,40 @@ func test_campaign_autopilot_pilot() -> void:
 		m.queue_free()
 		await get_tree().process_frame
 
+func test_bear_approach_releases_a_physically_stalled_rise_only() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"campaign", "stage":33, "bout":33, "evolution":true, "headless":true,
+		"decrees":[], "hazards":[], "seed":5})
+	for i in 4:
+		await get_tree().physics_frame
+	m.set_physics_process(false)
+	var bear: Beast = m.enemies()[0].f
+	var hero: Fighter = m.me.f
+	t.check(bear.campaign_active() and bear.species == "bear", "ordinary campaign bear")
+	hero.state = "rising"
+	hero.rise_t = 1.0
+	hero.rise_stall = 0.49
+	t.check(not bear._bear_needs_space(hero, 1.1), "normal get-up")
+	hero.rise_stall = 0.5
+	t.check(bear._bear_needs_space(hero, 1.1), "bear backs off a stalled player")
+	t.check(not bear._bear_needs_space(hero, 1.4 * bear.S), "already enough room")
+	hero.kneeling = true
+	t.check(not bear._bear_needs_space(hero, 1.1), "no voluntary kneeling exploit")
+	hero.kneeling = false
+	hero.blood = 10.0
+	t.check(not bear._bear_needs_space(hero, 1.1), "not fit to rise")
+	hero.blood = 100.0
+	bear.ai.rear = 0.6
+	t.check(not bear._bear_needs_space(hero, 1.1), "finish a slam")
+	bear.ai.rear = 0.0
+	bear.hug = {"target":hero}
+	t.check(not bear._bear_needs_space(hero, 1.1), "do not cancel a hold")
+	bear.hug = null
+	bear.set_campaign_order({}, Callable())
+	t.check(not bear._bear_needs_space(hero, 1.1), "no change outside directed campaign fights")
+	m.free()
+
 func test_stampede_calls_the_bound_start_in_target_actor_order() -> void:
 	var m := Match.new()
 	add_child(m)

@@ -464,6 +464,15 @@ func campaign_committed() -> bool:
 func campaign_legs_hurt() -> bool:
 	return _campaign_weak_legs
 
+# A bear can keep driving a player into the rail while the attack director
+# waits for them to stand. Step back using normal locomotion only after a
+# completed rise has physically stalled. Committed strikes and holds finish.
+func _bear_needs_space(foe, distance: float) -> bool:
+	return species == "bear" and distance < 1.4 * S and campaign_active() \
+		and is_instance_valid(foe) and foe is Fighter and foe.player and foe.state == "rising" and not foe.kneeling \
+		and foe.rise_t >= 1.0 and foe.rise_stall >= 0.5 and foe.can_stand() \
+		and not campaign_committed() and strikes.is_empty() and float(ai.get("rear", 0.0)) <= 0.0
+
 func _campaign_begin() -> bool:
 	return not campaign_active() or (is_instance_valid(target) and _campaign_start.call(target))
 
@@ -1435,8 +1444,9 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 			elif t:
 				yaw = atan2(to.x, to.z)
 				if ai.mode == "recover":
-					want = -to * 1.5
+					want = ai.get("step_clear", -to * 1.5)
 					if ai.t <= 0.0:
+						ai.erase("step_clear")
 						ai.mode = "stalk"
 				elif float(ai.get("rear", 0.0)) > 0.0:
 					# Up on the hind legs, forepaws raised over the man; then down on him, both
@@ -1462,6 +1472,13 @@ func control(dt: float, _inp: Dictionary = {}) -> void:
 						_campaign_attack = false
 						ai.mode = "stalk"
 						ai.bite_cool = 1.2
+				elif _bear_needs_space(t, dist):
+					# Keep one direction for the step. Turning every tick can
+					# drag a player trapped under the centre of the torso.
+					ai.mode = "recover"
+					ai.t = 0.95
+					want = (-to if dist > 0.1 else -Vector3(sin(cur), 0, cos(cur))) * minf(3.4, float(sp.speed) * hurt)
+					ai.step_clear = want
 				else:
 					want = to * float(sp.speed) * hurt * (0.4 + 0.6 * nerve)
 					if (species == "bear" or species == "gorilla") and dist < 1.4 * S and float(ai.get("rear_cool", 0.0)) <= 0.0 and hind_fn() > 0.5 and front_fn() > 0.35 and _boss_can_start() and (not campaign_injury or not _campaign_weak_legs) and _campaign_begin():
