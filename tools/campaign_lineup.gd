@@ -4,8 +4,10 @@ extends "res://tools/campaign_journey.gd"
 const RANGED = preload("res://tools/campaign_hunter.gd")
 const ARMOUR := ["murmilloHelm", "steelLorica", "manica", "manicaL", "cuisses", "steelGreaves"]
 var arrivals := []
+var sample_head := false
 
 func _ready() -> void:
+	sample_head = OS.get_environment("VA_LINEUP_SAMPLE_HEAD") == "1"
 	if OS.has_environment("VA_REPLAY_BOUT") or OS.has_environment("VA_CAPTURE_BOUT"):
 		push_error("Lineups do not support snapshot capture or replay")
 		get_tree().quit(2)
@@ -63,6 +65,7 @@ func visit(i: int, _card: Dictionary, _checkpoint_bout := false) -> Dictionary:
 	return person
 
 func _drive(e: Dictionary, m: Match) -> Dictionary:
+	e.hunter_sample_head = sample_head
 	while arrivals.size() < m.pace.entered:
 		arrivals.append(snappedf(m.time, 0.01))
 	return super._drive(e, m)
@@ -71,4 +74,5 @@ func fight(card: Dictionary, limit: int, spec: Dictionary) -> Dictionary:
 	var row := await super.fight(card, limit, spec)
 	row.arrivals = arrivals.duplicate()
 	row.bows = archers
+	row.sample_head = sample_head
 	return row

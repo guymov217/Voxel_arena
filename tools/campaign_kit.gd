@@ -20,6 +20,8 @@ var trial := {}
 var reserve_key := "second_melee"
 var reserve_delay := -1 # Seconds before melee entry, 0 for the simultaneous control.
 var deferred := {}
+var keep_spear_range := false
+var spacing := {}
 
 func _list(key: String, fallback: String) -> Array:
 	if key == "BOUTS":
@@ -29,6 +31,7 @@ func _list(key: String, fallback: String) -> Array:
 	return super._list(key, fallback)
 
 func _ready() -> void:
+	keep_spear_range = OS.get_environment("KIT_SPEAR_RANGE") == "1"
 	if OS.has_environment("KIT_ARCHERS"):
 		var selected := OS.get_environment("KIT_ARCHERS")
 		if selected not in ["0", "1", "2"]:
@@ -66,7 +69,7 @@ func _ready() -> void:
 		blade = OS.get_environment("KIT_MAIN")
 	if OS.has_environment("KIT_LESSONS"):
 		lessons = int(OS.get_environment("KIT_LESSONS"))
-	if (blade not in ["spear", "gladius"] or lessons not in [0, 8]
+	if (blade not in ["spear", "gladius"] or lessons not in [0, 8] or (keep_spear_range and blade != "spear")
 			or (OS.has_environment("KIT_LESSONS") and str(lessons) != OS.get_environment("KIT_LESSONS"))
 			or (OS.has_environment("BOUTS") and OS.get_environment("BOUTS") != str(BOUT))
 			or (OS.has_environment("RULES") and OS.get_environment("RULES") != "evolution")):
@@ -244,6 +247,7 @@ func _verify(m: Match) -> void:
 		return
 	observed = {"armor_kg": hero.armor_weight(), "reach_m": hero.weapons.R.reach,
 		"sharpness": hero.weapons.R.design.sharpness, "two_handed": hero.two_handed}
+	_sample_range(m, hero)
 
 	if archers >= 0:
 		if trial.is_empty() or m.late_specs.size() != archers or m.late_wave.size() != archers:
@@ -252,6 +256,32 @@ func _verify(m: Match) -> void:
 			return
 		m.combat.hit.connect(_contact.bind(m))
 		_sample_opening(m)
+
+# The stock personalities are shared with opponents. Override only this
+# pilot's copy and restore its normal preference if the spear is lost.
+func _sample_range(m: Match, hero: Fighter) -> void:
+	var bot: Bot = m.me.bot
+	var normal := bot.p
+	var extended := normal.duplicate()
+	extended.erase("ideal")
+	spacing = {"spear_range":keep_spear_range, "ticks":0, "without_spear":0,
+		"standing_pair":0, "inside_thrust":0}
+	while is_instance_valid(m) and not m.is_queued_for_deletion() and not m.over and is_instance_valid(hero) and hero.alive:
+		var weapon = hero.weapons.R
+		var spear := Bot.style_of(weapon) == "spear"
+		if keep_spear_range:
+			bot.p = extended if spear else normal
+		spacing.ticks += 1
+		if not spear:
+			spacing.without_spear += 1
+		elif hero.state == "stand":
+			var target = m.nearest_enemy(m.me)
+			if target != null and target.f.state == "stand":
+				var delta: Vector3 = target.f.torso.global_position - hero.torso.global_position
+				spacing.standing_pair += 1
+				if Vector2(delta.x, delta.z).length() < 0.7 * (0.7 * hero.S + 0.95 * weapon.reach):
+					spacing.inside_thrust += 1
+		await get_tree().physics_frame
 
 # Positive damage contacts in each direction, by entity id. Two archers
 # can have the very same display name. No assumption about blood loss.
@@ -305,6 +335,7 @@ func _sample_opening(m: Match) -> void:
 func _play(id: int, pilot: String, sd: int, seconds: int, rule: String) -> Dictionary:
 	var row := await super._play(id, pilot, sd, seconds, rule)
 	row.kit = bill.merged(observed)
+	row.spacing = spacing
 	if archers >= 0:
 		row.archer_trial = trial
 	return row

@@ -23,6 +23,17 @@ game. Only bout 43 is simulated. The budget omits earlier repairs, medical
 care, bonuses, skills and consumables. Use [campaign_journey.md](campaign_journey.md)
 for full journeys with spending and injuries.
 
+Add `KIT_SPEAR_RANGE=1` in a separate run with the spear to use its normal
+weapon spacing while it remains in the right hand. This overrides any
+personality-specific preferred distance on the player pilot only. Other
+pilots, the roster and damage rules are unchanged. Compare the same pilot,
+seed and gear. Under `spacing`, `without_spear` counts ticks without a right
+hand weapon classified as a spear, including broken or dropped weapons.
+`standing_pair` counts ticks when the pilot has a spear and the pilot and
+nearest target are standing. `inside_thrust` counts the subset closer than
+70% of current spear reach. This measures positioning. A committed thrust
+can continue at closer range.
+
 Check for a clean exit, no engine errors, one `CAMPAIGN_KIT` receipt list
 and one `CAMPAIGN_AGENT` row per pilot and seed. The first physics tick
 checks the purchased weapons, armour weight, party size and six training

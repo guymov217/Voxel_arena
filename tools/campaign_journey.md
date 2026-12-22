@@ -204,6 +204,14 @@ Match `LINEUP_SEAT` by ID, seat and fingerprint before interpreting results.
 no entry was observed before the decision. Fixed probes use the Colosseum except
 for the final dragon. Keep them separate from the first-visit curve.
 
+Use `VA_LINEUP_SAMPLE_HEAD=1` only on a separate lineup run. This samples the
+head offset when acquiring the target and with the torso at intervals of at
+least 120 ms. The reference pilot applies a live head correction to the same
+torso samples. Compare `sample_head`, `taken` (positive direct contact damage),
+and the drop from `start_blood` to `min_blood` on each seat. Blood can be
+replenished, so that drop is a lower bound on cumulative loss. Neither metric
+captures all status effects. This switch has no effect on continuous runs.
+
 To test a purchase after an adaptive seat had to take a plain bow, copy the
 settled state to an isolated directory. Keep the same case ID and set
 `VA_JOURNEY_REFIT_FROM` to a future attempt in the new process. This requires
@@ -212,3 +220,20 @@ for a venom bow if at least 50 coins would remain, using the real trade-in.
 The new boundary persists across resumes. Keep the comparison in another
 log series. The fork and its control share a history and do not count as
 independent campaigns.
+
+## Diagnosing a stalled recovery
+
+Set `VA_GROUND_TRACE=1` and `VA_GROUND_ATTEMPT=195` together on a continuous
+journey to trace just attempt 195. Change the number to the next uncommitted
+attempt when reproducing a timeout from a copy of its checkpoint. Keep all
+other settings and the original logs. Use a new output file.
+
+Each five-second sample records time in ticks spent down and rising.
+`stalled` counts ticks after a non-voluntary rise has reached its final pose
+without getting upright. `new_falls` counts transitions from rising to down
+within the sample. `down_count` is the referee's clock and may pause during
+exchanges. For each seat, divide `longest` by 120 for the longest continuous
+period down or rising. This can include rescue, crawling or bleeding out.
+The separate `control_seconds` field measures the narrower case of lying
+down while able to stand. Neither is a measure of how much input a human
+could give. Preserve timeouts separately from the scored attempts on resume.

@@ -535,6 +535,9 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 		if kite_from > 0 and serial >= kite_from:
 			e.hunter_kite = true
 		seats.append({"id":e.id,"style":style[1],"ticks":0,"able_down":0,"max_able_down":0,"off":0,"longest":0,"damage":0.0,"taken":0.0})
+		if loadout_test:
+			seats[i].start_blood = e.f.blood
+			seats[i].min_blood = e.f.blood
 	var result := {}
 	m.campaign_decided.connect(func(r): result.merge(r))
 	m.combat.hit.connect(func(h):
@@ -546,7 +549,8 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 				if h.get("attacker")==people[i].f:
 					seats[i].damage += damage)
 	var trace = null
-	if OS.get_environment("VA_GROUND_TRACE") == "1" and (replaying or capture):
+	var trace_attempt := continuous and str(serial) == OS.get_environment("VA_GROUND_ATTEMPT")
+	if OS.get_environment("VA_GROUND_TRACE") == "1" and (replaying or capture or trace_attempt):
 		trace = load("res://tools/campaign_ground_trace.gd").new(m)
 	var ticks := 0
 	while not m.over and ticks < limit * HZ:
@@ -556,6 +560,8 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 		ticks += 1
 		for i in people.size():
 			var f: Fighter = people[i].f
+			if loadout_test and is_instance_valid(f):
+				seats[i].min_blood = minf(seats[i].min_blood, f.blood)
 			if is_instance_valid(f) and f.alive:
 				seats[i].ticks+=1
 				seats[i].off = seats[i].off + 1 if f.state in ["down","rising"] else 0

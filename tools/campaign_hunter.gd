@@ -290,6 +290,7 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 	# velocity, AI or intended targets. A new mark takes time to acquire.
 	if e.get("hunter_foe") != target.id:
 		e.hunter_foe = target.id
+		e.erase("hunter_head_offset")
 		e.hunter_mark = at
 		e.hunter_seen = m.time
 		e.hunter_lead = Vector3.ZERO
@@ -298,9 +299,16 @@ static func drive(e: Dictionary, m: Match, target, normal: Dictionary) -> Dictio
 		e.hunter_lead = (movement * minf(2.5, range_m / 7.0)).limit_length(1.5)
 		e.hunter_mark = at
 		e.hunter_seen = m.time
+		e.erase("hunter_head_offset")
 	var point: Vector3 = e.hunter_mark + e.hunter_lead
-	if not _kite(e, foe) and is_instance_valid(foe.head) and not foe.head.severed and (foe.boss_phase > 0 or range_m < 9.0 or e.get("hunter_volley", false)):
-		point += (foe.head.global_position - at) * (0.95 if foe is Beast or e.get("hunter_volley", false) else 0.78)
+	# Only the optional fixed-lineup study samples the head together with
+	# the torso. Keep the continuous reference pilot's live correction.
+	var has_head: bool = is_instance_valid(foe.head) and not foe.head.severed
+	if e.get("hunter_sample_head", false) and not e.has("hunter_head_offset"):
+		e.hunter_head_offset = foe.head.global_position - at if has_head else Vector3.ZERO
+	if not _kite(e, foe) and has_head and (foe.boss_phase > 0 or range_m < 9.0 or e.get("hunter_volley", false)):
+		var offset: Vector3 = e.hunter_head_offset if e.get("hunter_sample_head", false) else foe.head.global_position - at
+		point += offset * (0.95 if foe is Beast or e.get("hunter_volley", false) else 0.78)
 	var to := point - f.head.global_position
 	var yaw := Match.ease_yaw(f.yaw, atan2(to.x, to.z), Match.TICK)
 	var pitch := atan2(to.y, Vector2(to.x, to.z).length())

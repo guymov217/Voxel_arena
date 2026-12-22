@@ -55,6 +55,26 @@ func _range(stage := 2) -> Match:
 	m.set_physics_process(false)
 	return m
 
+func test_fixed_aim_pilot_samples_head_and_torso_together() -> void:
+	var m := _range()
+	var e: Dictionary = m.me
+	var target: Dictionary = m.enemies().front()
+	e.hunter_sample_head = true
+	Hunter.drive(e, m, target, {})
+	var start: Vector3 = e.hunter_head_offset
+	target.f.head.global_position += Vector3.UP * 0.25
+	m.time = 0.1
+	Hunter.drive(e, m, target, {})
+	t.eq(e.hunter_head_offset, start, "head stays at the last observation")
+	m.time = 0.13
+	Hunter.drive(e, m, target, {})
+	t.check(e.hunter_head_offset.is_equal_approx(start + Vector3.UP * 0.25), "new observation")
+	e.hunter_foe = -1
+	target.f.head.global_position -= Vector3.UP * 0.25
+	Hunter.drive(e, m, target, {})
+	t.check(e.hunter_head_offset.is_equal_approx(start), "no cached aim across targets")
+	m.free()
+
 func test_draw_and_release_consume_the_paid_arrow_then_return_to_the_bow() -> void:
 	var m := _range()
 	var e: Dictionary = m.me
