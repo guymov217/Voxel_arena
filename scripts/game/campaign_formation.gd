@@ -1,5 +1,5 @@
 extends RefCounted
-## Optional alternative entry for the last party addition. The gate's roster,
+## Alternative entry for the last party addition. The gate's roster,
 ## enemy kit, and the authored second wave stay intact.
 const Trials := preload("res://scripts/game/campaign_trials.gd")
 const FLANK_ANGLE := 25.0
@@ -9,8 +9,18 @@ const LEAD := 1.0
 static func choice(m: Node, round_index: int, first: Array) -> String:
 	if round_index != 0 or m.mode != "campaign" or m.role != "host" or not m.coop or m.attract or not m.evo_feature("ai"):
 		return ""
-	var flag := "flank" if m.players_count == 3 else ("reserve" if m.players_count == 4 else "")
-	if flag.is_empty() or not Trials.enabled(flag) or (flag == "reserve" and not m.evo_feature("waves")):
+	var seats: int = m._campaign_seats if m._campaign_seats > 0 else m.players_count
+	if seats not in [3, 4]:
+		return ""
+	var flag := "flank" if seats == 3 else "reserve"
+	if not Trials.enabled(flag):
+		# Break the straight approach in two late melee encounters.
+		# Leave authored map routes and the Butchers alone.
+		if m.stage <= 40 or m.stage == 58 or m.evolution_bout not in [46, 55] \
+				or m.on_map() or not m.first_legionary_lap() or m.stage_info.get("crowd", false) or m.stage_info.has("survival_ids"):
+			return ""
+		flag = "flank"
+	elif flag == "reserve" and not m.evo_feature("waves"):
 		return ""
 	# Data.duel appends the crowd's copy before the party's copies. A
 	# survival card keeps the ordinary line-up. Never defer a base enemy.

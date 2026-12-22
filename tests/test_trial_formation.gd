@@ -186,3 +186,47 @@ func test_butchers_opening_stays_together_outside_regular_solo_and_duo() -> void
 		m.set_physics_process(false)
 		t.check(m._party_reserve.is_empty() and m.enemies().size() >= 2, "no reserved executioner")
 		m.free()
+
+func test_late_squads_try_a_side_approach_on_two_regular_cards() -> void:
+	CampaignRun.begin("legionary", true)
+	var m := Match.new()
+	m.evolution = true
+	m.role = "host"
+	m.coop = true
+	for seats in range(1, 5):
+		m._campaign_seats = seats
+		m.players_count = 1
+		for pos in range(1, 65):
+			m.stage = pos
+			m.evolution_bout = pos
+			m.stage_info = Data.stage(pos, seats)
+			var expect := "flank" if seats >= 3 and pos in [46,55] else ""
+			t.eq(Formation.choice(m, 0, m.stage_info.rounds[0]), expect, "team %d stage %d" % [seats,pos])
+	m.evolution_bout = 55
+	m.stage_info = Data.stage(55, 4)
+	var first: Array = m.stage_info.rounds[0]
+	m.stage = 54
+	t.eq(Formation.choice(m, 0, first), "flank", "follows the selected encounter")
+	t.eq(Formation.choice(m, 1, first), "", "opening only")
+	m.stage_info.crowd = true
+	t.eq(Formation.choice(m, 0, first), "", "crowd")
+	m.stage_info.crowd = false
+	m._map_id = "temple"
+	t.eq(Formation.choice(m, 0, first), "", "map has its own approach")
+	m.free()
+
+func test_side_approach_keeps_the_whole_gate_and_late_wave() -> void:
+	CampaignRun.begin("legionary", true)
+	for count in [3,4]:
+		var m := _party(count, 46, "")
+		var first: Array = m.stage_info.rounds[0]
+		t.check(m._party_reserve.is_empty() and m.enemies().size() == first.size(), "opening intact")
+		t.check(m.late_specs.size() == 2 and m.late_wave.size() == 2, "both berserkers expected")
+		for i in first.size():
+			var original: Vector3 = m.enemy_spec(first[i], i, first.size()).pos
+			var actual: Vector3 = m.enemies()[i].spec.pos
+			if i == first.size() - 1:
+				t.check(actual.is_equal_approx(original.rotated(Vector3.UP, deg_to_rad(25.0))), "extra takes a flank")
+			else:
+				t.check(actual.is_equal_approx(original), "original line intact")
+		m.free()
