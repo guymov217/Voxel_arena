@@ -232,6 +232,9 @@ def audit(track):
         return dict(status="fixed", players=first["players"], attempts=1)
     size = integer(first["players"], "party size", 1)
     require(size <= 4, "party outside 1-4")
+    midpoint = first.get("midpoint", False)
+    require(type(midpoint) is bool and (not midpoint or size == 1), "invalid solo save trial")
+    interval = 2 if midpoint else 4
     serial = track.start
     pos = track.first_stage
     previous = [None]*size
@@ -257,6 +260,7 @@ def audit(track):
         require(not terminal, "combat after terminal outcome")
         require(b["attempt"] == serial and b["players"] == size and not b.get("fixed")
                 and b.get("seed") == first.get("seed"), f"attempt {serial} identity")
+        require(b.get("midpoint", False) is midpoint, f"checkpoint rule changed at {serial}")
         require(stage <= 64 and (pos is None or pos == stage), f"stage skip at {serial}, expected {pos}, got {stage}")
         require(1 <= integer(b["bout"], "bout") <= 64, "invalid bout")
         require(isinstance(b.get("card"), str) and math.isfinite(b["seconds"]) and b["seconds"] >= 0, "bout metadata")
@@ -275,7 +279,7 @@ def audit(track):
         if stage == 64:
             pre_dragon.append(dict(attempt=serial, balances=cash))
         segment.append(serial)
-        if stage > 1 and stage % 4 == 1:
+        if stage > 1 and stage % interval == 1:
             checkpoint = (stage, cash, len(segment), len(wins))
         outcome = b["result"]
         require(outcome in ("win", "loss", "timeout"), f"invalid result at {serial}: {b.get('detail','')}")
@@ -320,7 +324,7 @@ def audit(track):
             pos = None if terminal else stage+1
             continue
         back = integer(b["back"], "restore point")
-        require(back == (1 + (stage-1)//4*4 if stage > 4 else 0), f"wrong checkpoint at {serial}")
+        require(back == (1 + (stage-1)//interval*interval if stage > interval else 0), f"wrong checkpoint at {serial}")
         changes.append(dict(attempt=serial, stage=stage, back=back, before=cash, after=previous.copy(),
                             change=[v-w for v,w in zip(previous,cash)]))
         if back:
@@ -384,7 +388,7 @@ def audit(track):
                              closing=previous[i], **seat.result()))
     complete = bool(end and end["reason"] == "completed" and not partial and len(visits) == 64)
     return dict(status="complete" if complete else "partial", ending=end["reason"] if end else "active",
-                players=size, resumed=track.resumes, missing_prefix=partial, discarded=track.discarded,
+                players=size, checkpoint_interval=interval, resumed=track.resumes, missing_prefix=partial, discarded=track.discarded,
                 last_attempt=serial, last_stage=stage, next_stage=pos, reached=max(visits), positions=len(visits),
                 real_starts=len(run_ids) if run_ids else 1 + sum(1 for c in changes if c["back"] == 0 and c["attempt"] < serial),
                 campaign_ids=run_ids, measured_wall_ms=elapsed_ms or None, pre_dragon=pre_dragon,

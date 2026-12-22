@@ -11,7 +11,7 @@ def lines(rows):
     return [f"JOURNEY_{tag} {json.dumps(row)}\n" for tag,row in rows]
 
 
-def simulate(outcomes, seats=1, ending="limit"):
+def simulate(outcomes, seats=1, ending="limit", interval=4):
     rows = []
     wallets = [100]*seats
     visits = Counter()
@@ -27,19 +27,21 @@ def simulate(outcomes, seats=1, ending="limit"):
                     dict(category="weapon", price=price, paid=True, before=cash, after=cash-price),
                     dict(category="armour", price=5000, paid=False, before=cash-price, after=cash-price)])))
             wallets[i] -= price
-        if stage%4 == 1 and stage > 1:
+        if stage%interval == 1 and stage > 1:
             saved = wallets.copy()
         bout = dict(**common, seed=1, run_id=run, players=seats, fixed=False, result=outcome,
                     card="ladder", seconds=10., seats=[{"id":i+1} for i in range(seats)], back=0)
+        if interval == 2:
+            bout["midpoint"] = True
         previous = wallets.copy()
         last_stage = stage
         if outcome == "win":
             wallets = [x+10 for x in wallets]
             stage = stage+1 if stage != 64 else 1
         elif outcome == "loss":
-            if stage > 4:
+            if stage > interval:
                 wallets = saved.copy()
-                stage = bout["back"] = 1 + (stage-1)//4*4
+                stage = bout["back"] = 1 + (stage-1)//interval*interval
             else:
                 run += 1
                 resets += 1
@@ -88,6 +90,18 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual(run["replayed_seconds"], 20)
         self.assertEqual(run["replay_share"], .2)
         self.assertEqual(run["seats"][0]["closing"], 120)
+
+    def test_midpoint_audits_real_purchases_and_rollback(self):
+        rows = simulate(["win"] * 3 + ["loss"] + ["win"] * 62, ending="completed", interval=2)
+        run = report(rows)
+        self.assertEqual((run["status"], run["checkpoint_interval"]), ("complete", 2))
+        self.assertEqual(run["changes"][0]["back"], 3)
+        self.assertEqual(run["retained_win_attempts"], [1, 2, *range(5, 67)])
+        self.assertEqual(run["retained_spent"], 65 * 5)
+        self.assertEqual(run["seats"][0]["closing"], 100 + 640 - 325)
+        self.assertEqual(report(simulate(["win"] * 3, seats=2, interval=2))["status"], "invalid")
+        next(row for kind, row in rows if kind == "BOUT" and row["attempt"] == 4).pop("midpoint")
+        self.assertEqual(report(rows)["status"], "invalid")
 
     def test_full_defeat_resets_cash_and_repeats_are_separate(self):
         run = report(simulate(["win","loss","win","win"], 2))

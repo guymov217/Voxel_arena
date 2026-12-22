@@ -42,6 +42,7 @@ var refit_from := 0
 var archers := 0
 var alternate: GDScript
 var continuous := false
+var midpoint := false
 var resets := 0
 var campaign_seed := 0
 var state_prefix := ""
@@ -157,6 +158,7 @@ func _configure(spec: Dictionary) -> void:
 	trial = str(spec.id)
 	stage = int(spec.get("fixed", 1))
 	loadout_test = spec.has("fixed")
+	midpoint = spec.get("midpoint", false) == true
 	visits.clear()
 	serial = 0
 	profiles.clear()
@@ -247,11 +249,12 @@ func _weapon(key: String, custom := false) -> void:
 		menu.set_arms(result.arms)
 
 # Optional learning policy for the pilot only. Count retries of the same
-# four-bout checkpoint, never future opponents. Recruit the last seat first.
+# checkpoint, never future opponents. Recruit the last seat first.
 func _adapt() -> void:
 	if adapt_from == 0 or serial < adapt_from:
 		return
-	var first := 1 + 4 * ((stage - 1) / 4)
+	var interval := 2 if midpoint else 4
+	var first := 1 + interval * ((stage - 1) / interval)
 	var tries := int(visits.get(first, 0))
 	archers = maxi(archers, mini(players, maxi(0, (tries - 2) / 2)))
 
@@ -483,6 +486,7 @@ func replay(snapshot: Dictionary) -> Dictionary:
 	stage = int(opts.stage)
 	visits[stage] = int(snapshot.visit)
 	loadout_test = spec.has("fixed")
+	midpoint = false
 	Save.reset()
 	Save.path = "user://journey_replay.json"
 	Save.data = snapshot.host
@@ -548,6 +552,9 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 					seats[i].taken += damage
 				if h.get("attacker")==people[i].f:
 					seats[i].damage += damage)
+	var pursuit = null
+	if party and OS.get_environment("VA_JOURNEY_PURSUIT_TRACE") == "1":
+		pursuit = load("res://tools/campaign_pursuit_trace.gd").new(m)
 	var trace = null
 	var trace_attempt := continuous and str(serial) == OS.get_environment("VA_GROUND_ATTEMPT")
 	if OS.get_environment("VA_GROUND_TRACE") == "1" and (replaying or capture or trace_attempt):
@@ -557,6 +564,8 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 		await get_tree().physics_frame
 		if trace != null:
 			trace.sample()
+		if pursuit != null:
+			pursuit.sample()
 		ticks += 1
 		for i in people.size():
 			var f: Fighter = people[i].f
@@ -580,6 +589,8 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 	# when comparing AI changes with builds that predate pursuit orders.
 	if party and m.enemy_tactics != null and "next_pursuit" in m.enemy_tactics:
 		row.pursuit_ordered = m.enemy_tactics.get("next_pursuit") > 0.0
+	if pursuit != null:
+		row.pursuits = pursuit.events
 	row.control_seconds = 0.0
 	for seat in seats:
 		row.control_seconds = maxf(row.control_seconds, float(seat.max_able_down) / HZ)
@@ -653,6 +664,10 @@ func _fingerprint() -> String:
 func _settle(result: Dictionary, m: Match, before: Array, row: Dictionary) -> void:
 	menu.match_=m
 	menu.fell_back=0
+	# Only the disposable solo pilot may try an extra save. Change the
+	# checkpoint instruction before the normal atomic payment and snapshot.
+	if midpoint and result.won and stage % 4 == 2:
+		result.checkpoint = stage + 1
 	menu._settle_evolution(result)
 	menu.match_=null
 	if not m.result_saved or result.has("_save_failed"):
@@ -907,6 +922,10 @@ func _advance(row: Dictionary, played: int) -> String:
 func play(spec: Dictionary) -> Dictionary:
 	_configure(spec)
 	var stop := {"id":trial,"reason":"limit","bouts":0,"players":players}
+	if midpoint and (not continuous or party or loadout_test):
+		stop.reason = "error"
+		stop.detail = "midpoint saves require a continuous solo journey"
+		return stop
 	if continuous:
 		var issue := _open_progress(spec, OS.get_environment("VA_JOURNEY_STATE"))
 		stop.bouts = serial
@@ -929,6 +948,8 @@ func play(spec: Dictionary) -> Dictionary:
 		var start := Time.get_ticks_msec()
 		var row := await fight(gate(),int(spec.seconds),spec)
 		if continuous:
+			if midpoint:
+				row.midpoint = true
 			row.run_id = run_id
 			row.campaign_seed = campaign_seed
 			if row.result in ["win","loss"]:

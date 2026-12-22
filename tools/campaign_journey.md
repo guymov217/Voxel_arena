@@ -237,3 +237,51 @@ period down or rising. This can include rescue, crawling or bleeding out.
 The separate `control_seconds` field measures the narrower case of lying
 down while able to stand. Neither is a measure of how much input a human
 could give. Preserve timeouts separately from the scored attempts on resume.
+
+## How much time is spent repeating won stages?
+
+For a complete ordinary four-bout-checkpoint journey, compare observed time
+against two ways of filtering the existing log. The input may be the team
+combat CSV or the corresponding detailed bouts CSV.
+
+```sh
+python3 -B tools/campaign_replay_cost.py primary.csv > replay_cost.json
+```
+
+A loss before the first win at a position is a new attempt. After that win,
+all later visits there count as replay time. The filter drops visits to the
+first two positions of a four-bout block once both have been won. It does
+this either for the blocks ending at 40 and 60 or for every block. The
+filtered time assumes unchanged downstream outcomes, purchases and tactics.
+It cannot predict which wounds or equipment a player would actually carry.
+
+To exercise a real alternative with the solo pilot and disposable profiles,
+use a **new** directory. This experiment applies to this probe only. It leaves
+the shipped Legionary checkpoint schedule, co-op and Ironman unchanged.
+
+```sh
+python3 -B tools/campaign_series.py /tmp/saves-every-two --players 1 --midpoint
+python3 -B tools/campaign_progress.py /tmp/saves-every-two
+```
+
+The solo pilot requests a checkpoint on winning positions 2, 6, …, 62
+before normal result settlement. It keeps the four-bout checkpoints too.
+Retries for weapon adaptation count from the new segment start. Each
+combat logs `midpoint: true`. The audit checks the matching two-position
+rollback rule, the retained wallet and the absence of duplicate win credit.
+The rule is part of the persisted run configuration. Do not combine
+these rows with standard journeys or the four-position replay projection.
+
+## Did the runner reach the archer?
+
+Add `VA_JOURNEY_PURSUIT_TRACE=1` to a continuous multi-seat probe
+or to a fixed lineup. Every team fight reports a `pursuits` array. Each
+record identifies the original runner and target, first observed order time
+and planned end in simulated seconds, ordered physics ticks, smallest
+horizontal torso distance in metres while alive, and positive direct
+contact damage by that runner to that target. Observe the original pair
+through two seconds after the planned sprint end to allow for the attack
+after closing. A new order cannot begin during that window. A null distance
+means there was no live sample. Being within three metres by itself does
+not prove weapon contact. An empty list and a positive `pursuit_ordered`
+indicate that the probe missed the order. Review such cases separately.

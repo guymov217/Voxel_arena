@@ -60,6 +60,9 @@ def run(args):
                 VA_RELIEF_CHAPTERS="", WRECKSMITH_LEDGER="0")
     build = journey.build_id(project)
     plan = {p: list(segments(p, args.seed, args.seconds, args.budget)) for p in args.players}
+    if args.midpoint:
+        for case, _, _ in plan[1]:
+            case.update(midpoint=True, id="midpoint-p1")
     (out/"schedule.json").write_text(json.dumps(dict(build=build, segments=plan), indent=2))
     logs = []
     for p, parts in plan.items():
@@ -92,7 +95,10 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=5)
     parser.add_argument("--seconds", type=int, default=480)
     parser.add_argument("--budget", type=int, default=400)
+    parser.add_argument("--midpoint", action="store_true", help="test solo Legionary saves after every second win")
     options = parser.parse_args()
+    if options.midpoint and options.players != [1]:
+        parser.error("--midpoint requires --players 1")
     if min(options.seed, options.seconds, options.budget) <= 0 or len(set(options.players)) != len(options.players):
         parser.error("use positive settings and unique group sizes")
     raise SystemExit(0 if run(options) else 1)

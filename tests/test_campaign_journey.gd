@@ -147,6 +147,11 @@ func test_continuous_fresh_loss_rotates_every_profile_and_resumes() -> void:
 				t.eq(j.menu.coins(),purse,"guest checkpoint can restore after a full reset")
 		j.activate(0)
 		var changed := spec.duplicate(true)
+		if seats == 1:
+			changed.midpoint = true
+			j._configure(changed)
+			t.check(not j._open_progress(changed,directory).is_empty(),"the extra save trial must use a fresh campaign")
+			changed.erase("midpoint")
 		changed.policy = 1
 		j._configure(changed)
 		t.check(not j._open_progress(changed,directory).is_empty(),"never resume one policy as another")
@@ -161,3 +166,17 @@ func test_continuous_fresh_loss_rotates_every_profile_and_resumes() -> void:
 	Save.path = prior_path
 	Save.reset()
 	await get_tree().process_frame
+
+func test_midpoint_requires_an_isolated_continuous_solo_pilot() -> void:
+	var j := Journey.new()
+	var spec := {"id":"extra-save","seed":5,"players":1,"opening":150,
+		"policy":0,"route":"ladder","host":false,"budget":1,"seconds":10,"midpoint":true}
+	for mode in ["single", "host", "party"]:
+		j.continuous = mode != "single"
+		spec.host = mode == "host"
+		spec.players = 2 if mode == "party" else 1
+		var rejected := await j.play(spec)
+		t.eq(rejected.reason, "error", "trial rejected in %s mode" % mode)
+		t.eq(rejected.bouts, 0, "no match was created")
+	j.menu.free()
+	j.free()
