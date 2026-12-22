@@ -261,8 +261,16 @@ func test_solo_host_uses_the_selected_bout_and_cannot_win_between_brutes() -> vo
 	m.setup({"mode":"campaign", "stage":57, "bout":58, "role":"host", "coop":true, "headless":true, "evolution":true, "decrees":[], "hazards":[]})
 	m.set_physics_process(false)
 	t.eq(m.late_wave.size(), 2, "both brutes reserved")
+	t.eq(m.enemies().size(), 1, "first executioner alone")
+	t.eq(m._party_reserve.spec.tactical_kind, "executioner", "second executioner still required")
 	m.enemies()[0].beaten = true
 	m.time = 2.0
+	m._check_round(Match.TICK)
+	t.check(m._party_reserve.warned and not m.over, "early clear accelerates the second executioner")
+	m.time = 3.0
+	m._check_round(Match.TICK)
+	t.check(m.enemies().size() == 2 and m._party_reserve.is_empty(), "second executioner arrives before the brutes")
+	m.time += Match.TICK
 	m._check_round(Match.TICK)
 	t.eq(m.late_at, 10.0, "bout 58 response at gate position 57")
 	m.time = 9.0

@@ -117,3 +117,58 @@ func test_early_clear_in_staged_map_keeps_reserve_and_does_not_end_bout() -> voi
 	t.eq(m.enemies().size(), 3, "one staged arrival")
 	t.check(m.enemies()[-1].spec.pos.x > 0.0, "entry on the enemy side")
 	m.queue_free()
+
+func test_champion_opens_before_his_second_and_the_berserker() -> void:
+	var m := _party(1, 38, "")
+	t.eq(m.enemies().size(), 1, "solo champion opens")
+	t.eq(m.enemies()[0].spec.tactical_kind, "champion", "champion first")
+	t.eq(m._party_reserve.spec.tactical_kind, "executioner", "same executioner")
+	t.eq(m.late_specs[0].tactical_kind, "berserker", "third man waits")
+	m.time = 5.0
+	m._check_round(Match.TICK)
+	t.check(m._party_reserve.warned and not m.over, "gate warns before entry")
+	m.time = 6.0
+	m._check_round(Match.TICK)
+	t.check(m.enemies().size() == 2 and m._party_reserve.is_empty(), "executioner enters")
+	m.time = 20.0
+	m._check_round(Match.TICK)
+	t.check(not m.pace.alerted and m.late_wave.size() == 1, "no early dogpile")
+	m.enemies()[0].beaten = true
+	m.time += Match.TICK
+	m._check_round(Match.TICK)
+	t.check(m.pace.alerted and not m.over, "a free place starts the cue")
+	m.time += 1.0
+	m._check_round(Match.TICK)
+	t.check(m.late_wave.is_empty() and m.enemies().size() == 3, "all scheduled fighters appear")
+	m.free()
+	var duo := _party(2, 38, "")
+	t.check(duo._party_reserve.is_empty() and duo.enemies().size() == 3, "unchanged party opening")
+	duo.free()
+
+func test_champion_clear_never_skips_a_reserved_fighter() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"campaign", "stage":37, "bout":38, "headless":true, "evolution":true,
+		"decrees":[], "hazards":[]})
+	m.set_physics_process(false)
+	m.enemies()[0].beaten = true
+	m.time = 1.0
+	m._check_round(Match.TICK)
+	t.check(not m.over and m._party_reserve.warned, "reserve before clear")
+	m.time = 2.0
+	m._check_round(Match.TICK)
+	t.eq(m.enemies().size(), 2, "accelerate after a quick clear")
+	m.time += Match.TICK
+	m._check_round(Match.TICK)
+	t.eq(m.late_at, 12.0, "last fighter's cue follows the selected bout")
+	m.free()
+
+func test_butchers_opening_stays_together_outside_regular_solo() -> void:
+	for opts in [{"coop":true, "role":"host", "peers":[{"id":2,"name":"Friend"}]}, {"crowd":true}, {"evolution":false}]:
+		var m := Match.new()
+		add_child(m)
+		opts.merge({"mode":"campaign", "stage":58, "bout":58, "headless":true, "evolution":true, "decrees":[], "hazards":[]})
+		m.setup(opts)
+		m.set_physics_process(false)
+		t.check(m._party_reserve.is_empty() and m.enemies().size() >= 2, "no reserved executioner")
+		m.free()

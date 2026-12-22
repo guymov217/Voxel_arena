@@ -9,7 +9,8 @@ const REACTIVE := [29, 38, 42, 46, 50, 54, 58, 62]
 const STAGGERED := [43, 47, 51, 55, 59, 63]
 # Solo melee pairs: earliest response to a wound, then spacing between entrants.
 # A clear can still accelerate either entrance, with at least 2s between fighters.
-const SOLO_PAIRS := {
+const SOLO_PRESSURE := {
+	38: {"first": 12.0, "gap": 0.0},
 	46: {"first": 8.0, "gap": 4.0},
 	58: {"first": 10.0, "gap": 5.0},
 }
@@ -26,6 +27,7 @@ var alerted := false
 var entered := 0
 var _wound_floor := 5.0
 var _called := false
+var _limit_front := false
 var _pair_gap := 0.0
 var _pair_inbound := false
 var _clear_floor := 0.0
@@ -57,7 +59,8 @@ func begin(bout: int, start: float, regular_solo := false) -> void:
 	_called = false
 	_pair_inbound = false
 	_clear_floor = 0.0
-	var pair: Dictionary = SOLO_PAIRS.get(bout, {}) if regular_solo else {}
+	var pair: Dictionary = SOLO_PRESSURE.get(bout, {}) if regular_solo else {}
+	_limit_front = not pair.is_empty()
 	_pair_gap = pair.get("gap", 0.0)
 	_wound_floor = start + float(pair.first) if not pair.is_empty() else 5.0
 	pattern = "reactive" if bout in REACTIVE else ("staggered" if bout in STAGGERED else "classic")
@@ -82,12 +85,12 @@ func due(now: float, cleared: bool, hurt: bool, building := false, active := 0) 
 	elif hurt and listens_for_hurt():
 		_called = true
 		deadline = minf(deadline, maxf(_wound_floor, now + 1.0))
-		if _pair_gap == 0.0:
+		if not _limit_front:
 			alerted = true
 	# Never announce a third close fighter over two still fighting. A place
 	# opens on defeat, surrender or incapacity. Once the horn has sounded
 	# honour it even if someone gets to their feet during the last second.
-	if _pair_gap > 0.0 and not alerted and active >= 2:
+	if _limit_front and not alerted and active >= 2:
 		deadline = maxf(deadline, now + 1.0)
 		return false
 	if now + EPS >= deadline - 1.0:

@@ -2051,18 +2051,22 @@ func _spawn_round(r: int) -> void:
 		return
 	var list: Array = rounds[r]
 	var trial := Formation.choice(self, r, list)
+	# Give a solo player one opening exchange in The Last of the Ludus and The Butchers.
+	# Reuse the normal gate warning and the pre-rolled executioner.
+	var split_opening: bool = r == 0 and mode == "campaign" and role != "guest" and players_count == 1 and evolution_bout in [38, 58] \
+		and not attract and not stage_info.get("crowd", false) and evo_feature("waves") and list.size() == 2
 	var staged := staging() or (r == 0 and stage_start())
 	var specs := []
 	for i in list.size():
 		var spec := enemy_spec(list[i], i, list.size())
-		if i == list.size() - 1 and trial == "reserve":
+		if i == list.size() - 1 and (split_opening or trial == "reserve"):
 			if not staged:
 				# Preserve the order of the original synchronous loadout
 				# and AI rolls, including those for any late wave.
 				if spec.kind == "bot":
 					_apply_spawn_decrees(spec)
 				spec._training_seed = rng.randi()
-			_party_reserve = {"spec":spec, "at":time + Formation.RESERVE_AT, "warned":false}
+			_party_reserve = {"spec":spec, "at":time + (6.0 if split_opening else Formation.RESERVE_AT), "warned":false}
 			continue
 		if i == list.size() - 1 and trial == "flank":
 			Formation.flank(self, spec, specs)
