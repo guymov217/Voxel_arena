@@ -1251,7 +1251,9 @@ func skin_set(list: Array) -> void:
 ## that shape stands over lies on (a shoulder's cap drawn by the trunk lies on the arm), or this
 ## one (a shape of its own, a shell of its own flesh's, or none).
 func host_part(shape_idx: int) -> VoxelPart:
-	if skin_shapes.is_empty() or shape_idx < 0:
+	# Contacts can outlive the last shell after an earlier hit rebuilds
+	# the skin. Keep the body fallback without querying a deleted owner.
+	if skin_shapes.is_empty() or shape_idx < 0 or shape_idx >= PhysicsServer3D.body_get_shape_count(get_rid()):
 		return self
 	var oid := shape_find_owner(shape_idx)
 	if oid < 0:
@@ -1261,7 +1263,7 @@ func host_part(shape_idx: int) -> VoxelPart:
 		var h := String(node.get_meta("host"))
 		if h != "" and fighter != null and is_instance_valid(fighter) and "by_name" in fighter:
 			var q = fighter.by_name.get(h)
-			if q is VoxelPart and is_instance_valid(q) and not q.severed and not q.missing:
+			if is_instance_valid(q) and q is VoxelPart and not q.severed and not q.missing:
 				return q
 	return self
 
@@ -1283,7 +1285,7 @@ func skin_near(p: Vector3) -> Array:
 			var h := String(cs.get_meta("host", ""))
 			if h != "" and fighter != null and is_instance_valid(fighter) and "by_name" in fighter:
 				var q = fighter.by_name.get(h)
-				if q is VoxelPart and is_instance_valid(q) and not q.severed and not q.missing:
+				if is_instance_valid(q) and q is VoxelPart and not q.severed and not q.missing:
 					who = q
 	return [best, who]
 

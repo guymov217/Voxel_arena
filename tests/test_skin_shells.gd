@@ -138,6 +138,9 @@ func test_a_blow_on_a_shell_is_a_blow_on_the_part_whose_flesh_the_skin_lies_on()
 		seen[host] = true
 	t.check(seen.has("") and seen.has("upperArmL") and seen.has("upperArmR"), "his trunk has shells over his own skin and over each arm's (%s)" % str(seen.keys()))
 	t.eq(torso.host_part(0), torso, "the trunk's own box is the trunk")
+	var stale := PhysicsServer3D.body_get_shape_count(torso.get_rid())
+	t.eq(torso.host_part(stale), torso, "a queued contact on a removed shell stays on the body")
+	t.eq(torso.host_part(-1), torso, "a contact without a shape stays on the body")
 	f.state = "dead"
 	f.alive = false
 
@@ -186,8 +189,6 @@ func test_shells_go_with_the_skin_cut_away_from_under_them() -> void:
 ## it lands, {part, at (his trunk's frame)}.
 func _chop(m: Match, f: Fighter, thrower: Fighter, design: Dictionary, mid: Vector3, sx: float) -> Dictionary:
 	var hits := []
-	var on := func(h): hits.append(h)
-	m.combat.hit.connect(on)
 	var tx := f.torso.global_transform
 	var tb := tx.basis.orthonormalized()
 	var d: Vector3 = (tb * Vector3(-sx * 0.7, -0.7, 0.0)).normalized()
@@ -199,6 +200,12 @@ func _chop(m: Match, f: Fighter, thrower: Fighter, design: Dictionary, mid: Vect
 	w.gravity_scale = 0.0
 	w.global_transform = Transform3D(basis, origin)
 	w.thrower = thrower
+	# A previous subject can still collide while this blade is in flight.
+	# Only a hit from this weapon on this subject measures the chop.
+	var on := func(h):
+		if h.get("weapon") == w and h.get("char") == f:
+			hits.append(h)
+	m.combat.hit.connect(on)
 	for i in 60:
 		if is_instance_valid(w) and hits.is_empty():
 			w.linear_velocity = d * 11.0
@@ -271,6 +278,7 @@ func test_an_arrow_in_the_skin_of_his_shoulder_strikes_him() -> void:
 	await _steps(30)
 	var torso: VoxelPart = f.torso
 	var items := Items.new()
+	add_child(items)
 	var seen := {}
 	var arm_hits := 0
 	for cs: CollisionShape3D in torso.skin_shapes:
@@ -337,6 +345,7 @@ func test_an_arrows_questions_of_a_part_are_what_the_distance_to_the_box_and_the
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var items := Items.new()
+	add_child(items)
 	var bad := []
 	var asked := 0
 	var yes := 0
