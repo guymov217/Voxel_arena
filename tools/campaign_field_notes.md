@@ -1,5 +1,58 @@
 # Legionary campaign field notes
 
+## Sustained archery in Evolution
+
+Tested on one headless Godot 4.7.2 host, 120 fixed steps per second. Each seat used its normal input path. This covers local and guest seats on the host. It does not test real network jitter, human aim or rendered clients.
+
+The first comparison holds starting equipment constant. All 24 seat fingerprints, the order of the ten cases, arenas, aim mode and seeds matched on all three runs. Each archer had a Venom Hunting Bow, one frost arrow and one bodkin. Read these as encounters with a selected set of enemies. A campaign includes progression, purchases, skills, injuries and retries, all absent here.
+
+| Setup | Wins | Median duration | Direct damage taken by all parties | No direct hit or blood drop |
+| --- | ---: | ---: | ---: | ---: |
+| Before this pass, 5912039 | 10/10 | 31.58 s | 1,377 | 4/10 |
+| Intermediate experiment | 10/10 | 59.42 s | 3,197 | 3/10 |
+| Final bow rules, 5488889 | 8/10 | 76.78 s | 3,886 | 2/10 |
+
+The intermediate run added draw interruptions, corrected missed contacts and duplicate shots, charged stamina and shared free venom. The final run also changed movement with a taut string, scaled secondary effects with string travel and cancelled held shots on disconnect, stow or drop. Duration rose in nine cases and direct damage taken rose in six compared with the control. The two losses were the pairs at 43 and 55. At 59 the pair won faster and took less direct damage. The three Hydra encounters were still wins in under 22 seconds. One solo matchup cannot establish the solo win rate.
+
+For replication, use [the fixed lineup](campaign_journey.md#fixed-late-game-lineup), the same case list and a single worker in both builds. This produces the ordered VA_JOURNEYS value.
+
+```python
+import json
+pairs = [(60,2),(24,2),(60,4),(43,2),(38,3),(59,2),(49,4),(60,1),(55,2),(37,2)]
+print(json.dumps([dict(fixed=s, players=p, bows=p, seed=5, seconds=360) for s,p in pairs]))
+```
+
+Use `python3 tools/campaign_archery.py --expected 10 before.log after.log` to check the complete logs. The blood column sums each seat's entry value minus its observed minimum. It can miss blood lost after healing. The contact column excludes ongoing bleeding.
+
+### Separate controls before the final bow rules
+
+* Trained shield users reacted to a visible draw in regular group bouts. In six paired two-seat encounters the number of intercepted contacts rose from 10 to 34. The parties won 5/6 in each build. At 55 with seed 5 the pair took 90.22 seconds instead of 59.73 and blocked contacts rose from 4 to 19.
+* Five of eight paired multi-head boss cases ended in a knockout of the main head while another head was active. With the head and wound changes there were zero such knockouts. The eight revised encounters ended in death from wounds. Mean duration rose from 13.07 to 17.49 seconds.
+* At 43, the solo spear controls lost 8/8 with each aim policy. The deliberate low aim trial logged 118 point contacts in each set. Redirecting toward the nearer thigh increased clean point contacts from 69 to 73 and recorded spear damage from 1,410 to 1,993. The trial changes only the optional test pilot.
+
+### Continuous routes
+
+One reference group per row. Seed 5, 150 opening coins per player, normal shopping and settlement, starting with the default tactic switches in `campaign_series.py`. The solo save experiment used the earlier gameplay build with two-stage saves. The second solo and untuned parties used the shield, wound and head corrections in 5912039. The last pair started a new campaign under the final bow rules. All earned the stage 64 win. The first-win column counts one settled decision per stage. Replay time is the share of active fighting spent on previously won stages.
+
+| Group | First wins / 64 | Fights | Losses | Replay time | Closing balances |
+| --- | --- | ---: | ---: | ---: | --- |
+| Solo, extra saves (base) | 49/64 | 163 | 71 | 43.7% | 2425 |
+| Solo, budget equipment | 50/64 | 154 | 55 | 33.4% | 3006 |
+| Two, before bow tuning | 63/64 | 74 | 5 | 1.6% | 16636, 6515 |
+| Three, before bow tuning | 62/64 | 70 | 4 | 6.8% | 4239, 8776, 15901 |
+| Four, before bow tuning | 61/64 | 74 | 6 | 6.8% | 7457, 7443, 9647, 12593 |
+| Two, after bow tuning | 52/64 | 175 | 52 | 34.5% | 10509, 9221 |
+
+Two observations hit the 480-second simulation limit under the earlier rules. Neither awarded money nor advanced the campaign. The first solo run resumed from settlement 143 before stage 47 and enabled the pilot's paid refit with `VA_JOURNEY_REFIT_FROM=144`. Four seats resumed from settlement 72 before stage 63 and enabled moving draws with `VA_JOURNEY_KITE_FROM=73`. The table counts settled outcomes after recovery and omits the two discarded timeouts. They remain important potential stalemates. Those routes are not clean controls of one variable.
+
+The new pair also had an unresolved stage 58. One survivor, unable to stand but still capable of fighting on the ground, remained near an enemy at the 480-second simulation limit. No purse was paid. The last settled state was 127. The resumed pair tried moving draws from 128 with `VA_JOURNEY_KITE_FROM=128`. This only changes the probe's inputs and ammunition choice. The timeout is separate from wins and losses. The underlying ground stalemate remains a risk worth testing.
+
+From the same settled state after 127, a separate pilot test enabled `VA_JOURNEY_SPACE_FROM=128` instead of moving draws. The original pair needed 23 fights (10 losses, 1,381.10 seconds) through the first victory at 60. The spacing variant needed 8 (2 losses, 631.89 seconds). That variant also buys more frost arrows and aims differently. These are two continuations of a single save. The alternative later timed out at 63 and also used moving draws from attempt 141, outside this comparison.
+
+The first pair used two bows from attempt 27 and won 48/48 of those fights. The revised pair brought a single bow at 27 and the second at 66 after more checkpoint retries. They won 72/110 fights carrying two bows, including retries. Their most frequent losses were at 58 (13), 38 (6), 63 (5), 42 (4). Opponents also use the draw rules. Different spending, party composition and routes after losses make the fixed lineup the better test of the weapon itself.
+
+The intended mean across first visits is 81.99%. Repetition is concentrated in a few encounters. Test the hardest waves and mixed parties before any further blanket change. A single route cannot demonstrate a smooth difficulty curve. No shop price or payout was changed in this pass.
+
 ## Follow-up on the campaign branch
 
 The four primary runs finished the first lap. Each has 64 first decisions, 64 retained victories and a checked ledger for each player. These are observations from one group per size. The target mean is 81.99% across the 64 positions. The chapter and party-size requirements in the [balance protocol](campaign_balance.md) remain unmet.
