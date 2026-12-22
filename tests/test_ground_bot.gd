@@ -147,3 +147,30 @@ func test_archer_closes_on_the_grounded_player_it_can_reach() -> void:
 	a.tick(7.35,43,m.entities)
 	t.check(not a.order_for(bow).has("close_on"), "new get-up cancels the single approach")
 	m.free()
+
+func test_failed_pickup_does_not_preempt_close_combat_forever() -> void:
+	var m := _room()
+	m.mode = "training"
+	var guard := _unit(m, "shieldbearer", 0.9)
+	var f: Fighter = guard.f
+	var b: Bot = guard.bot
+	var w := f.release("R")
+	var world := {"loose":[w]}
+	var target: Fighter = m.me.f
+	target.state = "stand"
+	t.check(b._wrestle(Match.TICK, target, world, {}) != null, "try a loose weapon first")
+	# The grip is nearby in plan view, but the hand never closes on it.
+	var yielded_to_combat := false
+	for i in 300:
+		f.time += Match.TICK
+		if b._wrestle(Match.TICK, target, world, {}) == null:
+			yielded_to_combat = true
+			break
+	t.check(yielded_to_combat and w.holder == null, "return to fighting without granting a pickup")
+	t.check(b._wrestle(Match.TICK, target, world, {}) == null, "give the next swing room")
+	target.teleport(Vector3(0,0,6))
+	t.check(b._wrestle(Match.TICK, target, world, {}) != null, "a distant threat gives time to recover the weapon")
+	target.teleport(Vector3.ZERO)
+	f.time += 5.0
+	t.check(b._wrestle(Match.TICK, target, world, {}) != null, "retry after the cooldown")
+	m.free()

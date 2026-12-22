@@ -195,6 +195,9 @@ var cmove_at := Vector3.ZERO    # that mark
 var cmove_side := "R"
 var giant_disarmed := false
 var rearm_time := 0.0
+var pickup_started := -INF
+var pickup_last := -INF
+var pickup_retry := -INF
 var ability_t := 1.0
 var swat_t := 0.0               # how long he has been swatting at bees on him
 var draw_t := -0.8
@@ -2242,6 +2245,19 @@ func _wrestle(dt: float, target: Fighter, world: Dictionary, inp: Dictionary):
 			if d < bd:
 				bd = d
 				best = w
+		# A grip can be close in XZ but pinned under a body. Reaching
+		# preempts every jab and kick. Break off under immediate threat,
+		# even if the nearest loose weapon keeps changing within a pile.
+		if best and S < GIANT_STAMP_S and dist < 2.0 * S:
+			if c.time < pickup_retry:
+				best = null
+			else:
+				if c.time - pickup_last > 0.2:
+					pickup_started = c.time
+				pickup_last = c.time
+				if c.time - pickup_started >= 2.0:
+					pickup_retry = c.time + 4.0
+					best = null
 		if best:
 			if giant_disarmed:
 				rearm_time += dt
