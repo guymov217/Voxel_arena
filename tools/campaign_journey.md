@@ -183,6 +183,19 @@ reports the first named boss's death signal or state at match end. A beast's
 `wounds` can cover multiple causes. The `pursuit_ordered` field marks at least one
 order to close on a bow user. It cannot establish contact or damage.
 
+`VA_JOURNEY_BOSS_TRACE=1` also prints one `FIGHT_TRACE` line for each bout, boss
+or not, from [campaign_fight_trace.gd](campaign_fight_trace.gd). It only reads
+the state left by each physics step. For every fighter it lists damaging contacts
+and their source, damage by body region, severed parts, and the blood taken by
+fire, acid, the burning pool under the body and bleeding. A seat adds falls, time
+off its feet, the longest spell with no possible answer (`helpless_s`, flagged as
+`no_answer` from 8 seconds), rescues given and received, and time beside the boss
+or as its target. A boss adds phase times, warnings by kind, time to its first
+warning and first damaging contact, its longest spell without either
+(`quiet_max_s`), time in the air and time exposed after an attack. A warning
+never counts as a hit. The burning pool is recognized by its own 0.4 ticks. The
+other parts of the split can be off by one step.
+
 ## Fixed late-game lineup
 
 Use this for isolated comparisons without purchases, injuries from previous bouts

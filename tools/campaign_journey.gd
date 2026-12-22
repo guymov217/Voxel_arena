@@ -531,7 +531,9 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 	m.setup(opts)
 	var boss_sample := {}
 	var boss = null
+	var ledger = null
 	if OS.get_environment("VA_JOURNEY_BOSS_TRACE") == "1":
+		ledger = load("res://tools/campaign_fight_trace.gd").new(m)
 		for actor in m.entities:
 			if actor.get("boss", false) and is_instance_valid(actor.f):
 				boss = actor.f
@@ -580,6 +582,8 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 			trace.sample()
 		if pursuit != null:
 			pursuit.sample()
+		if ledger != null:
+			ledger.sample()
 		ticks += 1
 		for i in people.size():
 			var f: Fighter = people[i].f
@@ -630,6 +634,11 @@ func _run_fight(opts: Dictionary, card: Dictionary, limit: int, spec: Dictionary
 			_boss_snapshot(boss, "match_end", boss_sample, m)
 		boss_sample.result = row.result
 		print("JOURNEY_BOSS ", JSON.stringify(boss_sample))
+	if ledger != null:
+		var fought: Dictionary = ledger.finish(row.result)
+		fought.merge({"id":trial, "seed":sd, "stage":stage, "bout":card.bout, "card":card.kind, "attempt":serial, "visit":visits[stage],
+			"host_owner":String(Save.get_value("evo_skill_owner", "")).lstrip("0") if party else ""})
+		print("FIGHT_TRACE ", JSON.stringify(fought))
 	for e in people:
 		e.erase("drive")
 	m.queue_free()
