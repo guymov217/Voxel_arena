@@ -1,5 +1,58 @@
 # Legionary campaign field notes
 
+## Follow-up on the campaign branch
+
+The four primary runs finished the first lap. Each has 64 first decisions, 64 retained victories and a checked ledger for each player. These are observations from one group per size. The target mean is 81.99% across the 64 positions. The chapter and party-size requirements in the [balance protocol](campaign_balance.md) remain unmet.
+
+| Seats | First wins / 64 | Fights | Losses | Time replaying cleared stages | First 43 | Closing purses |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| 1 | 50/64 | 278 | 98 | 68.2% | win, 77.21 s | 2591 |
+| 2 | 63/64 | 74 | 5 | 1.9% | win, 42.30 s | 16853, 9497 |
+| 3 | 62/64 | 71 | 4 | 2.5% | win, 71.08 s | 9116, 10991, 15700 |
+| 4 | 63/64 | 70 | 3 | 3.2% | win, 178.89 s | 6155, 10144, 10567, 9627 |
+
+Use [the series runner](campaign_journey.md) with seed 5, one worker, 480 seconds per bout and the default changes of tactic. Use an isolated directory for each group. The comparison uses the same policy as the historical runs below. All four groups used the Colosseum and Dragon Lair, with real combat and settlement on a single host. Other arenas received structural validation only. This does not test real network latency, rendered clients or player enjoyment.
+
+These are development runs. The groups ran with the new pursuit, co-op boss bleeding and price rules before the subsequent bear fix. Solo used the split opening at 38 from the start. The bear correction and the split at 58 were loaded on its scheduled process restart at attempt 133, before reaching either 54 or 58. The full series was not repeated from scratch on one frozen final revision. The controls below isolate individual changes. Keep the baseline at `cc7e0c5` and avoid treating an entire journey as an A/B test of one variable.
+
+### Pressure and retries
+
+* The solo pilot lost 13 times at 37, 13 at 38, 0 at 46, 30 at 58 and 6 at 59. The share of time replaying cleared positions in chapter five reached 82.0%. Losses later in a checkpoint segment force additional exposures to earlier fights. The pair and trio still lost five and three fights at 18. The four-seat group lost three times at 42.
+* The six-second second executioner entry gave 2/8 wins at 38 and 1/8 at 58 versus 0/8 immediately before each split. Each comparison used six archer seeds and two spear seeds in that order. At 58 the control already included the spaced brutes. Against three bow seeds per encounter, the earlier spacing and two-active limit changed wins at 46 from 0 to 2 and left 58 at 0. Roster and first-entry difficulty are separate from the cost of retries.
+* At 43 all four continuous groups brought at least one archer and earned skills. The paid spear control still lost 8/8 with early direct damage averaging 84.14 versus 89.70. Giving the spear its preferred range reduced time inside the ordinary thrust threshold from 54.6% to 49.0% of eligible standing ticks. Both versions lost 8/8. The two-seed experiment holding back the second melee fighter while limiting active enemies to two also lost 8/8. It was dropped.
+* Across six controlled party boss fights median duration rose from 13.11 to 15.31 seconds. All were wins. Two archers with venom bows won 8/8 late bosses with live head correction and 8/8 with the head sampled alongside the torso. The number of fights without positive direct damage was seven and eight respectively. Requiring unchanged blood as well brought those counts to six and seven. Direct contact totals omit damage over time.
+* In a separate solo run the player spent 459.31 seconds continuously down or rising at 54. The 480-second timeout paid nothing. A replay showed a bear driving the player into the wall after the rise animation had finished. A normal recovery step after a half-second physical stall brought the longest such period to 8.91 seconds in the checkpoint replay. The fight ended in 40.38 seconds. This includes recoverable off-feet time outside the narrower able-down measurement. The pilot could still strike on the ground.
+
+### Co-op archers
+
+From position 17 the co-op groups won all 90 ordinary fights and all 30 boss fights entered with at least one bow. An order to pursue was observed in 42 of the ordinary fights. The observation does not isolate the effect of a bow, of the other seats or of training.
+
+A follow-up with fixed equipment compared seat/bow counts 2/2 at 38, 43, 58 and 59, 3/1 at 38 and 43, and 4/1 at 58 and 59, seed 1. All 22 seat fingerprints matched. The experiment retained an existing pursuit for at most 0.25 seconds through a gap between nocking and the next draw. Both groups won 8/8. In the control, 7/15 orders brought the runner within three metres and 4/15 led to positive direct damage to that archer in the observation window. In the experiment these counts fell to 5/13 and 2/13. Total party damage from all sources of direct contact went up from 3,305 to 3,868. No demonstrated improvement in the targeted behavior. Keep the measurement tool and leave the redraw change out.
+
+### Solo checkpoint comparison
+
+First visits can conceal replay costs. The solo pilot won 57 and 58 on entry but fought 40 times at 57 and 37 at 58. At 59, delaying the archer and waiting for room before the Praetorian still gave 2/8 wins in both matched groups and increased median duration from 26.8 to 50.7 seconds. The saved repeat of attempt 238 lost in both conditions. The change was rejected.
+
+In a disposable copy of the settlement after attempt 237, keeping an extra save at the entrance to 59 gave six defeats at 59, then victories at 59 and 60. From attempt 238 through the win at 60, the primary took 30 fights and 1,090.01 seconds. The extra save took 8 fights and 220.59 seconds. The first replayed loss lasted 39.63 seconds, matching the unmodified replay in a separate process. It differed from 29.82 seconds in the uninterrupted primary. The exit purses were 2,637 and 2,727. This comparison shares its history and changes subsequent seeds and injuries. It cannot establish the effect over a full run.
+
+A separate 12-attempt opening with the extra saves and seed 5 reached 5 after ten fights (211.69 s, 209 coins) versus seventeen (312.94 s, 260 coins). Three losses at the first boss restored the walk-in at 3 with 11 coins each time. After two losses at 5 the probe stopped at its configured limit. It retained four win credits and reconciled 150 opening + 474 credits − 529 spending = 95 closing. The four-position control rolled new runs after early losses. The first boss itself can therefore differ.
+
+Filtering the primary log with [the replay tool](campaign_journey.md) removes 117 fights and 4,660.33 seconds after wins at 38 and 58. The remaining replay share is 40.7%. Extra saves every two fights would yield a projected 19.5% here and 26.9% in the historical solo control. These estimates hold later results fixed. The two-position trial is available only in the solo test harness.
+
+### Spending
+
+The solo control traded for a plain bow at 9 with seven coins on hand. The previous price allowed permanent poison on the same purchase. This confounds the solo results. The game now quotes a stock repair at most at its net replacement cost and charges for permanent ammunition. The group bonus remains at 20%. Replaying the new retained purchases with a 15% bonus from 49 puts four of nine participants below zero at some point. Starting at 57 leaves all those purchases affordable but cuts only 403 coins per participant. These calculations assume unchanged purchases. A final purse alone overstates earlier affordability.
+
+Across 4,744 recorded offers, 4,645 were paid and 99 declined. All ten retained balances reconcile. Across first player visits, 0 of 626 known minimum readiness costs exceeded the current balance. 14 costs were unknown. This measures basic access to movement and an attack, far below the cost of full treatment or a preferred loadout.
+
+Two exploratory solo routes shared the first 64 attempts with each other. The original took 272 settled fights and the version allowed to buy a venom bow later took 263. The latter is a genuine purchase with a 50-coin reserve. Both resumed after attempt 240 with the split at 58. In the original, wins there went from 0/17 to 4/11. On the refit route they went from 3/36 to 4/7. These are different attempts with differing equipment and injuries. Keep these routes separate from the primary table.
+
+### Validation
+
+The extended Godot run passed 602 tests. A yard rest test failed once in an earlier pass and succeeded alone and on reruns. A deliberate interrupted-save test logs a write error. The final probe changes passed all five journey tests and the Python campaign suite passed 50 tests. The structure audit found no errors across 444 configurations and 12,288 gate choices. The extra checkpoint projections, short probes and rejected AI variants are outside the main four journeys.
+
+## Historical baseline at `cc7e0c5`
+
 These four exploratory runs used the game rules at `59091ef`. The tools added in this branch change the study pilots and accounting. They leave the shipped encounters, pricing, graphics and damage unchanged. A single group per size does not calibrate human win rates or represent all 96 planned starting conditions.
 
 ## Continuous journeys
