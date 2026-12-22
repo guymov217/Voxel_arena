@@ -471,6 +471,7 @@ func _wet_burns() -> void:
 		if not c.alive:
 			continue
 		var lying: bool = c.state != "stand"
+		var in_flames := false
 		for part in c.parts:
 			if part.severed:
 				continue
@@ -484,9 +485,13 @@ func _wet_burns() -> void:
 			# stood in one burning or poisoned to the shoulders, and it never went out, user.)
 			if pp.y - cell.y > (0.45 if lying else 0.5) * minf(c.S, 1.3) + 0.15:
 				continue
+			in_flames = in_flames or cell.k == "fire"
 			if randf() < 0.6:
 				m.add_spot(c, part, cell.k, 2.0 + 2.0 * minf(1.0, cell.f), cell.owner, Vector3(pp.x, cell.y, pp.z))
-		if wet.has(_key(Vector3(c.torso.global_position.x, 0.0, c.torso.global_position.z))) and wet[_key(Vector3(c.torso.global_position.x, 0.0, c.torso.global_position.z))].k == "fire":
+		# (The pool under him costs him blood while some part of him is in its flames: it took as much of a dragon from the fire it breathes, and of a man held up over the sand or
+		# a griffin on the wing over it.)
+		var under = wet.get(_key(Vector3(c.torso.global_position.x, 0.0, c.torso.global_position.z)))
+		if in_flames and under != null and under.k == "fire" and not Fire.proof(c, "fire"):
 			c.blood = maxf(0.0, c.blood - 0.4)
 
 ## The guests are told the pools: they draw them, the host burns with them.

@@ -83,3 +83,65 @@ func test_fire_breath_is_a_stream_a_wall_stops() -> void:
 	await _steps(200)
 	t.check(not Fire.is_burning(hid), "the man behind the wall is not")
 	m.queue_free()
+
+# A pool of fire as wide as the thing standing in it, and one tick of its harm on what is there now.
+func _pool(m: Match, at: Vector3, kind := "fire", fuel := 0.6, wide := 12) -> void:
+	m.throwables.wet.clear()
+	for x in range(-wide, wide + 1):
+		for z in range(-wide, wide + 1):
+			m.throwables.add_liquid(kind, Vector3(at.x + x * Throwables.CELL, 0.0, at.z + z * Throwables.CELL), fuel)
+
+func _raise(f: Fighter, by: float) -> void:
+	for p in f.parts:
+		p.global_position.y += by
+
+func _tick_costs(m: Match, f: Fighter) -> float:
+	var before := f.blood
+	m.throwables._wet_burns()
+	return before - f.blood
+
+func test_a_burning_pool_spares_what_breathes_fire() -> void:
+	seed(11)
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none"}, "decrees": [], "hazards": [], "headless": true})
+	m.me.f.teleport(Vector3(0, 0, -12))
+	for species in ["dragon", "phoenix", "chimera"]:
+		var b: Beast = m.spawn_beast({"beast": species, "team": Match.ENEMY_TEAM, "pos": Vector3(0, 0.1, 0), "yaw": 0.0, "harmless": true}).f
+		b.sp = b.sp.duplicate(); b.sp.speed = 0.0; b.sp.lunge = 0.0; b.sp.flies = false
+		b.target = null
+		await _steps(60)
+		_pool(m, b.torso.global_position)
+		t.eq(_tick_costs(m, b), 0.0, "the %s standing in its own fire loses no blood to it" % species)
+		t.check(not Fire.is_burning(b), "nor does the %s catch from it" % species)
+		b.teleport(Vector3(60, 0, 0))
+	m.queue_free()
+
+func test_a_burning_pool_takes_blood_only_from_a_body_in_it() -> void:
+	seed(12)
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode": "training", "training": {"enemy": "none"}, "decrees": [], "hazards": [], "headless": true})
+	m.me.f.teleport(Vector3(0, 0, -12))
+	var man := _man(m, Vector3(0, 0.1, 0))
+	await _steps(60)
+	_pool(m, man.torso.global_position)
+	t.check(absf(_tick_costs(m, man) - 0.4) < 0.0001, "a man with his feet in it pays its price")
+	_pool(m, man.torso.global_position, "fire", 0.02)
+	t.eq(_tick_costs(m, man), 0.0, "a film dying out, too thin to set him alight, takes nothing")
+	_pool(m, man.torso.global_position, "acid")
+	t.eq(_tick_costs(m, man), 0.0, "acid does its harm through what it eats, not by the pool")
+	# Over the pool, out of its flames: carried up in a giant's hands, or on the wing.
+	_raise(man, 2.5)
+	_pool(m, man.torso.global_position)
+	t.eq(_tick_costs(m, man), 0.0, "a man held up over it is not in it")
+	man.teleport(Vector3(0, 0, 60))
+	var bird: Beast = m.spawn_beast({"beast": "griffin", "team": Match.ENEMY_TEAM, "pos": Vector3(0, 0.1, 0), "yaw": 0.0, "harmless": true}).f
+	bird.target = null
+	await _steps(40)
+	_pool(m, bird.torso.global_position)
+	t.check(absf(_tick_costs(m, bird) - 0.4) < 0.0001, "a griffin on its feet in it burns like any beast")
+	_raise(bird, 2.0 * bird.S)
+	_pool(m, bird.torso.global_position)
+	t.eq(_tick_costs(m, bird), 0.0, "a griffin flying over it does not")
+	m.queue_free()

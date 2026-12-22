@@ -3403,7 +3403,7 @@ func add_spot(c, part: VoxelPart, kind: String, seconds: float, by = null, point
 		return
 	# What breathes fire does not burn (nor what spits venom melt in it): a dragon walking through
 	# its own burning trail was set alight, and stood in a cloud of its own flames.
-	if c is Beast and c.sp.get("breath") == ("venom" if kind == "acid" else kind):
+	if Fire.proof(c, kind):
 		return
 	var was: bool = Fire.is_burning(c) if kind == "fire" else c.parts.any(func(p): return p.spots.any(func(s): return s.kind == "acid" and s.t > 0.0))
 	var s := Fire.add_spot(part, kind, seconds, point)

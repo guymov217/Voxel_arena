@@ -88,6 +88,11 @@ static func _nearest(p: VoxelPart, lp: Vector3, ring: float, n: int, vfs: float)
 	near.sort_custom(func(a, b): return a[1] < b[1])
 	return near.slice(0, n)
 
+## What breathes fire does not burn, nor does what spits venom melt in it: one rule for the drops that
+## strike it (Match.add_spot) and for the pool it stands in (Throwables._wet_burns).
+static func proof(c, kind: String) -> bool:
+	return c is Beast and c.sp.get("breath") == ("venom" if kind == "acid" else kind)
+
 ## Sets `part` alight ("fire") or lets acid eat into it ("acid") at `point` for `seconds`.
 static func add_spot(part: VoxelPart, kind: String, seconds: float, point = null) -> Dictionary:
 	if part == null or part.missing or part.alive_count == 0 or part.stone:
