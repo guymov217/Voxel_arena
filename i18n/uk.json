@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "Бій завершився через травму голови.",
  "A heart wound ended your fight.": "Бій завершився через поранення серця.",
  "Your statue shattered.": "Ваша статуя розбилася.",
- "Last recorded hit · %s · %s": "Останній удар · %s · %s"
+ "Last recorded hit · %s · %s": "Останній удар · %s · %s",
+ "+ New campaign": "+ Нова кампанія",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "Почати з цим загоном ще одну кампанію з бою 1. Відкрита зараз залишиться тут, до неї можна повернутися.",
+ "Still choosing: %s": "Ще обирають: %s",
+ "Everyone has voted": "Усі проголосували",
+ "The party's pick · %d of %d": "Вибір загону · %d з %d",
+ "You have no hand to hold it": "У вас немає руки, щоб це тримати",
+ "(soft: a poor edge)": "(м'який: погане лезо)",
+ "Cancel": "Скасувати"
 }

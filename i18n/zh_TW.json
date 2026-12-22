@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "頭部重傷讓你敗下陣來。",
  "A heart wound ended your fight.": "心臟受傷讓你敗下陣來。",
  "Your statue shattered.": "你的石像碎裂了。",
- "Last recorded hit · %s · %s": "最後記錄的命中 · %s · %s"
+ "Last recorded hit · %s · %s": "最後記錄的命中 · %s · %s",
+ "+ New campaign": "+ 新戰役",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "和這支隊伍從第 1 場戰鬥開始另一場戰役。現在開啟的戰役會保留在這裡，隨時可以回來。",
+ "Still choosing: %s": "還在選擇：%s",
+ "Everyone has voted": "所有人都已投票",
+ "The party's pick · %d of %d": "大家的選擇 · %d / %d",
+ "You have no hand to hold it": "你沒有手可以拿它",
+ "(soft: a poor edge)": "（太軟：刃口很差）",
+ "Cancel": "取消"
 }

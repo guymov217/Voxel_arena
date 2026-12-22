@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "บาดแผลที่ศีรษะทำให้คุณพ่ายแพ้",
  "A heart wound ended your fight.": "แผลที่หัวใจทำให้คุณพ่ายแพ้",
  "Your statue shattered.": "ร่างหินของคุณแตกสลาย",
- "Last recorded hit · %s · %s": "ถูกโจมตีล่าสุด · %s · %s"
+ "Last recorded hit · %s · %s": "ถูกโจมตีล่าสุด · %s · %s",
+ "+ New campaign": "+ แคมเปญใหม่",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "เริ่มอีกแคมเปญตั้งแต่ไฟต์ที่ 1 กับกลุ่มนี้ แคมเปญที่เปิดอยู่ตอนนี้จะถูกเก็บไว้ที่นี่ให้กลับมาเล่นต่อได้",
+ "Still choosing: %s": "ยังเลือกอยู่: %s",
+ "Everyone has voted": "ทุกคนโหวตแล้ว",
+ "The party's pick · %d of %d": "ตัวเลือกของกลุ่ม · %d จาก %d",
+ "You have no hand to hold it": "คุณไม่มีมือที่จะถือมัน",
+ "(soft: a poor edge)": "(อ่อน: คมไม่ดี)",
+ "Cancel": "ยกเลิก"
 }

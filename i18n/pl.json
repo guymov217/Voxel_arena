@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "Uraz głowy zakończył walkę.",
  "A heart wound ended your fight.": "Rana serca zakończyła walkę.",
  "Your statue shattered.": "Twój posąg rozpadł się na kawałki.",
- "Last recorded hit · %s · %s": "Ostatni cios · %s · %s"
+ "Last recorded hit · %s · %s": "Ostatni cios · %s · %s",
+ "+ New campaign": "+ Nowa kampania",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "Zaczyna z tą drużyną kolejną kampanię od walki 1. Ta, która jest teraz otwarta, zostaje tutaj i można do niej wrócić.",
+ "Still choosing: %s": "Wciąż wybierają: %s",
+ "Everyone has voted": "Wszyscy zagłosowali",
+ "The party's pick · %d of %d": "Wybór drużyny · %d z %d",
+ "You have no hand to hold it": "Nie masz ręki, która by to utrzymała",
+ "(soft: a poor edge)": "(miękki: słabe ostrze)",
+ "Cancel": "Anuluj"
 }

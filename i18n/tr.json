@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "Başından aldığın yara dövüşü bitirdi.",
  "A heart wound ended your fight.": "Kalbine aldığın yara dövüşü bitirdi.",
  "Your statue shattered.": "Heykelin parçalandı.",
- "Last recorded hit · %s · %s": "Son kaydedilen darbe · %s · %s"
+ "Last recorded hit · %s · %s": "Son kaydedilen darbe · %s · %s",
+ "+ New campaign": "+ Yeni kampanya",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "Bu grupla 1. dövüşten başka bir kampanya başlatır. Şu an açık olan burada saklanır, ona geri dönebilirsiniz.",
+ "Still choosing: %s": "Hâlâ seçiyor: %s",
+ "Everyone has voted": "Herkes oy verdi",
+ "The party's pick · %d of %d": "Grubun seçimi · %d / %d",
+ "You have no hand to hold it": "Bunu tutacak elin yok",
+ "(soft: a poor edge)": "(yumuşak: kötü ağız)",
+ "Cancel": "İptal"
 }

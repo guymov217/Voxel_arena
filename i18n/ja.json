@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "頭部の負傷で敗北しました。",
  "A heart wound ended your fight.": "心臓の負傷で敗北しました。",
  "Your statue shattered.": "石像が砕けました。",
- "Last recorded hit · %s · %s": "最後に記録された一撃 · %s · %s"
+ "Last recorded hit · %s · %s": "最後に記録された一撃 · %s · %s",
+ "+ New campaign": "＋ 新しいキャンペーン",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "この仲間で第1戦から別のキャンペーンを始めます。今開いているものはここに残り、いつでも戻れます。",
+ "Still choosing: %s": "まだ選択中：%s",
+ "Everyone has voted": "全員が投票しました",
+ "The party's pick · %d of %d": "仲間の選択 · %d / %d",
+ "You have no hand to hold it": "それを持つ手がない",
+ "(soft: a poor edge)": "（柔らかい：刃が悪い）",
+ "Cancel": "キャンセル"
 }

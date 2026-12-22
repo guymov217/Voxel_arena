@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "머리 부상으로 패배했습니다.",
  "A heart wound ended your fight.": "심장 부상으로 패배했습니다.",
  "Your statue shattered.": "석상이 산산조각 났습니다.",
- "Last recorded hit · %s · %s": "마지막으로 기록된 타격 · %s · %s"
+ "Last recorded hit · %s · %s": "마지막으로 기록된 타격 · %s · %s",
+ "+ New campaign": "+ 새 캠페인",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "이 일행과 함께 1번째 싸움부터 다른 캠페인을 시작합니다. 지금 열려 있는 캠페인은 여기에 남아 있어 다시 돌아올 수 있습니다.",
+ "Still choosing: %s": "아직 고르는 중: %s",
+ "Everyone has voted": "모두 투표했습니다",
+ "The party's pick · %d of %d": "일행의 선택 · %d / %d",
+ "You have no hand to hold it": "그것을 들 손이 없습니다",
+ "(soft: a poor edge)": "(무름: 날이 나쁨)",
+ "Cancel": "취소"
 }

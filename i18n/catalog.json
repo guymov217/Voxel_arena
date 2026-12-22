@@ -11396,5 +11396,29 @@
 ],
 "Last recorded hit · %s · %s": [
 "scripts/game/story_lesson.gd:139"
+],
+"+ New campaign": [
+"scripts/ui/lobby_screen.gd:458"
+],
+"Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": [
+"scripts/ui/lobby_screen.gd:459"
+],
+"Still choosing: %s": [
+"scripts/ui/gate_screen.gd:1049"
+],
+"Everyone has voted": [
+"scripts/ui/gate_screen.gd:1049"
+],
+"The party's pick · %d of %d": [
+"scripts/ui/gate_screen.gd:1058"
+],
+"You have no hand to hold it": [
+"scripts/game/arms.gd:281"
+],
+"(soft: a poor edge)": [
+"scripts/ui/forge_layout.gd:462"
+],
+"Cancel": [
+"scripts/ui/forge_prompt.gd:114"
 ]
 }

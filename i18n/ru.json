@@ -3748,5 +3748,13 @@
  "A head injury ended your fight.": "Бой закончился из-за травмы головы.",
  "A heart wound ended your fight.": "Бой закончился из-за ранения сердца.",
  "Your statue shattered.": "Ваша статуя разбилась.",
- "Last recorded hit · %s · %s": "Последний удар · %s · %s"
+ "Last recorded hit · %s · %s": "Последний удар · %s · %s",
+ "+ New campaign": "+ Новая кампания",
+ "Start another campaign from bout 1 with this party. The one open now is kept here, to come back to.": "Начать с этим отрядом ещё одну кампанию с боя 1. Открытая сейчас останется здесь, к ней можно вернуться.",
+ "Still choosing: %s": "Ещё выбирают: %s",
+ "Everyone has voted": "Все проголосовали",
+ "The party's pick · %d of %d": "Выбор отряда · %d из %d",
+ "You have no hand to hold it": "У вас нет руки, чтобы это держать",
+ "(soft: a poor edge)": "(мягкий: плохая кромка)",
+ "Cancel": "Отмена"
 }
