@@ -375,3 +375,26 @@ after closing. A new order cannot begin during that window. A null distance
 means there was no live sample. Being within three metres by itself does
 not prove weapon contact. An empty list and a positive `pursuit_ordered`
 indicate that the probe missed the order. Review such cases separately.
+
+## First-lap balance checks
+
+Use a separate directory for each build and seed. Call the series runner once
+per starting seed. To inspect finished or interrupted series, regenerate an
+audit with `campaign_progress.py --json` from that series' ordered segments.
+Keep the logs of any discarded timeouts alongside the audit.
+
+```sh
+python3 -B tools/campaign_completion.py --json /tmp/arm-a/seed-*/audit.json
+python3 -B tools/campaign_balance.py /tmp/arm-a/bouts.csv --curve research --output /tmp/arm-a/targets.json
+```
+
+The completion report counts victories through stage 64 by 80, 120, 160 and
+240 decided bouts, including retries. A complete audit requires a saved
+second lap. The bounds include all starts. The Wilson interval describes
+only known outcomes. Never pool different builds, pilot strategies, or
+branches of a shared history as independent seeds.
+
+The optional research curve follows the [balance plan](../docs/CAMPAIGN_BALANCE_PLAN_HE.md).
+It interpolates first-visit goals by position and reports boss encounters
+by their actual ladder IDs, including reordered gate choices. Keep the
+default curve for historical comparisons. Neither curve affects gameplay.

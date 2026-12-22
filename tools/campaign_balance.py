@@ -14,6 +14,8 @@ SIZES = range(1, 5)
 STAGES = range(1, 65)
 DECIDED = {"win", "loss"}
 NORMAL = {"ladder", "other", "boss", "main", "alternate", "regular"}
+RESEARCH_POINTS = ((1, 96), (8, 92), (16, 88), (24, 84), (32, 80),
+                   (40, 76), (48, 71), (56, 65), (64, 58))
 
 
 def target(stage):
@@ -21,6 +23,18 @@ def target(stage):
         raise ValueError("stage must be 1..64")
     return (9600 - 40 * min(stage - 1, 3) - 50 * min(max(stage - 4, 0), 20)
             - 40 * min(max(stage - 24, 0), 20) - 35 * max(stage - 44, 0)) / 10000
+
+
+def research_target(stage):
+    """Linear first-exposure goal by campaign position (CAMPAIGN_BALANCE_PLAN_HE §2)."""
+    if stage not in STAGES:
+        raise ValueError("stage must be 1..64")
+    for (left, p), (right, q) in zip(RESEARCH_POINTS, RESEARCH_POINTS[1:]):
+        if stage <= right:
+            return ((right-stage)*p + (stage-left)*q) / (100*(right-left))
+
+
+CURVES = {"baseline": target, "research": research_target}
 
 
 def read_csv(path, fields):
@@ -149,7 +163,7 @@ def retry_stats(rows, chapter, checkpoint_interval=4):
                 status="review" if review else "incomplete" if incomplete or not segments or share is None else "within_limits")
 
 
-def bootstrap(rows, weights, samples, rng):
+def bootstrap(rows, weights, samples, rng, goal=target):
     # Each draw uses the same team multiplicity for all positions and all cells.
     groups = sorted({r["group"] for r in rows})
     data = defaultdict(lambda: defaultdict(list))
@@ -161,8 +175,8 @@ def bootstrap(rows, weights, samples, rng):
         cells = data[s]
         raw = [r for cell in cells.values() for r in cell]
         out = stages[s] = counts(raw)
-        out.update(target=target(s), cards={k: counts([r for r in raw if r["card"] == k])
-                                          for k in sorted({r["card"] for r in raw})})
+        out.update(target=goal(s), cards={k: counts([r for r in raw if r["card"] == k])
+                                         for k in sorted({r["card"] for r in raw})})
         out["cells"] = [dict(bout=b, arena=a, baseline_starts=weights[s][b, a], **counts(cells.get((b, a), [])))
                         for b, a in sorted(set(cells) | set(weights[s]))]
         out["quality_review"] |= any(c["quality_review"] for c in out["cells"])
@@ -197,7 +211,7 @@ def bootstrap(rows, weights, samples, rng):
         rate = score(plans[s], all_once) if s in plans else None
         prev = stages[s-1]["standardized"] if s > 1 else None
         out.update(standardized=rate, ci95=interval(draws[s]), valid_draws=len(draws[s])-draws[s].count(None),
-                   investigate=rate is not None and (abs(rate-target(s)) > .10000001
+                   investigate=rate is not None and (abs(rate-out["target"]) > .10000001
                                  or (prev is not None and abs(prev-rate) > .10000001)))
     return stages, draws
 
@@ -223,7 +237,10 @@ def diagnostics(rows):
                 survival_review=paid.count("0") < .15*len(paid) if paid and len(paid) == len(survival) else None)
 
 
-def analyse(rows, baseline=None, samples=10000, seed=23, human=False, solo_checkpoint_interval=4):
+def analyse(rows, baseline=None, samples=10000, seed=23, human=False, solo_checkpoint_interval=4,
+            curve="baseline"):
+    if curve not in CURVES:
+        raise ValueError("unknown target curve")
     if solo_checkpoint_interval not in (2, 4):
         raise ValueError("solo checkpoint interval must be 2 or 4")
     first = list(primary(rows))
@@ -232,6 +249,8 @@ def analyse(rows, baseline=None, samples=10000, seed=23, human=False, solo_check
         weights[r["stage"]][r["cell"]] += 1
     result = {"teams": {}, "comparisons": [], "weights": "pooled_exploratory" if baseline is None else "locked",
               "source": "human" if human else "simulation", "seed": seed, "samples": samples}
+    if curve == "research":
+        result["curve"] = curve
     chapter_draws = {}
     for p in SIZES:
         all_rows = [r for r in rows if r["players"] == p]
@@ -251,14 +270,14 @@ def analyse(rows, baseline=None, samples=10000, seed=23, human=False, solo_check
                 repeats.append(r)
             seen.add(key)
         checks = diagnostics(all_rows)
-        stages, draws = bootstrap(subset, weights, samples, random.Random(seed*10+p))
+        stages, draws = bootstrap(subset, weights, samples, random.Random(seed*10+p), CURVES[curve])
         for s in STAGES:
             stages[s]["all"] = counts([r for r in all_rows if r["stage"] == s])
             stages[s]["repeats"] = counts([r for r in repeats if r["stage"] == s])
         chapters = {}
         for c in range(1, 9):
             ss = range(8*c-7, 8*c+1)
-            mean_goal = statistics.mean(target(s) for s in ss)
+            mean_goal = statistics.mean(stages[s]["target"] for s in ss)
             values = [stages[s]["standardized"] for s in ss]
             estimates = [sum(x)/8 if None not in x else None for x in zip(*(draws[s] for s in ss))]
             chapter_draws[p, c] = estimates
@@ -274,6 +293,11 @@ def analyse(rows, baseline=None, samples=10000, seed=23, human=False, solo_check
         result["teams"][p] = dict(checkpoint_interval=span, all=counts(all_rows), first=counts(subset),
                                   repeats=counts(repeats), diagnostics=checks,
                                   stages=stages, chapters=chapters, declining_trend=trend)
+        if curve == "research":
+            # Ladder's bosses occupy every fourth bout. Gate choices can move them between stages.
+            result["teams"][p]["bosses"] = {
+                b: counts([r for r in subset if r["bout"] == b]) for b in range(4, 65, 4)
+            }
     for a, b in combinations(SIZES, 2):
         for c in range(1, 9):
             ci = interval([x-y if x is not None and y is not None else None
@@ -323,6 +347,8 @@ def main():
         parser.add_argument("--"+key, type=Path)
     parser.add_argument("--samples", type=int, default=10000)
     parser.add_argument("--seed", type=int, default=23)
+    parser.add_argument("--curve", choices=CURVES, default="baseline",
+                        help="First-exposure targets (default baseline). Research also reports bosses by bout.")
     parser.add_argument("--solo-checkpoint-interval", type=int, choices=(2, 4), default=4,
                         help="stages per solo segment in this study (default 4). Co-op stays at 4.")
     a = parser.parse_args()
@@ -336,10 +362,10 @@ def main():
     try:
         base = list(bouts(a.baseline)) if a.baseline else None
         out = {"simulation": analyse(list(bouts(a.csv)), base, a.samples, a.seed,
-                                     solo_checkpoint_interval=a.solo_checkpoint_interval)}
+                                     solo_checkpoint_interval=a.solo_checkpoint_interval, curve=a.curve)}
         if a.humans:
             human = list(bouts(a.humans, True))
-            out["human"] = analyse(human, base, a.samples, a.seed, True, a.solo_checkpoint_interval)
+            out["human"] = analyse(human, base, a.samples, a.seed, True, a.solo_checkpoint_interval, curve=a.curve)
             if a.ratings:
                 out["human"]["ratings"] = ratings(a.ratings, human)
         text = json.dumps(out, indent=2, allow_nan=False)

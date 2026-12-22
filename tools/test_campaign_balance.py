@@ -29,6 +29,39 @@ class Study(unittest.TestCase):
         self.assertEqual(cb.decision(None, -.08,.08), "incomplete")
         self.assertIsNone(cb.interval([1]*94+[None]*6))
 
+    def test_research_targets(self):
+        self.assertEqual([cb.research_target(s) for s in (1,8,16,24,32,40,48,56,64)],
+                         [.96,.92,.88,.84,.80,.76,.71,.65,.58])
+        self.assertAlmostEqual(cb.research_target(2), .96-.04/7)
+        self.assertEqual([cb.research_target(s) for s in (12,44,52,60)], [.90,.735,.68,.615])
+        for s in (0,65):
+            with self.assertRaises(ValueError):
+                cb.research_target(s)
+        with self.assertRaises(ValueError):
+            cb.analyse([], curve="unknown")
+
+    def test_research_keeps_position_targets_and_boss_results_separate(self):
+        rows = [row("a",s) for s in (1,2,3,5,6,7)] + [row("b",1)]
+        rows += [row("a",4,"loss",bout=8), row("a",4,visit=2,bout=8), row("a",8,bout=4)]
+        rows += [row(str(i),64,"win" if i < 7 else "loss") for i in range(10)]
+        default = cb.analyse(rows, samples=10)
+        self.assertEqual(default, cb.analyse(rows, samples=10, curve="baseline"))
+        self.assertNotIn("curve", default)
+        self.assertNotIn("bosses", default["teams"][1])
+        self.assertFalse(default["teams"][1]["stages"][64]["investigate"])
+        study = cb.analyse(rows, samples=10, curve="research")
+        self.assertEqual(study["curve"], "research")
+        p = study["teams"][1]
+        self.assertTrue(p["stages"][64]["investigate"])
+        self.assertEqual(p["stages"][4]["target"], cb.research_target(4))
+        self.assertAlmostEqual(p["chapters"][1]["target"], .94)
+        self.assertAlmostEqual(p["chapters"][8]["target"], .610625)
+        self.assertEqual(p["chapters"][1]["mean"], 7/8)
+        self.assertEqual(p["bosses"][4]["results"], {"win": 1})
+        self.assertEqual(p["bosses"][8]["results"], {"loss": 1})
+        self.assertEqual(p["bosses"][64]["win_decided"], .7)
+        self.assertIsNone(study["teams"][2]["bosses"][64]["win_decided"])
+
     def test_first_exposure_is_once_per_team_across_resets(self):
         rows = [row("a",1,"timeout"), row("a",1,id="reset"), row("b",1,"loss"),
                 row("c",1,card="crowd"), row("c",1,visit=2), row("d",1,fixed="True")]
@@ -137,10 +170,11 @@ class Study(unittest.TestCase):
             self.assertEqual(out["human"]["teams"]["1"]["first"]["win_decided"], 0)
 
             args = ["study", str(sim), "--humans", str(teams), "--output", str(result),
-                    "--solo-checkpoint-interval", "2"]
+                    "--solo-checkpoint-interval", "2", "--curve", "research"]
             with patch.object(sys, "argv", args):
                 cb.main()
             for study in json.loads(result.read_text()).values():
+                self.assertEqual(study["teams"]["1"]["stages"]["64"]["target"], .58)
                 self.assertEqual(study["teams"]["1"]["checkpoint_interval"], 2)
                 self.assertEqual(study["teams"]["2"]["checkpoint_interval"], 4)
 
