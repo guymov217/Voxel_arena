@@ -114,3 +114,37 @@ func test_ground_with_an_item() -> void:
 	f.throw_anim = null
 	m.throwables.put_away(m.me)
 	m.queue_free()
+
+func test_a_grounded_spearman_makes_space_to_thrust() -> void:
+	var m := _room()
+	m.set_physics_process(false)
+	var target: Fighter = m.me.f
+	target.teleport(Vector3.ZERO)
+	_down(target)
+	var fighter: Dictionary = m.spawn_fighter({"kind":"bot", "name":"Guard", "loadout":{"main":"spear"},
+		"team":1, "pos":Vector3(0,0,0.8), "yaw":PI, "mods":{}, "personality":"standard"})
+	var f: Fighter = fighter.f
+	_down(f)
+	var bot: Bot = fighter.bot
+	m.enemy_tactics = Match.ENEMY_TACTICS.new(m)
+	var world := m._tactical_world(fighter)
+	world.coordinated = true
+	var step := bot.update(Match.TICK, target, world)
+	t.check(step.mz < 0.0 and step.lieFace, "too near the point, crawl back while facing the opponent")
+	f.teleport(Vector3(0,0,1.16))
+	var pressed := false
+	for frame in 240:
+		var order := bot.update(Match.TICK, target, world)
+		if order.get("power", false):
+			pressed = true
+			t.eq(order.mz, 0.0, "plant the weapon arm during the stroke")
+			break
+	t.check(pressed, "at the new distance the spear can attack again")
+	f.teleport(Vector3(0,0,0.8))
+	f.net_timer = 1.0
+	bot = Bot.new(f, 0.8, "standard", 7)
+	t.check(bot.update(Match.TICK, target, world).mz >= 0.0, "nets still prevent escape")
+	f.net_timer = 0.0
+	f.cord_legs = 1.0
+	t.check(bot.update(Match.TICK, target, world).mz >= 0.0, "temporary knockdown unchanged")
+	m.free()

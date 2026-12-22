@@ -634,12 +634,15 @@ func wariness() -> float:
 	var w := clampf((c.wound() - WARY_FROM) / 0.4, 0.0, 1.0)
 	return w * (WARY_BOSS if c.boss or c.S >= 1.5 else 1.0)
 
+func _can_fight_grounded() -> bool:
+	return c.state == "down" and c.S < GIANT_STAMP_S \
+			and c.fights_down() and c.net_timer <= 0.0 and c.dying <= 0.0 and not is_instance_valid(c.grabbed_by) \
+			and c.holding == null and not c._beast_has_me() and c.held_item == null
+
 func update(dt0: float, target: Fighter, world := {}) -> Dictionary:
 	if not world.has("tactics"):
 		return _fight_inputs(dt0, target, world)
-	ground_armed = c.state == "down" and world.get("coordinated", true) and world.get("adjusts_injury", true) and c.S < GIANT_STAMP_S \
-			and c.fights_down() and c.net_timer <= 0.0 and c.dying <= 0.0 and not is_instance_valid(c.grabbed_by) \
-			and c.holding == null and not c._beast_has_me() and c.held_item == null
+	ground_armed = world.get("coordinated", true) and world.get("adjusts_injury", true) and _can_fight_grounded()
 	if world.get("adjusts_injury", true):
 		_tactical_injury(dt0)
 	tactical_fury_t = maxf(0.0, tactical_fury_t - dt0)
@@ -840,6 +843,7 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 	# and every blow is brought down to where the man actually is (standing, or on the sand),
 	# not swung at a giant's own height over his head.
 	var big: bool = S > tS * 1.5 and w != null
+	var inside_point := style == "spear" and dist < reach * 0.7 and not rage and not big
 	# Bare-handed over a man that size, his fists go down at the man himself (`jabAt`, below).
 	var over_small: bool = S > tS * 1.5 and w == null and c.held_item == null
 	var colossal: bool = over_small and bool(c.mods.get("colossus", false)) and c.state == "stand" and c.can_stand()   # (down, or crawling on a leg gone, he fights with his fists as any bare-handed man does)
@@ -937,6 +941,11 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 		inp.faceAt = tp
 		# (Down for good he turns on the sand with his head to the man: Fighter._lie_to_face.)
 		inp.lieFace = c.fights_down()
+		# Two leg wounds can leave both fighters crawling inside the point
+		# forever. Back out only as far as the thrust gate below requires.
+		if inside_point and not desperate and state != "attack" and target.fights_down() \
+				and (ground_armed if world.has("tactics") else _can_fight_grounded()):
+			inp.mz = -1.0
 	# Ranged tricks: a rock, a net, a pot of Greek fire.
 	if p.has("ability") and p.ability != "heal" and ability_t <= 0.0 and c.state == "stand" and (not tactical or c.hand_works("R")):
 		var rg: Array = p.get("range", [2.5, 9.0])
@@ -1100,7 +1109,7 @@ func _fight_inputs(dt0: float, target: Fighter, world: Dictionary) -> Dictionary
 		# (In past the point a stab only pokes the shaft into him: back out first. Not a giant over
 		# a small man, whose blows come down from where he stands, `ideal` above: held off there by
 		# his long haft's point, he stood over a man on the sand ten seconds without a blow.)
-		if style == "spear" and dist < reach * 0.7 and not rage and not desperate and not big:
+		if inside_point and not desperate:
 			ready = false
 		if tactical and not c.hand_works(tactical_side):
 			ready = false
