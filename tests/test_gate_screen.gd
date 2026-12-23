@@ -486,3 +486,31 @@ func test_same_boss_in_two_arenas_names_the_opponent_once() -> void:
 		t.eq(g.cards[i].panel.find_child("ArenaTitle",true,false).text, Loc.t(ArenaMap.name_of(g.cards[i].arena_id)), "each card names the actual difference")
 	t.check(first != g.sheet.landmark.region, "the illustration still follows the choice")
 	await _gone(g)
+
+## Closing takes the cards out of the tree at once (Menu._gate_shut). Esc asked them for their viewport after that, and the game stopped on it.
+func test_escape_in_the_campaign_yard_goes_back_to_it() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	menu.start({"mode": "yard", "seed": 7})
+	for i in 600:
+		if menu.in_yard():
+			break
+		await get_tree().process_frame
+	t.check(menu.in_yard(), "in the campaign's yard")
+	for key in [KEY_ESCAPE, KEY_ESCAPE]:
+		menu._gate_open()
+		t.eq(menu.screen, "gate_cards", "the next fight's cards are up")
+		var press := InputEventKey.new()
+		press.keycode = key
+		press.physical_keycode = key
+		press.pressed = true
+		get_viewport().push_input(press)
+		t.check(menu.gate_screen == null, "Esc puts the cards away")
+		t.check(menu.pause_layer == null, "and the same press opens nothing else")
+		t.check(menu.in_yard() and not menu.visible, "back in the yard")
+		await get_tree().process_frame
+		await get_tree().process_frame
+	menu.queue_free()
+	await get_tree().process_frame

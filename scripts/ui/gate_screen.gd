@@ -1090,7 +1090,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif (e.is_action_pressed("ui_accept") or e.is_action_pressed("va_kick")) and not e.is_echo():
 		_press(at)
 	elif e.is_action_pressed("ui_cancel"):
+		# (Taken before the cards close: closing takes them out of the tree, where there is no viewport to tell, and the
+		# yard's own Esc would then open the pause menu on the same press.)
+		get_viewport().set_input_as_handled()
 		close()
+		return
 	else:
 		return
 	get_viewport().set_input_as_handled()
