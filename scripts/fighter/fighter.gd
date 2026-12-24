@@ -643,6 +643,7 @@ var arrow_pick := ""          # the special arrow picked from the bag for the bo
 var two_front = null   # both hands on one haft: where the off hand should hold it this step
 var two_main = null    # and the main hand (for the tests)
 var two_gap = null     # the off hand's place from the main hand, along the blade's line
+var grip_home := false  # the off hand, meant for the haft, is behind him: it comes home to the front first
 var grip_wait := 0.0   # H pressed with the haft's other end behind him: the off hand reaches for it in front, and takes it once it is there
 var grip_gentle := false   # (that reach after a weapon taken up by hand: the off hand closes on the haft only once it is on it)
 ## The off hand means to be on the main weapon's haft: a two-hander in both hands, or H pressed.
@@ -2729,6 +2730,23 @@ func toggle_grip() -> Variant:
 
 static var off_lets_go_down := true   # (probes: false, to see a fall as it was, a before picture)
 
+## Whether this arm lies across behind his back: some of its forearm, from the elbow to the hand, behind the trunk (from the hips to the shoulders).
+func arm_round_back(side: String) -> bool:
+	var fo: VoxelPart = arm[side].fore
+	var up: VoxelPart = arm[side].upper
+	if fo.severed or up.severed:
+		return false
+	var inv: Transform3D = torso.global_transform.affine_inverse()
+	var e: Vector3 = torso.half_ext
+	var el: Vector3 = inv * (up.global_transform * fo.pa)
+	var ha: Vector3 = inv * hand_world(side)
+	var out_x := -1.0 if side == "R" else 1.0
+	for k in 5:
+		var l: Vector3 = el.lerp(ha, k * 0.25)
+		if l.z < -0.5 * e.z and l.x * out_x < 0.7 * e.x and l.x * out_x > -e.x - 0.15 * S and absf(l.y) < e.y + 0.12 * S:
+			return true
+	return false
+
 ## H was pressed with the other end of the haft behind him: the off hand takes it once it is out
 ## in front and in reach. And with both on it, an off hand dragged round behind his back (a low
 ## stroke across to the far hip) lets go rather than stay there; it takes hold again in front.
@@ -2750,7 +2768,7 @@ func _grip_reach(dt: float) -> void:
 	if two_handed:
 		grip_wait = 0.0
 		grip_want = true
-		if state == "stand" and w and weapon_joints[o] and _out_front(hand_world(o)).length() > 0.04 * S:
+		if state == "stand" and w and weapon_joints[o] and (_out_front(hand_world(o)).length() > 0.04 * S or arm_round_back(o)):
 			haft_behind_t += dt
 			if haft_behind_t > 0.12:
 				haft_behind_t = 0.0
@@ -2783,6 +2801,18 @@ func _grip_reach(dt: float) -> void:
 		return
 	grip_wait -= dt
 	if w == null or w.is_shield or weapons[o] or held_item != null or not off_hand_free() or state != "stand":
+		grip_wait = 0.0
+		return
+	# Gone round behind his back, the arm comes home to the front first, as an idle hand's does at once, and only then goes after the haft: sent to
+	# a haft out past the far hip from there, it went on behind him, stood wedged across the small of the back as long as the weapon was
+	# held that way, and took hold of the haft from behind (user, video 1912).
+	var bt: Transform3D = torso.global_transform
+	var hl: Vector3 = bt.affine_inverse() * hand_world(o)
+	if arm_round_back(o) or (hl.z < 0.0 and absf(hl.x) < torso.half_ext.x + 0.15 * S):
+		grip_home = true
+	elif hl.z > torso.half_ext.z:
+		grip_home = false
+	if grip_home:
 		grip_wait = 0.0
 		return
 	var at: Vector3 = w.global_transform * w.grip_off
@@ -7241,7 +7271,7 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 		if w != null and not w.is_shield:
 			if (not two_handed or (side == two_side and Greedy.two_ok)) and _drive_blade_plain(side, inp, w, upper, fore, e_was, af, af_now, power, stam_f, blood_f, t_pos, t_rot, yaw_q, dt, keep_dt, arm_carry):
 				return
-		elif not two_handed and (w != null or state != "stand" or not ((inp.get("jabAt") is Vector3) or (inp.get("grabAt") is Vector3 and inp.get("grab", false)))):
+		elif not two_handed and not (w == null and arm_round_back(side)) and (w != null or state != "stand" or not ((inp.get("jabAt") is Vector3) or (inp.get("grabAt") is Vector3 and inp.get("grab", false)))):
 			var nc_f := Greedy.nc
 			if nc_f != null:
 				var sc_f = _trunk_sculpt(side)
@@ -8308,7 +8338,7 @@ func _unwedge(side: String, dt: float, yaw_q: Quaternion, t_pos: Vector3) -> voi
 		return
 	var hl: Vector3 = yaw_q.inverse() * (hand_world(side) - t_pos)
 	var te: Vector3 = torso.half_ext
-	var behind: bool = hl.z < -0.7 * te.z and absf(hl.x) < te.x + 0.15 * S and hl.y > -te.y - 0.12 * S and hl.y < te.y + 0.2 * S   # (from the hips up: a hand down at the thigh is no matter)
+	var behind: bool = hl.z < -0.7 * te.z and absf(hl.x) < te.x + 0.15 * S and hl.y > -te.y - 0.12 * S and hl.y < te.y + 0.2 * S or arm_round_back(side)   # (from the hips up: a hand down at the thigh is no matter; and stooped, by the trunk as it leans)
 	var free_hand: bool = state == "stand" and not weapons[side] and not (side == two_off() and two_handed) and not throwing[side] and held_item == null
 	if wedged[side] < 0.0:
 		wedged[side] = minf(0.0, wedged[side] + dt)
@@ -8369,8 +8399,11 @@ func _keep_hand_front(side: String, dt: float) -> void:
 	# back with the sword in them and stayed there (user, against a crocodile).
 	if _beast_has_me():
 		return
+	# (An empty hand's arm lying across the back came round from its own side, and goes home that way: sent out round the far hip, which it can not
+	# go round, it was held there against the pull of its own drive: user, video 1912.)
+	var home: bool = not weapons[side] and not (side == two_off() and two_handed) and arm_round_back(side)
 	var nc := Greedy.core()
-	if nc != null and Greedy.arm_ok:
+	if nc != null and Greedy.arm_ok and not home:
 		var haft: bool = side == two_off() and two_handed and weapon_joints[side] != null
 		nc.keep_hand_front(up, fo, torso, up.half_ext, torso.half_ext, hand_point, -1.0 if side == "R" else 1.0, S, dt, fo.severed, up.nominal_mass, fo.nominal_mass, weapons[side].mass if weapons[side] else 0.0, weapons[two_side].mass * 0.5 if haft and weapons[two_side] else 0.0, ARM_OUT_K)
 		return
@@ -8394,7 +8427,7 @@ func _keep_hand_front(side: String, dt: float) -> void:
 		# behind the other hip is not dragged back across the small of the back (nor pushed
 		# straight on into the buttock and thigh, which it knocks against), it comes out round
 		# that side.
-		var sx: float = signf(l.x) if absf(l.x) > 0.3 * e.x else out_x
+		var sx: float = signf(l.x) if absf(l.x) > 0.3 * e.x and not home else out_x
 		var push := Vector3(sx * maxf(0.0, e.x + 0.16 * S - l.x * sx), 0.0, maxf(0.0, -0.3 * e.z - l.z))
 		if push.length_squared() < 1e-8:
 			continue

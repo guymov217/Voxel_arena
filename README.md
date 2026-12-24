@@ -239,7 +239,9 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   turn of the body whipped it there for a moment (0.97 to 0.99). The wind-up is now out to the side as well as up and back, and the shoulder
   has a stop for a hand that holds something (`Fighter._keep_shoulder`, `shoulder_back`: 30 degrees behind the line of the shoulders, nearly 50 with the arm hanging down), run after either
   path of the arm's drive (GDScript or the core), while he stands and is not reeling from a blow.
-  Throwing speed and damage are as they were. (`tests/test_shoulder.gd`.)
+  Throwing speed and damage are as they were. And the free hand no longer goes after the haft behind him (user, video 1912: the sword in the right
+  hand, the left arm folded across the small of the back for seconds): found behind the back (`Fighter.arm_round_back`), it lets go of the haft, or leaves off reaching for it,
+  comes home to the front round its own side, and only then takes hold. (`tests/test_shoulder.gd`.)
 - **A spear is thrown as a javelin is, over the shoulder** (user: the javelin was held a third of
   the way up its shaft where it balances two thirds of the way, and its wind-up never drew the arm
   back; then, of a hold drawn back at the shoulder's height: spears are thrown over the shoulder;
