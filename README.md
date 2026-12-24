@@ -233,6 +233,13 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   it) with the head kept on the man he kicks (`PUSH_HEAD`: it was tipped back with the trunk, up at the sky, -0.34 rad; now -0.11 to -0.16), the knee is not driven out dead straight (`PUSH_STRAIGHT`) under a thigh a little lower (`PUSH_THIGH_OUT`), and when the kick is over the foot is set down as a step under him
   (`_kick_end`; it was whipped back half a metre behind him and left to plant where it fell: now never behind him, and 0.1 m ahead of his trunk). The blow's reach and its height,
   his belly, are as they were; a plain kick and a stamp end as they did. (`tests/test_push_kick.gd`.)
+- **No arm goes round behind the back** (user: winding up with a big heavy weapon, the arm bent round behind the gladiator as if put out of its
+  shoulder). The shoulder was a ball joint with no end to its turn. Holding F with any weapon asked for a hand up over the shoulder and behind it, which put
+  the elbow straight out behind the shoulder for as long as the throw was held (the upper arm pointing back at 0.83 to 0.90 of straight behind); and one-handed, a quick
+  turn of the body whipped it there for a moment (0.97 to 0.99). The wind-up is now out to the side as well as up and back, and the shoulder
+  has a stop for a hand that holds something (`Fighter._keep_shoulder`, `shoulder_back`: 30 degrees behind the line of the shoulders, nearly 50 with the arm hanging down), run after either
+  path of the arm's drive (GDScript or the core), while he stands and is not reeling from a blow.
+  Throwing speed and damage are as they were. (`tests/test_shoulder.gd`.)
 - **A spear is thrown as a javelin is, over the shoulder** (user: the javelin was held a third of
   the way up its shaft where it balances two thirds of the way, and its wind-up never drew the arm
   back; then, of a hold drawn back at the shoulder's height: spears are thrown over the shoulder;
@@ -240,9 +247,9 @@ FOES=dragon,foe:titan godot --headless --path . -- --probe sweep   # automated b
   Only while winding up to throw (F held, or a bot's wind-up) the hand shifts its hold up the
   shaft to just behind the balance point over 0.12 s, the spear coming through the fist
   (`Weapon.throw_point`, `Fighter._throw_hold`, `_throw_grip`: the grip's 6-DOF joint is made
-  again with its weapon end moved along the shaft), and goes up over the shoulder and behind it,
+  again with its weapon end moved along the shaft), and goes up over the shoulder and a little behind it,
   by the head (`THROW_HAND`), the spear level on the line it will fly and the forearm standing up
-  to it from an elbow back and out (`throw_fore`; the elbow goes round the outside of the body,
+  to it from an elbow out to the side (`throw_fore`; the elbow goes round the outside of the body,
   `Fighter._route_front`'s `out_x`). The shaft lies across the fist there, not down the forearm:
   the fist is loose on it (the joint a ball while the throw lasts) and the wrist holds the spear
   on its line (`_drive_shaft`). The throw drives the hand forward over the shoulder (`THROW_OUT`)

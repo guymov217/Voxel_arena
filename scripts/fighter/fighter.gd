@@ -3395,8 +3395,8 @@ func pick_up(side: String, w: Weapon, by_hand := false) -> bool:
 ## from the elbow and then comes over with the throw. The throw given up, the hold goes back to
 ## the grip and, with the forearm down the shaft's line again, the fist closes on it as it was.
 const THROW_SHIFT_T := 0.12
-const THROW_HAND := Vector3(0.02, 0.33, 0.0)   # the hand wound up, from its shoulder (of S): out, up, forward; and
-const THROW_HAND_BACK := -0.2                   # as far back as this at the full wind-up
+const THROW_HAND := Vector3(0.12, 0.33, 0.0)   # the hand wound up, from its shoulder (of S): out, up, forward; and
+const THROW_HAND_BACK := -0.14                  # as far back as this at the full wind-up
 const THROW_OUT := Vector3(0.05, 0.42, 0.55)   # where the throw drives it
 const THROW_LOCK_ANGLE := 0.14   # rad: the forearm this near the shaft's line, the fist closes on it again
 const THROW_LOCK_T := 0.7        # s: or after this long
@@ -5633,6 +5633,7 @@ func control(dt: float, inp_in: Dictionary) -> void:
 			elif not arm[side].upper.severed:
 				_keep_arm_out(side, keep_dt)
 				_keep_elbow_low(side, keep_dt)
+			_keep_shoulder(side, keep_dt)
 	_arm_wait_keep = keep_dt if rest else 0.0
 	_arm_phase = false
 
@@ -7337,7 +7338,8 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 			# A spear is thrown as a javelin is, over the shoulder (user: not held at the shoulder
 			# with the arm folded and the shaft down the forearm): the hand up by the head, over
 			# and a little behind its shoulder, the spear level across it, the forearm standing
-			# up to it from an elbow out and back at the shoulder's height; then driven forward
+			# up to it from an elbow out to the side at the shoulder's height, only a little back (straight
+			# behind the shoulder it stood as if put out of its socket, user); then driven forward
 			# and up over the shoulder along the line it will fly.
 			down_hp = {"x": (0.45 if side == "R" else -0.45), "y": 1.05} if winding else {"x": (-0.15 if side == "R" else 0.15), "y": 0.55}
 			var wound := clampf(charging if ta == null else 1.0 - float(ta.t) / 0.45, 0.0, 1.0)
@@ -7345,13 +7347,15 @@ func _drive_arm(side: String, inp: Dictionary, live: bool, power: bool, stam_f: 
 			var out_x := -1.0 if side == "R" else 1.0
 			if winding:
 				throw_mark = Vector3(out_x * THROW_HAND.x, THROW_HAND.y, lerpf(THROW_HAND.z, THROW_HAND_BACK, wound)) * S
-				throw_fore[side] = Vector3(-out_x * 0.30, 0.90, 0.32).normalized()
+				throw_fore[side] = Vector3(-out_x * 0.66, 0.75, 0.0).normalized()
 			else:
 				throw_mark = Vector3(out_x * THROW_OUT.x, THROW_OUT.y, THROW_OUT.z) * S
 				throw_fore[side] = Vector3(-out_x * 0.10, 0.75, 0.65).normalized()
 		else:
-			down_hp = {"x": (0.55 if side == "R" else -0.55), "y": 1.5} if winding else {"x": (-0.7 if side == "R" else 0.7), "y": -0.25}
-			thrust = -1.5 * maxf(0.5, charging if ta == null else 1.0 - ta.t / 0.45) if winding else 1.3
+			# (Out to the side as well as up and back: with the hand up over the shoulder and further back, the forearm up along
+			# the haft put the elbow straight out behind the shoulder, the whole time the throw was held, as if put out of its socket: user.)
+			down_hp = {"x": (1.0 if side == "R" else -1.0), "y": 1.5} if winding else {"x": (-0.7 if side == "R" else 0.7), "y": -0.25}
+			thrust = -1.0 * maxf(0.5, charging if ta == null else 1.0 - ta.t / 0.45) if winding else 1.3
 	# The other arm keeps clear of a throw: out to the side and down as a counterweight, not
 	# reaching along the haft (it looked as if both hands threw it).
 	var other := "L" if side == "R" else "R"
@@ -8462,6 +8466,72 @@ func _keep_elbow_low(side: String, dt: float) -> void:
 	var j: Vector3 = t * acc * m_eff * dt
 	up.apply_impulse(j, el - up.global_position)
 	torso.apply_central_impulse(-j)   # (the arm turns against his own body, not against the air)
+
+## The shoulder is a plain ball joint and had no end to its turn: drawn back for a throw with a heavy weapon, or whipped round with one by
+## a quick turn of the body, the upper arm went on straight out behind the back, the elbow behind the shoulder blade, and stood there as if
+## put out of its socket (user). An arm with something in its hand goes back no further than a shoulder does: SHOULDER_BACK behind the line of the
+## shoulders with the arm out to its own side or up, further hanging down (SHOULDER_BACK_LOW), and not at all once it is across to the other side behind him. A stop, not a spring: what carries the
+## arm on past it is taken off as it gets there, and an arm already past it is brought back. The turn is taken from the arm and given
+## to the trunk, no more than that: nothing pushes the man himself.
+const SHOULDER_BACK := 0.5         # how far back the upper arm may point (the sine: 30 degrees)
+const SHOULDER_BACK_LOW := 0.75    # and hanging straight down (nearly 50)
+const SHOULDER_ACROSS := 0.5       # pointing this far over to the other side, it may not point back at all
+const SHOULDER_NEAR := 60.0        # 1/s: how fast it may still come up to the stop, for each radian to go
+const SHOULDER_RETURN := 30.0      # 1/s: how fast one past the stop is brought back
+const SHOULDER_RETURN_V := 8.0     # rad/s at most
+static var shoulder_stop_on := true   # (tests: off, to see the arms as they were)
+## How far back (the sine) an upper arm that points `l` in the trunk's frame may go.
+static func shoulder_back(l: Vector3, side: String) -> float:
+	var over := maxf(0.0, l.x if side == "R" else -l.x)
+	return lerpf(SHOULDER_BACK, SHOULDER_BACK_LOW, PD.smooth(0.5, 0.95, -l.y)) * (1.0 - minf(1.0, over / SHOULDER_ACROSS))
+
+func _keep_shoulder(side: String, dt: float) -> void:
+	if weapons[side] == null and not (two_handed and side == two_off()):
+		return
+	var up: VoxelPart = arm[side].upper
+	if not shoulder_stop_on or up.severed or up.hanging or torso.severed or not alive or limp or state != "stand" or stagger > 0.35:
+		return   # (steady on his feet only, as _keep_hand_front: getting up he leans on the hand behind him, and reeling from a blow his arms fly as it sends them)
+	var bq := PD.quat_of(torso)
+	var u: Vector3 = PD.quat_of(up) * Vector3.DOWN
+	var l: Vector3 = bq.inverse() * u
+	if l.z > 0.35:
+		return   # (well in front: nothing that can get to the stop in a step)
+	if (pinned_arm == side and is_instance_valid(grabbed_by)) or _beast_has_me():
+		return
+	var over := maxf(0.0, l.x if side == "R" else -l.x)
+	var back := -shoulder_back(l, side)
+	# The way forward from here, round the shoulder, and how far there is to go to the stop (below nought: past it).
+	var fwd: Vector3 = bq * Vector3(0, 0, 1)
+	if over > 0.0 and l.z < 0.0:
+		fwd = bq * Vector3(-0.7 if side == "R" else 0.7, 0, 0.7)   # (from behind the other side: out to his own as well)
+	var way: Vector3 = fwd - u * u.dot(fwd)
+	if way.length_squared() < 0.01:
+		way = bq * Vector3(-1.0 if side == "R" else 1.0, 0, 0)   # (straight back: out to his own side)
+		way -= u * u.dot(way)
+	way = way.normalized()
+	var axis: Vector3 = u.cross(way)
+	var room: float = asin(clampf(l.z, -1.0, 1.0)) - asin(back)
+	var w_now := axis.dot(up.angular_velocity - torso.angular_velocity)
+	var w_least := -room * SHOULDER_NEAR if room > 0.0 else minf(-room * SHOULDER_RETURN, SHOULDER_RETURN_V)
+	if w_now >= w_least:
+		return
+	# What hangs on the elbow turns with it: as much as if it were all at the elbow, or, with a long heavy weapon out at the end of a set
+	# arm, about half of what it would be all in one piece.
+	var fo: VoxelPart = arm[side].fore
+	var sh: Vector3 = torso.global_transform * up.pa
+	var arm_len: float = UPPER_LEN * S
+	var near := up.nominal_mass * 0.33 * arm_len * arm_len
+	var far := 0.0
+	if not fo.severed:
+		near += fo.nominal_mass * arm_len * arm_len
+		far += fo.nominal_mass * axis.cross(fo.global_position - sh).length_squared()
+		var w: Weapon = weapons[side]
+		if w:
+			near += w.mass * arm_len * arm_len
+			far += w.mass * axis.cross(w.global_transform * w.center_of_mass - sh).length_squared()
+	var turn: Vector3 = axis * (w_least - w_now) * maxf(near, far * 0.5)
+	up.apply_torque_impulse(turn)
+	torso.apply_torque_impulse(-turn)
 
 ## Whether a beast has hold of him now: an ape's grip, a crocodile's jaws in its roll, a python's
 ## coils round him.
