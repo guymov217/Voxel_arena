@@ -427,6 +427,7 @@ func _setup(opts: Dictionary) -> void:
 	if evolution and not evo_feature("arenas") and ArenaMap.is_evolution(arena_id):
 		arena_id = ArenaMap.COLOSSEUM
 	arena.build(arena_id, not headless, ArenaMap.sky_of(arena_id, str(opts.get("sky", "noon"))) if ArenaMap.has(arena_id) else str(opts.get("sky", "noon")))
+	fx.sand_floor = arena_id == ArenaMap.COLOSSEUM
 	entry_enabled = entry_enabled and mode == "campaign" and arena_id == ArenaMap.COLOSSEUM and arena.voxel and arena.gates.has(-1) and arena.gates.has(1) and not headless and not attract
 	pace.ring = evo_feature("ring") and opts.get("ring") == true and not opts.get("crowd", false) and Pace.can_offer(stage, {"kind": "ladder", "arena": arena_id})
 	if pace.ring and not headless:
@@ -5631,9 +5632,14 @@ func _alive_and_marked(dt: float) -> void:
 		_drag_last.clear()
 	if _slammed.size() > 100:
 		_slammed.clear()
+	var steps_left := 2 if fx.sand_floor and fx.quality != "low" else 0
 	for e in entities:
 		var f = e.f
-		if not (f is Fighter) or f is Beast or not is_instance_valid(f) or f.state == "stand":
+		if not is_instance_valid(f) or not (f is Fighter) or f is Beast:
+			continue
+		if f.state == "stand":
+			if steps_left > 0 and fx.sand_step(f):
+				steps_left -= 1
 			continue
 		for prt in [f.torso, f.by_name.get("thighL"), f.by_name.get("thighR")]:
 			if prt == null or not is_instance_valid(prt) or prt.severed:

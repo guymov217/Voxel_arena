@@ -23,6 +23,10 @@ var tape: Callable = Callable()
 var marks: Array = []
 var prints: Array = []      # {"d": Decal, "t": seconds, "a": alpha when new}
 var quality := "high"
+var sand_floor := true
+var _last_sole := {}
+var _print_batches := {}
+var _flat_prints := false
 
 func _init(headless_ := false) -> void:
 	headless = headless_
@@ -33,6 +37,7 @@ func _init(headless_ := false) -> void:
 	if OS.get_environment("FORCE_QUALITY") != "":
 		quality = OS.get_environment("FORCE_QUALITY")
 	if not headless:
+		_flat_prints = RenderingServer.get_current_rendering_method() == "gl_compatibility" and DisplayServer.get_name() != "headless"
 		warm()
 
 ## Everything a fight's effects are made of, made before the first fight of a session (user: the
@@ -54,7 +59,7 @@ static func warm() -> void:
 			(mesh as PrimitiveMesh).material.get_rid()
 	for t in ["soft", "splat", "ring", "spark", "flame"]:
 		texture(t)
-	for t in ["body", "drag"]:
+	for t in ["body", "drag", "footL", "footR", "peg"]:
 		print_texture(t)
 		print_texture(t + "_n")
 
@@ -122,8 +127,8 @@ const KINDS := {
 	"stream": {"color": Color(0.5, 0.02, 0.02), "life": 0.7, "speed": [0.8, 2.0], "spread": 10.0, "gravity": -9.8, "size": [0.022, 0.046], "tex": "", "shade": true},
 	"drip": {"color": Color(0.45, 0.01, 0.01), "life": 1.1, "speed": [0.05, 0.35], "spread": 25.0, "gravity": -9.8, "size": [0.022, 0.045], "tex": "", "shade": true},
 	"bloodmist": {"color": Color(0.5, 0.03, 0.03, 0.55), "life": 0.5, "speed": [0.5, 1.6], "spread": 60.0, "gravity": -2.0, "size": [0.08, 0.2], "tex": "soft", "drag": 2.0, "grow": 1.6, "shade": true},
-	"sparks": {"color": Color(1.0, 0.75, 0.35), "life": 0.35, "speed": [3.0, 8.0], "spread": 70.0, "gravity": -6.0, "size": [0.012, 0.025], "tex": "", "emit": 6.0, "add": true},
-	"dust": {"color": Color(0.78, 0.68, 0.5, 0.55), "life": 1.6, "speed": [0.4, 1.8], "spread": 80.0, "gravity": 0.3, "size": [0.25, 0.6], "tex": "soft", "drag": 1.5, "grow": 2.2},
+	"sparks": {"color": Color(1.0, 0.75, 0.35), "life": 0.35, "speed": [3.0, 8.0], "spread": 70.0, "gravity": -6.0, "size": [0.012, 0.025], "tex": "", "emit": 6.0, "add": true, "shrink": true},
+	"dust": {"color": Color(0.78, 0.68, 0.5, 0.55), "life": 1.25, "speed": [0.4, 1.65], "spread": 80.0, "gravity": 0.16, "size": [0.22, 0.5], "tex": "soft", "drag": 1.5, "grow": 2.1},
 	"smoke": {"color": Color(0.22, 0.2, 0.19, 0.5), "life": 2.4, "speed": [0.2, 0.8], "spread": 30.0, "gravity": 0.9, "size": [0.2, 0.45], "tex": "soft", "drag": 0.8, "grow": 2.5},
 	# The smoke pot's cloud (user: it looked horrible and it was not clear what it did): big soft puffs of pale smoke that roll up out of it, thinning as they rise.
 	"smokescreen": {"color": Color(0.84, 0.83, 0.8, 0.62), "life": 4.0, "speed": [0.1, 0.5], "spread": 180.0, "gravity": 0.12, "size": [1.0, 1.8], "tex": "soft", "drag": 0.9, "grow": 1.2},
@@ -226,6 +231,18 @@ static func _process_mat(kind: String) -> ParticleProcessMaterial:
 	var col: Color = k.color
 	g.set_color(0, col)
 	g.set_color(1, Color(col.r, col.g, col.b, 0.0) if kind != "blood" else Color(col.r * 0.6, 0, 0, 0.8))
+	# Thin chips of hot metal cool as they fly. The opaque voxel pass has no alpha fade.
+	if kind == "sparks":
+		pm.particle_flag_align_y = true
+		g.set_color(0, Color(1.0, 0.97, 0.76))
+		g.set_color(1, Color(0.35, 0.09, 0.02))
+		g.add_point(0.18, Color(1.0, 0.78, 0.33))
+		g.add_point(0.62, Color(0.93, 0.36, 0.06))
+	if kind == "debris":
+		pm.angle_min = -180.0
+		pm.angle_max = 180.0
+		pm.angular_velocity_min = -430.0
+		pm.angular_velocity_max = 430.0
 	if kind == "blastfire":
 		g.set_color(0, Color(1.0, 0.97, 0.75))
 		g.add_point(0.18, Color(1.0, 0.62, 0.15, 1.0))
@@ -312,7 +329,12 @@ static func _draw_mesh(kind: String) -> Mesh:
 		# Little voxels: blood, sparks, embers, fire, poison, chips and confetti fly as cubes,
 		# the glowing ones lit in their own colour as it changes.
 		mesh = BoxMesh.new()
-		(mesh as BoxMesh).size = Vector3.ONE * k.size[0]
+		var shape := Vector3.ONE
+		if kind == "sparks":
+			shape = Vector3(0.78, 2.35, 0.78)
+		elif kind == "debris":
+			shape = Vector3(1.16, 0.68, 0.93)
+		(mesh as BoxMesh).size = shape * k.size[0]
 		var vm := ShaderMaterial.new()
 		vm.shader = load("res://shaders/voxel_particle.gdshader")
 		vm.set_shader_parameter("emit", float(k.get("emit", 0.0)))
@@ -510,58 +532,143 @@ func blood_at(p: Vector3, size: float, angle := -1.0, stretch := 1.0, cap := 1.5
 	best.t = 0.0
 	d.modulate = Color(0.45, 0.02, 0.02, 0.92)   # (wet again, red at once: its colour is set from its age only a quarter of a second at a time, _process)
 
-## A print pressed into the sand (drawing only): `kind` "footL", "footR", "peg" (a peg leg's
-## round mark) or "drag" (a body dragged: a furrow along `yaw`, `length` long); `scale` the man's
-## size. Each darkens the sand a little and sinks it (a normal map: the sun shades its far wall).
+## Called on the same 10 Hz tick as drag marks. Sample actual shin contact, including
+## prostheses, on each peer. Sliding soles must travel before leaving a new impression.
+func sand_step(f: Fighter) -> bool:
+	if absf(f.ground_level) > 0.04 or not is_instance_valid(f.torso):
+		return false
+	var velocity := f.torso.linear_velocity
+	if velocity.x * velocity.x + velocity.z * velocity.z < 0.36:
+		return false
+	if _last_sole.size() > 160:
+		_last_sole.clear()
+	for key in ["shinL", "shinR"]:
+		var shin: VoxelPart = f.by_name.get(key)
+		if not is_instance_valid(shin) or shin.severed or shin.missing or shin.hanging:
+			continue
+		var sole := shin.global_transform * Vector3(0, -4.0 * Fighter.V * f.S, 0)
+		if sole.y > 0.04 * f.S or sole.y < -0.09 * f.S:
+			continue
+		sole.y = 0.0
+		var last: Vector3 = _last_sole.get(shin, Vector3.INF)
+		if sole.distance_squared_to(last) < 0.13 * f.S * f.S:
+			continue
+		_last_sole[shin] = sole
+		footprint("peg" if shin.prosthetic == "peg" else ("footL" if key == "shinL" else "footR"), sole, f.yaw, f.S)
+		return true
+	return false
+
+## Compatibility lacks projected decals. On flat sand, reuse a ring of planes per
+## shape, one draw per shape with a total capacity of MAX_PRINTS across all five.
+const PRINT_CAP := {"footL": 52, "footR": 52, "peg": 8, "body": 12, "drag": 36}
+func _flat_stamp(kind: String, p: Vector3, yaw: float, size_: Vector3, alpha: float) -> void:
+	if not _print_batches.has(kind):
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_texture = print_texture(kind)
+		mat.albedo_color = Color(0.31, 0.19, 0.10)
+		mat.roughness = 1.0
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE
+		plane.material = mat
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = true
+		batch.mesh = plane
+		batch.instance_count = PRINT_CAP[kind]
+		batch.visible_instance_count = 0
+		var surface := MultiMeshInstance3D.new()
+		surface.multimesh = batch
+		surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(surface)
+		_print_batches[kind] = {"mesh": batch, "next": 0, "ages": [], "alpha": alpha}
+	var pool: Dictionary = _print_batches[kind]
+	var mesh: MultiMesh = pool.mesh
+	var slot: int = pool.next
+	pool.next = (slot + 1) % mesh.instance_count
+	if slot == pool.ages.size():
+		pool.ages.append(0.0)
+		mesh.visible_instance_count = slot + 1
+	pool.ages[slot] = 0.0
+	var basis_ := Basis(Vector3.UP, yaw).scaled_local(Vector3(size_.x, 1.0, size_.z))
+	mesh.set_instance_transform(slot, Transform3D(basis_, Vector3(p.x, 0.004, p.z)))
+	mesh.set_instance_color(slot, Color(1, 1, 1, alpha))
+
+func _fade_flat_prints(step: float) -> void:
+	for pool in _print_batches.values():
+		var mesh: MultiMesh = pool.mesh
+		var ages: Array = pool.ages
+		var live := false
+		for slot in ages.size():
+			var age: float = ages[slot]
+			if age >= PRINT_LIFE:
+				continue
+			age += step
+			ages[slot] = age
+			live = live or age < PRINT_LIFE
+			if age > PRINT_LIFE * 0.55:
+				var fade := 1.0 - smoothstep(PRINT_LIFE * 0.55, PRINT_LIFE, age)
+				mesh.set_instance_color(slot, Color(1, 1, 1, float(pool.alpha) * fade))
+		if not live:
+			mesh.visible_instance_count = 0
+			ages.clear()
+			pool.next = 0
+
+## A print pressed into the sand (drawing only), pointing along the fighter's +Z.
 func footprint(kind: String, p: Vector3, yaw: float, scale: float, length := 0.0) -> void:
-	if headless or quality == "low":
+	if headless or quality == "low" or not sand_floor or not PRINT_CAP.has(kind):
 		return
-	var d := Decal.new()
-	d.texture_albedo = print_texture(kind)
-	d.texture_normal = print_texture(kind + "_n")
-	d.normal_fade = 0.6
-	var a := 0.56 if kind != "drag" else 0.4
-	d.modulate = Color(0.5, 0.34, 0.19, a)
+	var size_: Vector3
 	match kind:
 		"peg":
-			d.size = Vector3(0.075, 0.16, 0.075) * scale
+			size_ = Vector3(0.075, 0.16, 0.075) * scale
 		"drag":
-			d.size = Vector3(0.22 * scale, 0.2, maxf(0.2, length))
+			size_ = Vector3(0.22 * scale, 0.2, maxf(0.2, length))
 		"body":
-			d.size = Vector3(0.5, 0.3, 0.85) * scale
+			size_ = Vector3(0.5, 0.3, 0.85) * scale
 		_:
-			d.size = Vector3(0.11, 0.16, 0.28) * scale
-	d.upper_fade = 0.3
-	d.lower_fade = 0.3
-	d.cull_mask = 1
-	add_child(d)
+			size_ = Vector3(0.14, 0.16, 0.30) * scale
+	var a := 0.52 if kind != "drag" else 0.38
+	if _flat_prints:
+		_flat_stamp(kind, p, yaw, size_, a)
+		return
+	var d: Decal
+	if prints.size() >= MAX_PRINTS:
+		d = prints.pop_front().d
+	if not is_instance_valid(d):
+		d = Decal.new()
+		d.normal_fade = 0.6
+		d.upper_fade = 0.3
+		d.lower_fade = 0.3
+		d.cull_mask = 1
+		add_child(d)
+	d.size = size_
+	d.texture_albedo = print_texture(kind)
+	d.texture_normal = print_texture(kind + "_n")
+	d.modulate = Color(0.45, 0.30, 0.16, a)
 	d.global_position = Vector3(p.x, 0.03, p.z)
 	d.rotation.y = yaw
 	prints.append({"d": d, "t": 0.0, "a": a})
-	if prints.size() > MAX_PRINTS:
-		var old = prints.pop_front()
-		if is_instance_valid(old.d):
-			old.d.queue_free()
 
 ## The prints' textures, made once: a foot's sole (a heel and a ball, five toes), a peg's round,
 ## a furrow; with "_n" their normal maps (each a hollow in the sand).
 static func print_texture(kind: String) -> Texture2D:
 	if _textures.has("print_" + kind):
 		return _textures["print_" + kind]
-	var normal := kind.ends_with("_n")
 	var base := kind.trim_suffix("_n")
 	var w := 32
 	var h := 64 if base != "peg" else 32
-	var left := base == "footL"
+	var mirror := base == "footR"
 	var depth := PackedFloat32Array()
 	depth.resize(w * h)
 	for yy in h:
 		for xx in w:
 			# (A decal's texture runs along its +z from the top row: the toes are at the bottom, the
-			# way the man faces. -1..1 across, its +x his right; the left foot the right's mirror.)
+			# way he faces. The right leg is on -X, so its big toe points inward toward +X.)
 			var x := (xx + 0.5) / w * 2.0 - 1.0
 			var y := 1.0 - (yy + 0.5) / h * 2.0     # 1 the heel's end, -1 the toes'
-			if left:
+			if mirror:
 				x = -x
 			var dv := 0.0
 			match base:
@@ -586,24 +693,24 @@ static func print_texture(kind: String) -> Texture2D:
 				"drag":
 					# Two or three furrows along it, softer at both ends.
 					var along := 1.0 - absf(y)
-					var ridge := 0.5 + 0.5 * cos(x * PI * 2.5)
-					dv = clampf((1.0 - absf(x)) * 2.0, 0.0, 1.0) * clampf(along * 3.0, 0.0, 1.0) * (0.72 + 0.28 * ridge)
+					var crumb := sin(float((xx / 2) * 137 + (yy / 3) * 31))
+					var ridge := 0.5 + 0.5 * cos((x + 0.055 * sin(y * 5.0)) * PI * 3.1)
+					dv = clampf((1.0 - absf(x)) * 2.0, 0.0, 1.0) * clampf(along * 3.0, 0.0, 1.0) * (0.64 + 0.32 * ridge + 0.09 * crumb)
 			depth[yy * w + xx] = dv
+	# Share the depth pass between both textures.
 	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var normal := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for yy in h:
 		for xx in w:
-			var dv := depth[yy * w + xx]
-			if normal:
-				# The slope of the hollow (deeper inside): the normal leans away from the wall.
-				var dx := depth[yy * w + mini(xx + 1, w - 1)] - depth[yy * w + maxi(xx - 1, 0)]
-				var dy := depth[mini(yy + 1, h - 1) * w + xx] - depth[maxi(yy - 1, 0) * w + xx]
-				var n := Vector3(dx * 3.0, dy * 3.0, 1.0).normalized()
-				img.set_pixel(xx, yy, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
-			else:
-				img.set_pixel(xx, yy, Color(1, 1, 1, clampf(dv, 0.0, 1.0)))
-	var t := ImageTexture.create_from_image(img)
-	_textures["print_" + kind] = t
-	return t
+			img.set_pixel(xx, yy, Color(1, 1, 1, clampf(depth[yy * w + xx], 0.0, 1.0)))
+			# The slope of the hollow (deeper inside): the normal leans away from the wall.
+			var dx := depth[yy * w + mini(xx + 1, w - 1)] - depth[yy * w + maxi(xx - 1, 0)]
+			var dy := depth[mini(yy + 1, h - 1) * w + xx] - depth[maxi(yy - 1, 0) * w + xx]
+			var n := Vector3(dx * 3.0, dy * 3.0, 1.0).normalized()
+			normal.set_pixel(xx, yy, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
+	_textures["print_" + base] = ImageTexture.create_from_image(img)
+	_textures["print_" + base + "_n"] = ImageTexture.create_from_image(normal)
+	return _textures["print_" + kind]
 
 ## A pool that spreads under a body (a dying man): the mark grows to `size` over `seconds`.
 func pool(p: Vector3, size: float, seconds := 6.0) -> void:
@@ -625,6 +732,8 @@ func _process(dt: float) -> void:
 	if _print_t >= 0.25:
 		var step := _print_t
 		_print_t = 0.0
+		if not _print_batches.is_empty():
+			_fade_flat_prints(step)
 		var keep := []
 		for pr in prints:
 			pr.t += step
@@ -633,9 +742,10 @@ func _process(dt: float) -> void:
 			if pr.t >= PRINT_LIFE:
 				pr.d.queue_free()
 				continue
-			var fade := 1.0 - smoothstep(PRINT_LIFE * 0.55, PRINT_LIFE, pr.t)
-			var dd: Decal = pr.d
-			dd.modulate.a = float(pr.a) * fade
+			if pr.t > PRINT_LIFE * 0.55:
+				var fade := 1.0 - smoothstep(PRINT_LIFE * 0.55, PRINT_LIFE, pr.t)
+				var dd: Decal = pr.d
+				dd.modulate.a = float(pr.a) * fade
 			keep.append(pr)
 		prints = keep
 	# Blood dries: from red to the brown of old blood over a minute and a half. (A quarter of a second at a time, as the prints: a colour that moves a sixtieth of its way in that
@@ -657,6 +767,11 @@ var _print_t := 0.0
 var _dry_t := 0.0
 
 func clear() -> void:
+	_last_sole.clear()
+	for pool in _print_batches.values():
+		pool.mesh.visible_instance_count = 0
+		pool.ages.clear()
+		pool.next = 0
 	for mk in marks:
 		if is_instance_valid(mk.d):
 			mk.d.queue_free()

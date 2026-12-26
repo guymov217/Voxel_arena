@@ -436,24 +436,36 @@ void fragment() {
 	fuv /= max(m, 1e-5);
 	float seed2 = fract(seed * 7.31 + 0.17);
 	float fpx = length(fwidth(fuv)) * 1.5;   // a pixel, across the face: thin lines fade, not flicker
+	bool clean = status.x == 0.0 && status.y == 0.0 && inward <= 0.5;
+	float wear = 0.0;
 	if (k == 0) {
 		// Skin: each voxel a touch warmer or cooler, as skin is.
 		c *= vec3(1.0 + 0.05 * (seed2 - 0.5), 1.0, 1.0 - 0.05 * (seed2 - 0.5));
+		if (clean) {
+			// Keep sun-facing planes below clipping. A warm ground response
+			// on the undersides follows the normal through every pose.
+			float up = dot(NORMAL, VIEW_MATRIX[1].xyz);
+			vec3 response = vec3(0.965 - 0.07 * max(up, 0.0)) + vec3(0.12, 0.078, 0.036) * max(-up, 0.0);
+			c *= OUTPUT_IS_SRGB ? response : response * response;
+		}
 	} else if (k == 1) {
 		// Cloth: the weave.
 		c *= 0.965 + 0.07 * (0.5 + 0.5 * sin(fuv.x * 28.0) * sin(fuv.y * 28.0));
-	} else if (k == 3) {
-		// Steel: a scratch catching the light on some voxels, each its own way across, and a dent
-		// now and then.
+	} else if (k == 3 || (k == 4 && clean)) {
+		// A scored line and occasional dent. The projected width also
+		// suppresses glitter once the camera can't resolve the scratch.
 		if (seed2 < 0.42) {
-			vec2 dir = vec2(cos(seed * 6.2832), sin(seed * 6.2832));
+			vec2 dir = normalize(vec2(1.0, 4.0 * fract(seed * 3.71) - 2.0));
 			float across = abs(dot(fuv, vec2(-dir.y, dir.x)) - (seed2 - 0.21) * 3.0);
-			float along = abs(dot(fuv, dir) - 0.3 * sin(seed * 17.0));
-			float line = 1.0 - smoothstep(0.035, 0.035 + fpx, across);
-			c *= 1.0 + 0.3 * scratches * line * (1.0 - smoothstep(0.4, 0.85, along));
+			float along = abs(dot(fuv, dir) - 0.6 * (seed - 0.5));
+			float line = 1.0 - smoothstep(0.035, 0.035 + max(fpx, 0.001), across);
+			wear = scratches * line * (1.0 - smoothstep(0.4, 0.85, along)) * clamp(1.0 - fpx, 0.0, 1.0);
+			c *= 1.0 + 0.24 * wear;
 		}
-		if (seed2 > 0.9) {
-			c *= 1.0 - 0.16 * scratches * (1.0 - smoothstep(0.15, 0.6, length(fuv - vec2(0.25, -0.15))));
+		if (seed2 > 0.9 && k == 3) {
+			vec2 offset = fuv - vec2(0.25, -0.15);
+			wear = -scratches * (1.0 - smoothstep(0.01, 0.29, dot(offset, offset)));
+			c *= 1.0 + 0.16 * wear;
 		}
 	} else if (k == 8) {
 		// Fur: tufts a little lighter and darker.
@@ -553,6 +565,27 @@ void fragment() {
 	SPECULAR = SPEC[k];
 	if (k == 3 || k == 4) {
 		ROUGHNESS = max(ROUGHNESS, metal_rough);
+		if (clean) {
+			// Brushed plates have a broader lobe in the seams. Keep the
+			// armour's roughness floor, even along the polished scratches.
+			float recess = cs * ao_strength;
+			ROUGHNESS = max(metal_rough, ROUGHNESS + 0.025 + 0.12 * recess - 0.09 * wear);
+			ALBEDO *= 0.96 - 0.12 * recess;
+			if (k == 3) {
+				METALLIC *= 1.0 + 0.44 * (1.0 - iron_metal);
+			}
+		}
+	} else if (k == 2 && clean) {
+		// Hair, eyes and leather share kind 2. Only work the equipment.
+#ifdef ARMOUR_LIGHT
+		bool leather = true;
+#else
+		bool leather = held_item > 0.5 || force_kind == 2;
+#endif
+		if (leather) {
+			ROUGHNESS = 0.78 + 0.09 * seed - 0.14 * (1.0 - edge);
+			ALBEDO *= 0.97 + 0.1 * (1.0 - edge);
+		}
 	}
 	if (k == 10) {
 		// Scales: a sheen of green and blue at a glancing look.
@@ -584,6 +617,10 @@ void fragment() {
 	if (k == 0) {
 		// Skin: light through the thin edges, warm.
 		BACKLIGHT = c * vec3(0.16, 0.07, 0.05);
+		if (clean) {
+			ROUGHNESS += 0.055;
+			SPECULAR = 0.34;
+		}
 		// Oiled: a wet sheen on the muscles that catches the sun.
 		ROUGHNESS = mix(ROUGHNESS, 0.26 + 0.08 * seed, oil);
 		SPECULAR = mix(SPECULAR, 0.72, oil);
@@ -634,6 +671,11 @@ void fragment() {
 }
 
 #ifdef ARMOUR_LIGHT
+float fifth(float x) {
+	float x2 = x * x;
+	return x2 * x2 * x;
+}
+
 // The sun's light and every lamp's on a piece of armour lit by its shape: as the engine reckons it
 // itself (Burley's diffuse, GGX with Schlick's Fresnel), by the way the shape faces (sun_n) and
 // not by the way its surroundings' light is taken (NORMAL, here env_n).
@@ -646,8 +688,8 @@ void light() {
 	float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
 	if (METALLIC < 1.0) {
 		float fd90 = 2.0 * lh * lh * ROUGHNESS - 0.5;
-		float fdv = 1.0 + fd90 * pow(1.0 - nv, 5.0);
-		float fdl = 1.0 + fd90 * pow(1.0 - nl, 5.0);
+		float fdv = 1.0 + fd90 * fifth(1.0 - nv);
+		float fdl = 1.0 + fd90 * fifth(1.0 - nl);
 		DIFFUSE_LIGHT += LIGHT_COLOR * ((1.0 / PI) * fdv * fdl * nl) * ATTENUATION;
 	}
 	if (ROUGHNESS > 0.0) {
@@ -658,7 +700,7 @@ void light() {
 		float vis = 0.5 / mix(2.0 * nl * nv, nl + nv, a);
 		vec3 f0 = mix(vec3(0.16 * sun_spec * sun_spec), ALBEDO, METALLIC);
 		float f90 = clamp(dot(f0, vec3(50.0 * 0.33)), METALLIC, 1.0);
-		vec3 fres = f0 + (f90 - f0) * pow(1.0 - lh, 5.0);
+		vec3 fres = f0 + (f90 - f0) * fifth(1.0 - lh);
 		SPECULAR_LIGHT += (nl * dist * vis) * fres * LIGHT_COLOR * ATTENUATION * SPECULAR_AMOUNT;
 	}
 }

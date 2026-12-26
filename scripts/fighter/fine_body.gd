@@ -1547,14 +1547,23 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := []
 	elif smooth:
 		# Under the smooth skin his body's lines are drawn on it (tools/gen_fine_body.py _details:
 		# [fine voxel, its shade] by turns), each fine voxel a tile a shade darker or lighter.
+		var bn := key.get_slice("|", 0)
 		if skinned:
 			var lines: PackedInt32Array = d.get("lines", PackedInt32Array())
+			var human := BUILDS.has(bn)
 			for li in range(0, lines.size() - 1, 2):
 				var s: int = lines[li]
 				if s >= 0 and s < n:
-					var grain := 1.0 + (float(absi(hash(Vector3i(cells[s * CELL], cells[s * CELL + 1], cells[s * CELL + 2]))) % 1000) / 1000.0 - 0.5) * 0.05 * grain_k
-					shade[s] = maxf(0.3, 1.0 + (float(lines[li + 1]) / 200.0 - 1.0) * FineSmooth.LINES) * grain
-		var bn := key.get_slice("|", 0)
+					# Each sculpted cell has a single line entry. Reuse its
+					# grain above instead of hashing its coordinates twice.
+					var o := s * CELL
+					var grain := shade[s] * 200.0 / maxf(1.0, float(cells[o + 6]))
+					var tone := float(lines[li + 1]) / 200.0 - 1.0
+					# A little more separation on the broad planes of muscle.
+					# Keep deep creases and painted details at authored contrast.
+					if human and cells[o + 8] == 0 and absf(tone) < 0.2:
+						tone *= 1.35
+					shade[s] = maxf(0.3, 1.0 + tone * FineSmooth.LINES) * grain
 		var cache := _solids if parts.is_empty() else solids
 		var own := _smooth_solid(p, d, bn, vox, cache)
 		var sol := _smooth_joined(p, d, bn, vox, parts, cache)

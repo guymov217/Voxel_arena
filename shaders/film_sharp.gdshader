@@ -6,7 +6,8 @@ render_mode unshaded;
 // which gives back to the voxels' edges what the anti-aliasing softened. Then the corners
 // darkened a little and the fine moving grain, as film.gdshader does. One pass over the screen.
 
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+// All five reads use LOD zero. Skip building a screen-sized mip chain.
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float sharpness : hint_range(0.0, 1.0) = 0.35;
 uniform float vignette : hint_range(0.0, 1.0) = 0.3;
 uniform float vignette_start : hint_range(0.0, 1.0) = 0.42;

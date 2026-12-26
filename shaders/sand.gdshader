@@ -87,6 +87,7 @@ void vertex() {
 void fragment() {
 	vec2 p = wpos.xz;
 	float r = length(p);
+	float eye_distance = length(wpos - CAMERA_POSITION_WORLD);
 	float mixw = smoothstep(0.3, 0.7, fbm(p * 0.16 + 3.1));
 	vec2 gs;
 	vec2 ge;
@@ -94,7 +95,7 @@ void fragment() {
 	// touch lighter or darker than the next, but no seams or bevels between them (those read as
 	// a floor of tiles). Far off they blend back into the smooth sand, where they would shimmer.
 	vec2 cell = floor(p / voxel);
-	float vk = (1.0 - smoothstep(voxel_fade * 0.6, voxel_fade, length(wpos - CAMERA_POSITION_WORLD))) * vox_on;
+	float vk = (1.0 - smoothstep(voxel_fade * 0.6, voxel_fade, eye_distance)) * vox_on;
 	vec2 cp = mix(p, (cell + 0.5) * voxel, vk);
 	vec4 s = layer(sand_alb, sand_nrm, p, cp, mixw, gs);
 	vec4 e = layer(earth_alb, earth_nrm, p + vec2(11.3, -7.9), cp + vec2(11.3, -7.9), 1.0 - mixw, ge);
@@ -105,37 +106,52 @@ void fragment() {
 	e.rgb *= vj;
 	// The steps between patches: the foot of a higher neighbour in shade, the lip of a voxel
 	// standing over a lower one catching the light, its face turned that way.
-	vec2 f = fract(p / voxel);
-	float h0 = vox_h(cell);
 	float shade = 0.0;
 	float lip = 0.0;
 	vec2 tilt = vec2(0.0);
-	vec2 dirs[4] = {vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)};
-	float near_edge[4] = {1.0 - f.x, f.x, 1.0 - f.y, f.y};
-	for (int i = 0; i < 4; i++) {
-		float dh = vox_h(cell + dirs[i]) - h0;
-		if (dh > 0.5) {
-			// Under a higher voxel: its shadow spreads out over this one, soft, darkest at its foot.
-			float w = 1.0 - smoothstep(0.0, 0.9, near_edge[i]);
-			shade = max(shade, w * w * min(1.0, dh));
-		} else if (dh < -0.5) {
-			// This voxel stands over a lower one: a narrow lit lip along its edge.
-			float w = 1.0 - smoothstep(0.0, 0.14, near_edge[i]);
-			lip = max(lip, w);
-			tilt += dirs[i] * w;
+	float level = 0.0;
+	// The flat courts need no height field, including its four neighbours.
+	if (step_amt > 0.0) {
+		vec2 f = fract(p / voxel);
+		float h0 = vox_h(cell);
+		vec2 dirs[4] = {vec2(1.0, 0.0), vec2(-1.0, 0.0), vec2(0.0, 1.0), vec2(0.0, -1.0)};
+		float near_edge[4] = {1.0 - f.x, f.x, 1.0 - f.y, f.y};
+		for (int i = 0; i < 4; i++) {
+			float dh = vox_h(cell + dirs[i]) - h0;
+			if (dh > 0.5) {
+				// Under a higher voxel: its shadow spreads out over this one, soft, darkest at its foot.
+				float w = 1.0 - smoothstep(0.0, 0.9, near_edge[i]);
+				shade = max(shade, w * w * min(1.0, dh));
+			} else if (dh < -0.5) {
+				// This voxel stands over a lower one: a narrow lit lip along its edge.
+				float w = 1.0 - smoothstep(0.0, 0.14, near_edge[i]);
+				lip = max(lip, w);
+				tilt += dirs[i] * w;
+			}
 		}
+		// Each level a shade of its own: the heaped patches paler, the hollows a little darker.
+		level = (h0 - steps * 0.5) * 0.035 * vk * step_amt;
+		// (The steps are for the near ground: from afar their lines only drew a map over the sand.)
+		float vs_near = 1.0 - smoothstep(9.0, 16.0, eye_distance);
+		shade *= vk * vs_near * step_amt;
+		lip *= vk * vs_near * step_amt;
+		tilt *= step_amt;
 	}
-	// Each level a shade of its own: the heaped patches paler, the hollows a little darker.
-	float level = (h0 - steps * 0.5) * 0.035 * vk * step_amt;
-	// (The steps are for the near ground: from afar their lines only drew a map over the sand.)
-	float vs_near = 1.0 - smoothstep(9.0, 16.0, length(wpos - CAMERA_POSITION_WORLD));
-	shade *= vk * vs_near * step_amt;
-	lip *= vk * vs_near * step_amt;
-	tilt *= step_amt;
 	// How bare the earth is: trodden to it in the middle, in patches about, never at the wall.
-	float trod = 1.0 - smoothstep(1.5, 7.5, r + (fbm(p * 0.5 + 9.0) - 0.5) * 3.0);
+	float scuff = fbm(p * 0.5 + 9.0);
+	float trod = 1.0 - smoothstep(1.5, 7.5, r + (scuff - 0.5) * 3.0);
 	float patches = smoothstep(0.6, 0.85, fbm(p * 0.12 + 17.0));
 	float bare = clamp(trod * (0.25 + 0.45 * fbm(p * 0.35)) + patches * 0.45, 0.0, 1.0);
+	// Men run in from opposite gates. Their worn lanes interrupt the raking,
+	// with a broken fringe where pale loose grains meet compressed earth.
+	float wear = 0.0;
+	if (rake > 0.0) {
+		float track = abs(p.y + (scuff - 0.5) * 1.8);
+		float lane = 1.0 - smoothstep(0.45, 2.5, track);
+		float streak = vnoise(cp * vec2(1.4, 8.0));
+		wear = max(lane, trod) * smoothstep(0.21, 0.72, scuff * 0.6 + streak * 0.4) * rake;
+		bare = max(bare, lane * (0.25 + 0.39 * wear));
+	}
 	bare *= 1.0 - smoothstep(radius - 3.0, radius - 1.0, r);
 	// Sand settles in the hollows of the earth first.
 	float k = smoothstep(-0.25, 0.25, bare - 0.5 + (e.a - s.a) * 0.45) * 0.85;
@@ -150,15 +166,19 @@ void fragment() {
 	col *= mix(0.9, 1.08, smoothstep(0.25, 0.75, drift)) * mix(1.0, 0.94, k * fbm(p * 0.6));
 	// Raked rings away from the middle: shallow grooves round the arena, on the sand only.
 	float raked = smoothstep(6.5, 9.0, r) * (1.0 - smoothstep(radius - 1.6, radius - 0.6, r)) * (1.0 - k) * rake;
-	float wave = sin(r * 10.5 + fbm(p * 0.8) * 1.5);
-	col *= 1.0 - 0.05 * raked * (0.5 + 0.5 * wave);
-	vec2 radial = r > 0.01 ? p / r : vec2(0.0);
-	slope += radial * cos(r * 10.5 + fbm(p * 0.8) * 1.5) * raked * 0.22;
+	if (rake > 0.0) {
+		raked *= 1.0 - wear;
+		float phase = r * 10.5 + fbm(p * 0.8) * 1.5;
+		col *= 1.0 - 0.085 * raked * (0.5 + 0.5 * sin(phase));
+		col *= mix(vec3(1.0), vec3(0.83, 0.78, 0.73), wear);
+		vec2 radial = p / max(r, 0.01);
+		slope += radial * cos(phase) * raked * 0.22;
+	}
 	// Damp, darker sand along the foot of the wall, where the shade lies.
 	float damp = smoothstep(radius - 1.8, radius - 0.1, r) * (0.75 + 0.25 * fbm(p * 1.3));
 	col = mix(col, col * vec3(0.7, 0.66, 0.62), damp * 0.8);
 	// The fine detail fades with distance, where it would only shimmer.
-	float near = 1.0 - smoothstep(25.0, 45.0, length(wpos - CAMERA_POSITION_WORLD));
+	float near = 1.0 - smoothstep(25.0, 45.0, eye_distance);
 	slope *= mix(0.35, 1.0, near);
 	vec3 n_world = normalize(vec3(-slope.x, 1.0, -slope.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n_world, 0.0)).xyz);

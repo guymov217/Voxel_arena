@@ -105,11 +105,13 @@ static func apply_quality(e: Environment, sun_: DirectionalLight3D, q: String) -
 	# Compatibility and Mobile do not implement the Forward+ lighting passes.
 	var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
 	e.ssao_enabled = forward_plus and lv >= 1
-	e.ssao_radius = 1.0
-	e.ssao_intensity = 2.8
-	e.ssao_power = 1.6
-	e.ssao_light_affect = 0.15
-	e.ssao_detail = 0.6
+	# Concentrate occlusion at the boot soles and armour seams using the
+	# existing sample budget. A metre-wide kernel darkens whole limbs.
+	e.ssao_radius = 0.52
+	e.ssao_intensity = 2.45
+	e.ssao_power = 1.5
+	e.ssao_light_affect = 0.21
+	e.ssao_detail = 0.8
 	e.ssil_enabled = forward_plus and lv >= 2
 	e.ssil_intensity = 0.8
 	e.sdfgi_enabled = forward_plus and lv >= 3
@@ -140,7 +142,9 @@ static func apply_quality(e: Environment, sun_: DirectionalLight3D, q: String) -
 		# these 25 metres is 6 mm a texel of the 4096, finer than a voxel; the four of high and up give
 		# the feet more still, and draw the men over again in each (a third more triangles in all).
 		sun_.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if lv == 0 else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if lv == 1 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
-		sun_.shadow_blur = 1.0
+		sun_.shadow_blur = 1.22 if lv >= 2 else 1.0
+		sun_.shadow_bias = 0.075 if lv >= 2 else 0.1
+		sun_.shadow_normal_bias = 1.2 if lv >= 2 else 2.0
 		sun_.light_volumetric_fog_energy = 1.1
 		# The sun a disc, not a point (ultra only: it is the one thing here that costs): shadows
 		# sharp at the feet, softer the further they fall from what casts them.
@@ -158,18 +162,18 @@ func _build_visuals() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	# Warm sun, cool shade: the shadows take the blue of the open sky (by night, the moon's).
-	e.ambient_light_sky_contribution = 0.75 if day else 0.55
-	e.ambient_light_color = Color(0.62, 0.72, 0.9) if day else Color(0.85, 0.72, 0.55)
+	e.ambient_light_sky_contribution = 0.68 if day else 0.55
+	e.ambient_light_color = Color(0.72, 0.77, 0.90) if day else Color(0.85, 0.72, 0.55)
 	# Clear and easy on the eye: the sun a little lower and softer, the exposure down a touch so
 	# the sand no longer glares white, the colours kept bright (the "clear" look, E, of the
 	# lighting trials: tests/lightshots.gd).
-	e.ambient_light_energy = 0.6 if day else 0.5
+	e.ambient_light_energy = 0.68 if day else 0.5
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = 0.8 if day else 1.0
 	e.tonemap_white = 6.0
 	e.adjustment_enabled = true
-	e.adjustment_saturation = 1.05 if day else 1.08
-	e.adjustment_contrast = 1.1 if day else 1.12
+	e.adjustment_saturation = 1.03 if day else 1.08
+	e.adjustment_contrast = 1.06 if day else 1.12
 	# A film's grade over it all (grade_lut): the shade a touch cooler, the sunlight a touch more
 	# gold, the middle tones given a little more shape. A table looked up once a pixel: free.
 	e.adjustment_color_correction = grade_lut(day)
@@ -182,8 +186,8 @@ func _build_visuals() -> void:
 	add_child(we)
 	env = e
 	sun = DirectionalLight3D.new()
-	sun.light_energy = 1.75 if day else 0.45
-	sun.light_color = Color(1.0, 0.86, 0.7) if day else Color(0.5, 0.56, 0.75)
+	sun.light_energy = 1.5 if day else 0.45
+	sun.light_color = Color(1.0, 0.88, 0.74) if day else Color(0.5, 0.56, 0.75)
 	sun.rotation = Vector3(deg_to_rad(-38 if day else -48), deg_to_rad(35), 0)
 	add_child(sun)
 	var q := str(Save.get_value("settings", {}).get("quality", "high")) if Save else "high"

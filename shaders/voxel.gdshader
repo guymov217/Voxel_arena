@@ -15,10 +15,11 @@ uniform float flicker = 0.0;
 varying vec3 local_pos;
 varying vec3 local_nrm;
 
-float hash(vec3 p) {
+// Stable, separate colour and finish channels from the same cell hash.
+vec2 grain_pair(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
 	p += dot(p, p.yxz + 33.33);
-	return fract((p.x + p.y) * p.z);
+	return fract((p.xy + p.yz) * p.zx);
 }
 
 void vertex() {
@@ -28,11 +29,20 @@ void vertex() {
 
 void fragment() {
 	vec3 cell = floor(local_pos / voxel_size - local_nrm * 0.5 + 0.0001);
-	float n = hash(cell);
-	float n2 = hash(cell + 17.0);
+	vec2 noise_pair = grain_pair(cell);
+	float n = noise_pair.x;
+	float n2 = noise_pair.y;
 	vec3 c = COLOR.rgb * (1.0 + grain * (n - 0.5) * 2.0);
+	float finish = roughness * (0.88 + 0.24 * n2);
+	if (metallic > 0.5) {
+		// Iron bands and gilded trim. Retain the baked corner shade,
+		// with small dull patches interrupting broad specular highlights.
+		float tarnish = smoothstep(0.72, 0.96, n2);
+		finish += 0.025 + 0.085 * tarnish;
+		c *= 1.0 - 0.07 * tarnish;
+	}
 	ALBEDO = c;
-	ROUGHNESS = clamp(roughness * (0.88 + 0.24 * n2), 0.0, 1.0);
+	ROUGHNESS = clamp(finish, 0.0, 1.0);
 	METALLIC = metallic;
 	SPECULAR = specular;
 	if (emission > 0.0) {

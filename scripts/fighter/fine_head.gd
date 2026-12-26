@@ -74,7 +74,8 @@ const MOUTH := Color(0.16, 0.05, 0.05)
 const TEETH := Color(0.93, 0.91, 0.84)
 const TONGUE := Color(0.86, 0.36, 0.42)
 const LIP_C := Color(0.6, 0.33, 0.3)
-const WHITE_C := Color(0.96, 0.95, 0.9)
+const WHITE_C := Color(0.88, 0.86, 0.80)
+const UNDER_LID := Color(0.73, 0.70, 0.65)
 const IRIS_C := Color(0.3, 0.19, 0.11)
 const PUPIL_C := Color(0.05, 0.04, 0.04)
 const GOLD := Color(0.95, 0.75, 0.25)
@@ -588,17 +589,20 @@ static func _color(c: Array, look: Dictionary) -> Color:
 	var grain := 1.0 + (float(hash(Vector3i(int(c[0]), int(c[1]), int(c[2]))) % 1000) / 1000.0 - 0.5) * 0.06
 	match feat:
 		WHITE:
-			return WHITE_C
+			# The upper of the two eye rows sits in the lid's shadow.
+			# Keep all iris cells exactly the colour the player chose.
+			return UNDER_LID if int(c[1]) == 20 else WHITE_C
 		IRIS:
 			return look.iris
 		PUPIL:
 			return PUPIL_C
 		LID:
-			return skin.darkened(0.34)
+			return skin.darkened(0.43)
 		LID_LOW:
-			return skin.darkened(0.2)
+			return skin.darkened(0.14)
 		BROW:
-			return look.brow
+			# Fade the outer ends of the brow into the temple.
+			return (look.brow as Color).lerp(skin, 0.35) if absf(float(c[0]) - 14.5) > 7.0 else look.brow
 		LIP:
 			return skin.lerp(LIP_C, 0.55)
 		LIP_LINE:
@@ -608,20 +612,28 @@ static func _color(c: Array, look: Dictionary) -> Color:
 		SHADE:
 			return skin.darkened(0.28)
 		EAR_IN:
-			return skin.darkened(0.12)
+			return Color(skin.r * 0.94, skin.g * 0.82, skin.b * 0.81)
 		HAIR:
-			# His hair: its strands lighter and darker as the template combs it (a curl's top lit).
-			# (His beard's in his beard's colour.)
+			# Prefer the combed locks in the sculpt to random speckles.
+			# Tuck the lower lengths into shadow, keeping the beard separate.
 			var hc: Color = look.beard_c if (bits & BEARD) != 0 else look.hair
-			var hk := k * (1.0 + (grain - 1.0) * 2.0)
+			var hk := k * grain
+			if (bits & BEARD) == 0:
+				hk = (1.0 + (k - 1.0) * 1.45) * grain * clampf(0.80 + float(c[1]) * 0.007, 0.83, 1.05)
 			return Color(clampf(hc.r * hk, 0.0, 1.0), clampf(hc.g * hk, 0.0, 1.0), clampf(hc.b * hk, 0.0, 1.0), 1.0)
 	var col := skin
 	if feat == BLUSH:
 		col = Color(skin.r * 1.02, skin.g * 0.97, skin.b * 0.96)
 	elif feat == LIGHT:
-		col = skin.lightened(0.06)
+		# A relative highlight keeps a dark complexion on the bridge of the nose.
+		col = Color(skin.r * 1.05, skin.g * 1.04, skin.b * 1.03)
 	if feat == SKIN and look.get("smooth", false):
-		k *= _face_tone(float(c[0]) + 0.5 - 15.0, float(c[1]) + 0.5 - 18.0, float(c[2]) + 0.5 - 15.0)
+		var x := float(c[0]) - 14.5
+		var y := float(c[1]) - 17.5
+		var z := float(c[2]) - 14.5
+		k *= _face_tone(x, y, z)
+		if z > 8.0 and y > -6.0 and y < 0.0 and absf(x) > 4.0:
+			col = Color(skin.r * 1.025, skin.g * 0.973, skin.b * 0.965)
 	# (His scalp bare: the hair is his hairstyle's own cells over it.) A beard.
 	var beard := int(look.beard)
 	if beard > 0 and _beard_on(bits, beard):
@@ -645,23 +657,23 @@ static func _face_tone(x: float, y: float, z: float) -> float:
 	if z > 8.0:
 		if ax < 8.6 and y > 5.4 and y < 6.7:
 			t = FACE_LIGHT   # the ridge of the brow
-		if pow((ax - 8.0) / 2.7, 2.0) + pow((y + 0.5) / 1.3, 2.0) < 1.0:
+		if Vector2((ax - 8.0) / 2.7, (y + 0.5) / 1.3).length_squared() < 1.0:
 			t = FACE_LIGHT   # the cheekbone
 		if ax < 2.3 and absf(y + 13.7) < 1.3:
 			t = FACE_LIGHT   # the chin
-		if pow((ax - 5.2) / 3.8, 2.0) + pow((y - 1.9) / 2.9, 2.0) < 1.0 and y < 3.5:
-			t = FACE_SHADE   # the socket round the eye
+		if y < 3.5 and Vector2((ax - 5.2) / 3.8, (y - 1.9) / 2.9).length_squared() < 1.0:
+			t = FACE_SOFT if y > 1.0 else FACE_SHADE   # the socket round the eye
 		if ax > 1.2 and ax < 2.7 and y > -4.4 and y < 2.4 and z > 11.2:
 			t = FACE_SHADE   # the side of the nose
 		if ax < 5.8 and absf(y - 9.5) < 0.5 and z > 10.0:
 			t = FACE_SHADE   # a line across the forehead
-		if _off_line(ax, y, 3.0, -5.6, 4.5, -9.3) < 0.6:
+		if y < -5.0 and y > -9.9 and _off_line(ax, y, 3.0, -5.6, 4.5, -9.3) < 0.6:
 			t = FACE_SOFT    # from the nose's wing to the corner of the mouth
-	if z > 2.5 and _off_line(ax, y, 10.3, -3.0, 6.4, -7.6) < 0.95:
+	if z > 2.5 and y < -2.0 and y > -8.6 and _off_line(ax, y, 10.3, -3.0, 6.4, -7.6) < 0.95:
 		t = FACE_SHADE       # the hollow of the cheek
 	if ax > 10.4 and y > 2.4 and y < 8.0 and z > 2.0 and z < 9.6:
 		t = FACE_SHADE       # the temple
-	if z > -1.0 and z < 9.5 and _off_line(ax, y, 10.2, -10.6, 4.6, -15.4) < 0.75:
+	if z > -1.0 and z < 9.5 and y < -9.8 and y > -16.2 and _off_line(ax, y, 10.2, -10.6, 4.6, -15.4) < 0.75:
 		t = FACE_SHADE       # the jaw's edge
 	if z < -6.0 and ax < 7.5 and absf(y + 9.5) < 0.55:
 		t = FACE_SOFT        # the fold at the nape
@@ -769,8 +781,14 @@ static func _mood_mark(feat: int, x: float, y: float, ex: float, ey: float, mood
 			return DARK
 		return skin.darkened(0.25) if absf(dy) > 0.4 else skin.darkened(0.4)
 	if mood & 2:
-		if feat == BROW or (absf(absf(x) - ex) < 3.5 and dy > 1.6 and dy < 2.8):
-			return DARK
+		# A wince pulls the brow toward the bridge and creases the outer
+		# corner. Keep the natural brow pigment across hair colours.
+		if feat == BROW:
+			return (look.brow as Color).lerp(DARK, 0.45)
+		if dy > 1.6 and dy < 2.8 and absf(x) < ex and absf(x) > 1.0:
+			return skin.darkened(0.31)
+		if absf(x) > ex + 2.4 and absf(x) < ex + 4.2 and absf(dy) < 0.6:
+			return skin.darkened(0.19)
 		if talk == 0 and mood & 4:
 			# Crying out: the mouth wide open, the upper teeth bared.
 			if absf(x) < 3.0 and y < -7.6 and y > -12.0:
