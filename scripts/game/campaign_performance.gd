@@ -62,14 +62,21 @@ func _send(data: Dictionary, at := Vector3.ZERO) -> void:
 		data.p = [at.x, at.y, at.z]
 		Net.send_all("fx", data, true)
 
+## Both the two-gate entrance and the standalone boss introduction use
+## the same discovery record. Never play the two shots back to back.
+func mark_introduced() -> void:
+	var seen = Save.get_value(entry_key, [])
+	var saved: Array = seen.duplicate() if seen is Array else []
+	if not pending.is_empty() and not saved.has(pending):
+		saved.append(pending)
+		Save.set_value(entry_key, saved)
+	pending = ""
+
 func preflight(dt: float) -> bool:
 	if not pending.is_empty():
 		for e in m.entities:
 			if is_instance_valid(e.f) and e.f.boss_key == pending:
-				var seen = Save.get_value(entry_key, [])
-				var saved: Array = seen.duplicate() if seen is Array else []
-				saved.append(pending)
-				Save.set_value(entry_key, saved)
+				mark_introduced()
 				begin(e.id)
 				_send({"k": "entry", "id": actor_id})
 				break

@@ -6,7 +6,7 @@ const Menu := preload("res://scripts/ui/menu.gd")
 var out := OS.get_environment("SHOT_DIR")
 var menu: Menu
 var capture_failed := false
-const STILLS := [15, 36, 54, 72, 96, 135]
+const STILLS := [63, 88, 108, 135, 157, 189]
 
 func _ready() -> void:
 	if out.is_empty() or DisplayServer.get_name()=="headless":
@@ -34,7 +34,14 @@ func _ready() -> void:
 		Sfx._make("portcullis").save_to_wav(out.path_join("gate.wav"))
 		Sfx._make("murmur").save_to_wav(out.path_join("crowd.wav"))
 	var group := OS.get_cmdline_user_args().has("--party")
-	var opts := {"mode":"campaign", "stage":9,"bout":9,"arena":"colosseum","sky":"noon","seed":32,"hazards":[],"decrees":[]}
+	var stage := maxi(1, int(OS.get_environment("GATE_STAGE")))
+	if film:
+		Sfx._make("thump").save_to_wav(out.path_join("thump.wav"))
+		var opening: Dictionary = Ladder.bout(stage).foes[0]
+		var key := "call_" + str(opening.get("e", opening.get("beast", "")))
+		if key in Sfx.Score.bank():
+			Sfx.Score.render(key).save_to_wav(out.path_join(key + ".wav"))
+	var opts := {"mode":"campaign", "stage":stage,"bout":stage,"evolution":true,"arena":"colosseum","sky":"noon","seed":32,"hazards":[],"decrees":[]}
 	var m: Match
 	var veil: StartVeil
 	if group:
@@ -66,7 +73,7 @@ func _ready() -> void:
 	var frames := 0
 	var tick := 0
 	var saw_entry := false
-	var prefix := "squad" if group else "solo"
+	var prefix := ("squad" if group else "solo") + str(stage) + "_"
 	RenderingServer.render_loop_enabled = false
 	for i in 600:
 		await get_tree().process_frame
@@ -87,7 +94,7 @@ func _ready() -> void:
 			_shot(prefix + "%03d" % frames, true)
 			frames += 1
 		tick+=1
-		if tick > 137:
+		if tick > 193:
 			break
 	print("ENTRY DONE ",m.hold_stats," cover=",is_instance_valid(veil)," game time=",m.time," fighters=",m.entities.size()," frames=",frames)
 	var passed := saw_entry and not capture_failed and not m.hold and not is_instance_valid(veil) and m.time > 0.

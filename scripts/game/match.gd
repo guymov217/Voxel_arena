@@ -378,8 +378,6 @@ func setup(opts: Dictionary) -> void:
 	if evo_feature("presentation") or evo_feature("audio"):
 		presentation = PerformanceShow.new(self, story_practice or bool(opts.get("autopilot", false)), evo_feature("presentation"), evo_feature("audio"))
 		add_child(presentation)
-		if not presentation.pending.is_empty():
-			entry_enabled = false   # The boss already has a first encounter shot.
 	FpsMeter.note("match setup: %s as %s, %d men in %.0f ms%s" % [mode, role, entities.size(), float(Time.get_ticks_usec() - t0) / 1000.0, (", %d more on their way in" % coming) if coming > 0 else ""])
 
 func _setup(opts: Dictionary) -> void:
@@ -429,7 +427,7 @@ func _setup(opts: Dictionary) -> void:
 	if evolution and not evo_feature("arenas") and ArenaMap.is_evolution(arena_id):
 		arena_id = ArenaMap.COLOSSEUM
 	arena.build(arena_id, not headless, ArenaMap.sky_of(arena_id, str(opts.get("sky", "noon"))) if ArenaMap.has(arena_id) else str(opts.get("sky", "noon")))
-	entry_enabled = entry_enabled and mode == "campaign" and arena_id == ArenaMap.COLOSSEUM and arena.voxel and arena.gates.has(-1) and not headless and not attract
+	entry_enabled = entry_enabled and mode == "campaign" and arena_id == ArenaMap.COLOSSEUM and arena.voxel and arena.gates.has(-1) and arena.gates.has(1) and not headless and not attract
 	pace.ring = evo_feature("ring") and opts.get("ring") == true and not opts.get("crowd", false) and Pace.can_offer(stage, {"kind": "ladder", "arena": arena_id})
 	if pace.ring and not headless:
 		pace.draw_ring(arena)
@@ -603,6 +601,9 @@ func _setup(opts: Dictionary) -> void:
 		if pace.ring:
 			for player in humans():
 				pace.eligible[player.id] = true
+		if entry_enabled:
+			entry_key = entrance_for(stage_info.rounds[0])
+			entry_enabled = not entry_seen.has(entry_key)
 		_spawn_round(0)
 		if stage_info.get("duel", false):
 			var first: Array = stage_info.get("rounds", [[]])[0]
@@ -1082,10 +1083,13 @@ var hold_always := false    # (a test's: held as a room's host does, without a r
 var start_coming := 0       # the men of the start still being built
 # A presentation requested by Menu. Only a ready roster in the voxel bowl
 # gets a walk-in. The host still owns the single, authoritative go message.
-const ENTRY_SECONDS := 1.9
+const ENTRY_SECONDS := 2.9
+var entry_seen := {}
+var entry_key := ""
 var entry_enabled := false
 var entry_time := -1.0
 var _entry_reason := ""
+var _entry_votes := {}
 var _assembled := false     # (the host's) every man of the start is in
 var _hold_waiting := {}     # (the host's) the guests who have not said they are ready
 var _hold_t0 := 0
@@ -1196,6 +1200,19 @@ func hold_ready(from: int) -> void:
 	if hold and _assembled and _hold_waiting.is_empty():
 		_start_entry("everyone is ready")
 
+## One entrance per kind in a run. Only the opening wave counts. A new
+## boss gets its own shot even if its species has already appeared.
+static func entrance_for(foes: Array) -> String:
+	var family := "gladiators"
+	for foe in foes:
+		if foe.get("boss", false):
+			return "boss/" + String(foe.get("beast", foe.get("e", "")))
+		if foe.has("beast"):
+			family = "beasts"
+		elif float(Data.enemy_type(foe.get("e", "recruit")).get("mods", {}).get("bodyScale", 1.0)) > 1.3:
+			family = "giants"
+	return family
+
 func _start_entry(why: String) -> void:
 	if not hold or entry_time >= 0.0:
 		return
@@ -1203,6 +1220,13 @@ func _start_entry(why: String) -> void:
 		if role != "guest":
 			_release(why)
 		return
+	if role != "guest":
+		entry_seen[entry_key] = true
+		if presentation and not presentation.pending.is_empty():
+			for enemy in enemies():
+				if is_instance_valid(enemy.f) and enemy.f.boss_key == presentation.pending:
+					presentation.mark_introduced()
+					break
 	_entry_reason = why
 	entry_time = 0.0
 	get_viewport().disable_3d = _was_3d_disabled
@@ -1210,13 +1234,37 @@ func _start_entry(why: String) -> void:
 		Net.send_all("gate_run", {})
 
 func skip_entry() -> void:
-	if role == "local" and entry_time >= 0.0:
+	if entry_time < 0.0:
+		return
+	if role == "local":
 		_release(_entry_reason)
+	elif role == "guest" and Net.active() and _entry_votes.is_empty():
+		_entry_votes[1] = true
+		Net.send_host("entry_skip", {"gate": true, "id": stage})
+	elif role == "host" and Net.active():
+		entry_vote(1, stage)
+
+## A gate skip needs the same unanimity as the standalone boss intro.
+func entry_vote(peer: int, for_stage: int) -> void:
+	if role != "host" or entry_time < 0.0 or for_stage != stage:
+		return
+	if peer != 1 and not Net.peers.has(peer):
+		return
+	_entry_votes[peer] = true
+	if not _entry_votes.has(1):
+		return
+	for e in humans():
+		if e.kind == "remote" and Net.peers.has(e.peer) and not _entry_votes.has(e.peer):
+			return
+	_release(_entry_reason)
 
 ## The game begins: for the host and for a guest who is told so. What the start would have said is said now.
 func _release(why := "") -> void:
 	if not hold:
 		return
+	if entry_time >= 0.0 and is_instance_valid(input):
+		PlayerInput.release_held()
+		input._clear_pending()
 	entry_time = -1.0
 	entry_enabled = false
 	hold = false
@@ -2156,9 +2204,9 @@ func _spawn_late() -> void:
 
 ## The gates swing open as a wave comes in, with a blast of the horn.
 func _open_gates(n: int) -> void:
-	if arena and arena.has_method("open_gate"):
+	if arena and arena.has_method("open_gate") and not (entry_enabled and hold):
 		arena.open_gate(1)
-		if n > 1 and not (entry_enabled and hold):
+		if n > 1:
 			arena.open_gate(-1)
 	if n > 0:
 		sfx("horn", Vector3(Arena.RADIUS, 2.0, 0), 0.6)

@@ -4,7 +4,7 @@ extends Control
 ## options, and the pause screen. Starts and ends matches, and routes network messages to them.
 
 var match_: Match = null
-var _shown_gate_runs := {}   # Once per campaign in this session, including retries.
+var _shown_gate_runs := {}   # Families and bosses already presented per run in this session.
 const EvolutionSkillSession = preload("res://scripts/game/evolution_skill_session.gd")
 const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
 const EvolutionCoach = preload("res://scripts/ui/evolution_coach.gd")
@@ -3925,10 +3925,10 @@ func start(opts: Dictionary) -> void:
 	world_root.add_child(match_)
 	var party_entry := bool(opts.get("coop", false))
 	var run := Vector2i(int(party_entry), Save.evolution_run(party_entry))
-	match_.entry_enabled = not _shown_gate_runs.has(run) and not Save.get_value("settings", {}).get("reduced_flashes", false)
+	if opts.mode == "campaign":
+		match_.entry_enabled = not Save.get_value("settings", {}).get("reduced_flashes", false)
+		match_.entry_seen = _shown_gate_runs.get_or_add(run, {})
 	match_.setup(opts)
-	if match_.entry_enabled and match_.hold:
-		_shown_gate_runs[run] = true
 	_journal_start(opts, match_.role)
 	ArenaMap.prefetch("")
 	_apply_input_settings()
@@ -5000,8 +5000,12 @@ func _on_net(type: String, data, _from: int) -> void:
 		return
 	match type:
 		"entry_skip":
-			if Net.is_host() and match_ and match_.presentation and data is Dictionary:
-				match_.presentation.vote(_from, int(Net.num(data.get("id"), -1.0)))
+			if Net.is_host() and match_ and data is Dictionary:
+				var id := int(Net.num(data.get("id"), -1.0))
+				if data.get("gate") == true:
+					match_.entry_vote(_from, id)
+				elif match_.presentation:
+					match_.presentation.vote(_from, id)
 		"start":
 			if not Net.is_host():
 				_interrupt_editor()

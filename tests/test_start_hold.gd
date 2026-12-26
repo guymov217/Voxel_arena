@@ -391,3 +391,64 @@ func test_entrance_moves_only_the_drawing() -> void:
 		t.eq(f.weapons.L.global_transform, shield, "the shield collider stays in place")
 	t.eq(f.parts.map(func(p): return p.alive), voxels, "all body voxels preserved")
 	world.free()
+
+func test_gate_families_and_bosses() -> void:
+	t.eq(Match.entrance_for([{"e":"recruit"}]), "gladiators", "a normal fighter runs in")
+	t.eq(Match.entrance_for([{"e":"troll"}]), "giants", "the troll walks in")
+	t.eq(Match.entrance_for([{"beast":"lion"}]), "beasts", "the lion gallops")
+	var seen := {}
+	for bout in Ladder.BOUTS:
+		for foe in bout.foes:
+			if not foe.get("boss", false):
+				continue
+			var key := Match.entrance_for(bout.foes)
+			t.check(key.begins_with("boss/") and not seen.has(key), "a separate entrance for " + key)
+			seen[key] = true
+	t.eq(seen.size(), 16, "every campaign boss")
+
+func test_gate_animates_every_beast_without_moving_its_colliders() -> void:
+	for species in Data.beasts:
+		var world := TestWorld.new()
+		add_child(world)
+		world.ready_arena()
+		var b := Beast.new()
+		world.add_child(b)
+		b.build_beast(species, Vector3(11, 0, 0), -PI * .5, {"seed":7})
+		var before := b.snapshot()
+		var live := b.parts.map(func(p): return p.alive.duplicate())
+		for i in 9:
+			StartVeil.Entrance._gallop(b, Vector3(13. - .5 * i, 0., 0.), -PI * .5, i * .33, 1.38 + .15 * i)
+			t.eq(b.snapshot(), before, species + " keeps its physical pose")
+			t.check(b.parts.all(func(p): return p.draw_turn == Transform3D.IDENTITY), "no leftover rotations")
+		t.eq(live, b.parts.map(func(p): return p.alive), species + " voxel integrity")
+		world.free()
+
+func test_gate_votes_need_the_current_party_and_stage() -> void:
+	var m := _entry_fixture("host")
+	m.entities.append({"kind":"remote", "peer":6702, "id":2})
+	Net.peers[6702] = {"name":"Guest"}
+	m._start_entry("ready")
+	m.entry_vote(1, m.stage)
+	m.entry_vote(6702, m.stage + 1)
+	m.entry_vote(9999, m.stage)
+	t.check(m.hold and Net.sim_held, "the host and a stale or unknown voter cannot release the party")
+	m.entry_vote(6702, m.stage)
+	t.check(not m.hold and not Net.sim_held, "both players skipped")
+	Net.peers.erase(6702)
+	m.free()
+
+func test_boss_gate_consumes_only_one_intro() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"campaign", "stage":4, "bout":8, "evolution":true, "headless":true, "hazards":[], "decrees":[]})
+	var saved = Save.get_value("intro_seen", [])
+	m.presentation.pending = "lion"
+	m.entry_enabled = true
+	m.entry_key = "boss/lion"
+	m._begin_hold()
+	m._start_entry("ready")
+	t.check(m.entry_seen.has("boss/lion") and Save.get_value("intro_seen", []).has("lion"), "the gate records the actual boss")
+	m.skip_entry()
+	t.check(not m.presentation.preflight(.01) and not m.hold, "no second wait after the gate")
+	Save.set_value("intro_seen", saved)
+	m.free()
