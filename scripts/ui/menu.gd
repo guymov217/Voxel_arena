@@ -4,6 +4,7 @@ extends Control
 ## options, and the pause screen. Starts and ends matches, and routes network messages to them.
 
 var match_: Match = null
+var _shown_gate_runs := {}   # Once per campaign in this session, including retries.
 const EvolutionSkillSession = preload("res://scripts/game/evolution_skill_session.gd")
 const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
 const EvolutionCoach = preload("res://scripts/ui/evolution_coach.gd")
@@ -3922,7 +3923,12 @@ func start(opts: Dictionary) -> void:
 	evo_skill_session.prepare(opts)
 	match_ = Match.new()
 	world_root.add_child(match_)
+	var party_entry := bool(opts.get("coop", false))
+	var run := Vector2i(int(party_entry), Save.evolution_run(party_entry))
+	match_.entry_enabled = not _shown_gate_runs.has(run) and not Save.get_value("settings", {}).get("reduced_flashes", false)
 	match_.setup(opts)
+	if match_.entry_enabled and match_.hold:
+		_shown_gate_runs[run] = true
 	_journal_start(opts, match_.role)
 	ArenaMap.prefetch("")
 	_apply_input_settings()
@@ -5030,6 +5036,7 @@ func _on_net(type: String, data, _from: int) -> void:
 						CampaignRun.keep_first_entry(at, int(Net.num(data.get("run"))), start_lap)
 				series_note = {}
 				var local_skills := evo_skill_session.equipped_for_guest() if data.mode == "campaign" else {}
+				match_.entry_enabled = not Save.get_value("settings", {}).get("reduced_flashes", false)
 				match_.setup({"mode": data.mode, "evo_skill_loadouts": {1: local_skills}, "evolution": evolved, "bout": int(Net.num(data.get("bout", data.stage))), "lap": start_lap, "result_id": str(data.get("result_id", "")).left(96), "ring": data.get("ring") == true, "stage": data.stage, "coop": bool(data.get("coop", false)), "role": "guest", "autopilot": cmd_bot, "rounds": Series.clean_rounds(String(data.mode), data.get("rounds")), "series": Series.clean(data.get("series")), "decrees": ids, "hazards": hz, "circus": data.get("circus", {}) if data.get("circus") is Dictionary else {}, "fight_s": _clean_fight_s(data.get("fight_s")), "sky": ArenaMap.sky_of(ArenaMap.clean_choice(data.get("arena")), Arena.clean_sky(data.get("sky"))), "arena": ArenaMap.clean_choice(data.get("arena")), "hold": data.get("hold") == true, "tr": data.get("tr") if data.get("tr") is Dictionary else {}, "tr_mine": Series.human_key(Net.my_id()), "tr_draw": data.get("trd") == true, "pr": data.get("pr") == true})
 				_journal_start(data, "guest")
 				ArenaMap.prefetch("")
@@ -5154,7 +5161,7 @@ func _on_net(type: String, data, _from: int) -> void:
 				if data.get("tr") is Dictionary and match_.mode == "tourney":
 					match_.set_bracket(data.tr, Series.human_key(Net.my_id()), clampf(Net.num(data.get("big")), 0.0, 20.0))   # (the tree after the bout, shown large while the banner stands)
 				match_.banner.emit(str(data.get("t", "")).left(60), str(data.get("sub", "")).left(140))
-		"prepare_spawn", "cancel_spawn", "isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "wave_flag", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "go", "mapb", "mapb_all":
+		"prepare_spawn", "cancel_spawn", "isnap", "zone", "spot", "feed", "mind", "wloose", "wspawn", "wpick", "lsnap", "fx", "guts", "gutp", "kc", "kcr", "yard_next", "wave_flag", "gate_picks", "teams", "bone", "held", "fstat", "board", "assembled", "gate_run", "go", "mapb", "mapb_all":
 			# Observe the first gate without consuming the guest update.
 			if type == "yard_next" and Save.journal and Save.coop() and not Net.is_host() and in_yard() and Save.journal.at == Vector2i.ZERO and data is Dictionary:
 				var info := YardPlay.clean_gate(data.get("g"))

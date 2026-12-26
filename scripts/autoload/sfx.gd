@@ -32,7 +32,7 @@ func hum_stream() -> AudioStream:
 	return _make("hum", 1)
 
 var _ui_player: AudioStreamPlayer = null
-const LENGTH := {"grunt": 0.3, "pain": 0.45, "scream": 0.9, "growl": 0.7, "hiss": 0.6, "trumpet": 1.0, "screech": 0.6, "roar": 1.1, "clang": 0.5, "whoosh": 0.35, "cheer": 1.4, "boo": 1.2, "honk": 0.45, "slap": 0.12, "pickup": 0.12, "bell": 1.2, "horn": 1.0, "draw": 0.5, "twang": 0.4, "shatter": 0.45, "thump": 0.28, "boing": 0.5, "squeak": 0.18, "freeze": 0.4, "giggle": 0.6, "tick": 0.07, "scrape": 0.32, "chop": 0.22, "crunch": 0.28, "flat": 0.14, "slash": 0.2, "stab": 0.22, "boom": 1.8, "buzz": 0.6, "crack": 0.5, "hum": 1.0, "zap": 0.3, "thunder": 1.5}
+const LENGTH := {"portcullis": 0.61, "grunt": 0.3, "pain": 0.45, "scream": 0.9, "growl": 0.7, "hiss": 0.6, "trumpet": 1.0, "screech": 0.6, "roar": 1.1, "clang": 0.5, "whoosh": 0.35, "cheer": 1.4, "boo": 1.2, "honk": 0.45, "slap": 0.12, "pickup": 0.12, "bell": 1.2, "horn": 1.0, "draw": 0.5, "twang": 0.4, "shatter": 0.45, "thump": 0.28, "boing": 0.5, "squeak": 0.18, "freeze": 0.4, "giggle": 0.6, "tick": 0.07, "scrape": 0.32, "chop": 0.22, "crunch": 0.28, "flat": 0.14, "slash": 0.2, "stab": 0.22, "boom": 1.8, "buzz": 0.6, "crack": 0.5, "hum": 1.0, "zap": 0.3, "thunder": 1.5}
 
 func _ready() -> void:
 	_vary.randomize()
@@ -73,7 +73,7 @@ func _spatial_players() -> void:
 ## thread of its own makes them all from the game's start, with the boss cues and blows first; one asked for before
 ## its turn is made then and there, as it was. (The same sounds: each is made of its kind and
 ## its take alone.)
-const BANK := ["tick", "murmur", "thud", "slash", "chop", "flat", "stab", "crunch", "scrape", "whoosh", "clang", "slap", "thump", "pickup", "horn", "cheer", "boo", "bell", "draw", "twang", "shatter", "boom", "buzz", "crack", "hum", "zap", "thunder", "boing", "honk", "squeak", "freeze", "giggle", "grunt", "pain", "scream", "growl", "hiss", "trumpet", "screech", "roar"]
+const BANK := ["tick", "portcullis", "murmur", "thud", "slash", "chop", "flat", "stab", "crunch", "scrape", "whoosh", "clang", "slap", "thump", "pickup", "horn", "cheer", "boo", "bell", "draw", "twang", "shatter", "boom", "buzz", "crack", "hum", "zap", "thunder", "boing", "honk", "squeak", "freeze", "giggle", "grunt", "pain", "scream", "growl", "hiss", "trumpet", "screech", "roar"]
 var _bank_thread: Thread = null
 var _bank_stop := false
 var _cache_lock := Mutex.new()   # the sounds made (_cache), read and written from both threads
@@ -81,7 +81,7 @@ var _make_lock := Mutex.new()    # one sound made at a time (the making keeps it
 
 func _fill_bank() -> void:
 	for kind in BOSS_CUE_LENGTHS.keys() + BANK:
-		for take in (1 if kind == "murmur" else TAKES):
+		for take in (1 if kind in ["murmur", "portcullis"] else TAKES):
 			if _bank_stop:
 				return
 			_make(kind, take)
@@ -434,6 +434,16 @@ func _render(kind: String, take: int) -> AudioStreamWAV:
 				s = knock + crack + rings * 0.5
 			"grunt", "pain", "scream", "growl", "hiss", "trumpet", "screech", "roar":
 				s = _voice_sample(kind, t, rng, take)
+			"portcullis":
+				# Iron links crossing a wheel, then the timber hitting the stop.
+				var tooth := fmod(t,.058)
+				var drag := smoothstep(0.,.04,t)*(1.-smoothstep(.31,.39,t))
+				lp += (rng.randf_range(-1.,1.) - lp)*.13
+				lp2 += (lp-lp2)*.11
+				var chain := sin(TAU*780.*tooth)+.57*sin(TAU*1355.*tooth)
+				s = drag*(1.6*lp2+.13*chain*exp(-tooth*57.)*minf(1.,tooth*1200.))
+				var impact := t if t < .36 else t-.36
+				s += (sin(TAU*76.*impact)*.55+lp*1.25)*exp(-impact*19.)*minf(1.,impact*600.)
 			"thump":
 				# A cupped palm on a barrel chest: a deep hollow boom that drops in pitch, the
 				# chest ringing a moment, and the smack of the hand on top.

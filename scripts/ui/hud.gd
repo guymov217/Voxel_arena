@@ -1387,7 +1387,7 @@ func _process(dt: float) -> void:
 		if b is CanvasItem and (b as CanvasItem).is_visible_in_tree():
 			bench_up = true
 			break
-	if bench_up:
+	if bench_up or match_.entry_time >= 0.0:
 		if visible:
 			visible = false
 			bench_hid = true

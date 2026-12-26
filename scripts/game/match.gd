@@ -378,6 +378,8 @@ func setup(opts: Dictionary) -> void:
 	if evo_feature("presentation") or evo_feature("audio"):
 		presentation = PerformanceShow.new(self, story_practice or bool(opts.get("autopilot", false)), evo_feature("presentation"), evo_feature("audio"))
 		add_child(presentation)
+		if not presentation.pending.is_empty():
+			entry_enabled = false   # The boss already has a first encounter shot.
 	FpsMeter.note("match setup: %s as %s, %d men in %.0f ms%s" % [mode, role, entities.size(), float(Time.get_ticks_usec() - t0) / 1000.0, (", %d more on their way in" % coming) if coming > 0 else ""])
 
 func _setup(opts: Dictionary) -> void:
@@ -427,6 +429,7 @@ func _setup(opts: Dictionary) -> void:
 	if evolution and not evo_feature("arenas") and ArenaMap.is_evolution(arena_id):
 		arena_id = ArenaMap.COLOSSEUM
 	arena.build(arena_id, not headless, ArenaMap.sky_of(arena_id, str(opts.get("sky", "noon"))) if ArenaMap.has(arena_id) else str(opts.get("sky", "noon")))
+	entry_enabled = entry_enabled and mode == "campaign" and arena_id == ArenaMap.COLOSSEUM and arena.voxel and arena.gates.has(-1) and not headless and not attract
 	pace.ring = evo_feature("ring") and opts.get("ring") == true and not opts.get("crowd", false) and Pace.can_offer(stage, {"kind": "ladder", "arena": arena_id})
 	if pace.ring and not headless:
 		pace.draw_ring(arena)
@@ -1077,6 +1080,12 @@ signal released             # the hold is over: the game begins (the menu takes 
 var hold := false
 var hold_always := false    # (a test's: held as a room's host does, without a room)
 var start_coming := 0       # the men of the start still being built
+# A presentation requested by Menu. Only a ready roster in the voxel bowl
+# gets a walk-in. The host still owns the single, authoritative go message.
+const ENTRY_SECONDS := 1.9
+var entry_enabled := false
+var entry_time := -1.0
+var _entry_reason := ""
 var _assembled := false     # (the host's) every man of the start is in
 var _hold_waiting := {}     # (the host's) the guests who have not said they are ready
 var _hold_t0 := 0
@@ -1099,8 +1108,8 @@ static func start_hold_expected(opts: Dictionary) -> bool:
 func _hold_wanted() -> bool:
 	# (And Training on one's own: the partner is built before the clock starts, not on the sand in the first second of it while the player
 	# could already move, standing there for a second before he came on: the owner.)
-	var solo_training: bool = role == "local" and mode == "training"
-	return (role == "host" or solo_training) and stage_start() and not _hold_used and (hold_always or solo_training or (Net.active() and not Net.peers.is_empty()))
+	var solo_start: bool = role == "local" and (mode == "training" or entry_enabled)
+	return (role == "host" or solo_start) and stage_start() and not _hold_used and (hold_always or solo_start or (Net.active() and not Net.peers.is_empty()))
 
 func _begin_hold() -> void:
 	if hold:
@@ -1177,7 +1186,7 @@ func _check_assembled() -> void:
 		Net.send_all("assembled", {})
 	FpsMeter.note("the start is built: %d men in %.0f ms, %d guests to say they have built them too" % [entities.size(), float(Time.get_ticks_msec() - _hold_t0), _hold_waiting.size()])
 	if _hold_waiting.is_empty():
-		_release("everyone is in")
+		_start_entry("everyone is in")
 	else:
 		get_tree().create_timer(HOLD_GUESTS_S).timeout.connect(_guests_timeout)
 
@@ -1185,12 +1194,31 @@ func _check_assembled() -> void:
 func hold_ready(from: int) -> void:
 	_hold_waiting.erase(from)
 	if hold and _assembled and _hold_waiting.is_empty():
-		_release("everyone is ready")
+		_start_entry("everyone is ready")
+
+func _start_entry(why: String) -> void:
+	if not hold or entry_time >= 0.0:
+		return
+	if not entry_enabled or humans().is_empty():
+		if role != "guest":
+			_release(why)
+		return
+	_entry_reason = why
+	entry_time = 0.0
+	get_viewport().disable_3d = _was_3d_disabled
+	if role == "host" and Net.active():
+		Net.send_all("gate_run", {})
+
+func skip_entry() -> void:
+	if role == "local" and entry_time >= 0.0:
+		_release(_entry_reason)
 
 ## The game begins: for the host and for a guest who is told so. What the start would have said is said now.
 func _release(why := "") -> void:
 	if not hold:
 		return
+	entry_time = -1.0
+	entry_enabled = false
 	hold = false
 	_hold_off()
 	if role == "host" and Net.active():
@@ -2130,7 +2158,7 @@ func _spawn_late() -> void:
 func _open_gates(n: int) -> void:
 	if arena and arena.has_method("open_gate"):
 		arena.open_gate(1)
-		if n > 1:
+		if n > 1 and not (entry_enabled and hold):
 			arena.open_gate(-1)
 	if n > 0:
 		sfx("horn", Vector3(Arena.RADIUS, 2.0, 0), 0.6)
@@ -3708,6 +3736,9 @@ func guest_message(type: String, data) -> void:
 						rows.append([Net.clean_name(r[0]), clampi(int(Net.num(r[1])), 0, 9999), clampi(int(Net.num(r[2])), 0, 9999), clampi(int(Net.num(r[3])), 0, 99), int(Net.num(r[4]))])
 				board = rows
 				board_ver += 1
+		"gate_run":
+			if role == "guest" and _ready_sent and mode == "campaign":
+				_start_entry("guest")
 		"assembled":
 			# The host has every man of the start in: I say when I have built them too.
 			_assembled_seen = true
@@ -7696,6 +7727,11 @@ func _process(dt: float) -> void:
 
 var _net_warm_asked := false
 func _process_frame(dt: float) -> void:
+	if hold and entry_time >= 0.0:
+		entry_time = minf(ENTRY_SECONDS, entry_time + dt)
+		if role != "guest" and entry_time >= ENTRY_SECONDS:
+			_release(_entry_reason)
+		return
 	if hold and mode == "yard":
 		return
 	# The rope shader of a net, made before the first net is thrown (Items.warm_net): where a line of sight a little below the middle of the view passes under the sand (in the view, and hidden by the sand).

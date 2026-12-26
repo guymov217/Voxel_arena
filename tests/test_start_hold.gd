@@ -323,3 +323,71 @@ func test_gate_and_hold_hand_over_the_viewport_in_the_same_frame() -> void:
 		game.free()
 	viewport.disable_3d = original
 	menu.free()
+
+func _entry_fixture(role: String) -> Match:
+	var m := Match.new()
+	add_child(m)
+	m.mode = "campaign"
+	m.role = role
+	m.entry_enabled = true
+	m.entities.append({"kind":"local","id":1})
+	m._begin_hold()
+	return m
+
+func test_entrance_waits_for_ready_and_only_host_releases() -> void:
+	var m := _entry_fixture("host")
+	var calls := []
+	m.released.connect(func(): calls.append(m.tick))
+	m._assembled = true
+	m._hold_waiting = {2:true,3:true}
+	m.hold_ready(2)
+	t.check(m.hold and m.entry_time < 0., "the last guest is still building")
+	m.hold_ready(3)
+	t.check(m.hold and m.entry_time == 0. and Net.sim_held and not get_viewport().disable_3d, "draw the shot with physics held")
+	m._process_frame(.4)
+	m.hold_ready(3)
+	m.skip_entry()
+	t.check(m.hold and is_equal_approx(m.entry_time,.4), "no duplicate restart or early multiplayer skip")
+	m._process_frame(Match.ENTRY_SECONDS)
+	t.check(not m.hold and not Net.sim_held and m.entry_time < 0., "the game begins at the end of the shot")
+	t.eq(calls, [0], "one release, before the first tick")
+	m.free()
+
+func test_entrance_guest_never_starts_the_fight_by_itself() -> void:
+	var m := _entry_fixture("guest")
+	m.guest_message("gate_run", {})
+	t.check(m.entry_time < 0., "no shot before ready")
+	m.guest_message("assembled", {})
+	m.guest_message("gate_run", {})
+	t.eq(m.entry_time, 0., "guest starts in sync")
+	m._process_frame(Match.ENTRY_SECONDS + .2)
+	m.skip_entry()
+	t.check(m.hold and Net.sim_held and m.time == 0., "guest waits for go even if the animation is done")
+	m.guest_message("go", {})
+	m.guest_message("gate_run", {})
+	t.check(not m.hold and not Net.sim_held and m.entry_time < 0., "a late message cannot re-enter")
+	m.free()
+
+func test_entrance_solo_can_skip() -> void:
+	var m := _entry_fixture("local")
+	m._start_entry("solo")
+	m.skip_entry()
+	t.check(not m.hold and m.time == 0. and not Net.sim_held, "immediate controls with no lost match time")
+	m.free()
+
+func test_entrance_moves_only_the_drawing() -> void:
+	var world := TestWorld.new()
+	add_child(world)
+	world.ready_arena()
+	var f := world.fighter(Vector3(0, 0, -6), 0.0, {"main":"gladius", "off":"roundShield", "armor":["helmet","lorica"]}, {})
+	var before := f.snapshot()
+	var sword: Transform3D = f.weapons.R.global_transform
+	var shield: Transform3D = f.weapons.L.global_transform
+	var voxels: Array = f.parts.map(func(p): return p.alive.duplicate())
+	for i in 24:
+		StartVeil.Entrance._stride(f, Vector3(-17.0 + .37 * i, 0., 0.), PI / 2., i / 3.)
+		t.eq(f.snapshot(), before, "the physical pose never moves")
+		t.eq(f.weapons.R.global_transform, sword, "the sword collider stays in place")
+		t.eq(f.weapons.L.global_transform, shield, "the shield collider stays in place")
+	t.eq(f.parts.map(func(p): return p.alive), voxels, "all body voxels preserved")
+	world.free()
