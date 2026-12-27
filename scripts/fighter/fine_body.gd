@@ -12,6 +12,7 @@ extends RefCounted
 ## eight half-size cells, as deep in him as they are: the skin, the fat under it, then the
 ## voxel's own flesh, organ or bone. A bone broken through bends the skin with the limb.
 
+const Tissue := preload("res://scripts/fighter/cut_tissue.gd")
 const FineSmooth := preload("res://scripts/fighter/fine_smooth.gd")
 const ModelArt := preload("res://scripts/fighter/model_art.gd")
 const FILE := "res://data/fine_body.json"
@@ -570,6 +571,12 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	for i in bare:
 		_expose(p, i, false)
 	_wounds(p, bare, 0)
+	var model := species
+	if not beast and model.is_empty() and f is Fighter and String(f.mods.get("look", "")) == "medusa":
+		model = "medusa"
+	if beast and model == "nemean" and not d.has("art_variant"):
+		model = "lion"
+	Tissue.bind_part(p, model)
 	if not bare.is_empty() or p.blood_dry < 1.0:
 		blood_finish(p)
 	if p.dangle_mm != null:
@@ -1814,7 +1821,7 @@ static func clear(p: VoxelPart) -> void:
 	p.boxes_back()
 	if not p.skin_shapes.is_empty():
 		p.skin_set([])
-	for k in ["mi", "wmi", "jaw_mi"]:
+	for k in ["mi", "wmi", "jaw_mi", "tissue_mi"]:
 		var mi = p.fine.get(k)
 		if mi != null and is_instance_valid(mi):
 			p.draw_with.erase(mi)
@@ -1944,6 +1951,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			elif wounds.has(i):
 				_cover(p, i)
 		_wounds(p, bare, 0)
+		Tissue.changed(p, indices)
 		_wound_surface(p)
 		return
 	var of: Dictionary = fine.of
@@ -1974,6 +1982,7 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			_expose(p, i)
 		elif fine.wound.has(i):
 			_cover(p, i)
+	Tissue.changed(p, indices)
 	_wound_surface(p)
 
 ## A cell as a MultiMesh holds it (its place, its colour, its data: 20 numbers), onto `buf`.
@@ -2081,6 +2090,7 @@ static func blood_finish(p: VoxelPart) -> void:
 	if p.fine.is_empty():
 		return
 	_wound_surface(p)
+	Tissue.finish(p)
 	for key in ["mi", "jaw_mi", "far_mi"]:
 		var mi: GeometryInstance3D = p.fine.get(key)
 		if is_instance_valid(mi):
@@ -2643,6 +2653,7 @@ static func lay(p: VoxelPart, g: Array, inv: Transform3D, b: float, nc) -> void:
 			far.set_instance_transform(k, cxf[s] if sb >= b else inv * p._bent(cxf[s], g, layers))
 	fine.band_was = b
 	_lay_wound(p, g, nc)
+	Tissue.bend(p)
 
 ## The wound's cells past the break, bent with the limb: each set where the bend has its voxel
 ## (VoxelPart._bent), as _write_wound draws it. Only where they lie: written whole every frame the
@@ -2752,6 +2763,8 @@ static func dangle_off(p: VoxelPart) -> void:
 		fine.erase(k)
 	for i in fine.wound:
 		_write_wound(p, i)
+
+	Tissue.bend(p)
 
 # ---------- Armour on him ----------
 

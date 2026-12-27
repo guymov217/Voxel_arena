@@ -2982,7 +2982,8 @@ func piece_cells(voxels: Array) -> Dictionary:
 			idx.append(int(v.i))
 	if idx.is_empty():
 		return {}
-	return FineBody.taken(self, idx) if fine.has("body") else FineHead.taken(self, idx)
+	var piece := FineBody.taken(self, idx) if fine.has("body") else FineHead.taken(self, idx)
+	return FineBody.Tissue.piece_cells(self, idx, piece)
 
 ## Of the voxels a cut leaves on the stump's side (`indices`: sever), those not joined to him any
 ## more: each group of them that hangs together (face to face) and touches nothing of the part the

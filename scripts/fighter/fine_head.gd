@@ -280,6 +280,7 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	fine.mi = mi
 	p.draw_with.append(mi)
 	p.fine = fine
+	FineBody.Tissue.bind_part(p, giant)
 	# The coarse head still draws its interior and neck. Stop before the
 	# permanently masked tail, keeping every slot index for hits and repairs.
 	# Commit only after the last staged wait, so cancellation cannot leave a cap.
@@ -446,6 +447,10 @@ static func clear(p: VoxelPart) -> void:
 	if mi != null and is_instance_valid(mi):
 		p.draw_with.erase(mi)
 		mi.queue_free()
+	var lining = p.fine.get("tissue_mi")
+	if is_instance_valid(lining):
+		p.draw_with.erase(lining)
+		lining.queue_free()
 	p.fine = {}
 
 ## `xf` (the part's voxels as a look draws them) with those under the fine shell not drawn.
@@ -978,6 +983,8 @@ static func shown(p: VoxelPart, indices: Array, on: bool) -> void:
 			continue
 		for s in of[i]:
 			mm.set_instance_transform(s, cxf[s] if on and p.alive[i] == 1 and not tucked.has(s) and not gone.has(s) else Transform3D(Basis().scaled(Vector3.ZERO), (cxf[s] as Transform3D).origin))
+
+	FineBody.Tissue.changed(p, indices)
 
 ## A fine voxel's colour as it is drawn now (_paint): what a face piece or his mood draws on it,
 ## else its own; the mark on the voxel it lies on if that was marked since (blood, a burn).
