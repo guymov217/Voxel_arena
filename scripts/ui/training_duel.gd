@@ -1,6 +1,7 @@
 extends Control
 ## The selected foe is shown on the click frame. Once browsing stops,
 ## the same rig takes over for the animated exchange behind the menu.
+const Stage := preload("res://scripts/ui/training_stage.gd")
 const Air := preload("res://scripts/ui/training_air.gd")
 const Motion := preload("res://scripts/ui/training_motion.gd")
 const Portrait := preload("res://scripts/ui/gate_portrait_stage.gd")
@@ -21,6 +22,8 @@ var motion_enabled := DisplayServer.get_name() != "headless"
 var motions: Array[Motion] = [null, null]
 var _court := "colosseum"
 var _wait := 0.0
+var stage: Stage
+var _court_wait := 0.0
 var _clock := 0.0
 var _since_pose := 0.0
 var _exchange := 0.0
@@ -49,6 +52,8 @@ var camera: Camera3D:
 
 func _ready() -> void:
 	name = "TrainingDuel"
+	if stage:
+		add_child(stage)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	size = Vector2(1080, 724)
 	sky.background_mode = Environment.BG_COLOR
@@ -157,6 +162,8 @@ const COURTS := {
 
 func light(id: String) -> void:
 	_court = id
+	if stage and (not stage.arena or stage.arena.theme != id):
+		_court_wait = 0.16
 	for layer in _air:
 		layer.advance(id, 0.0)
 	# One neutral sun for the stage and the baker. Grade the resulting
@@ -248,8 +255,15 @@ func _show_opponent(who: String) -> void:
 		var clip := load(clip_path(path)) as Resource
 		if clip:
 			_opening = clip.get_meta("frames", [])
-	if solo_changed and actors[0] and actors[0].is_visible_in_tree():
+	if stage:
+		_compose()
+	elif solo_changed and actors[0] and actors[0].is_visible_in_tree():
 		_frame(0)
+
+func _compose() -> void:
+	stage.world.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if motions[0]:
+		stage.frame(actors[0], actors[1] if motions[1] else null, stamps[1] == "none")
 
 func _retire(slot: int) -> void:
 	motions[slot] = null
@@ -286,6 +300,11 @@ func _advance_opening(delta: float) -> void:
 func _process(delta: float) -> void:
 	if covered or not is_visible_in_tree():
 		return
+	if stage and _court_wait > 0:
+		_court_wait = maxf(0, _court_wait - delta)
+		if _court_wait == 0 and (not stage.arena or stage.arena.theme != _court):
+			stage.select(_court)
+			_compose()
 	if _opening.size() == Motion.STEPS:
 		_advance_opening(delta)
 	if _wait > 0.0:
@@ -303,6 +322,8 @@ func _process(delta: float) -> void:
 	var dt := minf(_since_pose, 0.08)
 	_since_pose = 0.0
 	_clock = fposmod(maxf(0, _clock - 1.0 / 30.0), 1.0 / 30.0)
+	if stage and stage.arena:
+		stage.advance(dt)
 	for layer in _air:
 		layer.advance(_court, dt)
 	var paired := motions[0] != null and motions[1] != null
@@ -326,7 +347,8 @@ func _process(delta: float) -> void:
 			# A new challenger is already on screen while the rig is built.
 			guard = 0.72 * Motion.cue(_browsing)
 		motions[slot].advance(dt, cue, guard, gaze)
-		views[slot].render_target_update_mode = SubViewport.UPDATE_ONCE
+		if not stage:
+			views[slot].render_target_update_mode = SubViewport.UPDATE_ONCE
 
 static func _signal(slot: int, t: float) -> float:
 	if slot == 1:
@@ -389,6 +411,8 @@ func _build(slot: int, spec: Dictionary) -> void:
 	views[slot].add_child(assembly)
 	assembly.add_child(f)
 	var spot := Vector3(0.20, 0.04, -1.04) if slot == 0 else Vector3(-0.14, 0.04, 1.04)
+	if stage:
+		spot.z = -2.08 if slot == 0 else Stage.challenger_z(spec)
 	if f is Beast:
 		await f.build_beast(spec.beast, spot, PI, {"team": 1, "staged": true, "seed": 317})
 	else:
@@ -453,6 +477,12 @@ func _physics_process(dt: float) -> void:
 					motions[1].opening(_step)
 					_opening = []
 					_decoded.clear()
+				if stage:
+					views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
+					panels[slot].hide()
+					shadows[slot].hide()
+					f.get_parent().reparent(stage.world)
+					_compose()
 				_project(slot)
 				_exchange = 0.0
 			continue

@@ -63,7 +63,10 @@ func build(host) -> void:
 		image.material = focus
 		image.stretch_mode = TextureRect.STRETCH_SCALE
 		duel = Duel.new()
+		duel.stage = Duel.Stage.new()
 		stage.add_child(duel)
+		# The thumbnail covers only the first load. Stop drawing it behind the court.
+		duel.stage.visibility_changed.connect(image.hide, CONNECT_ONE_SHOT)
 		visibility_changed.connect(_release_preview)
 	shade = UIStyle.gradient(stage, [Color("#13090100"), Color("#13090137"), Color("#110905e5"), Color("#0d0805f8")], [0.58, 0.69, 0.82, 1.0], true)
 	stage.add_child(front)
@@ -118,6 +121,7 @@ func _arrange() -> void:
 		shade.texture.gradient.offsets = PackedFloat32Array([0.58 * k, 0.69 * k, 0.82 * k, k])
 	if duel:
 		duel.position.x = front.position.x + 520
+		duel.stage.arrange(stage.size)
 		_sync_ground()
 
 static func _fill(parent: Control, child: Control) -> void:

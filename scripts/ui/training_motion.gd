@@ -178,6 +178,9 @@ func _guard(phase: float, weight: float, threaten: float, answer: float, gaze: f
 			lift += live * (0.33 * threaten - 0.43 * _drive + 0.12 * _brace)
 		elif shield:
 			lift += live * (0.14 * _brace - 0.06 * _drive)
+			# Keep a giant's tower shield below his eyes in the low camera.
+			if side == 1 and f.S > 1.4:
+				lift -= live * 0.79
 		var arm := torso * _turn(chest * upper.pa, Basis(hinge, -lift * weight))
 		_draw(upper, arm)
 		var wrist := arm

@@ -150,7 +150,9 @@ static func apply_quality(e: Environment, sun_: DirectionalLight3D, q: String) -
 		# sharp at the feet, softer the further they fall from what casts them.
 		sun_.light_angular_distance = 0.5 if lv >= 3 else 0.0
 
-func _build_visuals() -> void:
+# The Training stage uses the match lighting without starting a bout or
+# registering collision, sound, hazards or a global map.
+func build_lighting(q: String) -> void:
 	var day := theme != "night"
 	var we := WorldEnvironment.new()
 	var e := Environment.new()
@@ -190,8 +192,14 @@ func _build_visuals() -> void:
 	sun.light_color = Color(1.0, 0.88, 0.74) if day else Color(0.5, 0.56, 0.75)
 	sun.rotation = Vector3(deg_to_rad(-38 if day else -48), deg_to_rad(35), 0)
 	add_child(sun)
-	var q := str(Save.get_value("settings", {}).get("quality", "high")) if Save else "high"
 	apply_quality(e, sun, q)
+
+func _build_visuals() -> void:
+	var day := theme != "night"
+	var q := str(Save.get_value("settings", {}).get("quality", "high")) if Save else "high"
+	build_lighting(q)
+	var e := env
+	var sky := e.sky
 	# A film's look over the picture, under the HUD (medium and up): the corners a touch darker,
 	# a fine grain that moves. One quad over the screen that reads nothing back.
 	if q != "low":
@@ -215,19 +223,7 @@ func _build_visuals() -> void:
 	add_child(pc)
 	var round_court := ArenaMap.round_of(theme)
 	if round_court:
-		# Sand: raked grain and the odd pebble, from noise.
-		var sand := MeshInstance3D.new()
-		var plane := CylinderMesh.new()
-		plane.top_radius = RADIUS
-		plane.bottom_radius = RADIUS
-		plane.height = 0.02
-		plane.radial_segments = 96
-		plane.material = sand_material()
-		sand.name = "Sand"
-		sand.mesh = plane
-		sand.position = Vector3(0, -0.01, 0)
-		add_child(sand)
-		_build_ground_details()
+		build_sand()
 	_build_walls()
 	if round_court:
 		_build_torches(day)
@@ -726,6 +722,21 @@ static func grade(c: Color, day: bool) -> Color:
 
 ## What lies on the sand, drawn only (nothing to trip on): pebbles and stones, thick along the
 ## foot of the wall and scattered over the ring, and tufts of dry grass where the feet never go.
+func build_sand() -> void:
+	# Sand: raked grain and the odd pebble, from noise.
+	var sand := MeshInstance3D.new()
+	var plane := CylinderMesh.new()
+	plane.top_radius = RADIUS
+	plane.bottom_radius = RADIUS
+	plane.height = 0.02
+	plane.radial_segments = 96
+	plane.material = sand_material()
+	sand.name = "Sand"
+	sand.mesh = plane
+	sand.position = Vector3(0, -0.01, 0)
+	add_child(sand)
+	_build_ground_details()
+
 func _build_ground_details() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
