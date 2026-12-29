@@ -1,7 +1,7 @@
 extends Control
-## Separate portrait cameras keep the player steady as the opponent changes.
-## Both figures are the game's own posed fighters. The training match still
-## determines the actual partner's kit, size and number of opponents.
+## The player is posed live with the chosen kit. Fixed opponents use the
+## same rig and camera offline (tests/bake_training_foes.gd). Switching them
+## takes one texture assignment, with no opponent physics in the menu.
 const Portrait := preload("res://scripts/ui/gate_portrait_stage.gd")
 const POSE := [{"main": {"x": 0.26, "y": 0.48}, "off": {"x": -0.30, "y": 0.30}},
 	{"main": {"x": 0.35, "y": 0.31}, "off": {"x": -0.24, "y": 0.12}}]
@@ -13,7 +13,11 @@ const HALF_WIDTH := 237.0
 
 var actors: Array[Fighter] = [null, null]
 var stamps := [null, null]
-var revision := 0
+# Enabled only by the portrait baker and the rig tests, before _ready.
+var render_opponents := false
+var _portraits := {}
+var _portrait_path := ""
+const CACHE_SIZE := 4
 var panels: Array[TextureRect] = []
 var shadows: Array[TextureRect] = []
 var views: Array[SubViewport] = []
@@ -61,6 +65,8 @@ func _make_panel(slot: int) -> void:
 	panels.append(panel)
 	panel.size = PANEL
 	panel.position.x = CENTERS[slot] - PANEL.x * 0.5
+	if slot == 1 and not render_opponents:
+		return
 	var target := SubViewport.new()
 	views.append(target)
 	target.size = Vector2i(PANEL)
@@ -101,6 +107,12 @@ func light(id: String) -> void:
 	var look: Dictionary = ArenaMap.info(id).get("look", {})
 	var key: Color = look.get("sun_color", Color("ffad6e"))
 	sky.ambient_light_color = (look.get("ambient_color", Color("bcafac")) as Color).lightened(0.22)
+	if not render_opponents:
+		# Preserve the alpha of the cutout. Only the colour of the arena
+		# lighting changes when browsing courts.
+		var base := Color("ffad6e").lerp(Color("bcafac"), 0.5)
+		var tint := key.lerp(look.get("ambient_color", Color("bcafac")), 0.5)
+		panels[1].self_modulate = Color.WHITE.lerp(tint / base, 0.32)
 	for slot in views.size():
 		var target := views[slot]
 		target.get_node("Key").light_color = key.lightened(0.62)
@@ -117,7 +129,41 @@ func show_pair(menu) -> void:
 		"mods": Training.mods_for("training", Save.arena(), menu.training_stats())}
 	_update(0, hero.hash(), hero)
 	var who: String = menu.training.enemy
-	_update(1, who, {})
+	if render_opponents:
+		_update(1, who, {})
+	else:
+		_show_opponent(who)
+
+static func portrait_path(who: String, style: String) -> String:
+	return "res://art/training/foes/%s/%s.webp" % [style, who.replace(":", "_")]
+
+func _show_opponent(who: String) -> void:
+	var path := "" if who == "none" else portrait_path(who, Physique.current())
+	if stamps[1] == who and path == _portrait_path:
+		return
+	var solo_changed: bool = (stamps[1] == "none") != (who == "none")
+	stamps[1] = who
+	_portrait_path = path
+	var panel := panels[1]
+	var portrait: Texture2D
+	if not path.is_empty():
+		# Bound the cache to a handful of recent selections, even when
+		# holding the arrow through the entire roster.
+		portrait = _portraits.get(path)
+		if portrait:
+			_portraits.erase(path)
+		else:
+			portrait = Arena.load_texture(path)
+		if portrait:
+			_portraits[path] = portrait
+			if _portraits.size() > CACHE_SIZE:
+				_portraits.erase(_portraits.keys()[0])
+		else:
+			push_error("Missing training portrait " + path)
+	panel.texture = portrait
+	panel.visible = portrait != null
+	if solo_changed and actors[0] and actors[0].is_visible_in_tree():
+		_frame(0)
 
 static func _partner(who: String) -> Dictionary:
 	if Data.beasts.has(who):
@@ -139,11 +185,7 @@ func _update(slot: int, stamp, spec: Dictionary) -> void:
 		return
 	var solo_changed: bool = slot == 1 and (stamps[1] == "none") != (stamp == "none")
 	stamps[slot] = stamp
-	# Keep the previous rendered texture during staging, without keeping
-	# its physics alive. A dim silhouette signals the pending selection.
 	views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
-	panels[slot].modulate = Color(0.54, 0.51, 0.48, 0.58)
-	shadows[slot].modulate.a = 0.45
 	if actors[slot]:
 		actors[slot].get_parent().queue_free()
 		actors[slot] = null
@@ -153,14 +195,7 @@ func _update(slot: int, stamp, spec: Dictionary) -> void:
 		panels[slot].hide()
 		shadows[slot].hide()
 		return
-	# Staged builds stop if their owner leaves the tree. Skip intermediate
-	# list entries when the player holds an arrow or scrolls through the list.
 	if slot == 1:
-		revision += 1
-		var request := revision
-		await get_tree().create_timer(0.07).timeout
-		if not is_inside_tree() or revision != request or stamps[slot] != stamp:
-			return
 		spec = _partner(stamp)
 	var f: Fighter = Beast.new() if spec.has("beast") else Fighter.new()
 	actors[slot] = f

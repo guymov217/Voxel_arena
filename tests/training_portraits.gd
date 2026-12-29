@@ -45,13 +45,13 @@ func _ready() -> void:
 			return
 		var start := Engine.get_physics_frames()
 		if key == "foe:talos" and OS.has_environment("CAPTURE_CHANGE"):
-			await _capture(output, "loading")
+			await _capture(output, "first_frame", 1)
 		var ready_pose := false
 		for i in 4000:
 			await get_tree().physics_frame
 			if i % 2 == 0:
 				OS.delay_msec(2)
-			if duel.actors[0] and duel.actors[0].is_visible_in_tree() and (key == "none" or (duel.actors[1] and duel.actors[1].is_visible_in_tree())):
+			if duel.actors[0] and duel.actors[0].is_visible_in_tree() and (key == "none" or duel.panels[1].is_visible_in_tree()):
 				ready_pose = true
 				break
 		if not ready_pose:
@@ -64,9 +64,9 @@ func _ready() -> void:
 		await _capture(output, key.trim_prefix("foe:"))
 	get_tree().quit()
 
-func _capture(output: String, key: String) -> void:
+func _capture(output: String, key: String, frames := 3) -> void:
 	RenderingServer.render_loop_enabled = true
-	for i in 3:
+	for i in frames:
 		await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var result := img.save_jpg(output.path_join(key + ".jpg"), 0.94)

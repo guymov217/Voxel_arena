@@ -174,6 +174,8 @@ func test_duel_keeps_a_held_weapon_with_its_owner_and_retires_both() -> void:
 	menu.training.merge({"enemy": "gladiator", "my_main": "gladius", "my_off": "roundShield"}, true)
 	# Deliberately exercise the isolated physics stage even without a display.
 	var duel := preload("res://scripts/ui/training_duel.gd").new()
+	# Exercise the real opponent rig used when baking the menu portraits.
+	duel.render_opponents = true
 	add_child(duel)
 	duel.show_pair(menu)
 	for step in 600:
@@ -215,23 +217,21 @@ func test_duel_keeps_a_held_weapon_with_its_owner_and_retires_both() -> void:
 	menu.queue_free()
 	await get_tree().process_frame
 
-func test_duel_frames_long_weapons_and_keeps_the_player_still() -> void:
+func test_baked_rig_frames_long_weapons_and_keeps_the_player_still() -> void:
 	var menu = load("res://scripts/ui/menu.gd").new()
 	menu.backdrop_off = true
 	add_child(menu)
 	await get_tree().process_frame
 	menu.training.merge({"enemy":"foe:medusa", "my_main":"executionerAxe", "my_off":"none", "armor":[]}, true)
 	var duel := preload("res://scripts/ui/training_duel.gd").new()
+	# Exercise the real opponent rig used when baking the menu portraits.
+	duel.render_opponents = true
 	add_child(duel)
 	var first := Transform3D.IDENTITY
 	var zoom := 0.0
 	for who in ["foe:medusa", "foe:talos", "foe:titan"]:
 		menu.training.enemy = who
 		duel.show_pair(menu)
-		if zoom > 0:
-			t.check(duel.panels[1].visible and duel.panels[1].modulate.a < 1, "previous frame held while staging")
-			duel.light("marsh")
-			t.eq(duel.views[1].render_target_update_mode, SubViewport.UPDATE_DISABLED, "court swap does not erase held image")
 		for i in 600:
 			await get_tree().physics_frame
 			if duel.actors.all(func(f): return f and f.is_visible_in_tree()):
@@ -266,6 +266,63 @@ func test_duel_frames_long_weapons_and_keeps_the_player_still() -> void:
 	for i in 18:
 		await get_tree().physics_frame
 	t.check(duel.actors[1] == null and not duel.panels[1].visible and not duel.shadows[1].visible, "no stale opponent after rapid scrolling")
+	duel.queue_free()
+	menu.queue_free()
+	await get_tree().process_frame
+
+func test_every_training_opponent_switches_synchronously() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	menu.training.merge({"enemy":"gladiator", "my_main":"gladius", "my_off":"none", "armor":[]}, true)
+	var duel := preload("res://scripts/ui/training_duel.gd").new()
+	add_child(duel)
+	duel.show_pair(menu)
+	for i in 600:
+		await get_tree().physics_frame
+		if duel.actors[0] and duel.actors[0].is_visible_in_tree():
+			break
+	var player := duel.actors[0]
+	var frame := duel.camera.transform
+	var roster := ["gladiator"]
+	for key in Data.campaign.enemies:
+		roster.append("foe:" + key)
+	roster.append_array(Data.beasts.keys())
+	var old := Physique.forced
+	var panel := duel.panels[1]
+	t.eq(duel.views.size(), 1, "only the custom player needs live rendering")
+	for style in Physique.OFFERED:
+		Physique.forced = style
+		var times := PackedInt64Array()
+		var previous: Texture2D
+		for who in roster:
+			menu.training.enemy = who
+			var start := Time.get_ticks_usec()
+			duel.show_pair(menu)
+			times.append(Time.get_ticks_usec() - start)
+			var label: String = style + " " + who
+			var path := duel.portrait_path(who, style)
+			t.check(panel.visible and panel.texture != null and panel.texture != previous, label + " replaced immediately")
+			t.check(duel._portraits.get(path) == panel.texture, label + " correct portrait")
+			t.check(panel.modulate.a == 1 and panel.self_modulate.a == 1, label + " full opacity")
+			t.check(duel.actors[1] == null and not duel.is_physics_processing(), label + " no staging")
+			t.check(duel.actors[0] == player and duel.camera.transform == frame, label + " stable player")
+			t.check(duel._portraits.size() <= duel.CACHE_SIZE, label + " bounded cache")
+			if panel.texture:
+				t.eq(panel.texture.get_size(), duel.PANEL, label + " framed")
+			previous = panel.texture
+		times.sort()
+		print("SWITCH ",style," n=",times.size()," median_us=",times[times.size()/2]," max_us=",times[-1])
+		duel.light("marsh")
+		t.check(panel.texture == previous and panel.self_modulate.a == 1, "arena change keeps current opponent")
+	Physique.forced = old
+	menu.training.enemy = "none"
+	duel.show_pair(menu)
+	t.check(not panel.visible and panel.texture == null and not duel.shadows[1].visible, "solo has no stale portrait")
+	menu.training.enemy = "foe:talos"
+	duel.show_pair(menu)
+	t.check(panel.visible and panel.texture != null and duel.actors[0] == player, "back from solo immediately")
 	duel.queue_free()
 	menu.queue_free()
 	await get_tree().process_frame

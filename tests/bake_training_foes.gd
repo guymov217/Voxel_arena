@@ -1,0 +1,58 @@
+extends Node
+## Rebuild the fixed opponent portraits from the same rigs as Training.
+## godot --rendering-method gl_compatibility --fixed-fps 60 --disable-render-loop -- --probe bake_training_foes
+## Optional FOES (comma-separated IDs) and FORCE_LOOK for a partial rebuild.
+const Duel := preload("res://scripts/ui/training_duel.gd")
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		get_tree().quit(2)
+		return
+	RenderingServer.render_loop_enabled = false
+	var stage := SubViewport.new()
+	stage.size = Vector2i(Duel.PANEL)
+	stage.transparent_bg = true
+	stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(stage)
+	var duel := Duel.new()
+	duel.render_opponents = true
+	stage.add_child(duel)
+	duel.position.x = Duel.PANEL.x * 0.5 - Duel.CENTERS[1]
+	duel.light("colosseum")
+	var roster := ["gladiator"]
+	for key in Data.campaign.enemies:
+		roster.append("foe:" + key)
+	roster.append_array(Data.beasts.keys())
+	if OS.has_environment("FOES"):
+		roster = Array(OS.get_environment("FOES").split(","))
+	for style in Physique.OFFERED if Physique.forced.is_empty() else [Physique.forced]:
+		Physique.forced = style
+		var dir := Duel.portrait_path("gladiator", style).get_base_dir()
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+		for who in roster:
+			seed(317)
+			duel._update(1, who, {})
+			for tick in 5000:
+				await get_tree().process_frame
+				if duel.actors[1] and duel.actors[1].is_visible_in_tree():
+					break
+				OS.delay_msec(1)
+			if not duel.actors[1] or not duel.actors[1].is_visible_in_tree():
+				push_error("Could not pose " + who)
+				get_tree().quit(1)
+				return
+			RenderingServer.render_loop_enabled = true
+			for tick in 2:
+				stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+				await RenderingServer.frame_post_draw
+			var img := stage.get_texture().get_image()
+			RenderingServer.render_loop_enabled = false
+			var rect := img.get_used_rect()
+			var path := Duel.portrait_path(who, style)
+			if rect.size.x < 24 or rect.size.y < 24 or img.save_webp(path, true, 0.96) != OK:
+				push_error("Invalid capture " + path + " " + str(rect))
+				get_tree().quit(1)
+				return
+			print("BAKED ", style, " ", who, " ", rect)
+		duel.stamps[1] = null
+	get_tree().quit()
