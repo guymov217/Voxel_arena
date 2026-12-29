@@ -1,7 +1,7 @@
 extends Control
-## The player is posed live with the chosen kit. Fixed opponents use the
-## same rig and camera offline (tests/bake_training_foes.gd). Switching them
-## takes one texture assignment, with no opponent physics in the menu.
+## The selected foe is shown on the click frame. Once browsing stops,
+## the same rig takes over for the animated exchange behind the menu.
+const Motion := preload("res://scripts/ui/training_motion.gd")
 const Portrait := preload("res://scripts/ui/gate_portrait_stage.gd")
 const POSE := [{"main": {"x": 0.26, "y": 0.48}, "off": {"x": -0.30, "y": 0.30}},
 	{"main": {"x": 0.35, "y": 0.31}, "off": {"x": -0.24, "y": 0.12}}]
@@ -9,12 +9,22 @@ const PANEL := Vector2(600, 724)
 const FLOOR_Y := 631.0
 const CENTERS := [282.0, 797.0]
 const SETTLE := 0.42
+const BUILD_BUDGET_US := 4000
 const HALF_WIDTH := 237.0
 
 var actors: Array[Fighter] = [null, null]
 var stamps := [null, null]
 # Enabled only by the portrait baker and the rig tests, before _ready.
 var render_opponents := false
+var motion_enabled := DisplayServer.get_name() != "headless"
+var motions: Array[Motion] = [null, null]
+var _court := "colosseum"
+var _wait := 0.0
+var _clock := 0.0
+var _exchange := 0.0
+var _browsing := 0.0
+var _tint := Color.WHITE
+var covered := false
 var _portraits := {}
 var _portrait_path := ""
 const CACHE_SIZE := 4
@@ -51,6 +61,7 @@ func _ready() -> void:
 		shadows.append(shadow)
 		_make_panel(slot)
 	set_physics_process(false)
+	set_process(motion_enabled and not render_opponents)
 
 func _layer() -> TextureRect:
 	var layer := TextureRect.new()
@@ -67,6 +78,11 @@ func _make_panel(slot: int) -> void:
 	panel.position.x = CENTERS[slot] - PANEL.x * 0.5
 	if slot == 1 and not render_opponents:
 		return
+	_make_world(slot)
+	panel.texture = views[slot].get_texture()
+
+func _make_world(slot: int) -> void:
+	var panel := panels[slot]
 	var target := SubViewport.new()
 	views.append(target)
 	target.size = Vector2i(PANEL)
@@ -75,7 +91,6 @@ func _make_panel(slot: int) -> void:
 	target.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	panel.add_child(target)
-	panel.texture = target.get_texture()
 	var lens := Camera3D.new()
 	cameras.append(lens)
 	lens.environment = sky
@@ -104,6 +119,7 @@ func _make_panel(slot: int) -> void:
 	target.add_child(ground)
 
 func light(id: String) -> void:
+	_court = id
 	var look: Dictionary = ArenaMap.info(id).get("look", {})
 	var key: Color = look.get("sun_color", Color("ffad6e"))
 	sky.ambient_light_color = (look.get("ambient_color", Color("bcafac")) as Color).lightened(0.22)
@@ -112,7 +128,9 @@ func light(id: String) -> void:
 		# lighting changes when browsing courts.
 		var base := Color("ffad6e").lerp(Color("bcafac"), 0.5)
 		var tint := key.lerp(look.get("ambient_color", Color("bcafac")), 0.5)
-		panels[1].self_modulate = Color.WHITE.lerp(tint / base, 0.32)
+		_tint = Color.WHITE.lerp(tint / base, 0.32)
+		if not motions[1]:
+			panels[1].self_modulate = _tint
 	for slot in views.size():
 		var target := views[slot]
 		target.get_node("Key").light_color = key.lightened(0.62)
@@ -144,6 +162,12 @@ func _show_opponent(who: String) -> void:
 	var solo_changed: bool = (stamps[1] == "none") != (who == "none")
 	stamps[1] = who
 	_portrait_path = path
+	_browsing = 0.0
+	_wait = 0.12 if not path.is_empty() else 0.0
+	_exchange = 0.0
+	_retire(1)
+	shadows[1].hide()
+	panels[1].self_modulate = _tint
 	var panel := panels[1]
 	var portrait: Texture2D
 	if not path.is_empty():
@@ -165,6 +189,58 @@ func _show_opponent(who: String) -> void:
 	if solo_changed and actors[0] and actors[0].is_visible_in_tree():
 		_frame(0)
 
+func _retire(slot: int) -> void:
+	motions[slot] = null
+	if slot < views.size():
+		views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if actors[slot]:
+		actors[slot].get_parent().hide()
+		actors[slot].get_parent().queue_free()
+		actors[slot] = null
+
+func _process(delta: float) -> void:
+	if covered or not is_visible_in_tree():
+		return
+	if _wait > 0.0:
+		_wait = maxf(0, _wait - delta)
+		if _wait == 0.0:
+			if views.size() < 2:
+				_make_world(1)
+				light(_court)
+			_build(1, _partner(stamps[1]))
+	# Limit redraws to the menu. The match never runs in these worlds.
+	_clock += delta
+	if _clock < 1.0 / 30.0 - 0.00001:
+		return
+	var dt := minf(_clock, 0.08)
+	_clock = 0.0
+	var paired := motions[0] != null and motions[1] != null
+	if paired:
+		_exchange += dt
+	elif stamps[1] != "none":
+		_browsing += dt
+	for slot in 2:
+		if not motions[slot]:
+			continue
+		var cue := 0.0
+		var guard := 0.0
+		var gaze := 0.0
+		if paired:
+			var t := fposmod(_exchange + (2.7 if slot == 0 else 0.0), 5.4)
+			cue = Motion.cue(t - 0.28)
+			guard = Motion.cue(t - 3.16)
+			gaze = clampf((_eye_line(slot) - _eye_line(1 - slot)) * 0.42, -0.16, 0.21)
+		elif slot == 0 and stamps[1] != "none":
+			# A new challenger is already on screen while the rig is built.
+			guard = 0.72 * Motion.cue(_browsing)
+		motions[slot].advance(dt, cue, guard, gaze)
+		views[slot].render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func _eye_line(slot: int) -> float:
+	var f := actors[slot]
+	var head := f.head if f.head else f.torso
+	return head.global_position.y / cameras[slot].size
+
 static func _partner(who: String) -> Dictionary:
 	if Data.beasts.has(who):
 		return {"beast": who}
@@ -185,10 +261,7 @@ func _update(slot: int, stamp, spec: Dictionary) -> void:
 		return
 	var solo_changed: bool = slot == 1 and (stamps[1] == "none") != (stamp == "none")
 	stamps[slot] = stamp
-	views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
-	if actors[slot]:
-		actors[slot].get_parent().queue_free()
-		actors[slot] = null
+	_retire(slot)
 	if solo_changed and actors[0] and actors[0].is_visible_in_tree():
 		_frame(0)
 	if slot == 1 and stamp == "none":
@@ -197,9 +270,20 @@ func _update(slot: int, stamp, spec: Dictionary) -> void:
 		return
 	if slot == 1:
 		spec = _partner(stamp)
+	_build(slot, spec)
+
+func _part_entered(child: Node) -> void:
+	if child is VoxelPart:
+		child.set_meta("portrait_budget_us", BUILD_BUDGET_US)
+
+func _build(slot: int, spec: Dictionary) -> void:
 	var f: Fighter = Beast.new() if spec.has("beast") else Fighter.new()
 	actors[slot] = f
-	f.set_meta("portrait_budget_us", 4000)
+	# Head and armour builders yield on individual parts, not the fighter.
+	# Share the same frame budget instead of waiting a frame per small step.
+	f.set_meta("portrait_budget_us", BUILD_BUDGET_US)
+	if motion_enabled and not render_opponents:
+		f.child_entered_tree.connect(_part_entered)
 	# A fighter owns his limbs but equips weapons as siblings. Keep the
 	# whole assembly together through staging, holding the pose and removal.
 	var assembly := Node3D.new()
@@ -261,6 +345,11 @@ func _physics_process(dt: float) -> void:
 			f.get_parent().process_mode = Node.PROCESS_MODE_DISABLED
 			f.get_parent().visible = true
 			_frame(slot)
+			if motion_enabled and not render_opponents:
+				motions[slot] = Motion.new(f, slot)
+				panels[slot].texture = views[slot].get_texture()
+				panels[slot].self_modulate = Color.WHITE
+				_exchange = 0.0
 			continue
 		active = true
 		f.control(dt, f.get_meta("pose"))

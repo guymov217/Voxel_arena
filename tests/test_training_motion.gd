@@ -1,0 +1,102 @@
+extends Node
+
+const Duel := preload("res://scripts/ui/training_duel.gd")
+var t
+
+func _settle(duel: Duel) -> bool:
+	# Allow worker-built meshes real CPU time even with an uncapped test loop.
+	var deadline := Time.get_ticks_msec() + 10000
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+		if duel.motions[0] and duel.motions[1]:
+			return true
+		OS.delay_msec(1)
+	return false
+
+func test_swap_while_posing_and_respond_without_moving_physics() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	var duel := Duel.new()
+	duel.motion_enabled = true
+	add_child(duel)
+	menu.training.merge({"enemy":"foe:titan", "my_main":"executionerAxe", "my_off":"none", "armor":[]}, true)
+	duel.show_pair(menu)
+	for i in 20:
+		await get_tree().process_frame
+	var hero := duel.actors[0]
+	for who in ["dragon", "none", "foe:medusa"]:
+		menu.training.enemy = who
+		duel.show_pair(menu)
+		t.check(duel.actors[1] == null and duel.motions[1] == null, "immediate retirement " + who)
+		t.check(duel.panels[1].visible == (who != "none") and duel.panels[1].self_modulate.a == 1, "no ghost " + who)
+		if who == "dragon":
+			for i in 19:
+				await get_tree().process_frame
+	var ready := await _settle(duel)
+	if t.check(ready, "both actors ready after a cancelled build"):
+		t.check(duel.actors[0] == hero and duel.actors[1].mods.get("look") == "medusa", "correct pair")
+		t.check(not duel.is_physics_processing(), "posed actors no longer simulate")
+		var body := Match.pack_parts(hero.parts)
+		var rival := Match.pack_parts(duel.actors[1].parts)
+		var head := hero.head.draw_turn
+		var foot: Transform3D = hero.by_name.shinL.draw_turn
+		var arm: Transform3D = hero.arm.R.fore.draw_turn
+		var opponent := duel.actors[1].head.draw_turn
+		for i in 100:
+			await get_tree().process_frame
+		t.check(not hero.head.draw_turn.is_equal_approx(head) and not hero.arm.R.fore.draw_turn.is_equal_approx(arm), "player moves chest and guard")
+		t.check(not duel.actors[1].head.draw_turn.is_equal_approx(opponent), "opponent moves")
+		t.eq(hero.by_name.shinL.draw_turn, foot, "planted")
+		t.check(body == Match.pack_parts(hero.parts) and rival == Match.pack_parts(duel.actors[1].parts), "no simulation drift")
+		duel.covered = true
+		var elapsed: float = duel.motions[0].time
+		for i in 10:
+			await get_tree().process_frame
+		t.eq(duel.motions[0].time, elapsed, "no extra redraws under overlays")
+		duel.covered = false
+	for who in ["bull", "hydra", "dragon", "gorilla", "basilisk"]:
+		menu.training.enemy = who
+		duel.show_pair(menu)
+		t.check(duel.panels[1].texture == duel._portraits[duel._portrait_path], who + " first frame")
+		if t.check(await _settle(duel), who + " live"):
+			var animal := duel.actors[1]
+			var previous := animal.head.draw_turn
+			for i in 80:
+				await get_tree().process_frame
+			t.check(animal.head.draw_turn.is_finite() and not previous.is_equal_approx(animal.head.draw_turn), who + " articulated")
+	menu.training.enemy = "none"
+	duel.show_pair(menu)
+	t.check(not duel.panels[1].visible and not duel.shadows[1].visible, "no residual enemy")
+	duel.queue_free()
+	menu.queue_free()
+	await get_tree().process_frame
+
+func test_shield_and_chain_follow_the_guard() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	var duel := Duel.new()
+	duel.motion_enabled = true
+	add_child(duel)
+	menu.training.merge({"enemy":"gladiator", "my_main":"flail", "my_off":"roundShield", "armor":[]}, true)
+	duel.show_pair(menu)
+	if t.check(await _settle(duel), "guard ready"):
+		var hero := duel.actors[0]
+		var flail: Weapon = hero.weapons.R
+		var shield: Weapon = hero.weapons.L
+		if t.check(flail.chain_head != null and shield != null, "chain and shield equipped"):
+			var link: MeshInstance3D = flail.chain_links[0].get_child(1)
+			var hanging := flail.vis.global_transform.affine_inverse() * link.global_transform
+			var base := shield.vis.global_transform
+			var link_start := link.global_transform
+			for i in 25:
+				duel.motions[0].advance(1.0/30, 0, 1, 0)
+			t.check(not link_start.is_equal_approx(link.global_transform), "chain moved")
+			t.check((flail.vis.global_transform * hanging).is_equal_approx(link.global_transform), "chain stays attached")
+			t.check(shield.vis.global_position.y > base.origin.y, "shield comes up")
+	duel.queue_free()
+	menu.queue_free()
+	await get_tree().process_frame

@@ -1,0 +1,143 @@
+extends RefCounted
+## Animate the settled rig, not the rigid bodies. All rotations are relative
+## to the same rest pose so the hands, armour and weapons never drift apart.
+var fighter: Fighter
+var side: int
+var rest := {}
+var weapon_rest := {"R": {}, "L": {}}
+var time := 0.0
+var tempo: float
+var axis: Vector3
+var roles := {}
+var _threat := 0.0
+var _guard_height := 0.0
+var _gaze := 0.0
+
+func _init(f: Fighter, slot: int) -> void:
+	fighter = f
+	side = slot
+	axis = Vector3.RIGHT if slot == 0 else Vector3.LEFT
+	tempo = clampf(1.0 / sqrt(f.S), 0.72, 1.15)
+	for p: VoxelPart in f.parts:
+		var pose := p.draw_turn * p.global_transform
+		pose.origin += p.draw_shift
+		rest[p] = pose
+	if f is Beast:
+		for link in f.anim:
+			roles[link.part] = link
+	else:
+		for hand in ["R", "L"]:
+			var weapon: Weapon = f.weapons[hand]
+			if not weapon:
+				continue
+			# A flail's links are meshes on separate rigid bodies. Capture
+			# all visible pieces once, including the head and chain.
+			for piece in weapon.bodies():
+				for child in piece.get_children():
+					if child is MeshInstance3D or child is MultiMeshInstance3D:
+						weapon_rest[hand][child] = child.global_transform
+
+static func _turn(point: Vector3, basis: Basis) -> Transform3D:
+	return Transform3D(basis, point - basis * point)
+
+func _draw(p: VoxelPart, delta: Transform3D) -> void:
+	p.draw_turn = delta * rest[p] * p.global_transform.affine_inverse()
+	p.draw_shift = Vector3.ZERO
+	p._draw_at(p.global_transform)
+
+# A quick raise and slower recovery. Leave a beat between the tell and
+# the other fighter's answer. Neither actor steps off the contact marks.
+static func cue(t: float) -> float:
+	return smoothstep(0.0, 0.32, t) * (1.0 - smoothstep(0.46, 1.22, t))
+
+func advance(dt: float, threaten: float, answer: float, gaze: float) -> void:
+	time += dt
+	var fade := smoothstep(0.0, 0.32, time)
+	var phase := time * tempo * 2.35 + side * 1.14
+	# Changing the selection mid-exchange should never snap the arms or neck.
+	_threat = move_toward(_threat, threaten, 4.5 * dt)
+	_guard_height = move_toward(_guard_height, answer, 4.5 * dt)
+	_gaze = move_toward(_gaze, gaze, 0.82 * dt)
+	if fighter is Beast:
+		_animal(fighter, phase, fade, _threat, _guard_height)
+	else:
+		_guard(phase, fade, _threat, _guard_height, _gaze)
+	fighter._bend_drawing(false)
+
+func _guard(phase: float, weight: float, threaten: float, answer: float, gaze: float) -> void:
+	var f := fighter
+	var chest: Transform3D = rest[f.torso]
+	var hips := chest * ((f.by_name.thighL.pa + f.by_name.thighR.pa) * 0.5 as Vector3)
+	var inhale := sin(phase)
+	var sway := sin(phase * 0.63)
+	var lean := weight * (0.067 + 0.038 * inhale + 0.082 * threaten - 0.056 * answer)
+	var twist := weight * (0.052 * sway + 0.07 * threaten)
+	var torso := _turn(hips, Basis(axis, lean) * Basis(Vector3.UP, twist))
+	_draw(f.torso, torso)
+	var neck: Vector3 = chest * f.head.pa
+	var look := Basis(axis, -lean * 0.68 + weight * (gaze + 0.026 * sin(phase + 0.8)))
+	_draw(f.head, torso * _turn(neck, look * Basis(Vector3.UP, -twist * 0.76)))
+	# Both hands turn about the common shoulder line on a two-handed
+	# weapon. With independent hands a shield can come up to cover a feint.
+	var right: Vector3 = chest * f.arm.R.upper.pa
+	var left: Vector3 = chest * f.arm.L.upper.pa
+	var hinge := (left - right).normalized()
+	for hand in ["R", "L"]:
+		var upper: VoxelPart = f.arm[hand].upper
+		var fore: VoxelPart = f.arm[hand].fore
+		var w: Weapon = f.weapons[hand]
+		var main: bool = f.two_handed or hand == f.two_side
+		var shield := is_instance_valid(w) and w.is_shield
+		var lift := 0.075 * sin(phase - 0.45) + 0.045 * sway
+		if shield:
+			lift = 0.035 * inhale + 0.21 * answer + 0.042 * threaten
+		elif main:
+			lift += 0.21 * threaten + 0.30 * answer
+		else:
+			lift = -0.058 * sway + 0.11 * answer
+		var arm := torso * _turn(chest * upper.pa, Basis(hinge, -lift * weight))
+		_draw(upper, arm)
+		var wrist := arm
+		if not f.two_handed:
+			var elbow: Vector3 = rest[fore] * fore.ca
+			wrist *= _turn(elbow, Basis(axis, -weight * (0.042 * inhale + 0.12 * answer)))
+		_draw(fore, wrist)
+		var held: Dictionary = weapon_rest[hand]
+		for mesh: Node3D in held:
+			mesh.global_transform = wrist * held[mesh]
+	f._draw_joint_caps(false)
+
+func _animal(f: Beast, phase: float, weight: float, threaten: float, answer: float) -> void:
+	var transforms := {}
+	var root: Transform3D = rest[f.torso]
+	var beat := sin(phase)
+	var body := _turn(root.origin, Basis(axis, weight * (0.028 * beat + 0.047 * threaten - 0.038 * answer)))
+	transforms[f.torso] = body
+	_draw(f.torso, body)
+	for p: VoxelPart in f.parts:
+		if p == f.torso or not p.parent_part:
+			continue
+		var motion: Transform3D = transforms.get(p.parent_part, body)
+		if p.def.get("leg", false):
+			motion = Transform3D.IDENTITY
+		elif roles.has(p):
+			var link: Dictionary = roles[p]
+			var wave := sin(phase * 0.85 - int(link.i) * 0.56)
+			var offset := Vector3.ZERO
+			match link.role:
+				"head":
+					offset = Vector3(0.075 * beat - 0.18 * threaten + 0.14 * answer, 0.12 * wave, 0)
+					p.set_gape(weight * (0.055 + 0.045 * beat + 0.35 * threaten), 1.0)
+				"neck":
+					offset = Vector3(0.043 * beat - 0.05 * threaten, 0.053 * wave + 0.036 * answer, 0)
+				"tail", "coil":
+					offset.y = wave * (0.055 if link.role == "coil" else 0.105)
+				"trunk", "claw", "arm":
+					offset.x = wave * 0.07 - 0.12 * threaten
+				"wing":
+					offset.z = (-1.0 if p.part_name.ends_with("L") else 1.0) * (sin(phase * 2) * 0.12 + 0.13 * threaten)
+			var pose: Transform3D = rest[p]
+			var local := pose.basis * Basis.from_euler(offset * weight) * pose.basis.inverse()
+			motion *= _turn(pose * p.ca, local)
+		transforms[p] = motion
+		_draw(p, motion)

@@ -590,6 +590,8 @@ func _show_settings() -> void:
 	_open(settings_page, options, "Pick_count")
 
 func _open(page: PanelContainer, opener: Button, first: String) -> void:
+	if duel:
+		duel.covered = true
 	current_button = opener
 	front.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED
 	overlay.show()
@@ -598,6 +600,8 @@ func _open(page: PanelContainer, opener: Button, first: String) -> void:
 		_focus_if_open.call_deferred(page.find_child(first, true, false))
 
 func _close() -> void:
+	if duel:
+		duel.covered = false
 	if gear_page.visible:
 		_summary()
 	_refresh()
