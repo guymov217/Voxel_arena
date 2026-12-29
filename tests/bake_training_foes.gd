@@ -1,6 +1,6 @@
 extends Node
 ## Rebuild the opponent portraits and animated guard samples from the same rigs as Training.
-## godot --rendering-method gl_compatibility --fixed-fps 60 --disable-render-loop -- --probe bake_training_foes
+## godot --rendering-method gl_compatibility --fixed-fps 24 --disable-render-loop -- --probe bake_training_foes
 ## Optional FOES (comma-separated IDs) and FORCE_LOOK for a partial rebuild.
 const Duel := preload("res://scripts/ui/training_duel.gd")
 
@@ -41,8 +41,22 @@ func _ready() -> void:
 				push_error("Could not pose " + who)
 				get_tree().quit(1)
 				return
+			var shot := Duel.Stage.shot_for(duel.actors[1])
+			var field: Rect2 = shot.field
+			var lens := duel.cameras[1]
+			lens.transform = shot.view
+			lens.set_frustum(Duel.Stage.portrait_height(field, Duel.PANEL) * Duel.Stage.NEAR,
+				field.get_center() * Duel.Stage.NEAR, Duel.Stage.NEAR, 92)
+			var sun := duel.views[1].get_node("Key") as DirectionalLight3D
+			sun.rotation = Vector3(deg_to_rad(-38), deg_to_rad(-135), 0)
+			sun.light_energy = 1.35
+			sun.light_color = Color(1, 0.88, 0.74)
+			duel.views[1].get_node("Rim").light_energy = 0.18
+			duel.sky.ambient_light_color = Color(0.86, 0.88, 0.97)
+			duel.sky.ambient_light_energy = 0.74
 			RenderingServer.render_loop_enabled = true
 			for tick in 2:
+				duel.views[1].render_target_update_mode = SubViewport.UPDATE_ONCE
 				stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 				await RenderingServer.frame_post_draw
 			var img := stage.get_texture().get_image()
@@ -63,9 +77,14 @@ func _ready() -> void:
 				stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 				await RenderingServer.frame_post_draw
 				var frame := stage.get_texture().get_image()
-				frames.append(frame.save_webp_to_buffer(true, 0.93))
+				var used := frame.get_used_rect()
+				if not Rect2i(Vector2i.ONE, frame.get_size() - 2 * Vector2i.ONE).encloses(used):
+					push_warning("Opening reaches edge: %s %s %d %s" % [style, who, i, used])
+				frames.append(frame.save_webp_to_buffer(true, 0.88))
 			RenderingServer.render_loop_enabled = false
 			clip.set_meta("frames", frames)
+			shot.ground = float(rect.end.y)
+			clip.set_meta("shot", shot)
 			if ResourceSaver.save(clip, Duel.clip_path(path)) != OK:
 				push_error("Could not write opening for " + who)
 				get_tree().quit(1)

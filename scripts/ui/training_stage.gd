@@ -184,17 +184,21 @@ static func bounds(f: Fighter) -> PackedVector3Array:
 				points.append(shoulder + raised * (corner - shoulder))
 	return points
 
-func frame(hero: Fighter, foe: Fighter, solo: bool) -> void:
-	var points := bounds(hero)
-	var size_factor := 1.0
-	var target := Vector3(0, 1.0, hero.torso.global_position.z)
-	if foe:
-		var rival := bounds(foe)
-		points.append_array(rival)
-		size_factor = 0
-		for p in rival:
-			size_factor = maxf(size_factor, p.y / 1.8)
-		target.z = (hero.torso.global_position.z + foe.torso.global_position.z) * 0.5
+# The baker and the court share a perspective. Store the field occupied by
+# the opponent on the projection plane at unit depth, independent of the
+# player's equipment, screen resolution and the pixel size of the clip.
+const HERO_Z := -2.08
+
+static func shot_for(foe: Fighter) -> Dictionary:
+	var points := bounds(foe)
+	var size_factor := 0.0
+	for p in points:
+		size_factor = maxf(size_factor, p.y / 1.8)
+	var target := Vector3(0, 1.0, (HERO_Z + foe.torso.global_position.z) * 0.5)
+	var view := _view(target, size_factor, points)
+	return {"view":view, "field":_field(view, points)}
+
+static func _view(target: Vector3, size_factor: float, points: PackedVector3Array) -> Transform3D:
 	var giant := smoothstep(1.12, 2.02, size_factor)
 	var small := 1.0 - smoothstep(0.45, 0.97, size_factor)
 	var eye := Vector3(-3.45 - giant * 0.68, 0.82 - giant * 0.44 - small * 0.29, target.z - 1.26 - giant * 2.32 + small * 0.66)
@@ -204,10 +208,10 @@ func frame(hero: Fighter, foe: Fighter, solo: bool) -> void:
 	var retreat := 0.0
 	for p in points:
 		retreat = maxf(retreat, 2.0 - forward.dot(p - eye))
-	lens.position = eye - forward * retreat
-	lens.look_at(target, Vector3.UP)
-	home = lens.transform
-	var inverse := home.affine_inverse()
+	return Transform3D(Basis.looking_at(forward, Vector3.UP), eye - forward * retreat)
+
+static func _field(view: Transform3D, points: PackedVector3Array) -> Rect2:
+	var inverse := view.affine_inverse()
 	var rect := Rect2()
 	var first := true
 	for p in points:
@@ -215,13 +219,41 @@ func frame(hero: Fighter, foe: Fighter, solo: bool) -> void:
 		var screen := Vector2(q.x, q.y) / -q.z
 		rect = Rect2(screen, Vector2.ZERO) if first else rect.expand(screen)
 		first = false
-	var height := maxf(rect.size.y / 0.62, rect.size.x / (CANVAS.aspect() * (0.58 if foe or solo else 0.28)))
+	return rect
+
+static func portrait_height(field: Rect2, panel: Vector2) -> float:
+	# Room for the opening lunge and the tips of wings and weapons.
+	return maxf(field.size.y / 0.80, field.size.x / (0.83 * panel.aspect()))
+
+func frame(hero: Fighter, foe: Fighter, solo: bool, shot: Dictionary = {}) -> void:
+	var points := bounds(hero) if hero else PackedVector3Array([Vector3(0,0,HERO_Z), Vector3(0,2,HERO_Z)])
+	if shot.is_empty() and foe:
+		shot = shot_for(foe)
+	if not shot.is_empty():
+		home = shot.view
+	else:
+		home = _view(Vector3(0, 1.0, hero.torso.global_position.z if hero else HERO_Z), 1.0, points)
+	lens.transform = home
+	var rect := _field(home, points)
+	if not shot.is_empty():
+		rect = rect.merge(shot.field)
+	var centered := not shot.is_empty() or solo
+	var height := maxf(rect.size.y / 0.62, rect.size.x / (CANVAS.aspect() * (0.58 if centered else 0.28)))
 	span = height * NEAR
-	var center_x := 0.66 if foe or solo else 0.49
+	var center_x := 0.66 if centered else 0.49
 	offset.x = rect.get_center().x / height + (0.5 - center_x) * CANVAS.aspect()
 	# Long tails widen the frame. Keep the floor near the bottom rail.
 	offset.y = minf(rect.position.y / height + 0.20, rect.get_center().y / height - 0.012)
 	_projection()
+
+# Put the opening on the same rays as the live model. Only the screen
+# crop changes when the player equips a longer weapon or resizes the UI.
+func place_opening(panel: TextureRect, shot: Dictionary) -> void:
+	var field: Rect2 = shot.field
+	var height := span / NEAR
+	var relative := (field.get_center() / height - offset) * Vector2(1, -1)
+	panel.scale = Vector2.ONE * portrait_height(field, panel.size) / height * CANVAS.y / panel.size.y
+	panel.position = CANVAS * 0.5 + relative * CANVAS.y - panel.size * panel.scale * 0.5 - Vector2(520, 0)
 
 func advance(dt: float) -> void:
 	clock += dt

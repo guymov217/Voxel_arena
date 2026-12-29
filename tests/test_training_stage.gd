@@ -1,6 +1,5 @@
 extends Node
-## Exercise the live camera even in headless CI. The portrait baker has a
-## separate pair of orthographic cameras and must not supply these bounds.
+## Compare the opening projection with the live court even in headless CI.
 const Duel := preload("res://scripts/ui/training_duel.gd")
 var t
 
@@ -35,17 +34,26 @@ func test_live_camera_and_switches() -> void:
 	menu.training.merge({"my_main":"gladius", "my_off":"roundShield", "armor":["greaves","cuisses"]}, true)
 	var court: Arena
 	var hero: Fighter
-	for who in ["rat","gladiator","foe:minotaur","dragon"]:
+	for who in ["rat", "gladiator", "goat", "dragon", "elephant", "foe:minotaur"]:
 		menu.training.enemy = who
 		duel.show_pair(menu)
 		t.check(not duel.actors[1] and duel.panels[1].visible, who + " immediate replacement")
+		var opening_view := duel.stage.home
+		var opening_span := duel.stage.span
+		var opening_offset := duel.stage.offset
+		if hero:
+			_check_opening(duel, who)
 		var until := Time.get_ticks_msec() + 20000
 		while not (duel.motions[0] and duel.motions[1] and duel.stage.arena) and Time.get_ticks_msec() < until:
 			await get_tree().process_frame
 			OS.delay_msec(2)
 		if not t.check(duel.motions[0] != null and duel.motions[1] != null, who + " assembled"):
 			break
-		if not hero:
+		if hero:
+			t.check(duel.stage.home.is_equal_approx(opening_view), who + " same camera at handoff")
+			t.check(is_equal_approx(duel.stage.span, opening_span), who + " same scale at handoff")
+			t.check(duel.stage.offset.is_equal_approx(opening_offset), who + " same crop at handoff")
+		else:
 			hero = duel.actors[0]
 			court = duel.stage.arena
 		t.check(duel.stage.arena == court and duel.actors[0] == hero, who + " resident court and player")
@@ -76,3 +84,25 @@ func test_live_camera_and_switches() -> void:
 	duel.queue_free()
 	menu.queue_free()
 	await get_tree().process_frame
+
+# Compare the actual viewport projections of opposite corners. A fixed-size
+# portrait or a second zoom when the rig settles should fail this check.
+func _check_opening(duel: Duel, who: String) -> void:
+	var shot := duel._shot
+	if not t.check(not shot.is_empty(), who + " opening camera stored"):
+		return
+	var preview := duel.panels[1]
+	var stage := duel.stage
+	var field: Rect2 = shot.field
+	var camera := duel.cameras[1]
+	camera.transform = shot.view
+	camera.set_frustum(Duel.Stage.portrait_height(field, preview.size) * Duel.Stage.NEAR,
+		field.get_center() * Duel.Stage.NEAR, Duel.Stage.NEAR, 92)
+	t.check(duel._cast[1].scale == preview.scale, who + " shadow uses the same scale")
+	for canvas in [Vector2(1600,900), Vector2(2100,900), Vector2(1600,1200)]:
+		stage.arrange(canvas)
+		for corner in [field.position, field.end]:
+			var point: Vector3 = shot.view * (Vector3(corner.x, corner.y, -1) * 5.0)
+			var early := preview.position + camera.unproject_position(point) * preview.scale
+			var live: Vector2 = stage.position + stage.lens.unproject_position(point) * canvas / Vector2(stage.world.size)
+			t.check(early.distance_to(live) < 1.0, "%s %s projection: %s vs %s" % [who, canvas, early, live])

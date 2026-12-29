@@ -28,6 +28,7 @@ var _clock := 0.0
 var _since_pose := 0.0
 var _exchange := 0.0
 var _browsing := 0.0
+var _shot := {}
 var _opening: Array = []
 var _step := 0
 var _elapsed := 0.0
@@ -193,6 +194,7 @@ func _project(slot: int) -> void:
 		return
 	var panel := panels[slot]
 	_cast[slot].position = panel.position
+	_cast[slot].scale = panel.scale
 	_cast[slot].texture = panel.texture
 	_cast[slot].visible = panel.visible
 
@@ -230,6 +232,7 @@ func _show_opponent(who: String) -> void:
 	shadows[1].hide()
 	_elapsed = 0
 	_step = 0
+	_shot = {}
 	_opening = []
 	_decoded.clear()
 	var panel := panels[1]
@@ -248,6 +251,8 @@ func _show_opponent(who: String) -> void:
 				_portraits.erase(_portraits.keys()[0])
 		else:
 			push_error("Missing training portrait " + path)
+	panel.scale = Vector2.ONE
+	panel.position = Vector2(CENTERS[1] - PANEL.x * 0.5, 0)
 	panel.texture = portrait
 	panel.visible = portrait != null
 	_project(1)
@@ -255,15 +260,22 @@ func _show_opponent(who: String) -> void:
 		var clip := load(clip_path(path)) as Resource
 		if clip:
 			_opening = clip.get_meta("frames", [])
+			if stage:
+				_shot = clip.get_meta("shot", {})
 	if stage:
+		stage.clock = 0.0
 		_compose()
 	elif solo_changed and actors[0] and actors[0].is_visible_in_tree():
 		_frame(0)
 
 func _compose() -> void:
 	stage.world.render_target_update_mode = SubViewport.UPDATE_ONCE
-	if motions[0]:
-		stage.frame(actors[0], actors[1] if motions[1] else null, stamps[1] == "none")
+	if motions[0] or not _shot.is_empty():
+		stage.frame(actors[0] if motions[0] else null, actors[1] if motions[1] else null, stamps[1] == "none", _shot)
+		if not _shot.is_empty() and not motions[1]:
+			stage.place_opening(panels[1], _shot)
+			_ground.set_shader_parameter("ground", _shot.ground)
+			_project(1)
 
 func _retire(slot: int) -> void:
 	motions[slot] = null
@@ -322,8 +334,10 @@ func _process(delta: float) -> void:
 	var dt := minf(_since_pose, 0.08)
 	_since_pose = 0.0
 	_clock = fposmod(maxf(0, _clock - 1.0 / 30.0), 1.0 / 30.0)
+	# The opening is projected from the resting camera. Start the small
+	# camera drift at zero once both figures are in the same viewport.
 	if stage and stage.arena:
-		stage.advance(dt)
+		stage.advance(dt if motions[1] or stamps[1] == "none" else 0.0)
 	for layer in _air:
 		layer.advance(_court, dt)
 	var paired := motions[0] != null and motions[1] != null
@@ -411,8 +425,8 @@ func _build(slot: int, spec: Dictionary) -> void:
 	views[slot].add_child(assembly)
 	assembly.add_child(f)
 	var spot := Vector3(0.20, 0.04, -1.04) if slot == 0 else Vector3(-0.14, 0.04, 1.04)
-	if stage:
-		spot.z = -2.08 if slot == 0 else Stage.challenger_z(spec)
+	if stage or render_opponents:
+		spot.z = Stage.HERO_Z if slot == 0 else Stage.challenger_z(spec)
 	if f is Beast:
 		await f.build_beast(spec.beast, spot, PI, {"team": 1, "staged": true, "seed": 317})
 	else:

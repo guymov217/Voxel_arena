@@ -116,6 +116,7 @@ func test_shield_and_chain_follow_the_guard() -> void:
 func test_every_foe_moves_on_the_first_animation_tick() -> void:
 	var duel := Duel.new()
 	duel.motion_enabled = true
+	duel.stage = Duel.Stage.new()
 	add_child(duel)
 	var roster := ["gladiator"]
 	for key in Data.campaign.enemies:
@@ -127,6 +128,8 @@ func test_every_foe_moves_on_the_first_animation_tick() -> void:
 		for who in roster:
 			var label: String = style + " " + who
 			duel._show_opponent(who)
+			t.check(duel._shot.has("view") and duel._shot.has("field") and duel._shot.has("ground"), label + " perspective stored")
+			t.check(duel.stage.span > 0 and duel.stage.home.is_finite(), label + " finite opening")
 			var still := duel.panels[1].texture
 			t.eq(duel._opening.size(), Duel.Motion.STEPS, label + " guard available")
 			t.eq(duel._decoded.size(), 0, label + " releases previous frames")
@@ -142,6 +145,7 @@ func test_every_foe_moves_on_the_first_animation_tick() -> void:
 	Physique.forced = old
 	duel._show_opponent("none")
 	t.check(not duel._cast[1].visible and duel._cast[1].texture == null, "no shadow for solo")
+	t.check(duel._shot.is_empty(), "solo releases the opening camera")
 	t.check(duel._opening.is_empty() and duel._decoded.is_empty(), "no residual animation")
 	duel.queue_free()
 	await get_tree().process_frame
