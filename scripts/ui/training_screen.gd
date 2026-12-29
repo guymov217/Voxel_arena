@@ -16,6 +16,8 @@ const TIPS := {
 	"frozen_lake": "Cracked ice gives you better grip.",
 	"dragon_lair": "The rocks at the sides offer shelter.",
 }
+# Photographed with a clear strip of floor under both combatants.
+const STAGE_IMAGES := {"temple": "temple_steps", "marsh": "marsh_causeway", "lava_cave": "lava_gallery"}
 const IVORY := Color("#fff1d5")
 const GOLD := Color("#f2bd70")
 
@@ -59,6 +61,7 @@ func build(host) -> void:
 		var focus := ShaderMaterial.new()
 		focus.shader = preload("res://shaders/training_court.gdshader")
 		image.material = focus
+		image.stretch_mode = TextureRect.STRETCH_SCALE
 		duel = Duel.new()
 		stage.add_child(duel)
 		visibility_changed.connect(_release_preview)
@@ -115,6 +118,8 @@ func _arrange() -> void:
 		shade.texture.gradient.offsets = PackedFloat32Array([0.58 * k, 0.69 * k, 0.82 * k, k])
 	if duel:
 		duel.position.x = front.position.x + 520
+		# Match the 900-unit stage even on tall displays.
+		image.material.set_shader_parameter("stage_height", stage.size.y / 900.0)
 
 static func _fill(parent: Control, child: Control) -> void:
 	parent.add_child(child)
@@ -350,7 +355,8 @@ func _rail() -> void:
 		photo.offset_top = 4
 		photo.offset_bottom = -53
 		var folder := "courts" if id in ["twilight_forest", "frozen_lake", "dragon_lair"] else "training"
-		photo.texture = Arena.load_texture("res://art/%s/%s.jpg" % [folder, id])
+		photo.texture = Arena.load_texture("res://art/%s/%s.jpg" % [folder, STAGE_IMAGES.get(id, id)])
+		photo.flip_h = id == "lava_cave"
 		var caption := _text(Label.new(), card.accessibility_name.trim_prefix("The "), UIStyle.body("medium"), 18)
 		caption.name = "Caption"
 		_fill(card, caption)
@@ -381,6 +387,8 @@ func _select(i: int) -> void:
 	hint.add_theme_font_size_override("font_size", _fit(UIStyle.body("medium"), hint.text, 22, 811, 16))
 	if duel:
 		duel.light(id)
+		image.flip_h = id == "lava_cave"
+		image.material.set_shader_parameter("framing", Vector2(-0.16, 0.0) if id == "temple" else Vector2.ZERO)
 	image.texture = cards[i].get_node("Thumbnail").texture
 	for card in cards:
 		var active := card == cards[i]

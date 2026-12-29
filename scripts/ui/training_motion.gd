@@ -50,6 +50,20 @@ func _draw(p: VoxelPart, delta: Transform3D) -> void:
 static func cue(t: float) -> float:
 	return smoothstep(0.0, 0.32, t) * (1.0 - smoothstep(0.46, 1.22, t))
 
+# The opening guard is sampled offline from the same articulated model.
+# The real-time rig can resume at any sample, including the return stroke.
+const STEPS := 12
+func opening(step: int) -> void:
+	var amount := float(step) / STEPS
+	time = 0.32 * amount
+	_threat = 0.87 * amount
+	var phase := time * tempo * 2.35 + side * 1.14
+	if fighter is Beast:
+		_animal(fighter, phase, amount, _threat, 0)
+	else:
+		_guard(phase, amount, _threat, 0, 0)
+	fighter._bend_drawing(false)
+
 func advance(dt: float, threaten: float, answer: float, gaze: float) -> void:
 	time += dt
 	var fade := smoothstep(0.0, 0.32, time)

@@ -1,5 +1,5 @@
 extends Node
-## Rebuild the fixed opponent portraits from the same rigs as Training.
+## Rebuild the opponent portraits and animated guard samples from the same rigs as Training.
 ## godot --rendering-method gl_compatibility --fixed-fps 60 --disable-render-loop -- --probe bake_training_foes
 ## Optional FOES (comma-separated IDs) and FORCE_LOOK for a partial rebuild.
 const Duel := preload("res://scripts/ui/training_duel.gd")
@@ -51,6 +51,23 @@ func _ready() -> void:
 			var path := Duel.portrait_path(who, style)
 			if rect.size.x < 24 or rect.size.y < 24 or img.save_webp(path, true, 0.96) != OK:
 				push_error("Invalid capture " + path + " " + str(rect))
+				get_tree().quit(1)
+				return
+			var motion := Duel.Motion.new(duel.actors[1], 1)
+			var clip := Resource.new()
+			var frames: Array[PackedByteArray] = []
+			RenderingServer.render_loop_enabled = true
+			for i in range(1, Duel.Motion.STEPS + 1):
+				motion.opening(i)
+				duel.views[1].render_target_update_mode = SubViewport.UPDATE_ONCE
+				stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+				await RenderingServer.frame_post_draw
+				var frame := stage.get_texture().get_image()
+				frames.append(frame.save_webp_to_buffer(true, 0.93))
+			RenderingServer.render_loop_enabled = false
+			clip.set_meta("frames", frames)
+			if ResourceSaver.save(clip, Duel.clip_path(path)) != OK:
+				push_error("Could not write opening for " + who)
 				get_tree().quit(1)
 				return
 			print("BAKED ", style, " ", who, " ", rect)

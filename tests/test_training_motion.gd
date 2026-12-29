@@ -100,3 +100,36 @@ func test_shield_and_chain_follow_the_guard() -> void:
 	duel.queue_free()
 	menu.queue_free()
 	await get_tree().process_frame
+
+func test_every_foe_moves_on_the_first_animation_tick() -> void:
+	var duel := Duel.new()
+	duel.motion_enabled = true
+	add_child(duel)
+	var roster := ["gladiator"]
+	for key in Data.campaign.enemies:
+		roster.append("foe:" + key)
+	roster.append_array(Data.beasts.keys())
+	var old := Physique.forced
+	for style in Physique.OFFERED:
+		Physique.forced = style
+		for who in roster:
+			var label: String = style + " " + who
+			duel._show_opponent(who)
+			var still := duel.panels[1].texture
+			t.eq(duel._opening.size(), Duel.Motion.STEPS, label + " guard available")
+			t.eq(duel._decoded.size(), 0, label + " releases previous frames")
+			duel._process(1.0 / 120.0)
+			var moving := duel.panels[1].texture
+			t.check(moving != null and moving != still, label + " moves immediately")
+			t.check(duel.actors[1] == null, label + " independent of spawn time")
+			t.check(duel._cast[1].texture == moving, label + " shadow follows the new pose")
+			duel._process(1.0 / 120.0)
+			t.eq(duel.panels[1].texture, moving, label + " no backwards flicker")
+			duel._process(1.0 / 20.0)
+			t.check(duel.panels[1].texture != moving, label + " advances while browsing")
+	Physique.forced = old
+	duel._show_opponent("none")
+	t.check(not duel._cast[1].visible and duel._cast[1].texture == null, "no shadow for solo")
+	t.check(duel._opening.is_empty() and duel._decoded.is_empty(), "no residual animation")
+	duel.queue_free()
+	await get_tree().process_frame

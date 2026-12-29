@@ -23,7 +23,13 @@ var _wait := 0.0
 var _clock := 0.0
 var _exchange := 0.0
 var _browsing := 0.0
-var _tint := Color.WHITE
+var _opening: Array = []
+var _step := 0
+var _elapsed := 0.0
+var _decoded := {}
+var _cast: Array[TextureRect] = []
+var _surface := ShaderMaterial.new()
+var _ground := ShaderMaterial.new()
 var covered := false
 var _portraits := {}
 var _portrait_path := ""
@@ -45,7 +51,7 @@ func _ready() -> void:
 	sky.background_mode = Environment.BG_COLOR
 	sky.background_color = Color.TRANSPARENT
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_energy = 0.37
+	sky.ambient_light_energy = 0.50
 	var falloff := GradientTexture2D.new()
 	falloff.gradient = Gradient.new()
 	falloff.gradient.offsets = PackedFloat32Array([0, 0.34, 0.74, 1])
@@ -55,6 +61,15 @@ func _ready() -> void:
 	falloff.fill = GradientTexture2D.FILL_RADIAL
 	falloff.fill_from = Vector2(0.5, 0.5)
 	falloff.fill_to = Vector2(1.0, 0.5)
+	if not render_opponents:
+		_surface.shader = preload("res://shaders/training_fighter.gdshader")
+		_ground.shader = preload("res://shaders/training_ground.gdshader")
+		_ground.set_shader_parameter("ground", FLOOR_Y - 17.0)
+		for slot in 2:
+			var projection := _layer()
+			projection.size = PANEL
+			projection.material = _ground
+			_cast.append(projection)
 	for slot in 2:
 		var shadow := _layer()
 		shadow.texture = falloff
@@ -74,6 +89,8 @@ func _layer() -> TextureRect:
 func _make_panel(slot: int) -> void:
 	var panel := _layer()
 	panels.append(panel)
+	if not render_opponents:
+		panel.material = _surface
 	panel.size = PANEL
 	panel.position.x = CENTERS[slot] - PANEL.x * 0.5
 	if slot == 1 and not render_opponents:
@@ -96,19 +113,16 @@ func _make_world(slot: int) -> void:
 	lens.environment = sky
 	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
 	target.add_child(lens)
-	var sign_z := 1.0 if slot == 0 else -1.0
 	var sun := DirectionalLight3D.new()
 	sun.name = "Key"
-	sun.rotation_degrees = Vector3(-42, -90 - sign_z * 19, 0)
-	sun.light_energy = 0.67
+	sun.light_energy = 0.83
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 24
 	target.add_child(sun)
 	var rim := DirectionalLight3D.new()
 	rim.name = "Rim"
-	rim.rotation_degrees = Vector3(-25, 90 - sign_z * 58, 0)
-	rim.light_energy = 0.79
+	rim.light_energy = 0.42
 	target.add_child(rim)
 	var ground := StaticBody3D.new()
 	ground.collision_layer = VoxelPart.LAYER_WORLD
@@ -118,25 +132,45 @@ func _make_world(slot: int) -> void:
 	ground.add_child(collider)
 	target.add_child(ground)
 
+# Calibrated against the eight Training arena photographs. The colour of
+# the ground and the length of the cast shadow differ from court to court.
+# Sunlight, skylight, reflected ground light, cast direction, opacity, haze.
+const COURTS := {
+	"colosseum": [Vector3(1.02,0.96,0.89), Vector3(0.83,0.81,0.85), Vector3(0.13,0.062,0.015), Vector2(-0.46,0.17), 0.63, 0.025],
+	"temple": [Vector3(1.09,0.78,0.60), Vector3(0.72,0.54,0.80), Vector3(0.46,0.125,0.01), Vector2(-0.36,0.13), 0.55, 0.03],
+	"hippodrome": [Vector3(1.01,0.96,0.85), Vector3(0.65,0.73,0.84), Vector3(0.17,0.14,0.10), Vector2(-0.39,0.21), 0.73, 0.02],
+	"twilight_forest": [Vector3(0.91,0.93,0.78), Vector3(0.63,0.74,0.71), Vector3(0.08,0.095,0.03), Vector2(-0.50,0.14), 0.57, 0.06],
+	"marsh": [Vector3(0.89,0.95,0.84), Vector3(0.61,0.78,0.82), Vector3(0.02,0.17,0.15), Vector2(-0.21,0.12), 0.47, 0.08],
+	"lava_cave": [Vector3(0.95,0.77,0.67), Vector3(0.59,0.64,0.79), Vector3(0.59,0.16,0.023), Vector2(-0.27,0.14), 0.56, 0.035],
+	"frozen_lake": [Vector3(0.89,0.98,1.09), Vector3(0.77,0.92,1.17), Vector3(0.13,0.21,0.32), Vector2(-0.33,0.15), 0.50, 0.085],
+	"dragon_lair": [Vector3(1.0,0.95,0.81), Vector3(0.74,0.77,0.85), Vector3(0.135,0.104,0.059), Vector2(-0.42,0.15), 0.62, 0.05],
+}
+
 func light(id: String) -> void:
 	_court = id
-	var look: Dictionary = ArenaMap.info(id).get("look", {})
-	var key: Color = look.get("sun_color", Color("ffad6e"))
-	sky.ambient_light_color = (look.get("ambient_color", Color("bcafac")) as Color).lightened(0.22)
+	# One neutral sun for the stage and the baker. Grade the resulting
+	# image once so changing arenas also works mid-animation.
+	var key := Color("ffad6e")
+	sky.ambient_light_color = Color("bcafac").lightened(0.22)
 	if not render_opponents:
-		# Preserve the alpha of the cutout. Only the colour of the arena
-		# lighting changes when browsing courts.
-		var base := Color("ffad6e").lerp(Color("bcafac"), 0.5)
-		var tint := key.lerp(look.get("ambient_color", Color("bcafac")), 0.5)
-		_tint = Color.WHITE.lerp(tint / base, 0.32)
-		if not motions[1]:
-			panels[1].self_modulate = _tint
-	for slot in views.size():
-		var target := views[slot]
+		var lighting: Array = COURTS.get(id, COURTS.colosseum)
+		_surface.set_shader_parameter("sunlight", lighting[0])
+		_surface.set_shader_parameter("sky", lighting[1])
+		_surface.set_shader_parameter("bounce", lighting[2])
+		_ground.set_shader_parameter("cast", lighting[3])
+		_ground.set_shader_parameter("opacity", lighting[4])
+		_surface.set_shader_parameter("haze", lighting[5])
+	for target in views:
 		target.get_node("Key").light_color = key.lightened(0.62)
 		target.get_node("Rim").light_color = key
-		if actors[slot] and actors[slot].is_visible_in_tree():
-			target.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func _project(slot: int) -> void:
+	if render_opponents:
+		return
+	var panel := panels[slot]
+	_cast[slot].position = panel.position
+	_cast[slot].texture = panel.texture
+	_cast[slot].visible = panel.visible
 
 func show_pair(menu) -> void:
 	var gear: Dictionary = menu._training_loadout()
@@ -151,6 +185,9 @@ func show_pair(menu) -> void:
 		_update(1, who, {})
 	else:
 		_show_opponent(who)
+
+static func clip_path(path: String) -> String:
+	return path.get_basename() + ".res"
 
 static func portrait_path(who: String, style: String) -> String:
 	return "res://art/training/foes/%s/%s.webp" % [style, who.replace(":", "_")]
@@ -167,7 +204,10 @@ func _show_opponent(who: String) -> void:
 	_exchange = 0.0
 	_retire(1)
 	shadows[1].hide()
-	panels[1].self_modulate = _tint
+	_elapsed = 0
+	_step = 0
+	_opening = []
+	_decoded.clear()
 	var panel := panels[1]
 	var portrait: Texture2D
 	if not path.is_empty():
@@ -186,6 +226,11 @@ func _show_opponent(who: String) -> void:
 			push_error("Missing training portrait " + path)
 	panel.texture = portrait
 	panel.visible = portrait != null
+	_project(1)
+	if motion_enabled and portrait:
+		var clip := load(clip_path(path)) as Resource
+		if clip:
+			_opening = clip.get_meta("frames", [])
 	if solo_changed and actors[0] and actors[0].is_visible_in_tree():
 		_frame(0)
 
@@ -198,9 +243,34 @@ func _retire(slot: int) -> void:
 		actors[slot].get_parent().queue_free()
 		actors[slot] = null
 
+# Run immediately, even before the debounce for building a body. Decode
+# only the current selection, at most one WebP per frame. Slow machines
+# can repeat the guard without ever revealing a previous opponent.
+func _advance_opening(delta: float) -> void:
+	_elapsed += delta
+	var next := roundi(pingpong(_elapsed * 24.0, float(Motion.STEPS)))
+	if _elapsed < 1.0 / 24.0:
+		next = 1
+	if _step == next:
+		return
+	_step = next
+	if next == 0:
+		panels[1].texture = _portraits[_portrait_path]
+	else:
+		if not _decoded.has(next):
+			var img := Image.new()
+			if img.load_webp_from_buffer(_opening[next - 1]) != OK:
+				_opening = []
+				return
+			_decoded[next] = ImageTexture.create_from_image(img)
+		panels[1].texture = _decoded[next]
+	_project(1)
+
 func _process(delta: float) -> void:
 	if covered or not is_visible_in_tree():
 		return
+	if _opening.size() == Motion.STEPS:
+		_advance_opening(delta)
 	if _wait > 0.0:
 		_wait = maxf(0, _wait - delta)
 		if _wait == 0.0:
@@ -327,6 +397,10 @@ func _build(slot: int, spec: Dictionary) -> void:
 			angle = 0.47
 	var sign_z := 1.0 if slot == 0 else -1.0
 	cameras[slot].basis = Basis.looking_at(Vector3(1.0, -0.105, -sign_z * angle))
+	# Both cameras see the same sun over the right-hand stands.
+	var basis := cameras[slot].basis
+	views[slot].get_node("Key").basis = basis * Basis.looking_at(Vector3(-0.84, -1.18, -0.38))
+	views[slot].get_node("Rim").basis = basis * Basis.looking_at(Vector3(-0.45, -0.57, 1.0))
 	f.set_meta("pose", pose)
 	f.set_meta("anchor", anchor)
 	f.set_meta("elapsed", 0.0)
@@ -348,7 +422,11 @@ func _physics_process(dt: float) -> void:
 			if motion_enabled and not render_opponents:
 				motions[slot] = Motion.new(f, slot)
 				panels[slot].texture = views[slot].get_texture()
-				panels[slot].self_modulate = Color.WHITE
+				if slot == 1:
+					motions[1].opening(_step)
+					_opening = []
+					_decoded.clear()
+				_project(slot)
 				_exchange = 0.0
 			continue
 		active = true
@@ -380,6 +458,9 @@ func _frame(slot: int) -> void:
 	var center := full.get_center()
 	# Bring the torsos a little closer when the blades leave room.
 	center.x = clampf(body.get_center().x, full.end.x - HALF_WIDTH / scale_px, full.position.x + HALF_WIDTH / scale_px)
+	# Leave room behind the phoenix for its longest moving tail feather.
+	if f is Beast and f.species == "phoenix":
+		center.x += 32.0 / scale_px
 	center.y = full.position.y + (FLOOR_Y - PANEL.y * 0.5) / scale_px
 	center.z = full.end.z + 3.0
 	lens.size = PANEL.y / scale_px
@@ -387,6 +468,7 @@ func _frame(slot: int) -> void:
 	_ground_shadow(slot, f, body, local, scale_px)
 	panel.modulate = Color.WHITE
 	panel.show()
+	_project(slot)
 	views[slot].render_target_update_mode = SubViewport.UPDATE_ONCE
 
 # A single shadow between spread feet leaves both soles looking airborne.
