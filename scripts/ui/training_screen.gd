@@ -118,8 +118,7 @@ func _arrange() -> void:
 		shade.texture.gradient.offsets = PackedFloat32Array([0.58 * k, 0.69 * k, 0.82 * k, k])
 	if duel:
 		duel.position.x = front.position.x + 520
-		# Match the 900-unit stage even on tall displays.
-		image.material.set_shader_parameter("stage_height", stage.size.y / 900.0)
+		_sync_ground()
 
 static func _fill(parent: Control, child: Control) -> void:
 	parent.add_child(child)
@@ -375,6 +374,25 @@ func _choose(i: int) -> void:
 	arena_pick.select(i)
 	arena_pick.item_selected.emit(i)
 
+# Map both the photograph and the fighter lighting to the same floor.
+func _sync_ground() -> void:
+	if not duel or not image.texture:
+		return
+	var gate := image.texture.get_size().aspect() < 1.5
+	var crop := Vector4(1.0, stage.size.y / 900.0, 0.0, 0.0)
+	if gate:
+		crop.y *= 0.703125
+		crop.w = 0.245
+	if duel._court == "temple":
+		crop.z = -0.16
+	if duel._court == "lava_cave":
+		crop.x = -1.0
+		crop.z = 1.0
+	var fire := float(duel._court in ["temple", "lava_cave"])
+	image.material.set_shader_parameter("court_crop", crop)
+	image.material.set_shader_parameter("fire", fire)
+	duel.backdrop(image.texture, stage.get_global_rect(), crop, fire)
+
 func _select(i: int) -> void:
 	var id: String = arenas[i]
 	if not menu.backdrop_off:
@@ -387,9 +405,8 @@ func _select(i: int) -> void:
 	hint.add_theme_font_size_override("font_size", _fit(UIStyle.body("medium"), hint.text, 22, 811, 16))
 	if duel:
 		duel.light(id)
-		image.flip_h = id == "lava_cave"
-		image.material.set_shader_parameter("framing", Vector2(-0.16, 0.0) if id == "temple" else Vector2.ZERO)
 	image.texture = cards[i].get_node("Thumbnail").texture
+	_sync_ground()
 	for card in cards:
 		var active := card == cards[i]
 		card.set_pressed_no_signal(active)

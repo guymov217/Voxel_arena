@@ -41,14 +41,18 @@ func test_swap_while_posing_and_respond_without_moving_physics() -> void:
 		var body := Match.pack_parts(hero.parts)
 		var rival := Match.pack_parts(duel.actors[1].parts)
 		var head := hero.head.draw_turn
-		var foot: Transform3D = hero.by_name.shinL.draw_turn
+		var shin: VoxelPart = hero.by_name.shinL
+		var knee := shin.draw_turn
+		var anchor := shin.global_transform * (Vector3.DOWN * 4.0 * Fighter.V * hero.S)
+		var foot := knee * anchor
 		var arm: Transform3D = hero.arm.R.fore.draw_turn
 		var opponent := duel.actors[1].head.draw_turn
 		for i in 100:
 			await get_tree().process_frame
 		t.check(not hero.head.draw_turn.is_equal_approx(head) and not hero.arm.R.fore.draw_turn.is_equal_approx(arm), "player moves chest and guard")
 		t.check(not duel.actors[1].head.draw_turn.is_equal_approx(opponent), "opponent moves")
-		t.eq(hero.by_name.shinL.draw_turn, foot, "planted")
+		t.check(not shin.draw_turn.is_equal_approx(knee), "knees bend during the exchange")
+		t.check((shin.draw_turn * anchor).distance_to(foot) < 0.0001, "sole stays planted")
 		t.check(body == Match.pack_parts(hero.parts) and rival == Match.pack_parts(duel.actors[1].parts), "no simulation drift")
 		duel.covered = true
 		var elapsed: float = duel.motions[0].time
@@ -56,7 +60,7 @@ func test_swap_while_posing_and_respond_without_moving_physics() -> void:
 			await get_tree().process_frame
 		t.eq(duel.motions[0].time, elapsed, "no extra redraws under overlays")
 		duel.covered = false
-	for who in ["bull", "hydra", "dragon", "gorilla", "basilisk"]:
+	for who in ["bull", "hydra", "dragon", "gorilla", "basilisk", "bear"]:
 		menu.training.enemy = who
 		duel.show_pair(menu)
 		t.check(duel.panels[1].texture == duel._portraits[duel._portrait_path], who + " first frame")
@@ -66,6 +70,14 @@ func test_swap_while_posing_and_respond_without_moving_physics() -> void:
 			for i in 80:
 				await get_tree().process_frame
 			t.check(animal.head.draw_turn.is_finite() and not previous.is_equal_approx(animal.head.draw_turn), who + " articulated")
+			if who == "bear":
+				var motion := duel.motions[1]
+				motion.opening(Duel.Motion.STEPS)
+				t.check(animal.head.jaw_angle > 0.08, "bear opens its jaw")
+				for box in animal.head.jaw_pivot.get_children() + animal.head.jaw_mouth.get_children():
+					if box is MeshInstance3D and box.mesh is BoxMesh:
+						t.check(not box.visible, "no detached tooth boxes")
+				t.check(animal.head.can_bite(), "visual changes preserve the bite")
 	menu.training.enemy = "none"
 	duel.show_pair(menu)
 	t.check(not duel.panels[1].visible and not duel.shadows[1].visible, "no residual enemy")
@@ -133,3 +145,10 @@ func test_every_foe_moves_on_the_first_animation_tick() -> void:
 	t.check(duel._opening.is_empty() and duel._decoded.is_empty(), "no residual animation")
 	duel.queue_free()
 	await get_tree().process_frame
+
+func test_exchange_has_distinct_probes_and_a_delayed_guard() -> void:
+	t.check(Duel._signal(1, 0.84) > 0.99, "opponent leads")
+	t.check(Duel._signal(0, 0.84) == 0.0, "opposite side does not attack in sync")
+	t.check(Duel._signal(1, 0.60 - 0.18) == 0.0, "guard follows the windup")
+	t.check(Duel._signal(1, 5.7) < Duel._signal(1, 0.84), "second threat is a shorter probe")
+	t.check(Duel._signal(0, 7.34) > 0.99, "player counters")

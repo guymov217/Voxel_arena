@@ -9,9 +9,15 @@ var time := 0.0
 var tempo: float
 var axis: Vector3
 var roles := {}
+var _tooth_boxes := {}
 var _threat := 0.0
 var _guard_height := 0.0
 var _gaze := 0.0
+var _live_time := 0.0
+var _start_weight := 0.0
+var _drive := 0.0
+var _brace := 0.0
+var _legs := []
 
 func _init(f: Fighter, slot: int) -> void:
 	fighter = f
@@ -25,8 +31,24 @@ func _init(f: Fighter, slot: int) -> void:
 	if f is Beast:
 		for link in f.anim:
 			roles[link.part] = link
+			var head: VoxelPart = link.part
+			if head.jaw_pivot:
+				# The combat rig adds extra box teeth sized for the coarse
+				# collider. They protrude past narrow sculpted snouts. Leave
+				# the actual jaw, gums, tusks and sculpted teeth intact.
+				var boxes := []
+				for child in head.jaw_mouth.get_children() + head.jaw_pivot.get_children():
+					if child is MeshInstance3D and child.mesh is BoxMesh:
+						boxes.append(child)
+				_tooth_boxes[head] = boxes
 	else:
 		for hand in ["R", "L"]:
+			var thigh: VoxelPart = f.by_name["thigh" + hand]
+			var shin: VoxelPart = f.by_name["shin" + hand]
+			# Measure the settled pose. Armour and giant scale can both
+			# change the knee angle and the distance between the soles.
+			_legs.append({"thigh":thigh, "shin":shin, "hip":rest[thigh] * thigh.ca,
+				"knee":rest[shin] * shin.ca, "foot":rest[shin] * (Vector3.DOWN * 4.0 * Fighter.V * f.S)})
 			var weapon: Weapon = f.weapons[hand]
 			if not weapon:
 				continue
@@ -44,6 +66,10 @@ func _draw(p: VoxelPart, delta: Transform3D) -> void:
 	p.draw_turn = delta * rest[p] * p.global_transform.affine_inverse()
 	p.draw_shift = Vector3.ZERO
 	p._draw_at(p.global_transform)
+	# set_gape toggles these overlays each time the mouth opens.
+	if _tooth_boxes.has(p):
+		for box: MeshInstance3D in _tooth_boxes[p]:
+			box.hide()
 
 # A quick raise and slower recovery. Leave a beat between the tell and
 # the other fighter's answer. Neither actor steps off the contact marks.
@@ -55,6 +81,7 @@ static func cue(t: float) -> float:
 const STEPS := 12
 func opening(step: int) -> void:
 	var amount := float(step) / STEPS
+	_start_weight = amount
 	time = 0.32 * amount
 	_threat = 0.87 * amount
 	var phase := time * tempo * 2.35 + side * 1.14
@@ -66,8 +93,13 @@ func opening(step: int) -> void:
 
 func advance(dt: float, threaten: float, answer: float, gaze: float) -> void:
 	time += dt
-	var fade := smoothstep(0.0, 0.32, time)
-	var phase := time * tempo * 2.35 + side * 1.14
+	_live_time += dt
+	var fade := lerpf(_start_weight, 1.0, smoothstep(0.0, 0.32, _live_time))
+	var phase := time * tempo * 2.35 + side * 1.14 + 0.18 * sin(_live_time * 1.3)
+	# Lead with the shoulders. The hips catch up a moment later and take
+	# longer to settle than the hands, especially under a heavy weapon.
+	_drive = lerpf(_drive, _threat, 1.0 - exp(-9.0 * tempo * dt))
+	_brace = lerpf(_brace, _guard_height, 1.0 - exp(-12.0 * dt))
 	# Changing the selection mid-exchange should never snap the arms or neck.
 	_threat = move_toward(_threat, threaten, 4.5 * dt)
 	_guard_height = move_toward(_guard_height, answer, 4.5 * dt)
@@ -78,6 +110,27 @@ func advance(dt: float, threaten: float, answer: float, gaze: float) -> void:
 		_guard(phase, fade, _threat, _guard_height, _gaze)
 	fighter._bend_drawing(false)
 
+# Two-link inverse kinematics in the leg's original plane. Rotate the
+# shin about the sole and the thigh about the knee, never the physics bodies.
+func _plant(leg: Dictionary, shift: Vector3) -> void:
+	var hip: Vector3 = leg.hip
+	var knee: Vector3 = leg.knee
+	var foot: Vector3 = leg.foot
+	var reach := hip + shift - foot
+	var along := reach.normalized()
+	var lower := knee - foot
+	var upper := hip - knee
+	var d := maxf(0.001, reach.length())
+	var h := clampf((d * d + lower.length_squared() - upper.length_squared()) / (2.0 * d), 0.0, lower.length())
+	var forward := axis.cross(Vector3.UP)
+	var pole := (lower.slide((hip - foot).normalized()) + forward * 0.012 * fighter.S).slide(along).normalized()
+	var bent := along * h + pole * sqrt(maxf(0.0, lower.length_squared() - h * h))
+	var shin := _turn(foot, Basis(Quaternion(lower.normalized(), bent.normalized())))
+	var thigh := _turn(knee, Basis(Quaternion(upper.normalized(), (reach - bent).normalized())))
+	thigh.origin += bent - lower
+	_draw(leg.shin, shin)
+	_draw(leg.thigh, thigh)
+
 func _guard(phase: float, weight: float, threaten: float, answer: float, gaze: float) -> void:
 	var f := fighter
 	var chest: Transform3D = rest[f.torso]
@@ -86,7 +139,19 @@ func _guard(phase: float, weight: float, threaten: float, answer: float, gaze: f
 	var sway := sin(phase * 0.63)
 	var lean := weight * (0.067 + 0.038 * inhale + 0.082 * threaten - 0.056 * answer)
 	var twist := weight * (0.052 * sway + 0.07 * threaten)
+	var live := smoothstep(0.0, 0.36, _live_time)
+	var weight_shift := 0.026 * sway + 0.063 * _drive - 0.046 * _brace
+	var depth := 0.02 + 0.013 * sin(phase - 0.54) + 0.038 * _drive + 0.065 * _brace
+	var shift := (axis.cross(Vector3.UP) * weight_shift + Vector3.DOWN * depth) * f.S * live
+	if live > 0.0:
+		for leg in _legs:
+			_plant(leg, shift)
+		f._foot_drawing(false)
+	# Wind up across the body, then lean into the feint. Keep the eyes up.
+	lean += live * (0.18 * _drive - 0.13 * threaten + 0.085 * _brace)
+	twist += live * (0.23 * threaten - 0.36 * _drive + 0.12 * _brace)
 	var torso := _turn(hips, Basis(axis, lean) * Basis(Vector3.UP, twist))
+	torso.origin += shift
 	_draw(f.torso, torso)
 	var neck: Vector3 = chest * f.head.pa
 	var look := Basis(axis, -lean * 0.68 + weight * (gaze + 0.026 * sin(phase + 0.8)))
@@ -109,6 +174,10 @@ func _guard(phase: float, weight: float, threaten: float, answer: float, gaze: f
 			lift += 0.21 * threaten + 0.30 * answer
 		else:
 			lift = -0.058 * sway + 0.11 * answer
+		if main:
+			lift += live * (0.33 * threaten - 0.43 * _drive + 0.12 * _brace)
+		elif shield:
+			lift += live * (0.14 * _brace - 0.06 * _drive)
 		var arm := torso * _turn(chest * upper.pa, Basis(hinge, -lift * weight))
 		_draw(upper, arm)
 		var wrist := arm
@@ -126,6 +195,10 @@ func _animal(f: Beast, phase: float, weight: float, threaten: float, answer: flo
 	var root: Transform3D = rest[f.torso]
 	var beat := sin(phase)
 	var body := _turn(root.origin, Basis(axis, weight * (0.028 * beat + 0.047 * threaten - 0.038 * answer)))
+	# Lower the shoulders before the head darts out. Leave the paws planted.
+	var live := smoothstep(0.0, 0.36, _live_time)
+	body.origin += live * root.origin.y * (Vector3.DOWN * (0.032 * threaten + 0.018 * _brace)
+		+ axis.cross(Vector3.UP) * (0.043 * _drive - 0.026 * _brace))
 	transforms[f.torso] = body
 	_draw(f.torso, body)
 	for p: VoxelPart in f.parts:
@@ -141,7 +214,9 @@ func _animal(f: Beast, phase: float, weight: float, threaten: float, answer: flo
 			match link.role:
 				"head":
 					offset = Vector3(0.075 * beat - 0.18 * threaten + 0.14 * answer, 0.12 * wave, 0)
-					p.set_gape(weight * (0.055 + 0.045 * beat + 0.35 * threaten), 1.0)
+					offset.x += live * (0.26 * threaten - 0.15 * _drive)
+					offset.y += live * 0.08 * sin(phase * 0.56 + int(link.i))
+					p.set_gape(weight * (0.055 + 0.045 * beat + 0.35 * threaten + live * 0.17 * _drive), 1.0)
 				"neck":
 					offset = Vector3(0.043 * beat - 0.05 * threaten, 0.053 * wave + 0.036 * answer, 0)
 				"tail", "coil":

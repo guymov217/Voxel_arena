@@ -1,6 +1,7 @@
 extends Control
 ## The selected foe is shown on the click frame. Once browsing stops,
 ## the same rig takes over for the animated exchange behind the menu.
+const Air := preload("res://scripts/ui/training_air.gd")
 const Motion := preload("res://scripts/ui/training_motion.gd")
 const Portrait := preload("res://scripts/ui/gate_portrait_stage.gd")
 const POSE := [{"main": {"x": 0.26, "y": 0.48}, "off": {"x": -0.30, "y": 0.30}},
@@ -21,6 +22,7 @@ var motions: Array[Motion] = [null, null]
 var _court := "colosseum"
 var _wait := 0.0
 var _clock := 0.0
+var _since_pose := 0.0
 var _exchange := 0.0
 var _browsing := 0.0
 var _opening: Array = []
@@ -30,6 +32,7 @@ var _decoded := {}
 var _cast: Array[TextureRect] = []
 var _surface := ShaderMaterial.new()
 var _ground := ShaderMaterial.new()
+var _air: Array[Air] = []
 var covered := false
 var _portraits := {}
 var _portrait_path := ""
@@ -61,6 +64,10 @@ func _ready() -> void:
 	falloff.fill = GradientTexture2D.FILL_RADIAL
 	falloff.fill_from = Vector2(0.5, 0.5)
 	falloff.fill_to = Vector2(1.0, 0.5)
+	if motion_enabled and not render_opponents:
+		_air = [Air.new(), Air.new()]
+		_air[1].near = true
+		add_child(_air[0])
 	if not render_opponents:
 		_surface.shader = preload("res://shaders/training_fighter.gdshader")
 		_ground.shader = preload("res://shaders/training_ground.gdshader")
@@ -75,6 +82,8 @@ func _ready() -> void:
 		shadow.texture = falloff
 		shadows.append(shadow)
 		_make_panel(slot)
+	if not _air.is_empty():
+		add_child(_air[1])
 	set_physics_process(false)
 	set_process(motion_enabled and not render_opponents)
 
@@ -148,6 +157,8 @@ const COURTS := {
 
 func light(id: String) -> void:
 	_court = id
+	for layer in _air:
+		layer.advance(id, 0.0)
 	# One neutral sun for the stage and the baker. Grade the resulting
 	# image once so changing arenas also works mid-animation.
 	var key := Color("ffad6e")
@@ -163,6 +174,12 @@ func light(id: String) -> void:
 	for target in views:
 		target.get_node("Key").light_color = key.lightened(0.62)
 		target.get_node("Rim").light_color = key
+
+func backdrop(texture: Texture2D, rect: Rect2, crop: Vector4, fire: float) -> void:
+	_surface.set_shader_parameter("court", texture)
+	_surface.set_shader_parameter("court_crop", crop)
+	_surface.set_shader_parameter("fire", fire)
+	_surface.set_shader_parameter("stage_rect", Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y))
 
 func _project(slot: int) -> void:
 	if render_opponents:
@@ -279,14 +296,18 @@ func _process(delta: float) -> void:
 				light(_court)
 			_build(1, _partner(stamps[1]))
 	# Limit redraws to the menu. The match never runs in these worlds.
+	_since_pose += delta
 	_clock += delta
 	if _clock < 1.0 / 30.0 - 0.00001:
 		return
-	var dt := minf(_clock, 0.08)
-	_clock = 0.0
+	var dt := minf(_since_pose, 0.08)
+	_since_pose = 0.0
+	_clock = fposmod(maxf(0, _clock - 1.0 / 30.0), 1.0 / 30.0)
+	for layer in _air:
+		layer.advance(_court, dt)
 	var paired := motions[0] != null and motions[1] != null
 	if paired:
-		_exchange += dt
+		_exchange += dt * lerpf(1.0, motions[1].tempo, 0.62)
 	elif stamps[1] != "none":
 		_browsing += dt
 	for slot in 2:
@@ -296,15 +317,21 @@ func _process(delta: float) -> void:
 		var guard := 0.0
 		var gaze := 0.0
 		if paired:
-			var t := fposmod(_exchange + (2.7 if slot == 0 else 0.0), 5.4)
-			cue = Motion.cue(t - 0.28)
-			guard = Motion.cue(t - 3.16)
+			# A probe, a reply, then a shorter feint before a firm counter.
+			var t := fposmod(_exchange, 9.8)
+			cue = _signal(slot, t)
+			guard = _signal(1 - slot, t - (0.18 if slot == 0 else 0.23))
 			gaze = clampf((_eye_line(slot) - _eye_line(1 - slot)) * 0.42, -0.16, 0.21)
 		elif slot == 0 and stamps[1] != "none":
 			# A new challenger is already on screen while the rig is built.
 			guard = 0.72 * Motion.cue(_browsing)
 		motions[slot].advance(dt, cue, guard, gaze)
 		views[slot].render_target_update_mode = SubViewport.UPDATE_ONCE
+
+static func _signal(slot: int, t: float) -> float:
+	if slot == 1:
+		return Motion.cue(t - 0.48) + 0.61 * Motion.cue((t - 5.40) * 1.28)
+	return 0.74 * Motion.cue((t - 2.69) * 1.13) + Motion.cue(t - 6.94)
 
 func _eye_line(slot: int) -> float:
 	var f := actors[slot]
