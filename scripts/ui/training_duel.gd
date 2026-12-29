@@ -1,63 +1,112 @@
-extends TextureRect
-## A posed pair in an isolated world over the selected court. Sparring partners
-## roll their kit on entry. Show a representative partner, even for groups.
-## No combat manager, level, hazards or second music track is started here.
-
+extends Control
+## Separate portrait cameras keep the player steady as the opponent changes.
+## Both figures are the game's own posed fighters. The training match still
+## determines the actual partner's kit, size and number of opponents.
 const Portrait := preload("res://scripts/ui/gate_portrait_stage.gd")
-const POSE := [{"main": {"x": 0.15, "y": 0.12}, "off": {"x": -0.22, "y": 0.04}},
-	{"main": {"x": 0.33, "y": 0.21}, "off": {"x": -0.26, "y": -0.2}}]
+const POSE := [{"main": {"x": 0.26, "y": 0.48}, "off": {"x": -0.30, "y": 0.30}},
+	{"main": {"x": 0.35, "y": 0.31}, "off": {"x": -0.24, "y": 0.12}}]
+const PANEL := Vector2(600, 724)
+const FLOOR_Y := 631.0
+const CENTERS := [282.0, 797.0]
+const SETTLE := 0.42
+const HALF_WIDTH := 237.0
 
-var view := SubViewport.new()
-var camera := Camera3D.new()
-var sun := DirectionalLight3D.new()
-var rim := DirectionalLight3D.new()
-var sky := Environment.new()
 var actors: Array[Fighter] = [null, null]
 var stamps := [null, null]
 var revision := 0
+var panels: Array[TextureRect] = []
+var shadows: Array[TextureRect] = []
+var views: Array[SubViewport] = []
+var cameras: Array[Camera3D] = []
+var sky := Environment.new()
+var view: SubViewport:
+	get: return views[0]
+var camera: Camera3D:
+	get: return cameras[0]
 
 func _ready() -> void:
 	name = "TrainingDuel"
 	mouse_filter = MOUSE_FILTER_IGNORE
-	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	view.size = Vector2i(1080, 724)
-	view.own_world_3d = true
-	view.transparent_bg = true
-	view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	view.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(view)
-	texture = view.get_texture()
+	size = Vector2(1080, 724)
 	sky.background_mode = Environment.BG_COLOR
 	sky.background_color = Color.TRANSPARENT
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_energy = 0.44
-	camera.environment = sky
-	view.add_child(camera)
-	sun.rotation_degrees = Vector3(-32, -132, 0)
-	sun.light_energy = 1.15
+	sky.ambient_light_energy = 0.37
+	var falloff := GradientTexture2D.new()
+	falloff.gradient = Gradient.new()
+	falloff.gradient.offsets = PackedFloat32Array([0, 0.34, 0.74, 1])
+	falloff.gradient.colors = PackedColorArray([Color("100902ec"), Color("100802bb"), Color("15090340"), Color("15090300")])
+	falloff.width = 256
+	falloff.height = 64
+	falloff.fill = GradientTexture2D.FILL_RADIAL
+	falloff.fill_from = Vector2(0.5, 0.5)
+	falloff.fill_to = Vector2(1.0, 0.5)
+	for slot in 2:
+		var shadow := _layer()
+		shadow.texture = falloff
+		shadows.append(shadow)
+		_make_panel(slot)
+	set_physics_process(false)
+
+func _layer() -> TextureRect:
+	var layer := TextureRect.new()
+	layer.mouse_filter = MOUSE_FILTER_IGNORE
+	layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	add_child(layer)
+	layer.hide()
+	return layer
+
+func _make_panel(slot: int) -> void:
+	var panel := _layer()
+	panels.append(panel)
+	panel.size = PANEL
+	panel.position.x = CENTERS[slot] - PANEL.x * 0.5
+	var target := SubViewport.new()
+	views.append(target)
+	target.size = Vector2i(PANEL)
+	target.own_world_3d = true
+	target.transparent_bg = true
+	target.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	target.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	panel.add_child(target)
+	panel.texture = target.get_texture()
+	var lens := Camera3D.new()
+	cameras.append(lens)
+	lens.environment = sky
+	lens.projection = Camera3D.PROJECTION_ORTHOGONAL
+	target.add_child(lens)
+	var sign_z := 1.0 if slot == 0 else -1.0
+	var sun := DirectionalLight3D.new()
+	sun.name = "Key"
+	sun.rotation_degrees = Vector3(-42, -90 - sign_z * 19, 0)
+	sun.light_energy = 0.67
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sun.directional_shadow_max_distance = 18.0
-	view.add_child(sun)
-	rim.rotation_degrees = Vector3(-24, 52, 0)
-	rim.light_energy = 1.55
-	view.add_child(rim)
+	sun.directional_shadow_max_distance = 24
+	target.add_child(sun)
+	var rim := DirectionalLight3D.new()
+	rim.name = "Rim"
+	rim.rotation_degrees = Vector3(-25, 90 - sign_z * 58, 0)
+	rim.light_energy = 0.79
+	target.add_child(rim)
 	var ground := StaticBody3D.new()
 	ground.collision_layer = VoxelPart.LAYER_WORLD
 	ground.collision_mask = 0
 	var collider := CollisionShape3D.new()
 	collider.shape = WorldBoundaryShape3D.new()
 	ground.add_child(collider)
-	view.add_child(ground)
-	set_physics_process(false)
+	target.add_child(ground)
 
 func light(id: String) -> void:
 	var look: Dictionary = ArenaMap.info(id).get("look", {})
 	var key: Color = look.get("sun_color", Color("ffad6e"))
-	sky.ambient_light_color = look.get("ambient_color", Color("bcafac"))
-	sun.light_color = key.lightened(0.35)
-	rim.light_color = key
-	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	sky.ambient_light_color = (look.get("ambient_color", Color("bcafac")) as Color).lightened(0.22)
+	for slot in views.size():
+		var target := views[slot]
+		target.get_node("Key").light_color = key.lightened(0.62)
+		target.get_node("Rim").light_color = key
+		if actors[slot] and actors[slot].is_visible_in_tree():
+			target.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func show_pair(menu) -> void:
 	var gear: Dictionary = menu._training_loadout()
@@ -88,34 +137,44 @@ static func _partner(who: String) -> Dictionary:
 func _update(slot: int, stamp, spec: Dictionary) -> void:
 	if stamps[slot] == stamp:
 		return
+	var solo_changed: bool = slot == 1 and (stamps[1] == "none") != (stamp == "none")
 	stamps[slot] = stamp
+	# Keep the previous rendered texture during staging, without keeping
+	# its physics alive. A dim silhouette signals the pending selection.
+	views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
+	panels[slot].modulate = Color(0.54, 0.51, 0.48, 0.58)
+	shadows[slot].modulate.a = 0.45
 	if actors[slot]:
 		actors[slot].get_parent().queue_free()
 		actors[slot] = null
-	_frame()
+	if solo_changed and actors[0] and actors[0].is_visible_in_tree():
+		_frame(0)
 	if slot == 1 and stamp == "none":
+		panels[slot].hide()
+		shadows[slot].hide()
 		return
 	# Staged builds stop if their owner leaves the tree. Skip intermediate
 	# list entries when the player holds an arrow or scrolls through the list.
 	if slot == 1:
 		revision += 1
 		var request := revision
-		await get_tree().create_timer(0.12).timeout
+		await get_tree().create_timer(0.07).timeout
 		if not is_inside_tree() or revision != request or stamps[slot] != stamp:
 			return
 		spec = _partner(stamp)
 	var f: Fighter = Beast.new() if spec.has("beast") else Fighter.new()
 	actors[slot] = f
+	f.set_meta("portrait_budget_us", 4000)
 	# A fighter owns his limbs but equips weapons as siblings. Keep the
 	# whole assembly together through staging, holding the pose and removal.
 	var assembly := Node3D.new()
 	assembly.visible = false
 	assembly.process_mode = Node.PROCESS_MODE_DISABLED
-	view.add_child(assembly)
+	views[slot].add_child(assembly)
 	assembly.add_child(f)
 	var spot := Vector3(0.20, 0.04, -1.04) if slot == 0 else Vector3(-0.14, 0.04, 1.04)
 	if f is Beast:
-		await f.build_beast(spec.beast, spot, PI + 0.32, {"team": 1, "staged": true, "seed": 317})
+		await f.build_beast(spec.beast, spot, PI, {"team": 1, "staged": true, "seed": 317})
 	else:
 		var opts := {"name": spec.name, "team": slot, "slot": slot, "bot": slot == 1, "staged": true,
 			"mods": spec.get("mods", {}), "boss": spec.get("boss", false)}
@@ -131,25 +190,27 @@ func _update(slot: int, stamp, spec: Dictionary) -> void:
 		return
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		Portrait.release_hidden_shells(f)
-	# Only the floor should touch a posing fighter. No weapon can shove
-	# the other model while the pair settle into their fighting stances.
-	var bounds := AABB(f.torso.global_position, Vector3.ZERO)
-	for p: VoxelPart in f.parts:
-		p.collision_mask = VoxelPart.LAYER_WORLD
-		bounds = bounds.merge(p.global_transform * AABB(-p.half_ext, p.half_ext * 2.0))
-	for w in f.weapons.values():
-		if is_instance_valid(w):
-			w.collision_mask = VoxelPart.LAYER_WORLD
-	if slot == 1:
-		# A beast leans forward once its legs settle. Leave room for
-		# the player's blade beyond the initial muzzle position.
-		var distance := maxf(1.04, (2.10 if f is Beast else 0.93) - bounds.position.z)
-		if distance > 1.04:
-			f.teleport(Vector3(spot.x, spot.y, distance))
-	f.set_meta("bounds", bounds)
-	f.set_meta("anchor", f.torso.global_position)
+	var pose: Dictionary = POSE[slot].duplicate(true)
+	var angle := 0.69
+	var anchor := f.torso.global_position
+	if f is Beast:
+		# Foreshorten the long backs and tails without cropping the muzzle.
+		angle = 1.26
+	else:
+		# Pass staggered foot targets to the normal leg solver from its
+		# first tick, including for giants and two-handed weapons.
+		f.stance_level = 0
+		f.stance.L = Vector2(0.21 if slot == 0 else -0.18, 0.035)
+		f.stance.R = Vector2(-0.18 if slot == 0 else 0.21, 0.035)
+		anchor += f.torso.global_basis.z * (0.09 * f.S)
+		if f.weapons.L and f.weapons.L.is_shield:
+			pose.off = {"x": -0.28, "y": -0.58}
+			angle = 0.47
+	var sign_z := 1.0 if slot == 0 else -1.0
+	cameras[slot].basis = Basis.looking_at(Vector3(1.0, -0.105, -sign_z * angle))
+	f.set_meta("pose", pose)
+	f.set_meta("anchor", anchor)
 	f.set_meta("elapsed", 0.0)
-	Portrait.shadow(f, Vector3.BACK, bounds)
 	assembly.process_mode = Node.PROCESS_MODE_INHERIT
 	set_physics_process(true)
 
@@ -161,44 +222,79 @@ func _physics_process(dt: float) -> void:
 			continue
 		var elapsed := float(f.get_meta("elapsed")) + dt
 		f.set_meta("elapsed", elapsed)
-		if elapsed >= 0.8:
+		if elapsed >= SETTLE:
 			f.get_parent().process_mode = Node.PROCESS_MODE_DISABLED
 			f.get_parent().visible = true
-			_frame()
+			_frame(slot)
 			continue
 		active = true
-		f.control(dt, POSE[slot])
+		f.control(dt, f.get_meta("pose"))
 		var d: Vector3 = f.get_meta("anchor") - f.torso.global_position
 		var v := f.torso.linear_velocity
 		f.torso.apply_central_force(Vector3(d.x * 600 - v.x * 60, 0, d.z * 600 - v.z * 60) * f.torso.mass)
 	set_physics_process(active)
 
-func _frame() -> void:
-	var aim := Vector3(0, 1.04, 0)
-	var distance := 4.05
-	var foe := actors[1]
-	if foe and foe.is_visible_in_tree():
-		var bounds: AABB = foe.get_meta("bounds")
-		var anchor: Vector3 = foe.get_meta("anchor")
-		var height := maxf(1.92, bounds.end.y)
-		var right := maxf(1.48, bounds.end.z + anchor.z - 1.04)
-		aim.z = (right - 1.48) * 0.5
-		distance *= maxf(height / 1.92, (right + 1.65) / 3.32)
-		aim.y = distance * 0.257
-	elif stamps[1] == "none":
-		# A two-handed sword or a spear can project well beyond the hero.
-		# Centre the complete silhouette, including hand-forged weapons.
-		aim.z = -0.9
-		var hero := actors[0]
-		if hero and hero.is_visible_in_tree():
-			var extent: AABB = hero.get_meta("bounds")
-			for weapon: Weapon in hero.weapons.values():
-				if is_instance_valid(weapon):
-					extent = extent.merge(weapon.global_transform * weapon.local_box())
-			aim.z = extent.get_center().z
-			distance = maxf(distance, extent.size.z * 1.37)
-			aim.y = maxf(extent.end.y * 0.5, distance * 0.257)
-	camera.fov = 35
-	camera.position = aim + Vector3(-1.0, 0.10, 0.17) * distance
-	camera.look_at(aim)
-	view.render_target_update_mode = SubViewport.UPDATE_ONCE
+## Measure the *settled* silhouette in camera space, including equipped
+## weapons. The two safe areas leave a gap between even the longest blades.
+func _frame(slot: int) -> void:
+	var f := actors[slot]
+	var lens := cameras[slot]
+	var local := Transform3D(lens.basis.transposed(), Vector3.ZERO)
+	var body := AABB(local * f.torso.global_position, Vector3.ZERO)
+	for part: VoxelPart in f.parts:
+		body = body.merge((local * part.global_transform) * AABB(-part.half_ext, part.half_ext * 2))
+	var full := body
+	for weapon: Weapon in f.weapons.values():
+		if is_instance_valid(weapon):
+			full = full.merge((local * weapon.global_transform) * weapon.local_box())
+	var solo: bool = stamps[1] == "none"
+	var panel := panels[slot]
+	var middle := 540.0 if solo else float(CENTERS[slot])
+	panel.position.x = middle - PANEL.x * 0.5
+	var height := 544.0 if slot == 1 else 461.0
+	var scale_px := minf(248.0, minf(height / full.size.y, 2.0 * HALF_WIDTH / full.size.x))
+	var center := full.get_center()
+	# Bring the torsos a little closer when the blades leave room.
+	center.x = clampf(body.get_center().x, full.end.x - HALF_WIDTH / scale_px, full.position.x + HALF_WIDTH / scale_px)
+	center.y = full.position.y + (FLOOR_Y - PANEL.y * 0.5) / scale_px
+	center.z = full.end.z + 3.0
+	lens.size = PANEL.y / scale_px
+	lens.position = lens.basis * center
+	_ground_shadow(slot, f, body, local, scale_px)
+	panel.modulate = Color.WHITE
+	panel.show()
+	views[slot].render_target_update_mode = SubViewport.UPDATE_ONCE
+
+# A single shadow between spread feet leaves both soles looking airborne.
+# Project each foot onto the actual stage floor in the same camera.
+func _ground_shadow(slot: int, f: Fighter, body: AABB, local: Transform3D, scale_px: float) -> void:
+	var shadow := shadows[slot]
+	var panel := panels[slot]
+	var lens := cameras[slot]
+	var contact := body
+	if not f is Beast:
+		var shin_l: VoxelPart = f.by_name.shinL
+		var shin_r: VoxelPart = f.by_name.shinR
+		contact = (local * shin_l.global_transform) * AABB(-shin_l.half_ext, shin_l.half_ext * 2)
+		contact = contact.merge((local * shin_r.global_transform) * AABB(-shin_r.half_ext, shin_r.half_ext * 2))
+	var width := contact.size.x * scale_px
+	shadow.size = Vector2(clampf(width * 1.64, 128, 494), clampf(width * 0.32, 34, 58))
+	var ground := lens.basis * contact.get_center()
+	ground.y = 0.0
+	shadow.position = panel.position + lens.unproject_position(ground) - shadow.size * 0.5
+	shadow.self_modulate.a = 0.52
+	for child in shadow.get_children():
+		child.queue_free()
+	for foot in f.soles():
+		var at: Vector3 = foot[1]
+		at.y = 0.0
+		var spot := TextureRect.new()
+		spot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		spot.mouse_filter = MOUSE_FILTER_IGNORE
+		spot.texture = shadow.texture
+		var length := clampf((foot[0] as VoxelPart).half_ext.x * scale_px * 5.0, 25.0, 120.0)
+		spot.size = Vector2(length, length * 0.24)
+		shadow.add_child(spot)
+		spot.position = panel.position + lens.unproject_position(at) - shadow.position - spot.size * 0.5
+	shadow.modulate = Color.WHITE
+	shadow.show()

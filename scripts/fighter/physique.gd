@@ -239,11 +239,14 @@ static var _budget_from := 0
 static func _frame(f) -> bool:
 	if not is_instance_valid(f) or not (f as Node).is_inside_tree():
 		return false
-	if budget_us > 0:
+	# Training portraits can batch cheap work without changing the budget
+	# used by the next match if the player starts before the pose is ready.
+	var allowance := int(f.get_meta("portrait_budget_us", budget_us))
+	if allowance > 0:
 		if Engine.get_process_frames() != _budget_frame:
 			_budget_frame = Engine.get_process_frames()
 			_budget_from = Time.get_ticks_usec()
-		if Time.get_ticks_usec() - _budget_from < budget_us:
+		if Time.get_ticks_usec() - _budget_from < allowance:
 			return true
 	await (f as Node).get_tree().process_frame
 	_budget_frame = Engine.get_process_frames()

@@ -214,3 +214,58 @@ func test_duel_keeps_a_held_weapon_with_its_owner_and_retires_both() -> void:
 	duel.queue_free()
 	menu.queue_free()
 	await get_tree().process_frame
+
+func test_duel_frames_long_weapons_and_keeps_the_player_still() -> void:
+	var menu = load("res://scripts/ui/menu.gd").new()
+	menu.backdrop_off = true
+	add_child(menu)
+	await get_tree().process_frame
+	menu.training.merge({"enemy":"foe:medusa", "my_main":"executionerAxe", "my_off":"none", "armor":[]}, true)
+	var duel := preload("res://scripts/ui/training_duel.gd").new()
+	add_child(duel)
+	var first := Transform3D.IDENTITY
+	var zoom := 0.0
+	for who in ["foe:medusa", "foe:talos", "foe:titan"]:
+		menu.training.enemy = who
+		duel.show_pair(menu)
+		if zoom > 0:
+			t.check(duel.panels[1].visible and duel.panels[1].modulate.a < 1, "previous frame held while staging")
+			duel.light("marsh")
+			t.eq(duel.views[1].render_target_update_mode, SubViewport.UPDATE_DISABLED, "court swap does not erase held image")
+		for i in 600:
+			await get_tree().physics_frame
+			if duel.actors.all(func(f): return f and f.is_visible_in_tree()):
+				break
+		if not t.check(duel.actors.all(func(f): return f and f.is_visible_in_tree()), who + " settled"):
+			break
+		if zoom == 0:
+			first = duel.camera.transform
+			zoom = duel.camera.size
+		t.check(duel.camera.transform == first and duel.camera.size == zoom, "no player jump for " + who)
+		t.check(duel.panels[1].modulate == Color.WHITE, "new opponent fully visible")
+		for slot in 2:
+			var actor := duel.actors[slot]
+			var rect := Rect2()
+			var solids: Array = actor.parts.duplicate()
+			solids.append_array(actor.weapons.values())
+			for solid in solids:
+				if not is_instance_valid(solid):
+					continue
+				var box: AABB = solid.local_box() if solid is Weapon else AABB(-solid.half_ext, solid.half_ext * 2)
+				for corner in 8:
+					var p: Vector2 = duel.cameras[slot].unproject_position(solid.global_transform * box.get_endpoint(corner))
+					p += duel.panels[slot].position
+					rect = Rect2(p, Vector2.ZERO) if rect == Rect2() else rect.expand(p)
+			t.check(rect.position.y > 45 and rect.end.y < 660, "clear of title and rail " + who)
+			t.check(rect.position.x > 12 and rect.end.x < 1068, "silhouette stays on stage " + who)
+			t.check(rect.end.x < 530 if slot == 0 else rect.position.x > 550, "clear gap between weapons " + who)
+	menu.training.enemy = "foe:medusa"
+	duel.show_pair(menu)
+	menu.training.enemy = "none"
+	duel.show_pair(menu)
+	for i in 18:
+		await get_tree().physics_frame
+	t.check(duel.actors[1] == null and not duel.panels[1].visible and not duel.shadows[1].visible, "no stale opponent after rapid scrolling")
+	duel.queue_free()
+	menu.queue_free()
+	await get_tree().process_frame

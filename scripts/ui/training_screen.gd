@@ -56,9 +56,11 @@ func build(host) -> void:
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	if not menu.backdrop_off and DisplayServer.get_name() != "headless":
+		var focus := ShaderMaterial.new()
+		focus.shader = preload("res://shaders/training_court.gdshader")
+		image.material = focus
 		duel = Duel.new()
 		stage.add_child(duel)
-		duel.size = Vector2(duel.view.size)
 		visibility_changed.connect(_release_preview)
 	shade = UIStyle.gradient(stage, [Color("#13090100"), Color("#13090137"), Color("#110905e5"), Color("#0d0805f8")], [0.58, 0.69, 0.82, 1.0], true)
 	stage.add_child(front)
