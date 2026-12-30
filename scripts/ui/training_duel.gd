@@ -147,17 +147,17 @@ func _make_world(slot: int) -> void:
 	ground.add_child(collider)
 	target.add_child(ground)
 
-# Calibrated against the eight Training arena photographs. The colour of
-# the ground and the length of the cast shadow differ from court to court.
+# Opening grades for the shared court. Ice and marsh have a low backlight,
+# so the visible flank is in shade and the shadow falls to camera right.
 # Sunlight, skylight, reflected ground light, cast direction, opacity, haze.
 const COURTS := {
 	"colosseum": [Vector3(1.02,0.96,0.89), Vector3(0.83,0.81,0.85), Vector3(0.13,0.062,0.015), Vector2(-0.46,0.17), 0.63, 0.025],
 	"temple": [Vector3(1.09,0.78,0.60), Vector3(0.72,0.54,0.80), Vector3(0.46,0.125,0.01), Vector2(-0.36,0.13), 0.55, 0.03],
 	"hippodrome": [Vector3(1.01,0.96,0.85), Vector3(0.65,0.73,0.84), Vector3(0.17,0.14,0.10), Vector2(-0.39,0.21), 0.73, 0.02],
 	"twilight_forest": [Vector3(0.91,0.93,0.78), Vector3(0.63,0.74,0.71), Vector3(0.08,0.095,0.03), Vector2(-0.50,0.14), 0.57, 0.06],
-	"marsh": [Vector3(0.89,0.95,0.84), Vector3(0.61,0.78,0.82), Vector3(0.02,0.17,0.15), Vector2(-0.21,0.12), 0.47, 0.08],
+	"marsh": [Vector3(0.56,0.56,0.5), Vector3(0.45,0.44,0.48), Vector3(0.008,0.02,0.015), Vector2(0.60,0.106), 0.81, 0.036],
 	"lava_cave": [Vector3(0.95,0.77,0.67), Vector3(0.59,0.64,0.79), Vector3(0.59,0.16,0.023), Vector2(-0.27,0.14), 0.56, 0.035],
-	"frozen_lake": [Vector3(0.89,0.98,1.09), Vector3(0.77,0.92,1.17), Vector3(0.13,0.21,0.32), Vector2(-0.33,0.15), 0.50, 0.085],
+	"frozen_lake": [Vector3(0.36,0.47,0.57), Vector3(0.34,0.42,0.56), Vector3(0.01,0.035,0.058), Vector2(1.04,0.054), 0.71, 0.04],
 	"dragon_lair": [Vector3(1.0,0.95,0.81), Vector3(0.74,0.77,0.85), Vector3(0.135,0.104,0.059), Vector2(-0.42,0.15), 0.62, 0.05],
 }
 

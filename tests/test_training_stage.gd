@@ -13,6 +13,12 @@ func test_preview_courts_do_not_start_a_match() -> void:
 		var arena := screen.arena
 		t.eq(arena.theme, id, "selected scenery")
 		t.check(arena.env != null and arena.sun != null and arena.get_child_count() > 2, id + " lit geometry")
+		if id in ["marsh", "frozen_lake"]:
+			var cast: Vector2 = Duel.COURTS[id][3]
+			var rays := -arena.sun.global_basis.z
+			for factor in [0.4, 1.0, 2.5]:
+				var view := Duel.Stage._view(Vector3.UP, factor, PackedVector3Array())
+				t.check(cast.x * rays.dot(view.basis.x) > 0.0, id + " preview and live shadows fall to the same side")
 		t.check(not arena.can_process(), id + " no match callbacks")
 		t.eq(Arena.map_id, previous, id + " no change to match limits")
 		t.check(is_same(sound, Arena._murmur_of), id + " no crowd audio takeover")
