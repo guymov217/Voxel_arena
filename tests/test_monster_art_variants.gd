@@ -340,3 +340,73 @@ func test_mythic_pigments_keep_each_heads_eyes_and_supports() -> void:
 				if int(cell[11]) == 12:
 					valid = false
 		t.check(valid and changes > 0 and cells == source, species + " keeps original face/eye/owner data")
+
+func test_cyclops_relief_keeps_shared_corners_together() -> void:
+	for species in ["cyclops", "polyphemus"]:
+		var cells: Array = FineHead.giant_template(species).cells
+		var at := PackedInt32Array()
+		for c in cells:
+			at.append_array(PackedInt32Array([c[0], c[1], c[2]]))
+		var offsets := PackedFloat32Array()
+		offsets.resize(32 * cells.size())
+		Art.cyclops_relief(at, offsets)
+		var known := {}
+		var closed := true
+		var deepest := 0.0
+		var highest := 0.0
+		for i in cells.size():
+			var origin := Vector3i(at[i * 3], at[i * 3 + 1], at[i * 3 + 2])
+			for k in 8:
+				var point := origin + Vector3i(k & 1, (k >> 1) & 1, k >> 2)
+				var dz := offsets[32 * i + 4 * k + 2]
+				closed = closed and known.get(point, dz) == dz
+				known[point] = dz
+				deepest = minf(deepest, dz)
+				highest = maxf(highest, dz)
+		t.check(closed, species + " no gaps at the orbital rim, jaw or cheek")
+		t.check(deepest < -0.40 and highest > 0.45 and deepest > -0.6 and highest < 0.6, species + " recessed eye and projecting brow, both subcell")
+
+# Redressing a giant rebuilds its skin shapes. Compare the actual contact
+# boxes, their hosts and the live tissue rather than transient owner IDs.
+func _giant_state(p: VoxelPart) -> Array:
+	var shapes := []
+	for child in p.get_children():
+		if child is CollisionShape3D and not child.is_queued_for_deletion():
+			shapes.append([child.transform, child.disabled, child.get_meta("host", ""), child.shape.get_debug_mesh().get_aabb()])
+	return [p.global_transform, p.mass, p.half_ext, p.grid, p.alive.duplicate(), p.cell_map().duplicate(),
+		p.bone.duplicate(), p.organ.duplicate(), p.joint, p.fit_slabs.duplicate(), p.fit_mask.duplicate(), shapes]
+
+func test_giant_finishes_leave_the_same_body_under_the_skin() -> void:
+	var old := Physique.forced
+	Physique.forced = "human"
+	for species in ["cyclops", "polyphemus", "minotaur", "troll", "medusa"]:
+		var kind: String = "cyclops" if species == "polyphemus" else species
+		var mods := {"look": kind, "voice": "giant" if species == "polyphemus" else ""}
+		var f := Fighter.new()
+		add_child(f)
+		Save.data.settings["campaignModelArt"] = false
+		f.build(Vector3.UP, 0.0, {"armor": []}, {"mods": mods, "skin": MonsterLook.SKIN[kind]})
+		# Fighter.build fits the giant's slabs after the first dress. Redress
+		# on both sides of the comparison so skin boxes follow those slabs.
+		Physique.dress(f, "human")
+		var original := {}
+		var detail: VoxelPart = f.by_name.upperArmL if species == "medusa" else f.torso
+		for part: VoxelPart in [f.head, detail]:
+			original[part] = [_giant_state(part), part.fine.duplicate()]
+		Save.data.settings["campaignModelArt"] = true
+		Physique.dress(f, "human")
+		for part: VoxelPart in original:
+			var before: Dictionary = original[part][1]
+			var label := str(species, " ", part.part_name)
+			t.check(_giant_state(part) == original[part][0], label + " retained body and organs")
+			t.check(before.par == part.fine.par and before.xf == part.fine.xf, label + " same owners and transforms")
+			t.check(before.own != part.fine.own, label + " receives its finish")
+			if part != f.head:
+				t.check(before.code == part.fine.code and _same_grid(before.cells, part.fine.cells), label + " same cut depths")
+		if species == "medusa":
+			f.draw_now()
+			var cap: MeshInstance3D = f.joint_caps.get(f.head)
+			t.check(cap == null or not cap.visible, "Medusa's sculpted neck needs no block under the chin")
+		f.free()
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = old

@@ -57,7 +57,7 @@ uniform float iron_metal : hint_range(0.0, 1.0) = 1.0;   // how much a mirror ir
 uniform float scratches : hint_range(0.0, 1.0) = 1.0;    // iron's scratches and dents (the new look's armour: fainter, on its small voxels)
 uniform float metal_rough : hint_range(0.0, 1.0) = 0.0;  // the least roughness of iron and bronze (armour under the smooth light: a voxel lit by the shell's shape was a mirror of the sun, a white square)
 uniform float sky_hold : hint_range(0.0, 1.0) = 0.0;     // ARMOUR_LIGHT: how far a piece's top takes the light of what is round it as its sides do (see env_n)
-instance uniform float held_item = 0.0;   // a weapon (Weapon._build_mesh): its leather grip is stitched
+instance uniform float held_item = 0.0;   // 1 weapon, 2 edited weapon (preserve cell outlines)
 instance uniform float sweat = 0.0;       // the sheen of sweat on the skin, 0..1 (Physique.live)
 // Shared slot (the 16 per-instance slots are full). x weights the fill inside a cut,
 // y is the drying of this part, from wet (0) to matte (1). Equipment keeps its own clock.
@@ -421,17 +421,83 @@ vec3 to_linear(vec3 c) {
 	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
 }
 
+#ifndef FINE_CELLS
+// See Weapon.Finish.stamp. Repeat in the weapon's own grid, so wood fibres,
+// forged striae and the binding follow a moving or chipped weapon. No texture,
+// additional geometry or per-frame CPU work. Fade fine marks below pixel size.
+vec3 worked_surface(vec3 c, int k, vec3 p, vec2 uv, float px) {
+	int code = int(ao_code);
+	int cut = (code >> 5) & 7;
+	int dir = code >> 8;
+	if (cut == 2 && dir == 0) {
+		p = p.yxz;
+	} else if (cut == 2 && dir == 2) {
+		p = p.xzy;
+	}
+	float u = float(code & 3) + p.x + p.z;
+	float v = float((code >> 2) & 7) + p.y;
+	float detail = 1.0 - smoothstep(0.09, 0.52, px);
+	float fine = 1.0 - smoothstep(0.05, 0.24, px);
+	if (k == 3 || k == 4) {
+		// Iron has a brushed face and a broad ground bevel, bronze a quieter polish.
+		float across = u;
+		float lines = sin(across * 23.562 + 0.6 * sin(v * 2.3562)) + 0.6 * sin(across * 34.5575 + 0.7854 * v);
+		c *= (k == 3 ? 1.04 : 0.91) + lines * 0.048 * fine;
+		if (cut == 1) {
+			c *= 1.09;
+		} else if (cut == 4 || cut == 5) {
+			c *= 0.69;
+			if (cut == 5) {
+				// A recessed bronze rivet with a lip, only on a metal joint.
+				float r = length(uv);
+				float aa = clamp(px * 0.26, 0.025, 0.18);
+				float recess = 1.0 - smoothstep(0.65-aa, 0.65+aa, r);
+				float dome = 1.0 - smoothstep(0.50-aa, 0.50+aa, r);
+				c *= 1.0 - 0.52 * recess * detail;
+				vec3 brass = to_linear(vec3(0.82, 0.57, 0.30));
+				c = mix(c, brass * (1.0 + uv.y * 0.42), dome * detail);
+			}
+		} else if (cut == 6) {
+			// A ground band leading into the actual edge and its tapered tip.
+			float d = p[dir / 2] * ((dir & 1) == 0 ? 1.0 : -1.0);
+			float s = smoothstep(-0.43, 0.51, d);
+			float groove = 1.0 - smoothstep(0.02, 0.09, abs(d+0.28));
+			c *= 1.0 + 0.28 * s - 0.24 * groove * detail;
+		} else if (cut == 7) {
+			// The fuller only exists between two opposite sharpened edges.
+			float d = abs(p[dir / 2]);
+			c *= 0.68 + 0.39 * smoothstep(0.1, 0.44, d);
+		}
+	} else if (k == 5 || (k == 2 && cut == 2)) {
+		if (k == 5) {
+			float grain = u + 0.045 * sin(v * 1.5708 + 0.7 * sin(u * 3.14159)) + 0.017 * sin(v * 3.14159);
+			c *= 1.02 + (0.09 * sin(23.562 * grain) + 0.047 * cos(37.699 * grain)) * fine;
+		}
+		if (cut == 2) {
+			// Wrapped grip. Keep the underlying material recognisable to the smith.
+			float seam = abs(fract(1.25 * v + 0.5 * u) - 0.5);
+			float band = smoothstep(0.025, 0.15, seam);
+			c *= (k == 5 ? 0.77 : 0.88) * (1.0 - 0.49 * detail * (1.0-band));
+		} else if (cut == 3) {
+			c *= 0.50;
+		}
+	}
+	return c;
+}
+#endif
+
 void fragment() {
 	int k = int(clamp(kind_f, 0.0, 13.0));
 	vec3 c = to_linear(COLOR.rgb) * tint.rgb;
-	c *= 1.0 + GRAIN[k] * grain_k * (seed - 0.5) * 2.0;
+	bool weapon = held_item > 0.5;
+	c *= 1.0 + GRAIN[k] * (weapon ? 0.24 : grain_k) * (seed - 0.5) * 2.0;
 	// Distance to the nearest edge of this face of the box, 0 at the edge, 1 in the middle.
 	vec3 a = abs(box_pos);
 	float m = max(a.x, max(a.y, a.z));
 	vec3 q = box_half.x > 0.0 ? clamp(a / box_half, vec3(0.0), vec3(1.0)) : a / max(m, 1e-5);
 	float second = q.x + q.y + q.z - 1.0 - min(q.x, min(q.y, q.z));
 	float edge = 1.0 - smoothstep(1.0 - edge_width, 1.0, second);
-	c *= mix(1.0 - edge_dark, 1.0, edge);
+	c *= mix(1.0 - (weapon && held_item < 1.5 ? 0.012 : edge_dark), 1.0, edge);
 	// What is worked into a voxel's faces (only its look): -1..1 across the face it is on.
 	vec2 fuv = (a.x >= a.y && a.x >= a.z) ? box_pos.yz : ((a.y >= a.z) ? box_pos.xz : box_pos.xy);
 	fuv /= max(m, 1e-5);
@@ -461,12 +527,12 @@ void fragment() {
 			float across = abs(dot(fuv, vec2(-dir.y, dir.x)) - (seed2 - 0.21) * 3.0);
 			float along = abs(dot(fuv, dir) - 0.6 * (seed - 0.5));
 			float line = 1.0 - smoothstep(0.035, 0.035 + max(fpx, 0.001), across);
-			wear = scratches * line * (1.0 - smoothstep(0.4, 0.85, along)) * clamp(1.0 - fpx, 0.0, 1.0);
+			wear = (weapon ? 0.24 : scratches) * line * (1.0 - smoothstep(0.4, 0.85, along)) * clamp(1.0 - fpx, 0.0, 1.0);
 			c *= 1.0 + 0.24 * wear;
 		}
 		if (seed2 > 0.9 && k == 3) {
 			vec2 offset = fuv - vec2(0.25, -0.15);
-			wear = -scratches * (1.0 - smoothstep(0.01, 0.29, dot(offset, offset)));
+			wear = -(weapon ? 0.32 : scratches) * (1.0 - smoothstep(0.01, 0.29, dot(offset, offset)));
 			c *= 1.0 + 0.16 * wear;
 		}
 	} else if (k == 8) {
@@ -483,11 +549,16 @@ void fragment() {
 		float rv = 1.0 - smoothstep(0.12, 0.2, length(abs(fuv) - vec2(0.62)));
 		c = mix(c, c * 1.4 + vec3(0.03), rv);
 	}
-	float cs = box_half.x <= 0.0 ? corner_shade(a, box_pos, m) : 0.0;
+#ifndef FINE_CELLS
+	if (weapon && clean) {
+		c = worked_surface(c, k, box_pos / max(2.0 * m, 1e-5), fuv, fpx);
+	}
+#endif
+	float cs = box_half.x <= 0.0 && !weapon ? corner_shade(a, box_pos, m) : 0.0;
 	c *= 1.0 - ao_strength * cs;
 	// Bronze (not gold: it is brighter) going green where it is shut in, and in spots.
 	if (k == 4 && patina > 0.0 && dot(c, vec3(0.2126, 0.7152, 0.0722)) < 0.3) {
-		c = mix(c, vec3(0.1, 0.24, 0.18), clamp(cs * 0.7 + (seed2 > 0.82 ? 0.3 : 0.0), 0.0, 0.7) * patina);
+		c = mix(c, vec3(0.1, 0.24, 0.18), clamp(cs * 0.7 + (seed2 > 0.82 ? 0.3 : 0.0), 0.0, 0.7) * (weapon ? 0.16 : patina));
 	}
 	// A sharp voxel: the honed line where its bevels meet, bright, smoother on metal and gems.
 	float hone = 0.0;
@@ -575,6 +646,11 @@ void fragment() {
 			ALBEDO *= 0.96 - 0.12 * recess;
 			if (k == 3) {
 				METALLIC *= 1.0 + 0.44 * (1.0 - iron_metal);
+			}
+			if (weapon) {
+				// Broaden the reflection so a blade in shade still reads as steel.
+				METALLIC *= 0.74;
+				ROUGHNESS = max(ROUGHNESS, 0.41 - 0.08 * hone);
 			}
 		}
 	} else if (k == 2 && clean) {

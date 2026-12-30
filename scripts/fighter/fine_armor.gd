@@ -184,7 +184,8 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 	var lit := FineSmooth.live() and not Fighter._cosmetic(id)
 	if lit:
 		lkey += "|lit"
-	var finished: bool = id in Finish.ARMOUR and p.fine.get("build", "") in FineBody.BUILDS and Physique.head_of(p.get_parent()).is_empty()
+	var finished: bool = id in Finish.ARMOUR and (p.fine.has("wtab") or p.fine.get("build", "") in FineBody.BUILDS) \
+		and Physique.head_of(p.get_parent()).is_empty()
 	if finished:
 		lkey += "|gladiator"
 	if _shells.has(lkey):
@@ -642,7 +643,7 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 				break
 		var col := _shade(pcol[ci], pkind[ci] == 3, rim, hair, kc, dark, bands)
 		if finished and pkind[ci] == 3:
-			col = Finish.plate(id, String(p.part_name), mid / p.part_scale, col)
+			col = Finish.plate(id, String(p.part_name), mid / p.part_scale, col, rim)
 		xk[s] = int(extra.get(kc, 0))
 		match int(xk[s]):
 			CREST:

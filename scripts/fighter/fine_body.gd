@@ -444,7 +444,7 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	var beast := bn.begins_with("beast:")
 	var part := String(p.part_name)
 	var art := ModelArt.enabled()
-	var species := bn.substr(6) if beast else Physique.giant_of(f)
+	var species := bn.substr(6) if beast else Physique.head_of(f)
 	var d := _beast_drawing(species, part, art) if beast else part_data(bn, part)
 	if d.is_empty():
 		return
@@ -458,7 +458,7 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	var vox := p.vf * p.part_scale
 	var layout_key := _layout_key(p, d, bn, species, not is_same(d, unpainted))
 	if bn in BUILDS:
-		if Physique.head_of(f).is_empty():
+		if species.is_empty():
 			d = Finish.body(d, bn, p, f.team_color)
 		else:
 			# Medusa borrows the champion's geometry, not his clothes.
@@ -600,8 +600,6 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 		_expose(p, i, false)
 	_wounds(p, bare, 0)
 	var model := species
-	if not beast and model.is_empty() and f is Fighter and String(f.mods.get("look", "")) == "medusa":
-		model = "medusa"
 	if beast and model == "nemean" and not d.has("art_variant"):
 		model = "lion"
 	Tissue.bind_part(p, model)

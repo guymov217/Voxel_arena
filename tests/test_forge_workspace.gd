@@ -258,6 +258,29 @@ func test_opponents_and_last_trial_fit_above_the_estimate() -> void:
 	t.check(f.layout.info.get_global_rect().grow(1).encloses(f.try_result.get_global_rect()), "compact screen keeps the entire result visible")
 	f.get_parent().free()
 
+func test_quick_start_after_hand_edit_keeps_list_and_actions_above_footer() -> void:
+	for dim in [Vector2(1600, 900), Vector2(1280, 720), Vector2(1067, 600)]:
+		var host := Control.new()
+		host.size = dim
+		add_child(host)
+		var f := Forge.new()
+		host.add_child(f)
+		f.free_build = true
+		f.open(Data.preset("executionerAxe"), 0, func(_d, _c): pass)
+		f._show_mode("voxels")
+		await _settle()
+		var box: BoxMesh = f.vox_mi.multimesh.mesh
+		t.check(is_equal_approx(box.size.x, Data.weapon_voxel * 0.96), "separate cells while building")
+		f._show_mode("cards")
+		await _settle()
+		t.check(is_equal_approx(box.size.x, Data.weapon_voxel), "continuous preview")
+		var panel: Rect2 = f.layout.left.get_global_rect()
+		t.check(panel.end.y <= f.layout.rule.global_position.y, str(dim, " bases clear the footer ", panel))
+		t.check(panel.encloses(f.layout.scroll.get_global_rect()), "list inside the standard")
+		t.check(f.layout.scroll.size.y > 80, "enough space to choose a weapon")
+		t.check(panel.encloses(f.layout.twists.get_global_rect()), "twists reachable")
+		host.free()
+
 func test_actual_bases_and_pinned_model_fit_in_both_list_sizes() -> void:
 	var old_pin := Forge.pinned
 	var f = _open(Data.preset("axe"))

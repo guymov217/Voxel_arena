@@ -4975,6 +4975,10 @@ def phoenix(sp, g):
     tt = S.feat["tail_t"]
     col[tl] = _flame(0.1 + 0.9 * tt[tl]) * (0.92 + 0.12 * fl[tl])[:, None]
     kind[tl & (tt > 0.9)] = GLOW_KIND
+    # The emissive shader adds over twice the base colour. Reserve the full
+    # glow for the eyes and give flight tips the colour of hot amber.
+    lit = (kind == GLOW_KIND) & ~ey
+    col[lit] *= np.array([.53, .255, .112])
     return d, np.clip(col, 0, 1), kind
 
 

@@ -10,6 +10,9 @@ func test_cerberus_jaws() -> void:
 func test_hydra_jaws() -> void:
 	await _check_beast("hydra", ["beastHead", "head1", "head2", "head3", "head4"])
 
+func test_manticore_jaw() -> void:
+	await _check_beast("manticore", ["beastHead"])
+
 func test_dragon_jaw() -> void:
 	await _check_beast("dragon", ["beastHead"])
 

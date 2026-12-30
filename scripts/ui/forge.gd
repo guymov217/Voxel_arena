@@ -98,6 +98,7 @@ var ring_nodes: Array = []
 # The taper of each sharp block (VoxelPart.taper_code) is most of what a change costs on a big
 # weapon (33 ms of 38 for 1100 blocks): the blocks round a change are worked out at once, the
 # rest kept, and the whole weapon again a moment after the hand stops (forgeperf.gd).
+var finish_of := {}        # baked together with the taper for changed cells
 var taper_of := {}         # Vector3i -> its taper code as drawn
 var drawn := {}            # Vector3i -> the cell as it was last drawn ([mat, job, face])
 var inst_of := {}          # Vector3i -> its instance in the multimesh
@@ -534,6 +535,7 @@ func _show_mode(m: String) -> void:
 		layout.scroll.scroll_vertical = 0
 		_twists_open = false
 	mode = m
+	_draw_grid()
 	for c in mode_box.get_children():
 		# Out of the panel at once, not at the frame's end: the old tools beside the new made the
 		# scroll twice as tall for a frame, its bar came and went with the width, and the lines
@@ -1584,11 +1586,21 @@ func _price_badge() -> void:
 
 # ---------- The weapon on the anvil ----------
 
+# The gap between cells helps with placement in Shape by hand. Quick start
+# and My designs show the finished surface, at the arena's full cell size.
+# This affects only the box being drawn, never the picking shapes.
+func _draw_grid() -> void:
+	if not is_instance_valid(vox_mi):
+		return
+	var editing := mode == "voxels"
+	var bm: BoxMesh = vox_mi.multimesh.mesh
+	bm.size = Vector3.ONE * Data.weapon_voxel * (0.96 if editing else 1.0)
+	vox_mi.set_instance_shader_parameter("held_item", 2.0 if editing else 1.0)
+
 func _rebuild() -> void:
 	var vs := Data.weapon_voxel
 	if vox_mi == null or not is_instance_valid(vox_mi):
 		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE * vs * 0.96
 		# Drawn as in the arena (shaders/voxel_body.gdshader: steel shines as steel, wood is grained),
 		# not as chalk-white blocks in the forge light.
 		bm.material = VoxelPart.body_material()
@@ -1599,6 +1611,7 @@ func _rebuild() -> void:
 		mm0.mesh = bm
 		vox_mi = MultiMeshInstance3D.new()
 		vox_mi.multimesh = mm0
+		_draw_grid()
 		weapon_root.add_child(vox_mi)
 	var mm := vox_mi.multimesh
 	mm.instance_count = cells.size()
@@ -1637,9 +1650,10 @@ func _rebuild() -> void:
 	for k in cells:
 		if redo_all or near.has(k) or not taper_of.has(k):
 			taper_of[k] = VoxelPart.taper_code(jobs, k, _face(k), faces, memo)
+			finish_of[k] = Weapon.Finish.stamp(k, cells)
 		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(k) * vs))
 		mm.set_instance_color(i, Weapon.voxel_color(cells[k][0], cells[k][1]))
-		mm.set_instance_custom_data(i, VoxelPart.kind_data(VoxelPart.kind_of_material(str(cells[k][0])), 0, int(taper_of[k])))
+		mm.set_instance_custom_data(i, Weapon.custom_of(str(cells[k][0]), int(taper_of[k]), int(finish_of[k])))
 		inst_of[k] = i
 		low_corner = low_corner.min(Vector3(k))
 		high_corner = high_corner.max(Vector3(k))
@@ -1649,6 +1663,7 @@ func _rebuild() -> void:
 	for k in taper_of.keys():
 		if not cells.has(k):
 			taper_of.erase(k)
+			finish_of.erase(k)
 	drawn = cells.duplicate()
 	# Pickable boxes for the mouse, one a voxel: only those of blocks put on or taken off change.
 	if pick_body == null or not is_instance_valid(pick_body):
@@ -1758,7 +1773,7 @@ func _retaper() -> void:
 	for k in cells:
 		var code := VoxelPart.taper_code(jobs, k, _face(k), faces, memo)
 		if int(taper_of.get(k, -1)) != code and inst_of.has(k) and int(inst_of[k]) < mm.instance_count:
-			mm.set_instance_custom_data(int(inst_of[k]), VoxelPart.kind_data(VoxelPart.kind_of_material(str(cells[k][0])), 0, code))
+			mm.set_instance_custom_data(int(inst_of[k]), Weapon.custom_of(str(cells[k][0]), code, int(finish_of[k])))
 		taper_of[k] = code
 
 ## The narrower of the camera's two angles of view (a tall narrow window is narrow sideways).

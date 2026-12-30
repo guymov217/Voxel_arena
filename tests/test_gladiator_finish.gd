@@ -118,3 +118,20 @@ func test_softer_cell_edges_are_local_to_the_gladiator() -> void:
 	t.check(float(man.get_shader_parameter("grain_k")) < float(beast.get_shader_parameter("grain_k")), "less grain than a creature")
 	t.check(is_equal_approx(float(beast.get_shader_parameter("grain_k")), FineBody.FineSmooth.GRAIN), "creature material remains independent")
 	t.check(not is_same(VoxelPart.strong_material(), VoxelPart.body_material()), "alternate look does not retint weapons")
+
+func test_patina_belongs_to_the_cached_equipment_and_follows_lost_plates() -> void:
+	var gear := ["helmet", "lorica"]
+	var wearer := _fighter("hero", Fighter.SKINS[1], Color("784523"), gear)
+	var other := _fighter("hero", Fighter.SKINS[1], Color("784523"), gear)
+	for name in ["head", "torso"]:
+		var p: VoxelPart = wearer.by_name[name]
+		var a: Dictionary = p.get_meta("armor")[0]
+		var b: Dictionary = other.by_name[name].get_meta("armor")[0]
+		if not t.check(a.has("shell") and b.has("shell"), name + " protective shell"):
+			continue
+		var ci := int(a.shell.of.keys()[0])
+		t.check(a.shell.plate == b.shell.plate and a.shell.rel == b.shell.rel, name + " cache keeps the exact shell")
+		t.check(not FineArmor.taken(a, ci).is_empty(), name + " plate initially on wearer")
+		wearer._knock_plate(p, a, ci, Vector3.DOWN, 30.0, false)
+		t.check(FineArmor.taken(a, ci).is_empty(), name + " knocked plate leaves the shell")
+		t.check(not FineArmor.taken(b, ci).is_empty(), name + " second fighter keeps his plate")

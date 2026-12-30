@@ -6778,7 +6778,9 @@ static func _fine_man(p: VoxelPart) -> bool:
 	if p.fine.has("body"):
 		var bn := String(p.fine.get("build", ""))
 		return FineBody.BUILDS.has(bn) or FineBody.GIANTS.has(bn)
-	return String(p.fine.get("giant", "")) == ""
+	# Medusa has a sculpted head but a gladiator's continuous neck.
+	var head_type := String(p.fine.get("giant", ""))
+	return head_type.is_empty() or head_type in Physique.MAN_HEADS
 
 ## Whether every part of him is a fine man's (_fine_man), kept while each part's fine record is the very one it was: such a man has no joint cap to draw,
 ## and _draw_joint_caps asked it of each part and its parent every frame (a part's record is made once and its build never written again: FineBody, FineHead).

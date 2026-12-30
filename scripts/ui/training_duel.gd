@@ -468,6 +468,15 @@ func _build(slot: int, spec: Dictionary) -> void:
 		if f.weapons.L and f.weapons.L.is_shield:
 			pose.off = {"x": -0.28, "y": -0.58}
 			angle = 0.47
+		# The low arena camera sees the Titan's entire tower shield and
+		# the giants' near forearm across their eyes. Settle the actual
+		# off arm into a low guard for both the baked and the live pose.
+		if slot == 1:
+			match Physique.giant_of(f):
+				"titan":
+					pose.off = {"x": 0.40, "y": -0.85}
+				"troll", "polyphemus":
+					pose.off = {"x": -0.28, "y": -0.90}
 	var sign_z := 1.0 if slot == 0 else -1.0
 	cameras[slot].basis = Basis.looking_at(Vector3(1.0, -0.105, -sign_z * angle))
 	# Both cameras see the same sun over the right-hand stands.

@@ -575,6 +575,28 @@ def _surface(inside, ow, pi, kin):
     return mine, (mine | over) & boundary(inside)
 
 
+def _tusker_tail(species, p, local, gp, h):
+    """A continuous shaft and a brush, sampled on each moving part's own
+    lattice. A tusker's fine cell is wider than the old tail radius. Its
+    two central columns can both miss the shaft on the oblique world grid.
+    The brush pivot is four fine cells beyond the shaft's distal end.
+    """
+    x, y, z = (local / h).T
+    if p["name"] == "tail":
+        end = gp[2]
+        along = np.clip(z, -end - 2, end)
+        t = (along + end + 2) / (2 * end + 2)
+        arc = .6 + 1.8 * np.sin(np.pi * t)
+        return np.sqrt(x*x + (y-arc)**2 + (z-along)**2) - (1.34 + .7*t)
+    brush = (np.sqrt((x/2.1)**2 + ((y-.4)/2.15)**2 + (z/4.45)**2) - 1.) * 2.
+    if species == "mammoth":
+        # A folded lock follows the hair over the rump at the pivot.
+        t = np.clip(((z-1)*3 - y*4) / 25., 0., 1.)
+        lock = np.sqrt(x*x + (y + 4*t)**2 + (z - 1 - 3*t)**2) - 1.66
+        brush = np.minimum(brush, lock)
+    return brush
+
+
 def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, species=""):
     """`kin`: the parts it is jointed to, each with how many fine cells its skin reaches on into
     theirs."""
@@ -600,6 +622,16 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, s
     physical_skin = skin
     field = d
     head = "head" in p["name"].lower()
+    tail = species in ("elephant", "mammoth") and p["name"] in ("tail", "tuft")
+    if tail:
+        # Retain all cells and their ownership, in particular the existing
+        # overlap on the rump. Added cells follow their nearest live voxel
+        # through the same transfer used at every other joint. Never write
+        # into dd in place: core is a view of the original tissue field.
+        shaft = _tusker_tail(species, p, local, gp, h).reshape(tuple(n))
+        dd = np.minimum(dd, shaft*h)
+        inside = dd < 0
+        skin = physical_skin | boundary(shaft < 0)
     if visual is not None:
         # Preserve the original contact mask and exposed tissue independently
         # of the new silhouettes, even where a lip crosses into a jaw cell.
@@ -627,7 +659,15 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, s
             height = ii[:, 1] - MARGIN + .5
             edge = np.clip(12.5 - .45 * height, 7., 15.)
             skin &= mine | ((side <= edge) | (height > 1.6 * gp[1])).reshape(tuple(n))
-        skin = drop_loose(skin, 16)
+        if species == "chimera" and p["name"] == "beastBody":
+            # The goat's old chin now lies just above the parting in the
+            # mane. Draw that patch with the shoulders. Keep mine unchanged
+            # so its new cells inherit their nearest actual torso voxels.
+            shoulder = ((w[:, 1] < 2.515) & (w[:, 1] > 2.3)
+                        & (w[:, 2] > .38) & (w[:, 2] < .76))
+            skin |= boundary(inside) & shoulder.reshape(tuple(n))
+        limit = 128 if species == "chimera" and p["name"] == "goatHead" else 16
+        skin = drop_loose(skin, limit)
     if shell is not None:
         # The inner surfaces of the limbs must move with the limb itself.
         # Clipping them to what is visible at rest opens the armpits.
@@ -711,6 +751,13 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, s
     elif visual is not None and species == "cerberus" and head:
         import cerberus_sculpt
         cerberus_sculpt.enamel(p["name"], idx-MARGIN, kd, rgb)
+    elif visual is not None and species == "manticore" and head:
+        import hybrid_sculpt
+        hybrid_sculpt.amber_eyes(idx-MARGIN, kd, rgb)
+    elif species in ("manticore", "chimera") and p["name"].startswith("leg"):
+        # Claw tips are worn horn. The sabres and serpent teeth keep
+        # their brighter enamel, and exposed bone has its own palette.
+        rgb[kd == BS.BONE] = (138, 112, 83)
     paint = OWN | (kd << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
     cells = np.stack([idx[:, 0] - MARGIN, idx[:, 1] - MARGIN, idx[:, 2] - MARGIN, cx, cy, cz, shade[skin], ao[skin], paint], 1)
     # Each voxel's eight cells, how deep in the beast: 1 its hide, 2 the fat under it, 3 its flesh.
@@ -727,7 +774,7 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, s
     st = form_tones(dd, h, idx, ow, {pi} | set(kin.keys()), np.isin(kd, HIDE))
     result = {"cells": [int(x) for x in cells.reshape(-1)], "sub": [int(x) for x in sub.reshape(-1)], "sw": sw, "sn": sn, "sv": sv,
               "st": base64.b64encode(st.tobytes()).decode("ascii")}
-    if shell is not None or visual is not None:
+    if tail or shell is not None or visual is not None:
         result["contact"] = contact_mask(p, physical_skin, sub)
     if visual is not None and species == "dragon" and head:
         # This dragon's lower gum follows the hinge from z=20. The coarse
@@ -736,6 +783,8 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, s
         jaw = (cells[:, 2] >= 20) & (cells[:, 1] <= 6) & ~np.isin(kd, [BS.BONE, BS.GLOW_KIND])
     elif visual is not None and species == "cerberus" and head:
         jaw = cerberus_sculpt.jaw_mask(p["name"], cells)
+    elif visual is not None and species == "manticore" and head:
+        jaw = hybrid_sculpt.jaw_mask(cells)
     if jaw is not None:
         result["jaw"] = base64.b64encode(jaw.astype(np.uint8).tobytes()).decode("ascii")
     return result
@@ -860,6 +909,9 @@ def main(out_dir, only):
         elif name == "hydra" and name not in remade:
             import hydra_sculpt
             visual, col, kind = BS.hydra(sp, g, finish=hydra_sculpt)
+        elif name in ("griffin", "manticore", "chimera"):
+            import hybrid_sculpt
+            visual, col, kind = hybrid_sculpt.sculpt(name, sp, g, d, col, kind)
         elif name == "cerberus":
             import cerberus_sculpt
             sculpt = cerberus_sculpt.sculpt(sp, g)

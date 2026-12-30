@@ -82,8 +82,14 @@ def chitin(species, name, uvw, rig, rgb, kinds):
             shell = blend(shell, [127,35,24], arc*mask)
             shell = blend(shell, [164,40,20], ramp(69,130,rgb[:,0])*.85)
         if name.startswith('leg'):
-            cuff = ramp(.125,.035,abs(q[:,1]-.80))
-            shell = blend(shell, [97,56,37], cuff*.82)
+            # The distal upper leg and proximal shin meet at the same hinge.
+            # A dark flexible join between two burnished russet cuffs.
+            distance = abs((1-q[:,1]) if name.endswith('Lo') else q[:,1])
+            cap = ramp(.23, .065, distance)
+            lip = ramp(.064, .018, abs(distance-.115))
+            shell = blend(shell, [93, 47, 28], cap*.83)
+            shell = blend(shell, [138, 80, 45], lip*.73)
+            shell = blend(shell, [26, 20, 21], ramp(.072, .014, distance))
         return np.where((kinds==11)[:,None],shell,rgb)
     # A desert scorpion. Tawny overlapping plates with a recessed edge,
     # burnt red pincers and a dark sting distinct from the segmented tail.

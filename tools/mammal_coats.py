@@ -125,6 +125,62 @@ def ivory(species, head, rgb):
     return rgb*.82
 
 
+def silverback(name, uvw, rig, head, coat, rgb, kinds):
+    """Bare skin, separated knuckles and a recessed amber iris under a heavy brow."""
+    x, y, z = head
+    if name == "beastHead":
+        # The bridge runs into a pair of ridges rather than a straight band.
+        brow = y - 2.4 - .28*x
+        mask = ramp(5, 10, z)*ramp(10, 6, x)*ramp(7, 3, y)
+        skin = blend([46, 37, 34], [89, 70, 59], ramp(-12, 4, y))
+        skin += (fold(brow-1.6, 1.05)*11 + 13*ramp(2., .2, abs(brow)))[:, None]
+        lid = y - .22*(x-3.7)
+        ring = np.hypot((x-3.9)/2.25, (lid-.55)/1.47)
+        skin = blend(skin, [28, 21, 20], ramp(1.63, .76, ring))
+        # Follow the actual inset of the eye. The bridge projects forward
+        # into the same x,y columns and must never carry iris highlights.
+        eye = (z >= 10) & (z <= 12) & (ring < 1.22)
+        skin[eye & (rgb[:, 0] > 160)] = [128, 84, 43]
+        pupil = eye & (rgb[:, 0] < 14)
+        skin[pupil] = [16, 11, 9]
+        skin[pupil & (x > 4) & (y > 1)] = [90, 61, 38]
+        # Split flared nostrils, a dark lip and a reflected edge under it.
+        nose = np.hypot((x-1.95)/1.38, (y+2.7)/1.12)
+        skin = blend(skin, [34, 27, 25], ramp(11, 14, z)*ramp(2.3, 1.1, nose))
+        skin = blend(skin, [19, 15, 14], ramp(1.15, .6, nose))
+        lip = y+8.2+.061*x*x
+        skin = blend(skin, [103, 73, 61], ramp(1.65, .21, abs(lip+1.4)))
+        skin = blend(skin, [25, 16, 15], ramp(1.22, .39, abs(lip))*ramp(6.8, 4.5, x))
+        skin += (fold(x-4.2+.24*(y+4), .76)*12*ramp(-1,-5,y))[:, None]
+        coat = blend(coat, skin, mask)
+    if name in ("legFLLo", "legFRLo"):
+        # Measure in the hand's own coordinates so the creases move with a throw.
+        h, v, w = (uvw - rig[name]["grid"]).T
+        across = (h - np.sign(rig[name]["pos"][0])*.52) / 3.72
+        seam = ramp(.27, .04, abs(across - np.round(across)))
+        pad = ramp(3., 8., w)*ramp(-8., -12., v)
+        hand = blend([57, 46, 41], [91, 73, 61], ramp(-16,-10,v))
+        hand += (pad*(9-30*seam+11*fold(v+13.4,.66)))[:,None]
+        coat = blend(coat, hand, np.maximum((kinds == 2).astype(float), pad))
+    return coat
+
+
+def tusk_socket(species, head, coat, kinds):
+    # Trace the ivory through the head/tusk boundary in one shared space.
+    x, y, z = head
+    elephant = species == "elephant"
+    root = (8.2, -9.4, 12.8) if elephant else (9.1, -9.5, 9.1)
+    a, b, c = x-root[0], y-root[1], z-root[2]
+    along = .7*c - .65*b + (.18 if elephant else .42)*a
+    radius = np.hypot(a-(.11 if elephant else .40)*along, .72*b+.69*c)
+    seat = ramp(9, 4, radius)*ramp(-10, -3, along)*ramp(7, 2, along)
+    rim = fold(radius-3.4, .9)+.56*fold(radius-6.6, .83)
+    out = coat + ((20*rim-9)*seat)[:,None]
+    ivory = blend([85, 57, 39], [189, 163, 120], ramp(-2, 11, along))
+    ivory += (7*np.cos(along*1.7+.33*a) * ramp(15, 3, along))[:, None]
+    return blend(out, ivory, (kinds == 6)*ramp(18, 8, along))
+
+
 def paint(species, name, uvw, rig, rgb, kinds):
     part = rig[name]
     unit = .0275*part["scale"]/2
@@ -194,6 +250,25 @@ def paint(species, name, uvw, rig, rgb, kinds):
         base = ramp(-5, -17, hy)*ramp(1, 9, hz)*ramp(11, 6, hx)
         coat = blend(coat, bark, np.maximum(base, ramp(-17, -25, hy)*ramp(-3, 1, hz)))
     if name == "beastHead":
+        if species in ("elephant", "mammoth"):
+            elephant = species == "elephant"
+            # Curved wrinkles graduate into finer rings at the trunk.
+            front = ramp(2, 8, hz)*ramp(14, 8, hx)
+            furrow = hy+.047*hx**2+.48*np.cos(.68*hx+.1*hy)
+            ridge = fold(furrow-12, 1.1)+.85*fold(furrow-7.6, .98)
+            bridge = ramp(6, 2, hy)*ramp(8, 4, hx)
+            ridge += (.65*fold(furrow-2)+fold(furrow+2)+fold(furrow+6))*bridge
+            if elephant:
+                coat += (21*ridge*front)[:,None]
+            else:
+                tips = locks((hx+.18*hy)/4.5, -hy/7.7+.035*hz)
+                fringe = ramp(4, 10, hy + 2.2*tips) * ramp(-1, 5, hz)
+                coat += 9*(ridge*front)[:,None] + (tips*fringe)[:,None]*[31, 22, 14]
+            # A pair of folds follow the socket into the temple.
+            orbital = np.hypot((hx-(11 if elephant else 9))*.74, hz-7.5)
+            crease = hy-2.5-.066*orbital**2
+            coat += (19*ramp(8, 4, orbital)*(fold(crease-2.25,.85) +
+                                              .64*fold(crease+2.35,.92)))[:,None]
         coat = face(coat, species, head)
         # Many eyes, lips and nostrils are painted directly in fur cells.
         keep = rgb[:, 0] < (64 if species == "rhino" else 40)
@@ -204,7 +279,9 @@ def paint(species, name, uvw, rig, rgb, kinds):
         if species in ("elephant", "mammoth"):
             # A honey-brown iris between the existing dark lid and pupil.
             eye = (rgb[:, 0] > 20) & (rgb[:, 0] < 32) & (abs(hy-2.5) < 1)
-            coat[eye] = [108, 61, 25]
+            coat[eye] = [92, 53, 24]
+            glint = eye & (hx == (11.5 if species == "elephant" else 8.5))
+            coat[glint] = [151, 111, 64]
 
     if name.startswith("leg"):
         coat[kinds == 6] = rgb[kinds == 6]*.65
@@ -225,4 +302,8 @@ def paint(species, name, uvw, rig, rgb, kinds):
         coat[skin] = rgb[skin]*.62
     else:
         coat[skin] = rgb[skin]*.84
+    if species == "gorilla":
+        coat = silverback(name, uvw, rig, head, coat, rgb, kinds)
+    elif species in ("elephant", "mammoth") and not name.startswith("leg"):
+        coat = tusk_socket(species, head, coat, kinds)
     return np.clip(coat, 0, 255)

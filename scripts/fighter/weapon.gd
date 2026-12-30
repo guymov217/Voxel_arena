@@ -502,6 +502,9 @@ func blade_at(index: int, p: Vector3) -> Vector3:
 
 # ---------- Drawing ----------
 
+const Finish := preload("res://scripts/fighter/weapon_finish.gd")
+var _finish := PackedInt32Array()
+
 static func voxel_color(mat: String, type: String) -> Color:
 	var c := Color.hex(int(Data.material(mat).get("color", 0xffffff)) << 8 | 0xff)
 	if type == "edge":
@@ -511,10 +514,10 @@ static func voxel_color(mat: String, type: String) -> Color:
 	return c
 
 ## The drawing of a weapon's voxels as it is made: a cube a voxel at `vs_`, each in its colour, its edges and points shaped (the tapers) and each of the stuff it is made of, in the
-## body's material. [the MultiMesh, the tapers]. One for the weapon in a hand (_build_mesh) and for the smith's pictures and anvil (drawing_of): what is shown for sale is the weapon sold.
+## body's material. [the MultiMesh, the tapers, the finish stamps]. One for the weapon in a hand (_build_mesh) and for the smith's pictures and anvil (drawing_of): what is shown for sale is the weapon sold.
 static func mesh_of(voxels: Array, vs_: float) -> Array:
 	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * vs_ * 0.98
+	bm.size = Vector3.ONE * vs_
 	bm.material = VoxelPart.body_material()
 	var m := MultiMesh.new()
 	m.transform_format = MultiMesh.TRANSFORM_3D
@@ -522,14 +525,20 @@ static func mesh_of(voxels: Array, vs_: float) -> Array:
 	m.use_custom_data = true
 	m.mesh = bm
 	m.instance_count = voxels.size()
+	var cells := {}
+	var stamps := PackedInt32Array()
+	stamps.resize(voxels.size())
 	for i in voxels.size():
 		var v: Array = voxels[i]
+		cells[Vector3i(roundi(v[0]), roundi(v[1]), roundi(v[2]))] = [v[3], v[4]]
 		m.set_instance_transform(i, Transform3D(Basis(), Vector3(v[0], v[1], v[2]) * vs_))
 		m.set_instance_color(i, voxel_color(v[3], v[4]))
 	var tp := taper_of(voxels)
 	for i in voxels.size():
-		m.set_instance_custom_data(i, custom_of(str(voxels[i][3]), tp[i]))
-	return [m, tp]
+		var v: Array = voxels[i]
+		stamps[i] = Finish.stamp(Vector3i(roundi(v[0]), roundi(v[1]), roundi(v[2])), cells)
+		m.set_instance_custom_data(i, custom_of(str(v[3]), tp[i], stamps[i]))
+	return [m, tp, stamps]
 
 ## The box of a weapon's voxels in its own space, a voxel and a half wider all round: chipped voxels are scaled to nothing, which would shrink the auto box (see VoxelPart).
 static func mesh_box(voxels: Array, vs_: float) -> AABB:
@@ -564,8 +573,10 @@ func _build_mesh() -> void:
 	var made := mesh_of(vox, vs)
 	mm = made[0]
 	taper = made[1]
-	for i in vox.size():
-		mm.set_instance_custom_data(i, _custom(i))
+	_finish = made[2]
+	if _burn != Vector2i.ZERO or not bloodied.is_empty():
+		for i in vox.size():
+			mm.set_instance_custom_data(i, _custom(i))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # see VoxelPart
@@ -603,16 +614,18 @@ static func taper_of(voxels: Array) -> PackedInt32Array:
 	return out
 
 ## A voxel's custom data as the weapon is made: its kind and its taper (_custom adds what has come to it since: fire, acid, blood).
-static func custom_of(mat: String, taper_: int) -> Color:
-	return VoxelPart.kind_data(VoxelPart.kind_of_material(mat), 0, taper_)
+static func custom_of(mat: String, taper_: int, stamp := 0) -> Color:
+	# MultiMesh custom data can be half floats. A corner or a run of points
+	# owns the whole alpha in that case, including the 10 fractional bits.
+	return VoxelPart.kind_data(VoxelPart.kind_of_material(mat), 0 if taper_ >> 16 else stamp, taper_)
 
 ## A voxel's custom data for the shader: its kind and taper, and while it lies in fire or acid
 ## (set_burn) how hot it glows and how poisoned.
 func _custom(i: int) -> Color:
-	var k := VoxelPart.kind_of_material(str(vox[i][3]))
-	var c := VoxelPart.kind_data(k, 0, taper[i] if i < taper.size() else 0)
+	var mat := str(vox[i][3])
+	var c := custom_of(mat, taper[i], _finish[i])
 	if _burn.x:
-		match BurnFx.surface_of_kind(k):
+		match BurnFx.surface_of_kind(VoxelPart.kind_of_material(mat)):
 			"wood", "cloth": c.g = 0.9
 			"metal": c.g = 0.35
 			_: c.g = 0.2

@@ -41,6 +41,10 @@ func _ready() -> void:
 				push_error("Could not pose " + who)
 				get_tree().quit(1)
 				return
+			# The court projects the captured silhouette onto its own floor.
+			# The old camera's contact shadow would be baked into the first
+			# image and every opening frame, also shifting shot.ground.
+			duel.shadows[1].hide()
 			var shot := Duel.Stage.shot_for(duel.actors[1])
 			var field: Rect2 = shot.field
 			var lens := duel.cameras[1]

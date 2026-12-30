@@ -229,7 +229,16 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 		for s in n:
 			own[s].a = na[s]
 		if FineSmooth.skinned():
-			skin = FineSmooth.skin(FineSmooth.corners(at, sol, FineSmooth.blurred(sol, FineSmooth.HEAD_GEO_REACH), light), material(), giant == "")
+			var relief := not pigments.is_empty() and giant in ["cyclops", "polyphemus"]
+			var corners: PackedFloat32Array
+			if relief and t.has("orbital_skin"):
+				corners = t.orbital_skin
+			else:
+				corners = FineSmooth.corners(at, sol, FineSmooth.blurred(sol, FineSmooth.HEAD_GEO_REACH), light)
+				if relief:
+					ModelArt.cyclops_relief(at, corners)
+					t["orbital_skin"] = corners
+			skin = FineSmooth.skin(corners, material(), giant == "")
 	var fine := {"mm": mm, "par": par, "own": own, "xf": cxf, "of": of, "front": front, "look": look, "cells": cells, "hid": hid, "hs": hs, "pivot": pivot, "giant": giant}
 	# (His head's outline without his hair: a helmet or a hat sits on his head, the hair under it
 	# tucked, tuck.)

@@ -166,9 +166,14 @@ def hydra(name, uvw, rig, world):
 def basilisk(name, uvw, rig, world, rgb, kinds):
     x, y, z = (uvw-rig[name]["grid"]).T
     if name == "crest":
-        web = blend([89, 26, 29], [191, 57, 23], ramp(-15, 1, y))
-        spine = blend([119, 41, 23], [222, 139, 49], ramp(-12, 4, y))
-        return blend(web, spine, kinds == 6)
+        # Swept ribs cast a narrow shadow over the next fold in the fan.
+        height = ramp(-15, 2, y)
+        rib = (z + .43*y + .004*y*y)/4.65
+        web = blend([69, 39, 27], [165, 79, 45], height)
+        web = value(web, .85 + .15*np.cos(6.283*rib) + .1*height)
+        rim = ramp(.27, .075, abs(rib - np.round(rib)))
+        spine = blend([102, 57, 34], [200, 134, 77], height)
+        return blend(web, spine, np.maximum(.84*rim, .60*(kinds == 6)))
     if name == "beastHead":
         return wyrm_face(x, y+10, z+16, [127, 149, 58], 18)
     if name in ("neck", "beastBody"):
@@ -217,11 +222,15 @@ def bird(name, uvw, rig, world, rgb, kinds, fire):
         travel = .70*tip + .30*(.5-z/40)
         fan = (z - .15*reach + .003*reach**2)/5.
         if fire:
-            primaries = blend([121, 23, 17], [238, 132, 28], ramp(.50, 1., travel))
-            coverts = blend([218, 80, 20], [142, 21, 18], ramp(.14, .53, travel))
+            primaries = blend([117, 33, 19], [216, 127, 44], ramp(.50, 1., travel))
+            coverts = blend([190, 78, 30], [130, 36, 22], ramp(.14, .53, travel))
         else:
-            primaries = blend([145, 97, 51], [57, 42, 38], ramp(.53, .91, travel))
-            coverts = blend([167, 151, 122], [93, 66, 44], ramp(.19, .56, travel))
+            # A tawny flight fan with a dark terminal band. Curve the bars
+            # continuously across the shafts of the splayed primaries.
+            primaries = blend([157, 112, 65], [53, 43, 36], ramp(.57, .95, travel))
+            tip_bar = ramp(.055, .011, abs(travel - .79))
+            primaries = blend(primaries, [183, 143, 87], .71*tip_bar)
+            coverts = blend([201, 186, 156], [90, 62, 42], ramp(.19, .56, travel))
         primaries = feathers(primaries, fan, travel*2.55)
         coverts = feathers(coverts, fan+.17*tip, travel*6.3)
         fringe = travel + .028*np.cos(fan*np.pi*2)
@@ -258,6 +267,11 @@ def bird(name, uvw, rig, world, rgb, kinds, fire):
     breast = feathers(pigment, angle*3.1, b/8.2 + .08*c)
     if fire:
         return breast
+    # Pale throat over a dark chevron at the ends of the hackles.
+    line = b + 17 - .61*abs(a) - .52*c
+    throat = ramp(21, 33, c)*ramp(-1, 7, line)
+    breast = blend(breast, feathers(np.array([193, 177, 145]), angle*3.1, b/8.2 + .08*c), throat*.76)
+    breast = value(breast, 1 - .27*ramp(3, .3, abs(line))*ramp(13, 26, c))
     return blend(rgb * [.7, .64, .61], breast, ramp(2, 17, c+.18*b))
 
 
@@ -355,47 +369,87 @@ def lion(species, name, uvw, rig, world, rgb, kinds):
         arc = np.arctan2(z-13, reach-23)
         length = np.hypot(reach-23, z-13)
         rib = .5+.5*np.cos(10*arc + .04*length)
-        membrane = blend([58, 15, 26], [138, 44, 31], rib*ramp(2, 24, length))
-        return blend([40, 19, 22], membrane, ramp(37, 65, rgb[:, 0]))
+        membrane = blend([70, 39, 35], [142, 75, 48], rib*ramp(2, 24, length))
+        return blend([54, 34, 29], membrane, ramp(37, 65, rgb[:, 0]))
     if name in ("tail", "tail2", "tail3", "stinger", "snakeHead"):
         if not red:
-            return serpent(uvw, rig, name, rgb)
-        shell = blend([40, 18, 20], [132, 61, 35], ramp(42, 112, rgb[:, 0]))
+            # Olive dorsal scales grow out of the tawny coat at the root.
+            scaled = serpent(uvw, rig, name, rgb)
+            olive = scaled * [1.17, .92, .82]
+            if name == "snakeHead":
+                cheek = ramp(3., .4, abs(y-.14*z))*ramp(.5, 4., abs(x))
+                olive = blend(olive, [184, 136, 67], cheek*.64)
+            return blend([112, 69, 39], olive, ramp(1.94, 2.49, world[:, 1]))
+        shell = blend([49, 37, 33], [115, 71, 48], ramp(42, 112, rgb[:, 0]))
         if name == "stinger":
-            return blend(shell, [202, 128, 54], ramp(-6, 8, y))
+            return blend(shell, [166, 110, 58], ramp(-6, 8, y))
         return scales(shell, 1.2*np.arctan2(abs(x), y), z/5., .56)
     if name.startswith("goat"):
         if "Horn" in name:
-            return value(rgb, .88 + .13*np.sin(y*1.63))
-        hair = blend([46, 34, 30], [118, 99, 76], ramp(1, 9, y)*ramp(6, 3, abs(x)))
+            # Some of the forehead follows the roots of the horn. Blend
+            # this patch into the coat instead of putting bands across it.
+            keratin = value(rgb, .82 + .13*np.sin(y*1.63))
+            return blend([92, 68, 49], keratin, kinds == 6)
+        hair = blend([69, 51, 38], [124, 98, 70], ramp(1, 9, y)*ramp(6, 3, abs(x)))
         if name == "goatHead":
-            hair = blend(hair, [169, 137, 94], ramp(2.7, .8, abs(x))*ramp(-1, 5, z))
-            hair = blend(hair, rgb, ramp(51, 17, rgb[:, 0]))
-        return locks(hair, abs(x)/4., y/8., .6)
-    if name.startswith("horn"):
-        return value(rgb, 1.0+.14*np.sin(1.9*y))
+            # An ibex's buff blaze continues down to the nostrils, framed
+            # by dark tear stripes. Stay clear of the eyes on the brow.
+            blaze = ramp(3.5, 1., abs(x))*ramp(-1, 5, z)
+            hair = blend(hair, [186, 159, 117], blaze)
+            tear = ramp(1.9, .31, abs(abs(x)-4.7+.16*z))*ramp(-.2, 3., z)
+            hair = blend(hair, [37, 27, 23], tear)
+            hair = blend(hair, [145, 117, 81], ramp(-4., -9., y))
+            hair = blend(hair, rgb, ramp(17, 7, rgb[:, 0]))
+        locks_goat = locks(hair, abs(x)/4., y/8., .6)
+        if name == "goatHead":
+            return locks_goat
+        # Taper the dark hair across the shoulder blade shared with the
+        # lion. Part boundaries stay hidden if either head turns.
+        shoulder = blend([138, 91, 48], [82, 53, 34], ramp(.03, .43, world[:, 2]))
+        return blend(shoulder, locks_goat, ramp(1.92, 2.49, world[:, 1]))
     # Long mane swept out from the face. Keep the lion's eyes, cheeks
     # and muzzle from the sculpture, and the man's duskier complexion.
     u, v, w = local(world, rig["beastHead"]).T
     radius = np.hypot(u, v)
     angle = np.arctan2(abs(u), v)
     if red:
-        mane = blend([41, 16, 17], [84, 32, 20], ramp(4, 22, radius))
-        body = rgb*[.78, .88, .96]
+        mane = blend([49, 33, 29], [83, 48, 36], ramp(4, 21, radius))
+        roots = ramp(7.5, 11., abs(u))*ramp(16, 10, abs(v))*ramp(2., 8., w)
+        mane = blend(mane, [109, 70, 47], .42*roots)
+        # Warm russet made from the value of the existing red fur.
+        body = blend([62, 42, 35], [116, 69, 46], ramp(70, 187, rgb[:, 0]))
+        body = blend(body, [145, 98, 71], ramp(75, 146, rgb[:, 1]))
+        # Where the folded wing rests on the flank its membrane was
+        # projected onto the torso. Carry the ribs' coat underneath it.
+        if name == "beastBody":
+            body = blend(body, [111, 66, 45], kinds == 2)
     else:
-        mane = blend([53, 35, 25], [115, 64, 29], ramp(2, 21, v))
-        body = rgb*[.74, .68, .68]
+        mane = blend([53, 35, 25], [124, 76, 39], ramp(2, 21, v))
+        body = rgb*[.69, .63, .68]
     mane = locks(mane, angle*4.4 - .07*w, (radius-.48*w)/10., 1.17)
-    if name == "beastHead":
+    if name == "beastHead" or name.startswith("horn"):
         if red:
-            return blend(rgb * [.85, .89, .90], mane, kinds == 8)
+            # Shorter hair around the lip joins the long beard at the chin.
+            beard = locks(blend([56, 33, 25], [119, 73, 43], ramp(-7, -18, v)),
+                          (abs(u)+v*.2)/3.6, v/7., 1.3)
+            mane = blend(mane, beard, ramp(-4, -9, v)*ramp(5, 10, w))
+            complexion = rgb * [.91, .90, .95]
+            return blend(complexion, mane, kinds == 8)
         face = ramp(1., 12., w)*ramp(21., 10., radius)
-        return blend(mane, rgb*[.84, .81, .78], face)
+        # Buff cheeks, muted whisker pads and an amber gaze. The orbital
+        # shadow narrows as it crosses the bridge of the nose.
+        cat = rgb * [.74, .72, .79]
+        socket = np.hypot((abs(u)-4.4)/4.3, (v-2.7)/2.9)
+        orbital = ramp(1.36, .3, socket)*ramp(7, 10, w)
+        cat = blend(cat, [56, 32, 24], .41*orbital)
+        spots = (np.cos(2.3*u+.87*v) > .55) & (np.cos(v*2.75) > -.14)
+        pad = ramp(13, 17, w)*ramp(1.1, 3., abs(u))*ramp(-.2, -2, v)
+        return blend(mane, value(cat, 1-.34*pad*spots), face)
     a, b, c = local(world, rig["beastBody"]).T
     fur = locks(body, (c+.42*b)/5.8, b/9., .47)
     if name.startswith("leg"):
-        dark = [.44, .38, .36] if red else [.54, .46, .42]
-        fur = blend(rgb * dark, fur, ramp(.03, .54, world[:, 1]))
+        dark = body * [.5, .51, .56] if red else rgb * [.54, .46, .42]
+        fur = blend(dark, fur, ramp(.03, .54, world[:, 1]))
     return blend(fur, mane, ramp(-31, -17, w)*ramp(30, 18, radius))
 
 
@@ -415,7 +469,7 @@ def paint(species, name, uvw, rig, rgb, kinds):
     # Preserve carved nostrils, eyes, metal, mouth, horns and claws. Only
     # identified beaks, crest spines and exposed teeth take a bone wash.
     keep = np.isin(kinds, (2, 3, 4, 6, 7, 9, 12))
-    if species == "manticore" and name.startswith("wing"):
+    if species == "manticore" and (name.startswith("wing") or name == "beastBody"):
         keep &= kinds != 2
     if (species == "basilisk" and name == "crest") or name.startswith("goatHorn"):
         keep &= kinds != 6

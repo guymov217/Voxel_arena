@@ -63,7 +63,14 @@ static func _profile(species: String, part: String, beast: bool, detail: bool) -
 					return "minotaur_hoof"
 				if part == "torso":
 					return "minotaur_nape"
+				if part.begins_with("upperArm"):
+					return "minotaur_shoulder"
+			"medusa":
+				if detail and part.begins_with("upperArm"):
+					return "medusa_shoulder"
 			"polyphemus", "cyclops", "troll":
+				if detail and species == "polyphemus" and part.begins_with("thigh"):
+					return "polyphemus_fleece"
 				if part == "torso" or part.begins_with("upperArm"):
 					return species + "_" + part
 	return ""
@@ -112,11 +119,27 @@ static func _paint(profile: String, q: Vector3) -> Color:
 				return Color("402d2a") if absf(x - 0.5) > 0.08 else Color("261d1d")
 		"minotaur_nape":
 			# A dark mantle with tapered locks on the chest and shoulders.
-			var lock := 0.5 + 0.5 * cos(side * 47.0 + z * 7.0 + sin(y * 11.0))
-			var root := y - 0.52 - side * 0.52 + 0.064 * lock
+			var fall := side * (32.0 + 9.0 * y) + 3.3 * sin(5.0 * z + 4.4 * y)
+			var lock := 0.46 + 0.26 * cos(fall) + 0.23 * sin(1.6 * fall - 8.0 * y)
+			var root := y - 0.43 - side * 0.46 + 0.081 * lock
 			if root > 0.0:
-				var umber := Color("321e1b").lerp(Color("67402a"), lock)
-				return Color("69432e").lerp(umber, smoothstep(0.0, 0.25, root))
+				var tip := smoothstep(0.15, 0.98, lock) * (1.0 - smoothstep(0.04, 0.42, root))
+				var mane := Color("34201b").lerp(Color("814935"), tip * 0.73 + 0.09 * cos(2.0 * fall))
+				return Color("66402e").lerp(mane, smoothstep(0.0, 0.095, root))
+		"minotaur_shoulder":
+			var strand := 0.48 + 0.26 * cos(18.0 * x + 11.0 * z + 6.0 * y) + 0.22 * cos(24.0 * z + 5.3 * y)
+			var ruff := smoothstep(0.48, 0.90, y + 0.07 * strand)
+			if ruff > 0.0:
+				return Color("64402e").lerp(Color("311e18").lerp(Color("744129"), strand * 0.64), ruff)
+		"medusa_shoulder":
+			# Three staggered rows of scales fade into the bare arm.
+			var height := y + 0.08 * cos(5.0 * x) - 0.09 * z
+			if height > 0.57:
+				var row := floorf(height * 9.0)
+				var u := fposmod(atan2(x - 0.5, z - 0.5) * 1.9 + 0.5 * row, 1.0)
+				var rim := smoothstep(0.5, 0.95, fposmod(height * 9.0, 1.0) + 0.8 * absf(u - 0.5))
+				var jade := Color("65785d").lerp(Color("a2aa87"), rim)
+				return Color("8ba380").lerp(jade, smoothstep(0.57, 0.87, height))
 		"polyphemus_torso":
 			if z > 0.55 and x > 0.14 and x < 0.9:
 				var scar := y - (0.29 + 0.34 * x) + 0.012 * sin(x * 21.0)
@@ -134,8 +157,8 @@ static func _paint(profile: String, q: Vector3) -> Color:
 			var ridge := y + 0.055 * sin(x * 25.0 + z * 9.0) - z * 0.10
 			if ridge > 0.53:
 				var grain := 0.5 + 0.5 * cos(y * 17.0 + 3.0 * sin(side * 12.0 + z * 7.0))
-				var moss := Color("374b37").lerp(Color("707b46"), grain)
-				return Color("708459").lerp(moss, smoothstep(0.53, 0.85, ridge))
+				var moss := Color("454d36").lerp(Color("78784c"), grain)
+				return Color("76825c").lerp(moss, smoothstep(0.53, 0.85, ridge))
 	if profile.begins_with("talos_"):
 		if profile == "talos_head" and z > 0.64 and y > 0.39 and y < 0.79:
 			return NO_PAINT  # eyes and mouth
@@ -198,6 +221,8 @@ static func paint_detail(d: Dictionary, species: String, part: String, grid: Vec
 		_paint_cells(cells, profile, grid, species, d.get("palette", []))
 	var out := d.duplicate()
 	out.cells = cells
+	if species == "polyphemus":
+		out.cloth = [0.60, 0.50, 0.37, COAT]
 	if species in ["dragon", "basilisk", "hydra", "python", "scorpion"]:
 		out.matte_scales = true
 	if has_relief(profile):
@@ -209,9 +234,19 @@ static func _paint_cells(cells: PackedInt32Array, profile: String, grid: Vector3
 	var size := Vector3(grid) * 2.0
 	for i in range(0, cells.size(), CELL):
 		var old := cells[i + 8]
-		if old != 0 and (old > palette.size() or int(palette[old - 1][4]) != 1):
-			continue
 		var q := (Vector3(cells[i], cells[i + 1], cells[i + 2]) + Vector3.ONE * 0.5) / size
+		if old != 0 and (old > palette.size() or int(palette[old - 1][4]) != 1):
+			# The shepherd's fleece and the troll's moss are already coat cells.
+			if old <= palette.size() and int(palette[old - 1][3]) == COAT and species in ["polyphemus", "troll"]:
+				var scallop := cos(q.x * 32.0 + sin(20.0 * q.z)) * sin(27.0 * q.z + 17.0 * q.y)
+				var tip := 0.43 + 0.24 * scallop + 0.17 * cos(q.x * 23.0 - q.z * 14.0 + q.y * 22.0)
+				var col := Color("947958").lerp(Color("d7c7a7"), tip) if species == "polyphemus" else Color("485035").lerp(Color("77784b"), tip)
+				cells[i + 8] = OWN_COLOR | (COAT << 24) | (col.to_rgba32() >> 8)
+			elif old == 1 and species in ["polyphemus", "cyclops"]:
+				# Kept on their original dark chest-hair cells.
+				var root := Color("796a59") if species == "polyphemus" else Color("553628")
+				cells[i + 8] = OWN_COLOR | (2 << 24) | (root.to_rgba32() >> 8)
+			continue
 		var paint := _paint(profile, q)
 		if paint.a == 0.0:
 			continue
@@ -306,27 +341,46 @@ static func monster_face(species: String, c: Array, base: Color) -> Color:
 	match species:
 		"minotaur":
 			if kind == 6:
-				var ivory := Color("755338").lerp(Color("e0c590"), smoothstep(9.0, 20.0, y))
-				ivory = ivory.lerp(Color("493932"), smoothstep(20.0, 26.0, y))
-				return ivory.darkened(0.15 * smoothstep(0.42, 0.97, cos(1.62 * y + side * 0.66)))
+				# Growth rings follow the horn's bend, tapering into a dark tip.
+				var arc := side - 10.0 + 0.73 * (y - 9.0) + 0.26 * z
+				var ivory := Color("79503a").lerp(Color("e1c895"), smoothstep(1.0, 16.0, arc))
+				ivory = ivory.lerp(Color("3c312c"), smoothstep(20.5, 29.0, arc))
+				var ring := smoothstep(0.32, 0.96, cos(2.0 * arc))
+				return ivory.darkened(0.25 * ring * (1.0 - smoothstep(12.0, 23.0, arc)))
 			if kind == 8:
-				var blaze := (1.0 - smoothstep(1.0, 4.8, side)) * smoothstep(3.0, 10.0, z)
-				return base.darkened(0.29 * strand).lerp(Color("a16b45"), blaze * 0.69)
+				var blaze := (1.0 - smoothstep(0.2, 2.9 + 0.18 * y, side)) * smoothstep(3.0, 9.0, z)
+				var jaw := smoothstep(-12.5, -4.0, y) * smoothstep(5.0, 14.0, z)
+				var coat := Color("301d18").lerp(Color("764229"), 0.33 + strand * 0.36 + 0.22 * jaw)
+				var socket := Vector2((side - 8.7) / 3.5, (y - 2.6) / 3.1).length()
+				coat = coat.darkened(0.42 * (1.0 - smoothstep(0.5, 1.6, socket)) * smoothstep(4.0, 9.0, z))
+				return coat.lerp(Color("bb8150"), blaze * 0.76)
+			if kind == 2:
+				return Color("352019").lerp(Color("603b28"), strand * 0.65)
+			if kind == 0 and base.r > 0.15:
+				return Color("352322").lerp(Color("936450"), smoothstep(-10.5, -1.0, y) * 0.76)
+			if kind == 4:
+				return Color("885428").lerp(Color("dbab52"), smoothstep(-12.5, -7.5, y))
 		"troll":
 			if kind == 6:
 				return Color("826443").lerp(Color("ddc39a"), smoothstep(-13.0, -6.0, y))
+			if kind == 8:
+				return Color("3a452f").lerp(Color("6c7447"), strand * 0.69)
 			if kind == 0 and base.g > base.r:
 				var temple := smoothstep(6.0, 13.0, side) * smoothstep(-3.0, 6.0, y)
-				return base.lerp(Color("334b36"), temple * (0.44 + 0.36 * strand))
+				var hide := base.lerp(Color(base.g, base.g * 0.95, base.g * 0.67), 0.34)
+				var socket := Vector2((side - 4.6) / 2.8, (y - 1.9) / 2.6).length()
+				hide = hide.darkened(0.40 * (1.0 - smoothstep(0.76, 1.39, socket)) * smoothstep(7.0, 10.0, z))
+				return hide.lerp(Color("414733"), temple * (0.34 + 0.29 * strand))
 		"medusa":
-			if kind == 0 and base.g > base.r:
-				# Weathered jade on the coils. A narrow malachite line under each eye.
+			if kind == 0 and base.g > base.r and base.g > 0.12:
+				# Muted jade shadows retain the individual markings on each coil.
 				if y > 11.0 or side > 13.5 or z < 0.0:
-					return base * Color(0.58, 0.78, 0.88)
+					var value := base.get_luminance()
+					return (base * Color(0.80, 0.84, 0.84)).lerp(Color(value, value * 0.96, value * 0.78), 0.38)
 				if z > 8.0:
 					var lid := absf(y + 0.8 - 0.31 * (side - 5.5))
 					var liner := smoothstep(3.0, 6.0, side) * (1.0 - smoothstep(0.3, 2.2, lid))
-					return base.lerp(Color("1f4c43"), liner * 0.85)
+					return base.lerp(Color("254338"), liner * 0.83)
 		"talos", "titan":
 			if kind == 4:
 				var socket := Vector2((side - 5.2) / 4.7, (y - 2.2) / 3.4).length()
@@ -339,13 +393,58 @@ static func monster_face(species: String, c: Array, base: Color) -> Color:
 			if kind == 2:
 				return base.lerp(Color("835438") if species == "titan" else Color("a7351f"), strand * 0.27)
 		"cyclops", "polyphemus":
-			if kind == 2:
-				return base.darkened(0.29 * strand)
-			if kind == 0 and z > 7.0:
+			var elder := species == "polyphemus"
+			# Blend sparse hair cells into a single receding hairline on the scalp.
+			var scalp := z < 4.0 and y > -6.0 and not (side < 9.0 and y > 8.0 and z > -6.0)
+			if kind == 2 or scalp:
+				if elder:
+					var wave := 0.5 + 0.5 * cos(side * 1.52 + 0.18 * z + 1.26 * sin(y * 0.38))
+					var silver := smoothstep(5.0, 13.0, side) * 0.35 + 0.24 * smoothstep(12.0, 27.0, -y)
+					return Color("3e352d").lerp(Color("baafa1"), 0.41 * wave + 0.14 * strand + silver)
+				if scalp:
+					var fade := smoothstep(0.8, 4.0, z) + 0.4 * smoothstep(10.0, 16.0, y)
+					return Color("34261e").lerp(Color("8b6449"), 0.23 * strand + 0.34 * fade)
+				return Color("291b16").lerp(Color("5d3927"), strand * 0.56)
+			if kind == 0 and z > 4.0:
+				var face := smoothstep(4.0, 9.0, z)
 				var r := Vector2(side / 4.8, (y - 2.5) / 3.9).length()
-				if r > 1.03 and r < 1.8:
-					return base.lerp(Color("5d382b"), 0.69 * (1.0 - smoothstep(1.08, 1.8, r)))
-				if y > 9.0:
-					var crease := absf(y - 11.0 - 0.24 * side)
-					return base.darkened(0.22 * (1.0 - smoothstep(0.2, 1.6, crease)))
+				if r < 1.025 and z > 12.0:
+					# Shadow from the upper lid and a warm, rounded lower lid.
+					# Keep the original iris and pupil, including the elder's clouded eye.
+					var upper := 4.7 + 0.11 * side
+					var lower := -0.3 + 0.058 * side * side
+					var distance := minf(upper - y, y - lower)
+					var lid := Color("643a2a") if y < 1.8 else Color("41241d")
+					return lid.lerp(base, smoothstep(-0.4, 1.23, distance))
+				var hood := 1.0 - smoothstep(1.11, 1.91, r)
+				var skin := base.lerp(Color("452920"), face * hood * 0.88)
+				# Sweep the crease up toward the temples, then undercut the cheekbone.
+				var crease := absf(y - 9.7 - 0.22 * side - 0.5 * sin(0.62 * side))
+				var cheek := smoothstep(4.5, 9.0, side) * (1.0 - smoothstep(1.0, 4.0, absf(y + 5.6 - 0.14 * side)))
+				skin = skin.darkened(face * (0.23 * cheek + 0.24 * (1.0 - smoothstep(0.2, 1.5, crease))))
+				if elder:
+					var fold := absf(y - 0.66 * side + 4.7)
+					return skin.darkened(face * smoothstep(5.5, 9.0, side) * 0.29 * (1.0 - smoothstep(0.0, 1.2, fold)))
+				var stubble := smoothstep(5.9, 10.0, -y) * smoothstep(4.5, 8.0, side + maxf(0, -y - 10.0))
+				return skin.lerp(Color("452d24"), stubble * (0.28 + 0.19 * strand))
 	return base
+
+
+## The two one-eyed giants have a shared lattice. Work at the corners of the
+## smooth skin, where every cell touching a point receives exactly the same
+## depth change. Its parent, transform and cut surface stay where they were.
+static func cyclops_relief(at: PackedInt32Array, corners: PackedFloat32Array) -> void:
+	for i in range(0, at.size(), 3):
+		if at[i + 2] < 21:
+			continue
+		for k in 8:
+			var x := absf(at[i] + (k & 1) - 15.0)
+			var y := at[i + 1] + ((k >> 1) & 1) - 18.0
+			var z := at[i + 2] + (k >> 2) - 15.0
+			var orbit := Vector2(x / 5.8, (y - 2.5) / 4.5).length()
+			var eye := 1.0 - smoothstep(0.52, 1.42, orbit)
+			var brow := (1.0 - smoothstep(0.6, 3.7, absf(y - 6.7 - 0.14 * x))) * (1.0 - smoothstep(6.1, 10.5, x))
+			var jaw := 1.0 - smoothstep(1.0, 5.0, absf(y + 13.0 + 0.24 * x))
+			var cheek := smoothstep(4.0, 8.0, x) * (1.0 - smoothstep(1.0, 5.0, absf(y + 2.2)))
+			var depth := 0.57 * brow - 0.50 * eye + 0.37 * jaw + 0.26 * cheek
+			corners[32 * (i / 3) + 4 * k + 2] += depth * smoothstep(6.0, 11.0, z)

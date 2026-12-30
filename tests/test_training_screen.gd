@@ -229,7 +229,7 @@ func test_baked_rig_frames_long_weapons_and_keeps_the_player_still() -> void:
 	add_child(duel)
 	var first := Transform3D.IDENTITY
 	var zoom := 0.0
-	for who in ["foe:medusa", "foe:talos", "foe:titan"]:
+	for who in ["foe:medusa", "foe:talos", "foe:titan", "foe:troll", "foe:giant"]:
 		menu.training.enemy = who
 		duel.show_pair(menu)
 		for i in 600:
@@ -243,6 +243,18 @@ func test_baked_rig_frames_long_weapons_and_keeps_the_player_still() -> void:
 			zoom = duel.camera.size
 		t.check(duel.camera.transform == first and duel.camera.size == zoom, "no player jump for " + who)
 		t.check(duel.panels[1].modulate == Color.WHITE, "new opponent fully visible")
+		if who in ["foe:titan", "foe:troll", "foe:giant"]:
+			# Look through the actual arena lens used by the opening clip.
+			# The near hand and shield must leave the centre of the face visible.
+			var foe: Fighter = duel.actors[1]
+			var shot := preload("res://scripts/ui/training_stage.gd").shot_for(foe)
+			var eye: Vector3 = shot.view.origin
+			for piece in [foe.arm.L.fore, foe.weapons.L]:
+				if not is_instance_valid(piece):
+					continue
+				var local: Transform3D = piece.global_transform.affine_inverse()
+				var box: AABB = piece.local_box() if piece is Weapon else AABB(-piece.half_ext, 2 * piece.half_ext)
+				t.check(box.intersects_segment(local * eye, local * foe.head.global_position) == null, who + " face clear of " + piece.name)
 		for slot in 2:
 			var actor := duel.actors[slot]
 			var rect := Rect2()
@@ -326,3 +338,25 @@ func test_every_training_opponent_switches_synchronously() -> void:
 	duel.queue_free()
 	menu.queue_free()
 	await get_tree().process_frame
+
+# Opening textures contain the fighter silhouette only. The arena projects
+# the moving cast shadow. An old soft contact patch in the texture itself
+# used to appear across a giant's waist or float below an elephant's feet.
+func test_opponent_openings_leave_the_floor_to_the_arena() -> void:
+	var duel := preload("res://scripts/ui/training_duel.gd")
+	var roster := ["gladiator"]
+	for key in Data.campaign.enemies:
+		roster.append("foe:" + key)
+	roster.append_array(Data.beasts.keys())
+	for style in Physique.OFFERED:
+		for who in roster:
+			var path: String = duel.portrait_path(who, style)
+			var clip := load(duel.clip_path(path)) as Resource
+			var img := Image.new()
+			if not t.check(img.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) == OK, path):
+				continue
+			t.eq(img.detect_alpha(), Image.ALPHA_BIT, path + " clean cutout")
+			t.eq(float(img.get_used_rect().end.y), clip.get_meta("shot").ground, path + " casts from feet")
+			var poses: Array = clip.get_meta("frames")
+			for frame in [poses.front(), poses.back()]:
+				t.check(img.load_webp_from_buffer(frame) == OK and img.detect_alpha() == Image.ALPHA_BIT, path + " clean motion")

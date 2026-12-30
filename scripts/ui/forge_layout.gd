@@ -10,6 +10,7 @@ var title: Label
 var inset := 0.0
 var back: HBoxContainer
 var left: VBoxContainer
+var _library_size := Vector2.ZERO
 var section: Label
 var scroll: ScrollContainer
 var twists: Button
@@ -261,6 +262,7 @@ static func _heading(text: String) -> Label:
 func _left_panel() -> void:
 	left = _column(f, 12)
 	left.name = "ForgeLibrary"
+	left.minimum_size_changed.connect(_fit_library)
 	var row := heading("CHOOSE A BASE")
 	row.name = "Heading"
 	left.add_child(row)
@@ -501,6 +503,13 @@ func place_lesson() -> void:
 		card.position = Vector2((f.size.x - card.size.x) * 0.5, _view_bottom() - card.size.y - 12)
 		_feedback()
 
+# When returning from Shape by hand the newly visible note can measure
+# itself at a single letter per line. Once wrapping settles, restore the
+# available space. Only the list scrolls, with its actions above the footer.
+func _fit_library() -> void:
+	if _library_size != Vector2.ZERO and left.size != _library_size:
+		left.size = _library_size
+
 func _size_wares() -> void:
 	var list := f.mode_box.get_node_or_null("Wares") as VBoxContainer
 	if list:
@@ -631,11 +640,12 @@ func reflow() -> void:
 					available -= button.get_minimum_size().x
 				row.add_theme_constant_override("h_separation", clampi(int(available / maxf(1.0, row.get_child_count() - 1)), 6, gap))
 		left.position = Vector2(rail, split + 6)
-		left.size = Vector2(width, end - left.position.y)
+		_library_size = Vector2(width, end - left.position.y)
 		stats_end = split - 9
 	else:
 		left.position = Vector2(f.mode_row.position.x, top)
-		left.size = Vector2(f.mode_row.size.x, floorf(standard.size.y * 0.873) - top)
+		_library_size = Vector2(f.mode_row.size.x, floorf(standard.size.y * 0.873) - top)
+	_fit_library()
 	readout.position = Vector2(rail, readout_top)
 	readout.size = Vector2(width, 0 if focused else stats_end - readout_top)
 	if focused:
