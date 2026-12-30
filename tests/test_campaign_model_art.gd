@@ -47,7 +47,7 @@ func test_classic_nemean_mane_has_no_unpainted_red_fur() -> void:
 	var exposed_after_cut := 0
 	var skipped := 0
 	for p: VoxelPart in b.parts:
-		var spawn: PackedColorArray = p.get_meta("nemean_coat", PackedColorArray())
+		var spawn: PackedColorArray = p.get_meta("spawn_coat", PackedColorArray())
 		var painted: Dictionary = p.get_meta("campaign_art", {})
 		for i in spawn.size():
 			var c := spawn[i]

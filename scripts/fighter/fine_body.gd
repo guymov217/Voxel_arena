@@ -15,6 +15,7 @@ extends RefCounted
 const Tissue := preload("res://scripts/fighter/cut_tissue.gd")
 const FineSmooth := preload("res://scripts/fighter/fine_smooth.gd")
 const ModelArt := preload("res://scripts/fighter/model_art.gd")
+const Finish := preload("res://scripts/fighter/gladiator_finish.gd")
 const FILE := "res://data/fine_body.json"
 const CELL := 9   # a cell's numbers: ix, iy, iz (from the grid's corner), its voxel's x, y, z, shade, ao, paint
 ## A sculpted beast's fine voxel (tools/gen_fine_beasts.py) carries its own colour and kind in its
@@ -229,6 +230,8 @@ static func _wave_parts(f: Fighter, bn: String, size: float) -> Array:
 		var d := part_data(bn, p.part_name)
 		if d.is_empty() or d.sub.size() != p.grid.x * p.grid.y * p.grid.z:
 			return []
+		# Swatches differ by fighter, but the layout only reads material IDs.
+		d = Finish.body(d, bn, p, Color.WHITE)
 		var row := {"part_name":p.part_name, "grid":p.grid, "vf":p.vf, "part_scale":size,
 			"fx":p.fx, "fy":p.fy, "fz":p.fz, "kinds":p.kinds, "cellmap":p.cell_map(), "d":d,
 			"pa":p.pa * size, "ca":p.ca * size, "half_ext":Vector3(p.dims) * Data.body_voxel * size * 0.5 * 0.95,
@@ -454,6 +457,12 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 		return
 	var vox := p.vf * p.part_scale
 	var layout_key := _layout_key(p, d, bn, species, not is_same(d, unpainted))
+	if bn in BUILDS:
+		if Physique.head_of(f).is_empty():
+			d = Finish.body(d, bn, p, f.team_color)
+		else:
+			# Medusa borrows the champion's geometry, not his clothes.
+			layout_key += "|myth"
 	var L := _layout(p, d, layout_key, beast)
 	var cells: PackedInt32Array = d.cells
 	var fsz: float = L.fsz
@@ -494,9 +503,19 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 			if j >= 0 and not UNTINTED_KINDS.has(int(p.kinds[j])):
 				var c := own[s]
 				own[s] = Color(minf(1.0, c.r * tint.r), minf(1.0, c.g * tint.g), minf(1.0, c.b * tint.b), c.a)
+	# A switch back to Detailed can happen with blood or scorch marks already
+	# present. Never treat those marks as the animal's uninjured coat.
 	var base := {}
+	var marked := []
+	var coat: PackedColorArray = p.get_meta("jaw_coat", p.get_meta("spawn_coat", p.colors)) if beast else p.colors
+	if coat.size() != p.colors.size():
+		coat = p.colors
 	for j in of:
-		base[j] = p.colors[j]
+		base[j] = coat[j]
+	if beast and coat != p.colors:
+		for j in of:
+			if p.alive[j] and coat[j] != p.colors[j]:
+				marked.append(j)
 	var fine := {"body": true, "build": bn, "par": par, "own": own, "shade": shade, "xf": L.xf, "of": of, "base": base, "na": na,
 		"hid": L.hid, "code": L.code, "sub": d.sub, "fsz": fsz, "sk": sk_lin, "wound": {}, "wfree": [], "wn": 0, "cells": cells, "d": d, "beast": beast,
 		"smooth": L.skin != null, "jaw_corners": L.jaw_corners, "over": L.get("over", PackedInt32Array())}
@@ -565,6 +584,10 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	# (What a blow changes of the look is done in the C++ core where it reads this look: _core.)
 	var nc = Greedy.core()
 	fine["nat"] = nc != null and nc.has_method("fine_ready") and nc.fine_ready(p)
+	# The native buffer contains only the base colours. Replay marks once,
+	# after the jaw and other drawing slots are assigned.
+	if not marked.is_empty() and made.size() == 2:
+		colored(p, marked)
 	# The wounds he came in with (old ones healed into dents, Body): bared as any other.
 	var bare := PackedInt32Array()
 	# (None of him gone, none bared: every voxel of a whole part asked was a tenth of the stop a
@@ -1426,7 +1449,7 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 
 static func _finish_layout(p: VoxelPart, key: String, layout: Dictionary) -> Dictionary:
 	if layout.has("corners"):
-		layout.skin = FineSmooth.skin(layout.corners, FineHead.material())
+		layout.skin = FineSmooth.skin(layout.corners, FineHead.material(), key.get_slice("|", 0) in BUILDS)
 		if layout.get("matte_scales", false):
 			layout.skin.set_shader_parameter("matte_scales", true)
 		if not p.jaw_slot.is_empty():
@@ -1490,6 +1513,8 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := []
 	var smooth := key.contains("|smooth")
 	var skinned := key.contains("|geo")
 	var grain_k := FineSmooth.GRAIN if skinned else 1.0
+	if not beast and key.get_slice("|", 0) in BUILDS:
+		grain_k = FineSmooth.GLADIATOR_GRAIN
 	var form := String(d.get("relief", ""))
 	for s in n:
 		var o := s * CELL

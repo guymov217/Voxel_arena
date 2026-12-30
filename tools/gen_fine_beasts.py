@@ -11,7 +11,7 @@ their places, every collider and what a blow does are the beast's own, untouched
     python3 tools/gen_fine_beasts.py data/fine_beasts [species...]
 
 One file a sculpted beast (data/fine_beasts/<species>.json), read the first time one is drawn.
-numpy."""
+numpy and scipy."""
 import base64, json, os, sys, math
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -872,6 +872,9 @@ def main(out_dir, only):
         if name == "dragon":
             import dragon_coat
             dragon_coat.bake(parts, sp)
+        else:
+            import beast_coats
+            beast_coats.bake(name, parts, sp)
         with open(os.path.join(out_dir, name + ".json"), "w") as fh:
             json.dump({"res": RES, "margin": MARGIN, "parts": parts}, fh, separators=(",", ":"))
         print(name, total, "cells", flush=True)

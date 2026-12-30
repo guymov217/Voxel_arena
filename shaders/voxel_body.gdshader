@@ -441,7 +441,8 @@ void fragment() {
 	float wear = 0.0;
 	if (k == 0) {
 		// Skin: each voxel a touch warmer or cooler, as skin is.
-		c *= vec3(1.0 + 0.05 * (seed2 - 0.5), 1.0, 1.0 - 0.05 * (seed2 - 0.5));
+		float warmth = 0.05 * (seed2 - 0.5) * (clean ? min(grain_k, 1.0) : 1.0);
+		c *= vec3(1.0 + warmth, 1.0, 1.0 - warmth);
 		if (clean) {
 			// Keep sun-facing planes below clipping. A warm ground response
 			// on the undersides follows the normal through every pose.

@@ -168,7 +168,8 @@ static func dress(f, style := "", staged := false) -> void:
 				var worn := beard_worn(p)
 				if worn != "":
 					_paint_face(p, hc if hc != null else ArmorStyle.base_color(worn, {}, f.skin), false, BEARD_PAINT.get(worn, 2), false)
-			_material(p, "classic")   # the game's own voxels: crisp, no chamfer
+			if p.mmi:
+				p.mmi.material_override = VoxelPart.strong_material()
 			p.set_shape(shape_of(p))
 			continue
 		if style == "human":

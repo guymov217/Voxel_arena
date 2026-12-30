@@ -59,6 +59,9 @@ static var EVEN_R := 4
 ## tone each tile is lighter or darker by, this many times the cubes'.
 static var EDGE := 0.08
 static var GRAIN := 1.5
+## Keep natural muscle, hair and fabric shading. The extra cell-sized
+## stipple and inked edges otherwise form a second grid over the skin.
+const GLADIATOR_GRAIN := 0.22
 ## How strongly his body's lines are drawn on the smooth skin (FineBody: the build's own, times this).
 static var LINES := 1.0
 
@@ -448,7 +451,7 @@ static func _slope(f: PackedFloat32Array, i: int, syz: int, sz: int) -> Vector4:
 ## What a part's fine voxels are drawn with under the smooth skin: the fine look's material
 ## (`shared`, FineHead.material) with the corners (corners) as a picture, eight to a fine voxel,
 ## 256 fine voxels a row.
-static func skin(cd: PackedFloat32Array, shared: ShaderMaterial) -> ShaderMaterial:
+static func skin(cd: PackedFloat32Array, shared: ShaderMaterial, gladiator := false) -> ShaderMaterial:
 	var n := cd.size() / 32
 	var rows := maxi(1, (n + 255) / 256)
 	var data := cd.duplicate()
@@ -459,8 +462,8 @@ static func skin(cd: PackedFloat32Array, shared: ShaderMaterial) -> ShaderMateri
 	mat.set_shader_parameter("smooth_geo", geo)
 	mat.set_shader_parameter("smooth_inset", 0.0)
 	mat.set_shader_parameter("ao_strength", float(mat.get_shader_parameter("ao_strength")) * AO)
-	mat.set_shader_parameter("edge_dark", EDGE)
-	mat.set_shader_parameter("grain_k", GRAIN)
+	mat.set_shader_parameter("edge_dark", 0.0 if gladiator else EDGE)
+	mat.set_shader_parameter("grain_k", GLADIATOR_GRAIN if gladiator else GRAIN)
 	_skins.append(weakref(mat))
 	return mat
 

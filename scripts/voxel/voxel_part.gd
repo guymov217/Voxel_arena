@@ -1460,9 +1460,18 @@ static func cape_material() -> ShaderMaterial:
 		_cape_material.set_shader_parameter("ao_strength", ao_strength)
 	return _cape_material
 
-## The body material for a gladiator's look (Physique): his edges bevelled (the code over each
-## voxel's kind is then its open faces, not a blade's taper), the skin oiled or not. Only the look.
 static var _looks := {}
+
+## Strong keeps the economical box mesh and softens the colour seams on the skin.
+static func strong_material() -> ShaderMaterial:
+	if not _looks.has("strong"):
+		var m: ShaderMaterial = body_material().duplicate()
+		m.set_shader_parameter("edge_dark", 0.0)
+		m.set_shader_parameter("grain_k", 0.25)
+		_looks["strong"] = m
+	return _looks["strong"]
+
+## Bevelled looks store open faces in the bits above the voxel kind.
 static func look_material(oiled: bool) -> ShaderMaterial:
 	if not _looks.has(oiled):
 		var m: ShaderMaterial = body_material().duplicate()

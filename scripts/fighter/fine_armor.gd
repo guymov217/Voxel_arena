@@ -13,6 +13,7 @@ extends RefCounted
 ## and the plates are still worked out (hidden).
 
 const FineSmooth := preload("res://scripts/fighter/fine_smooth.gd")
+const Finish := preload("res://scripts/fighter/gladiator_finish.gd")
 const THICK := 2.0          # the shell, fine voxels thick
 ## A piece of armour's shell in voxels this many times the fine ones each way, fewer and bigger, and
 ## closer on him (user): laid on a fine shell COARSE_THICK fine voxels thick, each of its voxels
@@ -183,6 +184,9 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 	var lit := FineSmooth.live() and not Fighter._cosmetic(id)
 	if lit:
 		lkey += "|lit"
+	var finished: bool = id in Finish.ARMOUR and p.fine.get("build", "") in FineBody.BUILDS and Physique.head_of(p.get_parent()).is_empty()
+	if finished:
+		lkey += "|gladiator"
 	if _shells.has(lkey):
 		var kept: Dictionary = _shells[lkey]
 		_shells.erase(lkey)   # (the last used kept the longest: a helmet a hairstyle, more of them)
@@ -637,6 +641,8 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 				rim = true
 				break
 		var col := _shade(pcol[ci], pkind[ci] == 3, rim, hair, kc, dark, bands)
+		if finished and pkind[ci] == 3:
+			col = Finish.plate(id, String(p.part_name), mid / p.part_scale, col)
 		xk[s] = int(extra.get(kc, 0))
 		match int(xk[s]):
 			CREST:
@@ -779,7 +785,8 @@ static func material() -> ShaderMaterial:
 		_mat.set_shader_parameter("patina", 0.0)
 		# (Polished metal in one piece: the small voxels' own edges barely shown, or the bands read
 		# as knitted wool, user.)
-		_mat.set_shader_parameter("edge_dark", 0.035)
+		_mat.set_shader_parameter("edge_dark", 0.012)
+		_mat.set_shader_parameter("grain_k", 0.45)
 		# (Iron that reads in the sun, its bands and its strips: as a mirror of the sky it was near
 		# black, and each small voxel's scratch flecked it like granite.)
 		_mat.set_shader_parameter("iron_metal", 0.5)

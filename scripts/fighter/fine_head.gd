@@ -12,6 +12,7 @@ extends RefCounted
 ## stubble and scars, a blink, a grimace and a mouth that talks are drawn on it fine.
 
 const FineSmooth := preload("res://scripts/fighter/fine_smooth.gd")
+const ModelArt = preload("res://scripts/fighter/model_art.gd")
 const FILE := "res://data/fine_head.json"
 static var _tpl := {}
 static var _giants := {}   # a giant's own head (tools/gen_fine_giant_heads.py): kind -> template
@@ -159,6 +160,15 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	# The fine voxels (the face with the nose he chose).
 	var cells: Array = t.cells if giant != "" else _cells_for(t, look.ids, String(look.get("style", "")), String(look.get("beard_id", "")))
 	var n := cells.size()
+	var pigments := PackedColorArray()
+	if giant != "" and ModelArt.enabled():
+		if not t.has("pigments"):
+			pigments.resize(n)
+			for s in n:
+				pigments[s] = ModelArt.monster_face(giant, cells[s], _giant_color(cells[s]))
+			t["pigments"] = pigments
+		else:
+			pigments = t.pigments
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -192,7 +202,7 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 			if not of.has(j):
 				of[j] = []
 			of[j].append(s)
-		own[s] = _color(c, look) if c.size() < 12 else _giant_color(c)
+		own[s] = _color(c, look) if c.size() < 12 else (_giant_color(c) if pigments.is_empty() else pigments[s])
 		# (The face's own cells, by where they sit on it: what the pieces and the moods draw on. Not
 		# his hair's, over his brow.)
 		if int(c[3]) != HAIR and (int(c[3]) != SKIN or float(c[2]) > 25.0):
@@ -219,7 +229,7 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 		for s in n:
 			own[s].a = na[s]
 		if FineSmooth.skinned():
-			skin = FineSmooth.skin(FineSmooth.corners(at, sol, FineSmooth.blurred(sol, FineSmooth.HEAD_GEO_REACH), light), material())
+			skin = FineSmooth.skin(FineSmooth.corners(at, sol, FineSmooth.blurred(sol, FineSmooth.HEAD_GEO_REACH), light), material(), giant == "")
 	var fine := {"mm": mm, "par": par, "own": own, "xf": cxf, "of": of, "front": front, "look": look, "cells": cells, "hid": hid, "hs": hs, "pivot": pivot, "giant": giant}
 	# (His head's outline without his hair: a helmet or a hat sits on his head, the hair under it
 	# tucked, tuck.)
@@ -591,23 +601,24 @@ static func _color(c: Array, look: Dictionary) -> Color:
 	var bits := int(c[4])
 	var k := float(c[5])
 	var skin: Color = look.skin
-	var grain := 1.0 + (float(hash(Vector3i(int(c[0]), int(c[1]), int(c[2]))) % 1000) / 1000.0 - 0.5) * 0.06
+	var grain := 1.0 + (float(hash(Vector3i(int(c[0]), int(c[1]), int(c[2]))) % 1000) / 1000.0 - 0.5) * 0.012
 	match feat:
 		WHITE:
 			# The upper of the two eye rows sits in the lid's shadow.
 			# Keep all iris cells exactly the colour the player chose.
-			return UNDER_LID if int(c[1]) == 20 else WHITE_C
+			return (UNDER_LID if int(c[1]) == 20 else WHITE_C).darkened(0.18)
 		IRIS:
 			return look.iris
 		PUPIL:
 			return PUPIL_C
 		LID:
-			return skin.darkened(0.43)
+			return skin.darkened(0.49)
 		LID_LOW:
-			return skin.darkened(0.14)
+			return skin.darkened(0.22)
 		BROW:
 			# Fade the outer ends of the brow into the temple.
-			return (look.brow as Color).lerp(skin, 0.35) if absf(float(c[0]) - 14.5) > 7.0 else look.brow
+			var brow := (look.brow as Color).darkened(0.12)
+			return brow.lerp(skin, 0.32) if absf(float(c[0]) - 14.5) > 7.0 else brow
 		LIP:
 			return skin.lerp(LIP_C, 0.55)
 		LIP_LINE:
@@ -622,9 +633,15 @@ static func _color(c: Array, look: Dictionary) -> Color:
 			# Prefer the combed locks in the sculpt to random speckles.
 			# Tuck the lower lengths into shadow, keeping the beard separate.
 			var hc: Color = look.beard_c if (bits & BEARD) != 0 else look.hair
-			var hk := k * grain
+			var turn := atan2(float(c[0]) - 14.5, float(c[2]) - 14.5)
+			var y := float(c[1])
+			var lock := 0.15 * cos(21.0 * turn + 2.7 * sin(y * 0.35)) + 0.08 * cos(13.0 * turn - y * 0.25)
+			var hk := k * grain * (1.0 + lock)
 			if (bits & BEARD) == 0:
-				hk = (1.0 + (k - 1.0) * 1.45) * grain * clampf(0.80 + float(c[1]) * 0.007, 0.83, 1.05)
+				hk = (1.0 + (k - 1.0) * 1.2) * grain * (0.81 + 0.14 * smoothstep(20, 35, y) + 0.73 * lock)
+			else:
+				# A dark beard still needs a light-catching edge on each lock.
+				hc = hc.lerp(look.hair, 0.32)
 			return Color(clampf(hc.r * hk, 0.0, 1.0), clampf(hc.g * hk, 0.0, 1.0), clampf(hc.b * hk, 0.0, 1.0), 1.0)
 	var col := skin
 	if feat == BLUSH:
@@ -633,10 +650,18 @@ static func _color(c: Array, look: Dictionary) -> Color:
 		# A relative highlight keeps a dark complexion on the bridge of the nose.
 		col = Color(skin.r * 1.05, skin.g * 1.04, skin.b * 1.03)
 	if feat == SKIN and look.get("smooth", false):
+		# Shade the roots under the cropped cap. Smooth corners can part
+		# by a pixel above this layer. A receding hairline stays bare.
+		if int(c[1]) > 27 and bits & CAP and look.style == "hair_crop" \
+				and (not (bits & CAP_RECEDE_OFF) or not look.ids.has("hair_receding")):
+			return (look.hair as Color).darkened(0.24)
 		var x := float(c[0]) - 14.5
 		var y := float(c[1]) - 17.5
 		var z := float(c[2]) - 14.5
 		k *= _face_tone(x, y, z)
+		if z > 7.5:
+			var socket := Vector2((y - 2.5) / 3.8, (absf(x) - 5.5) / 5.0).length_squared()
+			k *= 0.81 + 0.19 * smoothstep(0.05, 1.3, socket)
 		if z > 8.0 and y > -6.0 and y < 0.0 and absf(x) > 4.0:
 			col = Color(skin.r * 1.025, skin.g * 0.973, skin.b * 0.965)
 	# (His scalp bare: the hair is his hairstyle's own cells over it.) A beard.

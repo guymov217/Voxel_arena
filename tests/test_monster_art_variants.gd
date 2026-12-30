@@ -192,7 +192,7 @@ func test_classic_dragon_distinguishes_red_scales_from_later_blood() -> void:
 	Save.data.settings["campaignModelArt"] = true
 	var dragon := _actor("dragon")
 	var body: VoxelPart = dragon.torso
-	var coat: PackedColorArray = body.get_meta("dragon_coat", PackedColorArray())
+	var coat: PackedColorArray = body.get_meta("spawn_coat", PackedColorArray())
 	var paints: Dictionary = body.get_meta("campaign_art", {})
 	var reds := []
 	for i in paints:
@@ -211,6 +211,35 @@ func test_classic_dragon_distinguishes_red_scales_from_later_blood() -> void:
 		t.eq(body.colors[intact], paints[intact][1], "unmarked scale gets its new finish again")
 	Save.data.settings.erase("campaignModelArt")
 	Physique.forced = style
+
+func test_wound_marks_survive_a_round_trip_to_the_strong_coat() -> void:
+	var previous := Physique.forced
+	Physique.forced = "human"
+	Save.data.settings["campaignModelArt"] = true
+	var bull := _actor("bull")
+	var p: VoxelPart = bull.torso
+	var original := _physical_state(p)
+	var tested := false
+	for i in p.fine.of:
+		if not p.alive[i] or p.kinds[i] not in Art.SKIN:
+			continue
+		var slot: int = p.fine.of[i][0]
+		var clean := FineBody._color(p, slot, i)
+		p.colors[i] = VoxelPart.SMEAR
+		var red := FineBody._color(p, slot, i)
+		t.check(not clean.is_equal_approx(red), "a fresh smear changes the coat")
+		FineBody.dress_beast(bull, false)
+		FineBody.dress_beast(bull, true)
+		t.check(FineBody._color(p, slot, i).is_equal_approx(red), "detailed coat still shows the same mark")
+		if p.fine.has("mm"):
+			var actual: Color = p.fine.mm.get_instance_color(slot)
+			t.check(FineBody._near(actual, red), "the rebuilt renderer shows the mark")
+		tested = true
+		break
+	t.check(tested, "a living coat voxel was checked")
+	t.eq(_physical_state(p), original, "style changes do not affect the body")
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = previous
 
 func test_dragon_sculpt_owns_its_teeth_and_jaw() -> void:
 	var style := Physique.forced
@@ -266,3 +295,48 @@ func test_dragon_coat_on_staged_and_direct_builds() -> void:
 				ok = false
 				break
 		t.check(ok, part + " reads the baked coat in cell order")
+
+func test_creature_finishes_preserve_contact_and_materials() -> void:
+	var checked := 0
+	var worker := {}
+	for species: String in Data.beasts:
+		var changed := false
+		for p in Data.beasts[species].parts:
+			var part := String(p.name)
+			var src := FineBody._beast_drawing(species, part, true)
+			if src.is_empty():
+				continue
+			var id := "beast:" + species
+			var grid := Vector3i(int(p.grid[0]), int(p.grid[1]), int(p.grid[2]))
+			var direct := Art.detail(src, species, part, grid, true, id)
+			var staged := Art.paint_detail(src, species, part, grid, true, id, worker)
+			var cells: PackedInt32Array = direct.cells
+			var original: PackedInt32Array = src.cells
+			var valid: bool = cells.size() == original.size() and cells == staged.cells and direct.sub == src.sub
+			if valid:
+				for slot in cells.size():
+					if cells[slot] == original[slot]:
+						continue
+					if slot % FineBody.CELL != 8 or ((cells[slot] ^ original[slot]) & ~0xffffff) != 0:
+						valid = false
+						break
+					changed = true
+			t.check(valid, id + "/" + part + " render paths change RGB only")
+			checked += 1
+		t.check(changed, species + " has a distinct detailed finish")
+	t.check(checked > 370, "tested the complete creature roster")
+
+func test_mythic_pigments_keep_each_heads_eyes_and_supports() -> void:
+	for species in Physique.GIANTS + Physique.MAN_HEADS:
+		var cells: Array = FineHead.giant_template(species).cells
+		var source := cells.duplicate(true)
+		var valid := true
+		var changes := 0
+		for cell in cells:
+			var base := FineHead._giant_color(cell)
+			var shade := Art.monster_face(species, cell, base)
+			if shade != base:
+				changes += 1
+				if int(cell[11]) == 12:
+					valid = false
+		t.check(valid and changes > 0 and cells == source, species + " keeps original face/eye/owner data")
