@@ -185,12 +185,12 @@ func _blast_wood(p: Vector3, radius: float, power: float) -> void:
 
 ## A blast: every part of everyone in reach takes a blow on the side turned to it, harder the
 ## closer it is, and what was right where it went off is blown away.
-func blast(p: Vector3, radius := 3.5, power := 24.0, owner_ = null) -> void:
-	# The crater it blows out of what it went off against (a thunder pot's, 0.24 m wide); a
-	# part farther off loses less, and none half a metre away.
+func blast(p: Vector3, radius := 3.5, power := 24.0, owner_ = null, thunder := false) -> void:
+	# The crater is local to the surface. Direct limb hits can still
+	# tear off badly damaged tissue even when the pressure wave is weaker.
 	if m is Match and m.role != "guest" and is_instance_valid(m.items) and m.items.forest_cover != null and radius > 0.0:
 		_blast_wood(p, radius, power)
-	var rb := 0.06 + 0.006 * power
+	var rb: float = THUNDER.limb_crater if thunder else 0.06 + 0.006 * power
 	for e in m.entities:
 		var c = e.f
 		if not c.alive:
@@ -214,16 +214,19 @@ func blast(p: Vector3, radius := 3.5, power := 24.0, owner_ = null) -> void:
 				continue
 			var J: float = power * h.f
 			# A monster's hide takes the blast hardest where it went off against it.
-			if first and c is Beast:
+			if first and c is Beast and not thunder:
 				J *= 1.4
 			first = false
 			if J < 3.0:
 				continue
-			_hit(c, h.part, J, "blunt", h.face, (h.face - p).normalized(), owner_, {"hardness": 0.6, "blast": p, "blast_r": rb, "blast_power": power, "blast_radius": radius})
-			# The shock goes through the trunk and the skull: what is inside is hurt under the
-			# skin, a beast's as a man's, wherever the blast struck him.
-			if c.alive and (h.part == c.torso or h.part == c.head) and c.has_method("blast_shock"):
-				c.blast_shock(h.part, J)
+			# A full-sized crater can reach all the way through a chest
+			# plate and the heart. The pot should open a local wound. Its
+			# blunt impact already bruises the organ nearest the strike.
+			var vital: bool = h.part == c.torso or h.part == c.head
+			var crater: float = THUNDER.core_crater if thunder and vital else rb
+			_hit(c, h.part, J, "blunt", h.face, (h.face - p).normalized(), owner_, {"hardness": 0.6, "blast": p, "blast_r": crater, "blast_power": power, "blast_radius": radius})
+			if c.alive and vital and c.has_method("blast_shock"):
+				c.blast_shock(h.part, J * THUNDER.shock if thunder else J)
 
 ## Greek fire (or vitriol) breaks like a firebomb: the liquid bursts out mostly the way the pot
 ## was flying and fans out along whatever it hit, flying as drops on their own momentum. A drop
@@ -757,11 +760,10 @@ func _chickens_out(chicken: Dictionary, p: Vector3) -> void:
 		if w:
 			w.linear_velocity = Vector3(randf_range(-3.5, 3.5), 4.0 + randf() * 4.0, randf_range(-3.5, 3.5))
 
-## A thunder pot's blast (user: it was too strong): the force at the middle of it, how far the
-## blows carry, how near a man must be to be shoved, rung and put down, and how hard. About two
-## fifths less than it was (power 44, carrying 3.8 m, shoving 160, ringing 0.55, down inside 2.3 m).
-## The Hot Potato's bomb goes off as the pot used to (BOMB_BLAST): that was not what was said.
-const THUNDER := {"power": 30.0, "radius": 3.3, "reach": 3.0, "shove": 110.0, "stun": 0.4, "fell": 0.4}
+## Thunder creates an opening at close range. Keep full-strength powder
+## for Hot Potato. Both the direct hit and the splash affect either team.
+const THUNDER := {"power": 24.0, "radius": 2.9, "reach": 2.7, "shove": 95.0,
+	"stun": 0.32, "fell": 0.46, "down": 1.1, "limb_crater": 0.22, "core_crater": 0.12, "shock": 0.5}
 const BOMB_BLAST := {"power": 44.0, "radius": 3.8, "reach": 3.5, "shove": 160.0, "stun": 0.55, "fell": 0.35}
 
 func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = null, hit_part = null, power := 1.0, bomb := false, projectile := {}) -> void:
@@ -778,7 +780,7 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 				m.fx.burst("debris", p, 50, Vector3.UP, 1.6)
 				m.fx.mark("scorch", p, 2.6)
 			var k: Dictionary = BOMB_BLAST if bomb else THUNDER
-			blast(p, k.radius, k.power, owner_)
+			blast(p, k.radius, k.power, owner_, not bomb)
 			for x in _near(p, k.reach):
 				var c = x.c
 				var f: float = 1.0 - x.d / k.reach
@@ -787,8 +789,10 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 				out.y = 0.5
 				out = out.normalized()
 				c.torso.apply_central_impulse(Vector3(out.x * k.shove * f, 60.0 * f, out.z * k.shove * f))
-				if f > k.fell and not c.mods.get("unstoppable", false):
-					c.fall(1.6, true)
+				# Repeated pots still push and hurt, but don't restart
+				# a fall or interrupt the recovery from the previous one.
+				if f > k.fell and not c.mods.get("unstoppable", false) and (bomb or c.state == "stand"):
+					c.fall(1.6 if bomb else THUNDER.down, true)
 				if owner_:
 					c.last_attacker = owner_
 			m.feed.emit("BOOM!")

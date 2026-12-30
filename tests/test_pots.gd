@@ -54,16 +54,52 @@ func _blown(bomb: bool, d: float) -> Dictionary:
 	m.queue_free()
 	return out
 
-## A thunder pot's blast is about two fifths weaker than it was (user: too strong): a man a metre
-## off loses about a fifth of his strength where he lost nearly a third (312 of 1000 hp), it
-## carries no farther than 2.6 m where it hurt at 3.3, and puts a man down only inside 1.8 m. The
-## Hot Potato's bomb goes off as the pot did.
+func test_thunder_opens_a_guard_without_destroying_a_fresh_armoured_chest() -> void:
+	var m := _match()
+	m.me.f.teleport(Vector3(0, 0, -12))
+	var spec := m.enemy_spec({"e":"murmillo", "boss":false}, 0, 1)
+	spec.loadout.armor = ["helmet", "lorica", "greaves", "manica"]
+	spec.pos = Vector3(0, 0.1, 0)
+	spec.yaw = PI
+	var foe: Dictionary = m.spawn_fighter(spec)
+	foe.erase("bot")
+	foe.drive = func(_e): return {}
+	var f: Fighter = foe.f
+	await _steps(60)
+	var point := f.torso.global_position + f.torso.global_basis.z.normalized() * (f.torso.half_ext.z + 0.05)
+	m.throwables.explode("pot_thunder", point, m.me.f)
+	t.check(f.state == "down" and f.down_timer <= 1.15, "a brief opening")
+	t.check(_lost(f) > 0 and f.concussion > 0.1, "the burst still wounds and stuns")
+	await _steps(2 * Engine.physics_ticks_per_second)
+	t.check(f.alive and f.blood > 60.0, "intact armour prevents an immediate bleed-out")
+	m.queue_free()
+
+func test_thunder_has_a_short_fall_radius_and_cannot_renew_a_fall() -> void:
+	var m := _match()
+	m.me.f.teleport(Vector3(0, 0, -12))
+	var close := _victim(m, Vector3(1.1, 0, 0), func(_e): return {})
+	var outside := _victim(m, Vector3(-1.68, 0, 0), func(_e): return {})
+	var far := _victim(m, Vector3(0, 0, 4), func(_e): return {})
+	await _steps(40)
+	var start := far.total_hp()
+	var p := Vector3(0, close.torso.global_position.y, 0)
+	m.throwables.explode("pot_thunder", p, m.me.f)
+	t.check(close.state == "down", "the close target is knocked down")
+	t.check(outside.state == "stand" and outside.concussion > 0.0, "the next ring is disruptive without a forced fall")
+	t.eq(far.total_hp(), start, "no splash beyond the shockwave")
+	close.down_timer = 0.2
+	m.throwables.explode("pot_thunder", p, m.me.f)
+	t.check(close.down_timer <= 0.2, "another burst cannot restart a fall")
+	m.queue_free()
+
+## A nearby pot still has a real impact. The Hot Potato bomb keeps
+## its original, much stronger blast and wider range.
 func test_a_thunder_pot_is_weaker_than_it_was_and_reaches_less_far() -> void:
 	var near: Dictionary = await _blown(false, 0.9)
 	var bomb: Dictionary = await _blown(true, 0.9)
 	var mid: Dictionary = await _blown(false, 2.1)
 	var edge: Dictionary = await _blown(false, 2.9)
-	t.check(near.down and near.hp > 100.0 and near.hp < near.of * 0.26, "a man a metre off is put down and loses a fifth, not a third (%.0f of %.0f hp)" % [near.hp, near.of])
+	t.check(near.down and near.hp > 100.0 and near.hp < near.of * 0.26, "a nearby target falls and takes moderate damage (%.0f of %.0f hp)" % [near.hp, near.of])
 	t.check(bomb.down and bomb.hp > near.hp * 1.3 and bomb.hp > bomb.of * 0.28, "the Hot Potato's bomb still goes off as the pot did (%.0f against %.0f hp)" % [bomb.hp, near.hp])
 	t.check(not mid.down, "two metres off he keeps his feet")
 	t.check(edge.hp < 1.0 and not edge.down, "and nearly three metres off nothing reaches him (%.0f hp)" % edge.hp)
