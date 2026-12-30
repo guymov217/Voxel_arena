@@ -3,6 +3,8 @@ extends RefCounted
 ## of their owner's tissue, never independent colliders or extra hit points.
 ## tools/beast_tissue.py bakes the faces between owners in both directions.
 ## Each part shares a read-only offset table. An intact actor has no mesh.
+const HUMAN_FILE := "res://data/gladiator_tissue.json"
+static var _human := {}
 const FILE := "res://data/beast_tissue.json"
 static var _library := {}
 static var _parsed := {}
@@ -10,11 +12,15 @@ static var _parsed := {}
 static func bind_part(p: VoxelPart, model: String) -> void:
 	if model.is_empty():
 		return
-	if _library.is_empty():
-		_library = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 	var key := model + "/" + String(p.part_name)
 	if not _parsed.has(key):
-		var row: Array = _library.get(model, {}).get(String(p.part_name), [])
+		var human := model.begins_with("body_") or model.begins_with("head_")
+		if human and _human.is_empty():
+			_human = JSON.parse_string(FileAccess.get_file_as_string(HUMAN_FILE))
+		elif not human and _library.is_empty():
+			_library = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+		var library := _human if human else _library
+		var row: Array = library.get(model, {}).get(String(p.part_name), [])
 		var records := PackedInt32Array()
 		if not row.is_empty():
 			var bytes := Marshalls.base64_to_raw(row[2])
@@ -27,6 +33,10 @@ static func bind_part(p: VoxelPart, model: String) -> void:
 	if data.is_empty() or data[0] != p.alive.size() + 1:
 		return
 	p.fine.tissue = data
+	# The human skin already lies on the sculpt. Projecting these cells
+	# through the radial profile again would push them past the skin.
+	if model.begins_with("body_"):
+		p.fine.sculpt_tissue = true
 	if p.alive_count != p.alive.size():
 		var missing := []
 		for i in p.alive.size():
@@ -118,7 +128,10 @@ static func _transform(p: VoxelPart, k: int) -> Transform3D:
 	var f := p.fine
 	var at := Vector3(k & 255, (k >> 8) & 255, (k >> 16) & 255) - Vector3.ONE * 63.5
 	if f.has("body"):
-		return FineBody.mapped(p, f.d, (at - Vector3(p.grid)) * float(f.fsz))
+		var local := (at - Vector3(p.grid)) * float(f.fsz)
+		if f.has("sculpt_tissue"):
+			return Transform3D(Basis.IDENTITY, local)
+		return FineBody.mapped(p, f.d, local)
 	var sc := Vector3(1.06, 1.04, 1.04)
 	var pivot: Vector3 = f.pivot
 	var center := (at / 3.0 - Vector3(p.grid) * .5) * p.vf * p.part_scale
@@ -136,7 +149,7 @@ static func _write(p: VoxelPart, cells: Dictionary, buf: PackedFloat32Array, pie
 		col = col.darkened(float((k * 17 + i * 31) % 13) * .009)
 		if depth == 0:
 			var sub := (k & 1) | ((k >> 7) & 2) | ((k >> 14) & 4)
-			depth = (int(p.fine.code[i]) >> (sub * 2)) & 3
+			depth = 3 if p.fine.has("sculpt_tissue") else (int(p.fine.code[i]) >> (sub * 2)) & 3
 			col = FineBody.wound_color(p, i, sub, depth)
 			if depth == 3 and p.kinds[i] == 6:
 				kind = 6

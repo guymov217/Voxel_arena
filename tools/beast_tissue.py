@@ -96,12 +96,13 @@ def head(p, data):
     return low, size, at, owner, native, extra, np.full(len(at), 3), surface
 
 
-def encode(p, volume, res):
+def encode(p, volume, res, *, mapped=False):
     low, size, at, owner, native, extra, depth, surface = volume
     vox = np.array(p["voxels"], int)[:, :3]
     n = len(vox)
     use = (native | extra) & ~surface
-    owner[use] = cKDTree((vox + .5) * res).query(at[use] + .5)[1]
+    if not mapped:
+        owner[use] = cKDTree((vox + .5) * res).query(at[use] + .5)[1]
     assert (owner[extra] >= 0).all()
     # The same cut read in reverse gives the surface of a detached piece.
     # Store the disjoint boundary of each damage voxel, keyed by the voxel

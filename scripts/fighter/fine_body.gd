@@ -599,7 +599,7 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	for i in bare:
 		_expose(p, i, false)
 	_wounds(p, bare, 0)
-	var model := species
+	var model := "body_" + bn if species.is_empty() and bn in BUILDS else species
 	if beast and model == "nemean" and not d.has("art_variant"):
 		model = "lion"
 	Tissue.bind_part(p, model)

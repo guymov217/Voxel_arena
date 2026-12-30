@@ -141,11 +141,18 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	# (Smaller about the crown, which stays where it is: the chin comes up off the shoulders and
 	# his neck shows under it. About the bottom of the head the chin sat on his trapezius: no neck.)
 	var pivot := Vector3(0.0, half.y, 0.0)
+	var sc := Vector3(1.06, 1.04, 1.04)
 	for i in p.fx.size():
-		if hs != 1.0:
+		var inside := keep.has(Vector3i(p.fx[i], p.fy[i], p.fz[i]))
+		if inside and not shaped and giant == "":
+			# The brain and skull meet the new cut cells on the same lattice
+			# as the face. Neither the physics grid nor its owners move.
+			var centre := (xf[i] as Transform3D).origin
+			xf[i] = Transform3D(Basis.from_scale(sc * hs), pivot + (centre * sc - pivot) * hs)
+		elif hs != 1.0:
 			var o0: Transform3D = xf[i]
 			xf[i] = Transform3D(o0.basis.scaled(Vector3.ONE * hs), pivot + (o0.origin - pivot) * hs)
-		if not keep.has(Vector3i(p.fx[i], p.fy[i], p.fz[i])):
+		if not inside:
 			# (The neck the strong look draws down into the shoulders stays as it is drawn: the
 			# fine head ends at the jaw. Only a head drawn in that shape: the plain head's lowest
 			# layer, a hair under its box, stayed whole under a brute's chin, a plate. User. And
@@ -181,8 +188,6 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 		_mesh[key] = bm
 	mm.mesh = _mesh[key]
 	mm.instance_count = n
-	# A shade fuller than the box, as the strong look draws the head.
-	var sc := Vector3(1.06, 1.04, 1.04)
 	var par := PackedInt32Array()
 	par.resize(n)
 	var own := PackedColorArray()
@@ -299,7 +304,7 @@ static func build(f, p: VoxelPart, on := true, hs := 1.0, giant := "", staged :=
 	fine.mi = mi
 	p.draw_with.append(mi)
 	p.fine = fine
-	FineBody.Tissue.bind_part(p, giant)
+	FineBody.Tissue.bind_part(p, giant if giant != "" else "head_" + _nose_name(t, look.ids))
 	# The coarse head still draws its interior and neck. Stop before the
 	# permanently masked tail, keeping every slot index for hits and repairs.
 	# Commit only after the last staged wait, so cancellation cannot leave a cap.
@@ -346,17 +351,20 @@ static func _cells_for(t: Dictionary, ids: Array, style := "", beard := "") -> A
 	_hair_cells[key] = [face, out]
 	return out
 
-static func _nose_for(t: Dictionary, ids: Array) -> Array:
+static func _nose_name(t: Dictionary, ids: Array) -> String:
 	var nose := ""
 	for id in ids:
 		if String(id).begins_with("nose_"):
 			nose = String(id).trim_prefix("nose_")
-	var noses: Dictionary = t.get("noses", {})
-	if nose == "" or not noses.has(nose):
+	return nose if t.get("noses", {}).has(nose) else "broad"
+
+static func _nose_for(t: Dictionary, ids: Array) -> Array:
+	var nose := _nose_name(t, ids)
+	if nose == "broad":
 		return t.cells
 	if _nose_cells.has(nose):
 		return _nose_cells[nose]
-	var d: Dictionary = noses[nose]
+	var d: Dictionary = t.noses[nose]
 	var drop := {}
 	for k in d.drop:
 		drop[Vector3i(int(k[0]), int(k[1]), int(k[2]))] = true
@@ -1081,6 +1089,7 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 	var sc := Vector3(1.06, 1.04, 1.04)
 	var buf := PackedFloat32Array()
 	var reads := FineBody._drawing()
+	var baked: bool = fine.has("tissue") and fine.get("giant", "") == ""
 	var skin_at := {}   # where his skin's fine voxels of the piece lie (the template's own places)
 	var lining := {}    # the place behind each, toward the middle of his head -> where it is drawn
 	for i in idx:
@@ -1105,6 +1114,10 @@ static func taken(p: VoxelPart, idx: PackedInt32Array) -> Dictionary:
 				FineBody.put_cell(buf, t, mm.get_instance_color(s), mm.get_instance_custom_data(s))
 			else:
 				FineBody.put_cell(buf, t, cell_color(p, s), cell_data(p, s))
+			# The baked cut carries its own exact backing on the detached
+			# piece. Do not put a second slab behind it or under hair.
+			if baked:
+				continue
 			inner = minf(inner, floorf(((t.origin[ax] - mid[ax]) / size[ax] * sg + 0.5) * float(res)))
 			var c: Array = tpl[s]
 			var at := Vector3i(int(c[0]), int(c[1]), int(c[2]))
