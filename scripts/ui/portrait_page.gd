@@ -7,7 +7,8 @@ const GROUPS := [
 	["Skin", "palette", ["skin", "cloth", "cape"]],
 	["Face", "face", ["face", "eyes", "eye_colour", "mouth", "nose", "scar"]],
 	["Hair", "hair", ["hair", "hair_colour", "beard"]],
-	["Hat", "hat", ["hat"]]
+	["Hat", "hat", ["hat"]],
+	["Style", "style", ["weave", "ink", "healed", "seal", "etch", "helm"]]
 ]
 var host
 var buttons: Array[Button] = []
@@ -66,11 +67,22 @@ func build(menu) -> void:
 		nav.add_child(tab)
 		buttons.append(tab)
 		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 8 if compact else 12)
+		col.add_theme_constant_override("separation", 6 if g[1] == "style" else (8 if compact else 12))
 		body.add_child(col)
 		groups.append(col)
+		if g[1] == "style":
+			col.add_child(UIStyle.label("Cosmetic only. Defeat a boss to earn its buckle.", 16 if compact else 19, UIStyle.MUTED))
 		for field in g[2]:
 			_choice(col, field)
+		if g[1] == "style":
+			var sample := CheckButton.new()
+			sample.name = "PreviewFinish"
+			sample.text = Loc.t("Preview with helmet and shield")
+			sample.button_pressed = host.preview_gear
+			sample.toggled.connect(func(on):
+				host.preview_gear = on
+				host._dress_hero())
+			col.add_child(sample)
 	add_child(HSeparator.new())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 9)
@@ -93,7 +105,8 @@ func build(menu) -> void:
 	_show_group(host.portrait_group)
 
 func _choice(col: VBoxContainer, key: String) -> void:
-	var card := StationKit.card(Color("#815932"), 1, 9 if compact else 14, 1, Color("#100d0bbb"))
+	var inset := 5 if key in GROUPS[4][2] else (9 if compact else 14)
+	var card := StationKit.card(Color("#815932"), 1, inset, 1, Color("#100d0bbb"))
 	col.add_child(card)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
@@ -117,6 +130,14 @@ func _choice(col: VBoxContainer, key: String) -> void:
 	for id in host.LOOK_SLOTS[key]:
 		var first := "Plain" if key in ["eyes", "mouth", "face"] else ("Natural" if key.ends_with("_colour") else ("Broad nose" if key == "nose" else "None"))
 		var nm := Loc.t(first) if id == "" else Loc.t(String(Physique.FACES.get(id, Data.armor.get(id, {}).get("name", id))))
+		if host.Personal.LABELS.has(id):
+			nm = Loc.t(host.Personal.LABELS[id])
+		if key == "seal" and id != "":
+			nm = host.CampaignStory.boss_title(ob.item_count * 4)
+			if host.look_locked(id):
+				ob.add_item(Loc.t("%s (locked)") % nm)
+				ob.set_item_disabled(ob.item_count - 1, true)
+				continue
 		if host.look_locked(id):
 			var lock: Array = host.LOOK_LOCKS[id]
 			ob.add_item(Loc.t(String(lock[0])) % nm)
@@ -132,6 +153,10 @@ func _choice(col: VBoxContainer, key: String) -> void:
 	ob.add_theme_font_size_override("font_size", 16 if compact else 21)
 	ob.item_selected.connect(func(i):
 		ob.tooltip_text = ob.get_item_text(i)
+		if key in ["helm", "etch"] and i > 0:
+			_preview(true)
+		elif key in ["ink", "healed", "seal", "weave"]:
+			_preview(false)
 		host._set_look(key, i))
 	row.add_child(ob)
 	if key == "hat":
@@ -139,8 +164,17 @@ func _choice(col: VBoxContainer, key: String) -> void:
 			if host.look_locked(id):
 				stack.add_child(UIStyle.label(host.LOOK_LOCKS[id][1], 17, UIStyle.MUTED))
 
+func _preview(on: bool) -> void:
+	host.preview_gear = on
+	var toggle := find_child("PreviewFinish", true, false) as CheckButton
+	if toggle != null:
+		toggle.set_pressed_no_signal(on)
+
 func _show_group(index: int) -> void:
 	host.portrait_group = index
+	if host.preview_gear and GROUPS[index][1] != "style":
+		_preview(false)
+		host._dress_hero()
 	for i in groups.size():
 		groups[i].visible = i == index
 		buttons[i].set_pressed_no_signal(i == index)

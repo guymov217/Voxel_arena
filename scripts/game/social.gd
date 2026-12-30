@@ -924,6 +924,8 @@ func start_emote(e: Dictionary) -> bool:
 	var em: Dictionary = EMOTES[c.emote_kind]
 	m.feed.emit(Loc.t(String(em.feed)) % c.display_name)
 	m.crowd_add(c, em.favor, "showmanship")
+	if m.has_method("echo_gesture"):
+		m.echo_gesture(e, c.emote_kind)
 	return true
 
 static func emote_pose(kind: int, t: float) -> Dictionary:
@@ -1014,6 +1016,8 @@ func before(e: Dictionary, inp: Dictionary, dt: float) -> Dictionary:
 						var weapon = c.takeable([inp.tactical_pickup], hand)
 						if weapon != null and c.reach_for(hand, weapon):
 							took = weapon
+			elif gh in ["L", "R"] and e.kind in ["local", "remote"] and Combat.Mouth.give(m.combat, c, gh):
+				took = true   # G with the blocked shield's hand: leave it in the jaws.
 			elif c.lodged_side() != "" and c.let_go_lodged():
 				took = true
 			elif tear_out(c):
@@ -1092,6 +1096,8 @@ func _throw(e: Dictionary, inp: Dictionary, side := "") -> void:
 	if side == "" or not c.weapons.get(side):
 		side = throw_side(c, inp)
 	var player: bool = e.kind == "local" or e.kind == "remote"
+	if player and Combat.Mouth.give(m.combat, c, side):
+		return
 	var look = inp.get("look")
 	var dir = null
 	var tgt = null

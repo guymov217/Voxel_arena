@@ -242,7 +242,15 @@ func add_hero(pos: Vector3, yaw_: float, lo: Dictionary, color: Color, skin = nu
 	if skin != null:
 		o["skin"] = int(skin)
 	o["build"] = build
+	if lo.get("portrait_body") is Dictionary:
+		o.body = lo.portrait_body
 	hero.build(pos, yaw_, _resolve_loadout(lo), o)
+	if lo.has("armor_wear"):
+		hero.apply_armor_wear(lo.armor_wear)
+	for side in lo.get("worn", {}):
+		var w: Weapon = hero.weapons.get(side)
+		if w and not hero.fixed_hand[side] and not lo.worn[side].is_empty():
+			w.remove_voxels(lo.worn[side])
 	# A soft light on his face from the camera's side: the sun is behind him on the dressing
 	# screen, and the face, hair and beard being chosen were in shadow.
 	var fill := get_node_or_null("HeroFill") as OmniLight3D
@@ -325,13 +333,18 @@ func _attract_tick(dt: float) -> void:
 func _is_hero_body(n: Node) -> bool:
 	if hero == null or not is_instance_valid(hero):
 		return false
-	return hero.parts.has(n) or hero.weapons.values().has(n)
+	if hero.parts.has(n) or hero.weapons.values().has(n):
+		return true
+	for w in hero.weapons.values():
+		if is_instance_valid(w) and (n == w.chain_head or w.chain_links.has(n)):
+			return true
+	return false
 
 func _freeze_hero(on: bool) -> void:
 	var bodies: Array = hero.parts.duplicate()
 	for side in hero.weapons:
 		if hero.weapons[side]:
-			bodies.append(hero.weapons[side])
+			bodies.append_array(hero.weapons[side].bodies())
 	for b in bodies:
 		b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 		b.freeze = on
@@ -531,7 +544,7 @@ func _setup(opts: Dictionary) -> void:
 	var kits := {}
 	for p in opts.get("peers", []):
 		var peer_at := map_place("a", entities.size() + staged_peers.size()) if on_map() else Vector3(1.2 * float(entities.size() + staged_peers.size()), 0, -6)
-		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": peer_at, "yaw": ArenaMap.face_middle(peer_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
+		var pspec := {"kind": "remote", "peer": p.id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": peer_at, "yaw": ArenaMap.face_middle(peer_at) if on_map() else 0.0, "skin": p.get("skin"), "color": p.get("color"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if campaign or mode == "yard" else {}, "body": Body.sanitize(p.get("body", {})) if campaign or mode == "yard" else null}
 		if mode == "campaign" and evolution and coop and role == "host" and (stage > 1 or lap > 1) and preload("res://scripts/game/campaign_trials.gd").enabled("loan"):
 			var player: String = evo_skill_roster.get(int(p.id), "")
 			if not player.is_empty() and opts.get("evo_loans", {}).get(int(p.id)) == player:
@@ -1316,6 +1329,8 @@ func _new_fighter(spec: Dictionary) -> Array:
 	var f := Fighter.new()
 	add_child(f)
 	var opts := {"name": spec.name, "slot": int(spec.get("slot", entities.size())), "team": spec.team, "mods": spec.get("mods", {}), "boss": spec.get("boss", false), "bot": spec.kind == "bot"}
+	if role != "local" and spec.kind in ["local", "remote"]:
+		opts.party_mark = posmod(int(opts.slot), 8) + 1
 	if spec.get("skin") != null:
 		opts["skin"] = int(spec.skin)
 	if spec.get("build") is String:
@@ -1393,6 +1408,7 @@ func _name_tag(f, text: String) -> void:
 	l.font = UIStyle.serif(2)
 	l.font_size = 48
 	l.pixel_size = 0.004
+	l.set_meta("span", (l.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x + 24.0) * l.pixel_size)
 	l.outline_size = 12
 	l.modulate = Color(0.96, 0.9, 0.72)
 	l.outline_modulate = Color(0.1, 0.06, 0.03, 0.9)
@@ -1404,6 +1420,10 @@ func _name_tag(f, text: String) -> void:
 	tags[f] = l
 
 func _update_tags() -> void:
+	if tags.is_empty():
+		return
+	var occupied: Array[Rect2] = []
+	var view := get_viewport().get_visible_rect()
 	for f in tags.keys():
 		var l: Label3D = tags[f]
 		if not is_instance_valid(f):
@@ -1418,6 +1438,39 @@ func _update_tags() -> void:
 		l.modulate = Color(1.0, 0.86, 0.5, 0.7) if f.get("untouchable") else Color.WHITE   # (a man at a stall: gold, and faint)
 		var top: VoxelPart = f.head if f.get("head") and is_instance_valid(f.head) and not f.head.severed else f.torso
 		l.global_position = top.global_position + Vector3(0, top.half_ext.y + 0.3 * float(f.S), 0)
+		if not cam or not cam.current:
+			continue
+		var pos := l.global_position
+		if cam.is_position_behind(pos):
+			l.hide()
+			continue
+		var screen := cam.unproject_position(pos)
+		var scale_px := screen.y - cam.unproject_position(pos + cam.global_basis.y).y
+		var span := Vector2(float(l.get_meta("span")), l.pixel_size * 82.0) * scale_px
+		var area := Rect2(screen - 0.5 * span, span)
+		if not view.intersects(area):
+			l.hide()
+			continue
+		var dy := tag_lift(area, occupied)
+		if area.position.y - dy < view.position.y or dy > 1.25 * scale_px:
+			l.hide()
+			continue
+		if dy > 0.0:
+			l.global_position += cam.global_basis.y * dy / maxf(scale_px, 0.001)
+			area.position.y -= dy
+		occupied.append(area)
+
+## Stay close enough to identify the fighter, even in a dogpile.
+static func tag_lift(area: Rect2, occupied: Array[Rect2]) -> float:
+	var origin := area.position.y
+	for i in occupied.size():
+		var before := area.position.y
+		for other in occupied:
+			if area.intersects(other):
+				area.position.y = other.position.y - area.size.y - 2.0
+		if before == area.position.y:
+			break
+	return origin - area.position.y
 
 ## The body turns after the eyes, not in jumps with every twitch of the mouse: it closes most
 ## of the gap in a few steps, never faster than a fighter can wheel round, and the arms and the
@@ -1578,6 +1631,8 @@ func _register(e: Dictionary) -> void:
 		RoleCostume.set_markers(e.f, outfit)
 	entities.append(e)
 	combat.fighters.append(e.f)
+	if arena and arena.crowd_mat and (e.get("boss", false) or (e.kind == "beast" and e.f.S >= 1.5)):
+		arena.response.start(Arena.Response.HUSH, e.f.torso.global_position)
 	if e.kind == "beast" and evo_feature("injuries") and mode == "campaign" and e.team == ENEMY_TEAM and role != "guest" and not e.get("harmless", false):
 		e.f.campaign_injury = true
 	if role != "guest" and e.kind in ["local", "remote"]:
@@ -1709,7 +1764,7 @@ func add_peer(id: int, p: Dictionary) -> void:
 		return
 	_send_world_to(id)
 	var join_at := map_place("a", entities.size() + _joining) if on_map() else Vector3(1.2 * (entities.size() + _joining) - 3.0, 0, -6)
-	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": join_at, "yaw": ArenaMap.face_middle(join_at) if on_map() else 0.0, "skin": p.get("skin"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
+	var pspec := {"kind": "remote", "peer": id, "name": p.name, "loadout": p.get("loadout", {"main": "gladius"}), "team": 0, "pos": join_at, "yaw": ArenaMap.face_middle(join_at) if on_map() else 0.0, "skin": p.get("skin"), "color": p.get("color"), "build": p.get("build", ""), "mods": p.get("mods", {}), "worn": clean_worn(p.get("worn")) if mode == "yard" or mode == "campaign" else {}, "body": Body.sanitize(p.get("body", {})) if mode == "yard" or mode == "campaign" else null}
 	# (A man built in one frame was a stop of the host's game, and so of every guest's: over the frames, as a wave is.)
 	var pe = null
 	if staging():
@@ -3988,6 +4043,12 @@ func guest_message(type: String, data) -> void:
 					"entry", "entry_end", "danger", "rescue":
 						if presentation:
 							presentation.receive(data, fp)
+					"salute":
+						if arena and arena.crowd_mat:
+							arena.response.start(clampi(int(data.get("gesture", 0)), 1, 3), fp, int(data.get("id", -1)))
+					"colours":
+						if arena and arena.crowd_mat:
+							arena.response.flag(Color.hex(int(data.get("rgb", 0))), arena.crowd_mat, arena.crowd_far_mat)
 					"boss_warn":
 						sfx("boss_warn", fp)
 					"boss_impact":
@@ -4320,6 +4381,47 @@ func say(f, kind: String, gain := 1.0, event := "") -> void:
 	if role == "host":
 		Net.send_all("fx", {"k": "voice", "p": [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01)], "v": kind, "g": snappedf(gain, 0.01), "h": snappedf(fp, 0.01), "f": file}, false)
 
+var _stand_colour := 0
+var _next_colours := 0.0
+
+func echo_gesture(e: Dictionary, gesture: int) -> void:
+	if role == "guest" or arena == null or not ArenaMap.bowl_of(arena.theme):
+		return
+	var pos: Vector3 = e.f.torso.global_position
+	if arena.response.start(gesture + 1, pos, int(e.id)) and role == "host":
+		Net.send_all("fx", {"k":"salute", "gesture":gesture + 1, "id":int(e.id), "p":[pos.x, pos.y, pos.z]}, false)
+
+func _stands_tick() -> void:
+	if arena == null or (arena.crowd_mat == null and role != "host"):
+		return
+	if arena.crowd_mat and combat:
+		for w in combat.loose_weapons:
+			if not is_instance_valid(w) or w.sleeping or w.global_position.y < 1.3:
+				continue
+			var at: Vector3 = w.global_position
+			var d := Vector2(at.x, at.z)
+			if d.length_squared() > 12.0 * 12.0 and d.dot(Vector2(w.linear_velocity.x, w.linear_velocity.z)) > 46.0:
+				arena.response.start(Arena.Response.DUCK, at)
+				break
+	if role == "guest" or not spectacle or time < _next_colours:
+		return
+	_next_colours = time + 1.0
+	var threshold := 36.0
+	var colour := Color.TRANSPARENT
+	for e in entities:
+		if not is_instance_valid(e.f) or not e.f.alive or e.f is Beast:
+			continue
+		var fav: float = spectacle.get_favor(e.f)
+		if fav > threshold:
+			threshold = fav
+			colour = e.f.team_color
+	var rgba := colour.to_rgba32()
+	if rgba != _stand_colour:
+		_stand_colour = rgba
+		arena.response.flag(colour, arena.crowd_mat, arena.crowd_far_mat)
+		if role == "host":
+			Net.send_all("fx", {"k":"colours", "rgb":rgba, "p":[0,0,0]}, false)
+
 ## The crowd's favour (filled in by the crowd module when there is one).
 func crowd_add(f, n: float, why: String) -> void:
 	if spectacle and role != "guest":
@@ -4344,6 +4446,8 @@ func hit_fx(p: Vector3, dir: Vector3, J: float, type: String, severed := false, 
 		if not bronze and not fiery:
 			fx.blood_at(Vector3(p.x - dir.x * 0.6, 0, p.z - dir.z * 0.6), 0.6)
 	arena.set_excitement(maxf(arena.excitement, minf(1.0, J / 45.0 + (0.6 if severed else 0.0))))
+	if arena.crowd_mat and (J >= 26.0 or severed):
+		arena.response.start(Arena.Response.IMPACT, p)
 	# (A gladius's nick on a chest takes some fifty voxels, a deep cut a hundred and twenty.)
 	var w := clampf(opened / 120.0, 0.0, 2.5) if opened >= 0 else clampf(J / 28.0, 0.15, 2.0)
 	if bronze:
@@ -5576,22 +5680,23 @@ func _banner(text: String, sub: String) -> void:
 ## Every frame, drawing only: faces blink and wince, chests breathe (Physique.live); a body slid
 ## or dragged over the sand leaves a furrow behind it.
 func _alive_and_marked(dt: float) -> void:
-	var wear := mode == "campaign" and evo_feature("models") and CampaignModelArt.enabled()
+	var wear := not headless and not attract and mode != "yard" and (mode != "campaign" or evo_feature("models")) and CampaignModelArt.enabled()
 	for e in entities:
 		var f = e.f
 		if f is Fighter and not (f is Beast) and is_instance_valid(f):
 			Physique.live(f, dt)
 		if (wear or _wear_drawn) and f is Fighter and is_instance_valid(f):
 			if wear:
-				CampaignWear.update(f, dt, _evolution_terrain)
+				CampaignWear.update(f, dt, _evolution_terrain, _map_id)
 			else:
 				CampaignWear.clear(f)
 	_wear_drawn = wear
-	_sand_strikes()
+	_sand_strikes(wear)
 	drag_t -= dt
 	if drag_t > 0.0 or fx == null:
 		return
 	drag_t = 0.1
+	_stands_tick()
 	if _drag_last.size() > 300:
 		_drag_last.clear()
 	if _slammed.size() > 100:
@@ -5617,7 +5722,11 @@ func _alive_and_marked(dt: float) -> void:
 				_slammed[prt] = time
 				fx.footprint("body", at, f.yaw, f.S)
 				# And the sand stays on him where he came down.
-				prt.wound(prt.to_local(at + Vector3.DOWN * 0.12 * f.S), 0.2 * f.S, "dust")
+				var contact: Vector3 = prt.to_local(at + Vector3.DOWN * 0.12 * f.S)
+				if wear and fx.sand_floor and prt.hp >= 99.95 and prt.fine.has("mi"):
+					CampaignWear.mark(prt, contact, CampaignWear.SAND, 0.69)
+				else:
+					prt.wound(contact, 0.2 * f.S, "dust")
 				# And is thrown up round him, grains and a puff, more the harder he came down.
 				var hard := clampf(-v.y, 2.0, 12.0)
 				fx.burst("sandgrain", Vector3(at.x, 0.04, at.z), int((8.0 + hard * 3.0) * sqrt(float(f.S))), Vector3.UP, 0.6 + hard / 14.0)
@@ -5653,7 +5762,7 @@ static func sand_strike(last: Vector3, tip: Vector3, frames: int, size: float) -
 		return 0.0
 	return clampf(maxf(down, flat * 0.5), 2.0, 14.0)
 
-func _sand_strikes() -> void:
+func _sand_strikes(wear := false) -> void:
 	if fx == null or headless:
 		return
 	var pf := Engine.get_physics_frames()
@@ -5669,7 +5778,9 @@ func _sand_strikes() -> void:
 			var w = f.weapons.get(side)
 			if w == null or not is_instance_valid(w) or w.is_shield or w.holder != f or w.is_hazard:
 				continue
-			var tip: Vector3 = w.global_transform * Vector3(0, w.reach, 0)
+			# A normal upward blade keeps its calibrated skim threshold. A
+			# reversed or transverse Forge build has its tip on a different axis.
+			var tip: Vector3 = w.global_transform * (Vector3(0, w.reach, 0) if w._tip_dir.y > 0.7 else w.contact_tip())
 			var last = _tip_prev.get(w)
 			if last != null and int(last[1]) == pf:
 				continue
@@ -5680,6 +5791,8 @@ func _sand_strikes() -> void:
 			if hard <= 0.0 or float(_strike_t.get(w, -9.0)) > time - STRIKE_GAP:
 				continue
 			_strike_t[w] = time
+			if wear and (fx.sand_floor or _map_id in ["marsh", "twilight_forest"]):
+				w.soil_tip(_map_id == "marsh")
 			var at := Vector3(tip.x, 0.03, tip.z)
 			if f.boss_phase > 0 and hard > 5.0:
 				_boss_impact_fx(at, hard / 14.0)

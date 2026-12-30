@@ -365,6 +365,12 @@ static func sky_material(id: String) -> ShaderMaterial:
 	var sk: Dictionary = look.get("sky", {})
 	for k in sk:
 		m.set_shader_parameter(k, sk[k])
+	# Terrain reflected in the lower hemisphere of the existing sky probe.
+	# Set once per world, including the training preview's own environment.
+	var bounce := {"twilight_forest":"62704c", "marsh":"47736a", "frozen_lake":"91b0c5",
+		"lava_cave":"9e4624", "dragon_lair":"773c2a"}
+	if bounce.has(id):
+		m.set_shader_parameter("ground_color", Color(bounce[id]))
 	return m
 
 ## What the map's light and air are, over what the arena was built with (drawing only): its sky, the sun's colour and height, the ambient light, the fog, the glow, the grade.

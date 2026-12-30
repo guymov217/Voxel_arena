@@ -495,6 +495,8 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 			if staged and s % STAGE_CELLS == STAGE_CELLS - 1:
 				if not await Physique._frame(p):
 					return
+	if not beast and bn in BUILDS and species.is_empty() and f is Fighter and not f.trim.is_empty():
+		Fighter.Personal.finish(p, bn, d, f.trim, own, made[1] if made.size() == 2 else PackedFloat32Array())
 	# (A kind that wears another's body in colours of its own, the Nemean Lion's gold and the Phoenix's flame, data/beasts_myth.json "tint": the sculpt's painted cells
 	# carry the art's colours, and a tint laid only on the voxels under them showed on none of it; so it is laid over what is drawn, all of him but his eyes and his mouth.)
 	var tint := _beast_tint(bn) if beast and not d.has("art_variant") else Color.WHITE
@@ -521,6 +523,8 @@ static func build(f, p: VoxelPart, bn: String, on := true, staged := false) -> v
 	var fine := {"body": true, "build": bn, "par": par, "own": own, "shade": shade, "xf": L.xf, "of": of, "base": base, "na": na,
 		"hid": L.hid, "code": L.code, "sub": d.sub, "fsz": fsz, "sk": sk_lin, "wound": {}, "wfree": [], "wn": 0, "cells": cells, "d": d, "beast": beast,
 		"smooth": L.skin != null, "jaw_corners": L.jaw_corners, "over": L.get("over", PackedInt32Array())}
+	if part == "torso" and not beast and bn in BUILDS and species.is_empty() and Anatomy.gore() == "full" and p.fx.size() == Anatomy.TorsoFinish.base.size():
+		fine.torso_finish = true
 	p.fine = fine
 	if _drawing():
 		var mm := MultiMesh.new()
@@ -2379,6 +2383,9 @@ static func _wounds(p: VoxelPart, voxels: PackedInt32Array, mode: int) -> void:
 		return
 	var tp := template()
 	var rows: PackedFloat32Array = nc.fine_wound(p, voxels, mode, true, not bent, int(tp.get("res", 2)), int(tp.get("margin", 10)))
+	if mode != 1 and fine.has("torso_finish"):
+		for i in voxels:
+			Anatomy.TorsoFinish.finish(p, wm, wound[i], i)
 	if mode != 0:
 		return
 	# (Where each cell lies on the limb unbent, kept: _lay_wound.)
@@ -2440,6 +2447,8 @@ static func _write_wound(p: VoxelPart, i: int) -> void:
 		cu.g = g.x if g.x > 0.0 or healed else -(WET_BONE if kd == 6 else float(WET[cc]))
 		cu.b = g.y
 		wm.set_instance_custom_data(slot * 8 + k, cu)
+	if fine.has("torso_finish"):
+		Anatomy.TorsoFinish.finish(p, wm, slot, i)
 
 ## The wound's drawing made larger (its cells written again).
 static func _grow(p: VoxelPart) -> void:
@@ -2612,6 +2621,8 @@ static func _write_wound_glow(p: VoxelPart, i: int, paint := false) -> void:
 		cu.g = g.x if g.x > 0.0 or healed else -(WET_BONE if kd == 6 else float(WET[cc]))
 		cu.b = g.y
 		(wm as MultiMesh).set_instance_custom_data(slot * 8 + k, cu)
+	if paint and fine.has("torso_finish"):
+		Anatomy.TorsoFinish.finish(p, wm, slot, i)
 
 # ---------- A bone broken through: the skin bent with the limb ----------
 

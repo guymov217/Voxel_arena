@@ -515,7 +515,7 @@ static func voxel_color(mat: String, type: String) -> Color:
 
 ## The drawing of a weapon's voxels as it is made: a cube a voxel at `vs_`, each in its colour, its edges and points shaped (the tapers) and each of the stuff it is made of, in the
 ## body's material. [the MultiMesh, the tapers, the finish stamps]. One for the weapon in a hand (_build_mesh) and for the smith's pictures and anvil (drawing_of): what is shown for sale is the weapon sold.
-static func mesh_of(voxels: Array, vs_: float) -> Array:
+static func mesh_of(voxels: Array, vs_: float, prop := "") -> Array:
 	var bm := BoxMesh.new()
 	bm.size = Vector3.ONE * vs_
 	bm.material = VoxelPart.body_material()
@@ -532,7 +532,8 @@ static func mesh_of(voxels: Array, vs_: float) -> Array:
 		var v: Array = voxels[i]
 		cells[Vector3i(roundi(v[0]), roundi(v[1]), roundi(v[2]))] = [v[3], v[4]]
 		m.set_instance_transform(i, Transform3D(Basis(), Vector3(v[0], v[1], v[2]) * vs_))
-		m.set_instance_color(i, voxel_color(v[3], v[4]))
+		var tint := voxel_color(v[3], v[4])
+		m.set_instance_color(i, tint if prop.is_empty() else Finish.prop_color(prop, v, tint))
 	var tp := taper_of(voxels)
 	for i in voxels.size():
 		var v: Array = voxels[i]
@@ -555,12 +556,15 @@ static func mesh_box(voxels: Array, vs_: float) -> AABB:
 static func drawing_of(d: Dictionary, voxels: Array = []) -> MultiMeshInstance3D:
 	var all: Array = voxels if not voxels.is_empty() else (d.get("voxels", []) as Array)
 	var vs_: float = Data.weapon_voxel
-	var made := mesh_of(all, vs_)
+	var made := mesh_of(all, vs_, d.get("prop", ""))
 	var m: MultiMesh = made[0]
 	var coat := String(d.get("imbue", ""))
 	if COAT_TINT.has(coat):
 		for i in coat_points(d, all):
-			m.set_instance_color(i, coat_tinted(voxel_color(all[i][3], all[i][4]), coat))
+			var tint := voxel_color(all[i][3], all[i][4])
+			if d.has("prop"):
+				tint = Finish.prop_color(d.prop, all[i], tint)
+			m.set_instance_color(i, coat_tinted(tint, coat))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = m
 	mmi.set_instance_shader_parameter("held_item", 1.0)
@@ -570,7 +574,7 @@ static func drawing_of(d: Dictionary, voxels: Array = []) -> MultiMeshInstance3D
 	return mmi
 
 func _build_mesh() -> void:
-	var made := mesh_of(vox, vs)
+	var made := mesh_of(vox, vs, design.get("prop", ""))
 	mm = made[0]
 	taper = made[1]
 	_finish = made[2]
@@ -648,6 +652,15 @@ const BLOOD_DRY_T := 90.0
 const RUST := Color(0.42, 0.3, 0.22)
 var _blood_t := 0.0
 
+# The smith's iron and wood keep their original material, wear and mass.
+# Engravings stay with the shield, beneath blood and coatings.
+var _engraved := {}
+func engrave(style: int) -> void:
+	var box := local_box()
+	_engraved = Fighter.Personal.shield(style, vox, AABB(box.position / vs, box.size / vs))
+	for i in _engraved:
+		mm.set_instance_color(i, _vcolor(i))
+
 ## How much of voxel i the blood covers: blood lies in a patch round where it went in, with a
 ## ragged edge and a few drops beyond it, each voxel wholly covered or not (a thin wash of red
 ## over bright steel reads pink); the rest keep a faint film. 0 none, else 0.1..1.
@@ -663,6 +676,10 @@ func _blood_on(i: int) -> float:
 ## rust as it dulls (wear_edge), and the blood on it, wet red drying to the brown of old blood.
 func _vcolor(i: int) -> Color:
 	var c := voxel_color(vox[i][3], vox[i][4])
+	if design.has("prop"):
+		c = Finish.prop_color(design.prop, vox[i], c)
+	if _engraved.has(i):
+		c = c.lerp(_engraved[i], 0.84)
 	var coat: String = design.get("imbue", "")
 	if _coat_pts.has(i) and COAT_TINT.has(coat):
 		c = coat_tinted(c, coat)
@@ -882,7 +899,10 @@ func remove_voxels(indices: Array) -> Array:
 		_mat_n.clear()
 		_foot = null
 		var v: Array = vox[i]
-		out.append({"p": global_transform * (Vector3(v[0], v[1], v[2]) * vs), "color": voxel_color(v[3], v[4]), "kind": VoxelPart.kind_of_material(str(v[3])), "kg": _kg[i]})
+		var tint := voxel_color(v[3], v[4])
+		if design.has("prop"):
+			tint = Finish.prop_color(design.prop, v, tint)
+		out.append({"p": global_transform * (Vector3(v[0], v[1], v[2]) * vs), "color": tint, "kind": VoxelPart.kind_of_material(str(v[3])), "kg": _kg[i]})
 		var b: int = i * 16
 		var buf_i := [b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7, b + 8, b + 9, b + 10, b + 11]
 		hidden.append_array(buf_i)
@@ -1396,6 +1416,20 @@ func snap_drawing() -> void:
 
 var draw_shift := Vector3.ZERO   # drawn this much off (world): with the hand that holds it
 var draw_turn := Transform3D()    # and turned so (a hand below a broken bone swings)
+var _soil := 0.0
+var _mud := false
+
+## The grip may be offset, or at the far end of a design. Reuse the
+## surviving reach already updated by remove_voxels, without scanning cells.
+func contact_tip() -> Vector3:
+	if _far0 <= 0.0:
+		return Vector3(0, reach, 0)
+	return grip_main + _tip_dir * (_far0 * clampf(reach / maxf(0.001, reach_full), 0.0, 1.0))
+
+func soil_tip(muddy: bool) -> void:
+	_soil = 0.70
+	_mud = muddy
+
 func _process(_dt: float) -> void:
 	if not bloodied.is_empty():
 		_dry_blood(_dt)
@@ -1421,6 +1455,10 @@ func _process(_dt: float) -> void:
 				t.basis = Basis(turn) * t.basis
 				t.origin = grip - t.basis * grip_main
 		vis.global_transform = t
+		if _soil > 0.0:
+			_soil = maxf(0.0, _soil - _dt * 0.095)
+			var at := t * contact_tip()
+			vis.set_instance_shader_parameter("campaign_dust", Vector4(at.x, at.y, at.z, _soil + (1.0 if _mud and _soil > 0.0 else 0.0)))
 		if not _flames.is_empty():
 			_flicker_flames(t)
 		if t0 > 0:

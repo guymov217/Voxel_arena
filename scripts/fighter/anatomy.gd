@@ -9,6 +9,7 @@ class_name Anatomy
 
 enum { NONE, HEART, LUNG_R, LUNG_L, LIVER, STOMACH, GUTS, SPINE, BRAIN, RIBS, PELVIS, SKULL }
 
+const TorsoFinish := preload("res://scripts/fighter/torso_finish.gd")
 const BONE := 0xe8e0c8
 
 const INFO := {
@@ -138,6 +139,8 @@ static func dress(body_parts: Array) -> void:
 				v.append(id)
 			else:
 				v[6] = id
+		if name == "torso" and d.voxels.size() == 3520:
+			TorsoFinish.prepare(d.voxels)
 
 ## An organ's colour at a cell: guts in coils, lungs spongy, the rest a little mottled.
 static func _organ_rgb(id: int, x: int, y: int, z: int, part := "") -> int:

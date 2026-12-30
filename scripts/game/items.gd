@@ -5,6 +5,7 @@ extends Node3D
 ## outside the physics world, walked in short steps so a fast arrow cannot pass through a body.
 ## Events go to `on_event` (throwables.gd decides what they do).
 
+const Finish := preload("res://scripts/game/item_finish.gd")
 const RADIUS := 15.0
 const TYPES := {
 	"bread": {"size": 0.16}, "wine": {"size": 0.18}, "tomato": {"size": 0.1}, "banana": {"size": 0.12}, "coin": {"size": 0.06},
@@ -120,16 +121,10 @@ static func _flame(g: Node3D, w: float, h: float, d: float, color: Color, x := 0
 static func visual(type: String) -> Node3D:
 	var g := Node3D.new()
 	match type:
-		"bread":
-			_box(g, 0.28, 0.1, 0.16, 0xb07a3a); _box(g, 0.24, 0.05, 0.12, 0xd9a35a, 0, 0.07, 0)
-		"wine":
-			_box(g, 0.14, 0.2, 0.14, 0x7a3b2a); _box(g, 0.07, 0.08, 0.07, 0x7a3b2a, 0, 0.14, 0)
-		"tomato":
-			_box(g, 0.1, 0.1, 0.1, 0xd22a1c); _box(g, 0.05, 0.02, 0.05, 0x2e8b2e, 0, 0.055, 0)
+		"bread", "wine", "waterskin", "bandage", "tomato", "coin", "pot_anvil":
+			Finish.place(g, type)
 		"banana":
 			_box(g, 0.06, 0.03, 0.12, 0xf2d640); _box(g, 0.05, 0.03, 0.08, 0xf2d640, 0.07, 0, 0.07); _box(g, 0.05, 0.03, 0.08, 0xf2d640, -0.07, 0, 0.07)
-		"coin":
-			_box(g, 0.12, 0.03, 0.12, 0xffc62a)
 		"rock":
 			_box(g, 0.12, 0.1, 0.11, 0x777068); _box(g, 0.06, 0.05, 0.06, 0x8a837a, 0.03, 0.05, 0)
 		"boulder":
@@ -153,13 +148,6 @@ static func visual(type: String) -> Node3D:
 			_flame(g, 0.085, 0.13, 0.085, Color(1.0, 0.45, 0.08), 0, 0.46, 0)
 			_flame(g, 0.055, 0.11, 0.055, Color(1.0, 0.75, 0.2), 0.005, 0.53, 0)
 			_flame(g, 0.03, 0.07, 0.03, Color(1.0, 0.93, 0.6), 0, 0.59, 0)
-		"waterskin":
-			# A goatskin of water: the bulging bag, its tied neck and the strap.
-			_box(g, 0.16, 0.2, 0.1, 0x7a5232, 0, -0.02, 0)
-			_box(g, 0.12, 0.06, 0.12, 0x7a5232, 0, -0.1, 0)
-			_box(g, 0.05, 0.07, 0.05, 0x5a3a22, 0, 0.11, 0)
-			_box(g, 0.06, 0.015, 0.06, 0x3a2a1a, 0, 0.13, 0)
-			_box(g, 0.2, 0.02, 0.02, 0x3a2a1a, 0, 0.06, 0.05)
 		"gauntlet":
 			# A bronze hand, open: the palm, four fingers and a thumb.
 			_box(g, 0.12, 0.03, 0.12, 0xa5702b); _box(g, 0.12, 0.04, 0.06, 0x7a5220, 0, 0, -0.08)
@@ -168,8 +156,6 @@ static func visual(type: String) -> Node3D:
 			_box(g, 0.08, 0.03, 0.022, 0xb8803a, 0.09, 0, 0.02)
 		"pot_bola":
 			_box(g, 0.07, 0.07, 0.07, 0x4a4f63, -0.12); _box(g, 0.07, 0.07, 0.07, 0x4a4f63, 0.12); _box(g, 0.07, 0.07, 0.07, 0x4a4f63, 0, 0, 0.12); _box(g, 0.22, 0.015, 0.015, 0x8a6a3a)
-		"pot_anvil":
-			_box(g, 0.3, 0.12, 0.14, 0x3a3f46, 0, 0.1); _box(g, 0.14, 0.1, 0.12, 0x3a3f46); _box(g, 0.1, 0.06, 0.1, 0x3a3f46, 0.17, 0.12)
 		"pot_harpoon":
 			_box(g, 0.03, 0.03, 0.5, 0x8b5a2b); _box(g, 0.03, 0.03, 0.12, 0xc9d1d9, 0, 0, 0.3); _box(g, 0.08, 0.02, 0.05, 0xc9d1d9, 0, 0, 0.25)
 		"pot_bolt":
@@ -213,22 +199,9 @@ static func visual(type: String) -> Node3D:
 			_box(g, 0.014, 0.08, 0.014, 0x5b5f66, 0, 0.03, 0)
 			_box(g, 0.07, 0.014, 0.014, 0x5b5f66, 0.02, -0.01, 0)
 			_box(g, 0.014, 0.014, 0.07, 0x5b5f66, -0.01, -0.01, 0.02)
-		"bandage":
-			_box(g, 0.16, 0.12, 0.12, 0xf2ecdc); _box(g, 0.17, 0.04, 0.04, 0xd8cfb8); _box(g, 0.06, 0.012, 0.2, 0xf2ecdc, 0.03, -0.065, 0.06)
 		_:
-			# A clay pot: a round belly, shoulders, a neck, a painted band and a sealed lid in
-			# the colour of what is inside.
-			var pot = TYPES.get(type, {}).get("pot")
-			_box(g, 0.13, 0.04, 0.13, 0x8a5a30, 0, -0.07, 0)
-			_box(g, 0.17, 0.1, 0.17, 0x9a6a3a, 0, -0.01, 0)
-			_box(g, 0.14, 0.12, 0.19, 0x9a6a3a, 0, -0.01, 0)
-			_box(g, 0.19, 0.12, 0.14, 0x9a6a3a, 0, -0.01, 0)
-			_box(g, 0.13, 0.04, 0.13, 0xa87442, 0, 0.065, 0)
-			_box(g, 0.07, 0.04, 0.07, 0x8a5a30, 0, 0.1, 0)
-			if pot != null:
-				_box(g, 0.195, 0.03, 0.145, int(pot), 0, 0.0, 0)
-				_box(g, 0.145, 0.03, 0.195, int(pot), 0, 0.0, 0)
-				_box(g, 0.09, 0.03, 0.09, int(pot), 0, 0.13, 0)
+			var pot: int = TYPES.get(type, {}).get("pot", 0xad6637)
+			Finish.place(g, type if TYPES.has(type) else "pot_plain", pot)
 	return g
 
 func spawn(type: String, pos: Vector3, vel := Vector3.ZERO, owner_: Node = null, id := -1) -> Dictionary:
@@ -506,7 +479,10 @@ func update(dt: float, chars: Array, gravity := 9.81) -> void:
 					break
 				if thrown:
 					var r: float = 0.16 if it.dart else size * 0.6 + 0.04
-					hit = hit_char(it.p, chars, r, null if it.get("bounced", false) else it.owner, true)
+					if it.type == "pot_honey":
+						hit = preload("res://scripts/game/shield_swarm.gd").intercept(chars, it.owner, it.p, r)
+					if not hit:
+						hit = hit_char(it.p, chars, r, null if it.get("bounced", false) else it.owner, true)
 					if hit and it.get("struck", {}).has(hit.char):
 						hit = null   # a heavy thing hits a man once, then drops off him
 					if hit:

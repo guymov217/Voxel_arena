@@ -140,6 +140,8 @@ var untouchable := false
 var team_color := Color(0.627, 0.125, 0.125)
 var skin := Color(0.878, 0.706, 0.549)
 var is_bot := false
+const Personal := preload("res://scripts/fighter/personal_finish.gd")
+var trim := {}
 var face_ids: Array = []          # his eyes, mouth, face paint, hair and eye colour as he chose them (Physique.FACES), drawing only
 var kind := "fighter"
 var mods := {"bodyScale": 1.0, "strength": 1.0, "speed": 1.0, "toughness": 1.0, "bleed": 1.0, "accel": 1.0, "unstoppable": false, "drunk": 0.0}
@@ -765,6 +767,7 @@ func build(spawn: Vector3, yaw_: float, loadout: Dictionary, opts := {}) -> void
 	Greedy.core()   # (the C++ core looked for before his first step: his drives read it where it is kept, Greedy.nc)
 	display_name = opts.get("name", display_name)
 	slot = int(opts.get("slot", 0))
+	trim = Personal.read(loadout.get("armor", []), int(opts.get("party_mark", 0)))
 	team = int(opts.get("team", slot))
 	is_bot = bool(opts.get("bot", false))
 	boss = bool(opts.get("boss", false))
@@ -813,6 +816,7 @@ func build(spawn: Vector3, yaw_: float, loadout: Dictionary, opts := {}) -> void
 			have = null
 		else:
 			voxels = have.voxels
+		var tint_trunk: bool = not plain_insides and d.name == "torso" and Anatomy.TorsoFinish.base.size() == d.voxels.size()
 		for v in (d.voxels if have == null else []):
 			if staged and voxels.size() % STAGE_VOXELS == STAGE_VOXELS - 1:
 				if not await Physique._frame(self):   # (his trunk's thousands of voxels over a few frames)
@@ -849,6 +853,9 @@ func build(spawn: Vector3, yaw_: float, loadout: Dictionary, opts := {}) -> void
 				kind = 9
 				if plain_insides:
 					c = Color.hex(0x9e1b1bff)
+			# Pigment is chosen after the anatomical and material IDs.
+			if tint_trunk and (kind == 9 or v[5]):
+				c = Anatomy.TorsoFinish.base[voxels.size()]
 			voxels.append([v[0], v[1], v[2], c, v[5], kind, organ])
 		if have == null:
 			have = {"d": d, "voxels": voxels}
@@ -1548,6 +1555,11 @@ func _add_armor(p: VoxelPart, id: String) -> void:
 		if hc != null:
 			bc = hc
 	var looks := ArmorStyle.cells(id, a, cells, bc)
+	if id.begins_with("cape"):
+		Personal.cape(trim, team_color, cells, looks)
+	elif p == head and trim.has("helm") and not _cosmetic(id) and not FineArmor.wanted(p, id):
+		# The coarse plates are visible on the alternate build.
+		Personal.cap_tiles(trim.helm, cells, looks)
 	var mmesh := MultiMesh.new()
 	mmesh.transform_format = MultiMesh.TRANSFORM_3D
 	mmesh.use_colors = true
@@ -2283,6 +2295,8 @@ func equip(side: String, design: Dictionary) -> void:
 		return
 	var w := Weapon.new()
 	w.setup(design, S * float(mods.get("weaponScale", 1.0)))
+	if w.is_shield and trim.has("etch"):
+		w.engrave(trim.etch)
 	get_parent().add_child(w)
 	var rot: Quaternion
 	if w.is_shield:

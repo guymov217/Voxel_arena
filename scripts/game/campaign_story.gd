@@ -127,6 +127,43 @@ static func nickname(counts: Dictionary) -> String:
 static func personal() -> Dictionary:
 	return _read(PERSONAL)
 
+# Account cosmetics survive a checkpoint rollback. The campaign still
+# owns its count and the physical trophies on the wall.
+static func seal_earned(bout: int) -> bool:
+	if bout <= 0 or bout > Ladder.BOUTS.size() or bout % 4 != 0:
+		return false
+	if int(Save.get_value("victory_seals", 0)) & (1 << (bout / 4 - 1)):
+		return true
+	var state = Save.get_value(PERSONAL, {})
+	return state is Dictionary and state.get("trophies") is Dictionary and state.trophies.has(str(bout))
+
+# Old saves predate the permanent collection. Read all of the player's
+# retained campaign profiles before a restart can replace their stories.
+static func import_seals() -> void:
+	var earned := {}
+	var profiles := [Save.data]
+	var coop = Save.data.get(Save.COOP_KEY)
+	if coop is Dictionary:
+		profiles.append_array(coop.values())
+	for profile in profiles:
+		if profile is Dictionary and profile.get(PERSONAL) is Dictionary:
+			var awards = profile[PERSONAL].get("trophies")
+			if awards is Dictionary:
+				earned.merge(awards)
+	_remember_seals(earned)
+
+static func _remember_seals(trophies: Dictionary) -> void:
+	var was := int(Save.get_value("victory_seals", 0))
+	var mask := was
+	for key in trophies:
+		if not str(key).is_valid_int():
+			continue
+		var bout := int(key)
+		if bout > 0 and bout <= Ladder.BOUTS.size() and bout % 4 == 0:
+			mask |= 1 << (bout / 4 - 1)
+	if mask != was:
+		Save.set_value("victory_seals", mask)
+
 static func boss_title(bout: int) -> String:
 	var card := Ladder.bout(bout)
 	return Ladder.foe_name(card.get("foes", []))
@@ -162,6 +199,7 @@ static func settle(result: Dictionary, lap: int, coop: bool, host: bool) -> void
 		state.nickname = nickname(counts)
 	state.counts = counts
 	state.trophies = trophies
+	_remember_seals(trophies)
 	if line == "" and Body.treat_all_count(result.get("body", {})) > 0:
 		line = Loc.t("The physician can tend your wounds.")
 	var record := int(state.get("best", 0))
@@ -240,6 +278,7 @@ static func settle_guest(result: Dictionary, lap: int) -> void:
 	state.best = maxi(int(state.get("best", 0)), int(facts.get("blocks", 0)))
 	state.guest_chapters = chapters
 	state.trophies = trophies
+	_remember_seals(trophies)
 	Save.set_value(PERSONAL, state)
 
 static func costs(balance: int, stage: int, body: Dictionary, arms: Dictionary, wear: Dictionary, worn: Array) -> Dictionary:

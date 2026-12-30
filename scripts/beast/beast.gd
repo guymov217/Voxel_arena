@@ -3146,6 +3146,8 @@ func _pose_jaws(gape: float, dt: float) -> void:
 		var pose := gape * (0.40 + 0.15 * sin(time * 3.5 + 2.4 * i))
 		if not alive:
 			pose = 0.22
+		elif species == "cerberus" and p.has_meta(&"cerberus_chew"):
+			pose = 0.32 + 0.14 * sin(float(p.get_meta(&"cerberus_chew")) * 1.7)
 		elif attack and (strikes.has(p) or p == warned):
 			pose = 0.34 if wind.has(p) or p == warned else 0.65 * gape
 		elif attack:
@@ -3587,6 +3589,8 @@ func _animate(dt: float, moving: bool, yaw_rate: float, to: Vector3, dist: float
 		if role == "tail" and by_name.has("stinger"):
 			lim = 1.3
 		var st: float = strikes.get(p, 0.0)
+		if role == "head" and species == "cerberus" and p.has_meta(&"cerberus_chew"):
+			off.y += 0.24 * sin(float(p.get_meta(&"cerberus_chew")))
 		if role == "neck" or role == "head":
 			# Struck with, the neck is let fall onto the prey rather than held up over it.
 			var lunging := _fire_lunge() >= 1.0

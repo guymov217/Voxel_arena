@@ -69,7 +69,10 @@ static func admin() -> bool:
 	return OS.get_cmdline_user_args().has("--admin") or bool(Save.get_value("admin", false))
 const CLOTH := [0x8a1c14, 0x1f4f8f, 0x2f6b2a, 0x6b2a7a, 0xc89a2a, 0x2a2a2a, 0xe8e0d0, 0xb4541e, 0x5a3a22, 0x1d6b6b, 0x8a8a80, 0xd06a8a]
 ## The look's slots as Your gladiator names them.
-const SLOT_NAMES := {"hat": "Hat", "hair": "Hair", "hair_colour": "Hair colour", "beard": "Beard", "cape": "Cape", "eyes": "Eyes", "eye_colour": "Eye colour", "mouth": "Mouth", "face": "Face", "nose": "Nose", "scar": "Scar"}
+const SLOT_NAMES := {"hat": "Hat", "hair": "Hair", "hair_colour": "Hair colour", "beard": "Beard", "cape": "Cape", "eyes": "Eyes", "eye_colour": "Eye colour", "mouth": "Mouth", "face": "Face", "nose": "Nose", "scar": "Scar",
+	"weave": "Woven trim", "ink": "Arm tattoo", "healed": "Body scar", "etch": "Shield engraving",
+	"helm": "Helmet finish", "seal": "Trophy buckle"}
+const Personal := preload("res://scripts/fighter/personal_finish.gd")
 const LOOK_SLOTS := {
 	"hat": ["", "hat_laurel", "hat_crest", "hat_straw", "hat_horns", "hat_crown", "hat_feather", "hat_bandana", "hat_headband", "hat_phrygian", "hat_pileus", "hat_pelt", "hat_unbroken"],
 	# (The man bald, "None"; the hairstyles of the arena's day: FineHead.STYLES, user.)
@@ -80,14 +83,17 @@ const LOOK_SLOTS := {
 	"mouth": ["", "mouth_gap", "mouth_grin", "mouth_snarl", "mouth_stern", "mouth_shout", "mouth_tongue", "mouth_toothless", "mouth_smirk", "mouth_buck", "mouth_frown", "mouth_gold", "mouth_grimace"],
 	"hair_colour": ["", "hc_black", "hc_dark", "hc_brown", "hc_auburn", "hc_ginger", "hc_blond", "hc_platinum", "hc_grey", "hc_white", "hc_blue", "hc_green", "hc_pink", "hc_purple"],
 	"eye_colour": ["", "iris_brown", "iris_hazel", "iris_green", "iris_blue", "iris_grey", "iris_amber", "iris_red", "iris_violet", "iris_gold", "iris_white"],
-	"face": ["", "face_freckles", "face_stubble", "face_scar_cheek", "face_scar_lip", "face_scar_brow", "face_brows_thick", "face_unibrow", "face_woad", "face_warpaint", "face_ochre", "face_tattoo", "face_blush", "face_skull", "face_clown"],
+	"face": ["", "face_freckles", "face_stubble", "face_scar_cheek", "face_scar_lip", "face_scar_brow", "face_brows_thick", "face_unibrow", "face_woad", "face_warpaint", "face_ochre", "face_tattoo", "face_blush", "face_skull", "face_clown", "face_umber", "face_ash"],
 	# (A nose and a scar of his own choosing, besides paint or stubble: the veteran's face is the
 	# one every man has, his broken nose, scar and stubble each his own to pick: user.)
 	"nose": ["", "nose_straight", "nose_roman", "nose_broken", "nose_small"],
 	"scar": ["", "face_scar_brow", "face_scar_cheek", "face_scar_lip"],
+	"weave": Personal.SLOTS.weave, "ink": Personal.SLOTS.ink, "healed": Personal.SLOTS.scar,
+	"etch": Personal.SLOTS.etch, "helm": Personal.SLOTS.helm, "seal": Personal.TROPHIES,
 }
 
 func _ready() -> void:
+	CampaignStory.import_seals()
 	theme = UIStyle.theme()
 	UIStyle.hook(get_tree())
 	StationKit.pad_menu_keys()
@@ -398,6 +404,8 @@ func look() -> Dictionary:
 ## A look piece not yet earned: the Unbroken laurel is the Ironman's (CampaignRun), the freedman's
 ## cap his who took the rudis ("freed": _grant_rudis).
 static func look_locked(id: String) -> bool:
+	if id.begins_with("seal_"):
+		return not CampaignStory.seal_earned(Personal.TROPHIES.find(id) * 4)
 	return (id == "hat_unbroken" and not CampaignRun.unbroken()) or (id == "hat_pileus" and not bool(Save.get_value("freed", false)))
 ## How a piece not yet earned is shown in the picker: its note and what earns it.
 const LOOK_LOCKS := {"hat_unbroken": ["%s  (Ironman)", "Won by taking the rudis on Ironman, never once fallen"],
@@ -408,6 +416,7 @@ func _net_loadout() -> void:
 	var lo := Arms.loadout(arms())
 	var lk := look()
 	lo["look"] = look_armor(lk)
+	lo["cloth"] = lk.cloth
 	lo["gear"] = worn_armor()
 	lo["gear_defs"] = Armory.defs_of(lo.gear)   # what a designed piece is, for the others to see it
 	lo["gear_wear"] = armor_wear()
@@ -423,7 +432,7 @@ func _peer_spec(id: int, geared: bool, with_body := true, mode := "yard") -> Dic
 	var pl: Dictionary = Net.peers[id].get("loadout", {})
 	var pk := peer_look(pl)
 	# (His body is what he was taught in the campaign's fights; in every other mode he has all there is to be taught: Training.mods_for.)
-	return {"id": id, "name": Net.peers[id].name, "kit": Net.peers[id].get("kit", {}), "body": Net.peers[id].get("body", {}) if with_body else {}, "skin": pk.skin, "build": pk.build, "loadout": {"main": pl.get("main", "gladius"), "off": pl.get("off"), "armor": pk.armor + (pk.gear if geared else []), "armor_defs": Armory.defs_of(pk.gear) if geared else {}, "armor_wear": Armory.clean_wear(pl.get("gear_wear", {}), pk.gear) if geared else {}} if not pl.is_empty() else {"main": "gladius"}, "worn": pl.get("worn", {}) if pl.get("worn") is Dictionary else {}, "mods": Training.mods_for(mode, Save.arena(), Training.sanitize(pl.get("stats", {})))}
+	return {"id": id, "name": Net.peers[id].name, "kit": Net.peers[id].get("kit", {}), "body": Net.peers[id].get("body", {}) if with_body else {}, "skin": pk.skin, "color": pk.color, "build": pk.build, "loadout": {"main": pl.get("main", "gladius"), "off": pl.get("off"), "armor": pk.armor + (pk.gear if geared else []), "armor_defs": Armory.defs_of(pk.gear) if geared else {}, "armor_wear": Armory.clean_wear(pl.get("gear_wear", {}), pk.gear) if geared else {}} if not pl.is_empty() else {"main": "gladius"}, "worn": pl.get("worn", {}) if pl.get("worn") is Dictionary else {}, "mods": Training.mods_for(mode, Save.arena(), Training.sanitize(pl.get("stats", {})))}
 
 func peer_look(pl: Dictionary) -> Dictionary:
 	var ok := []
@@ -433,12 +442,13 @@ func peer_look(pl: Dictionary) -> Dictionary:
 	var sk = pl.get("skin")
 	Armory.register(pl.get("gear_defs", {}))   # his designed pieces, made safe, under their own ids
 	# (His build is not his to choose: every player is drawn as the one man, Physique.build_of.)
-	return {"armor": arm, "gear": Armory.sanitize(pl.get("gear", [])), "skin": int(sk) if (sk is int or sk is float) and Fighter.SKINS.has(int(sk)) else null, "build": ""}
+	var dye = pl.get("cloth")
+	return {"armor": arm, "color": CLOTH[dye] if dye is int and dye >= 0 and dye < CLOTH.size() else null, "gear": Armory.sanitize(pl.get("gear", [])), "skin": int(sk) if (sk is int or sk is float) and Fighter.SKINS.has(int(sk)) else null, "build": ""}
 
 func look_armor(l: Dictionary) -> Array:
 	var a := []
 	for k in LOOK_SLOTS:
-		var id: String = LOOK_SLOTS[k][l[k]]
+		var id: String = LOOK_SLOTS[k][l.get(k, 0)]
 		if id != "":
 			a.append(id)
 	return a
@@ -622,11 +632,12 @@ func show_screen(s: String, msg := "") -> void:
 	screen = s
 	if s != was and (was == "gladiator" or s == "gladiator"):
 		portrait_group = 0
+		preview_gear = false
 		hero_turn = 0.0
 		_drag_turn = false
 		_turn_left = 0.0
 		_turn_time = 0.0
-	if backdrop and backdrop.hero and (was == "gladiator" or s == "gladiator"):
+	if backdrop and backdrop.hero and (was == "gladiator" or s == "gladiator" or (s == "main" and was != s and _title_stamp() != _title_gear)):
 		_dress_hero()
 	visible = true
 	_backdrop_on.call_deferred()
@@ -4080,8 +4091,33 @@ func _stage_hero() -> void:
 	ban.add_child(spqr)
 	spqr.position = Vector3(0, -0.55, 0.01)
 
-## Dress the live champion only when his appearance changes. His saved colours,
-## build and cosmetics are shared with the player. The bronze kit is for display.
+# The title follows the solo campaign. Never let a lobby inventory or
+# a preview shield leak into the save, the arena, or the next match.
+var _title_gear := 0
+var preview_gear := false
+
+func _has_title_kit() -> bool:
+	return not Save.boxed and (CampaignRun.chosen() or int(Save.get_value("stage", 1)) > 1)
+
+func _title_stamp() -> int:
+	return hash([Save.get_value("look", {}), Save.get_value("arms", {}), Save.get_value("body", {}),
+		Save.get_value("armor_worn", []), Save.get_value("armor_wear", {}), _has_title_kit()])
+
+func _title_loadout(appearance: Array, dressing: bool) -> Dictionary:
+	var armor := appearance.duplicate()
+	if dressing:
+		if preview_gear:
+			armor.append("helmet")
+		return {"main": "", "off": "roundShield" if preview_gear else "", "armor": armor}
+	if not _has_title_kit():
+		return {"main": "gladius", "off": "", "armor": ["helmet", "lorica", "greaves", "manica", "vambraces"] + armor}
+	var kit := Arms.loadout(arms())
+	var gear := worn_armor()
+	kit.armor = armor + gear
+	kit.armor_wear = armor_wear()
+	kit.portrait_body = body()
+	return kit
+
 func _dress_hero() -> void:
 	if backdrop == null:
 		return
@@ -4095,14 +4131,14 @@ func _dress_hero() -> void:
 		var cam_at: Vector3 = _hero_cam(true).pos
 		yaw = atan2(cam_at.x - pos.x, cam_at.z - pos.z) - 0.2
 	else:
-		armor = ["helmet", "lorica", "greaves", "manica", "vambraces"] + armor
-	var loadout := {"main": "" if dressing else "gladius", "off": "", "armor": armor}
+		_title_gear = _title_stamp()
+	var loadout := _title_loadout(armor, dressing)
 	backdrop.add_hero(pos, yaw, loadout, Color.hex(CLOTH[lk.cloth] << 8 | 0xff), Fighter.SKINS[lk.skin], dressing, FineBody.BUILDS[lk.build])
 	if dressing:
 		backdrop.set_hero_turn(hero_turn)
 	var fill := backdrop.get_node_or_null("HeroFill") as OmniLight3D
 	if fill:
-		fill.light_energy = 1.06 if dressing else 0.16
+		fill.light_energy = 1.06 if dressing else 0.30
 		fill.light_color = Color("fff0e0")
 		fill.light_specular = 0.42
 		if not dressing:
@@ -4123,13 +4159,13 @@ func _hero_cam(full_body := false) -> Dictionary:
 	if screen == "gladiator":
 		# Use the same angle at both scales, keeping the character in the
 		# unobstructed right part of the screen even at large UI sizes.
-		var detail := not full_body and portrait_group != 0
+		var detail := not full_body and portrait_group in [1, 2, 3]
 		var height := (1.56 if portrait_group == 1 else 1.62) if detail else 0.94
 		var distance := 1.63 if detail else 2.84
 		var lens := 33.0 if detail else 45.0
 		var dir := Vector3(0.57, 0.0, -0.82).normalized()
 		var view := get_viewport_rect().size
-		var offset := (0.235 if view.x >= 1250 else 0.267) * view.aspect()
+		var offset := (0.235 if view.x >= 1250 else 0.267) * (view.x / maxf(view.y, 1.0))
 		var target := HERO_POS + Vector3.UP * height - Vector3.UP.cross(dir) * (offset * 2.0 * distance * tan(deg_to_rad(lens * 0.5)))
 		return {"pos": target + dir * distance + Vector3.UP * (0.08 if detail else 0.25), "look": target, "fov": lens}
 	# A three-quarter view at the sunny end of the arena. Keep the champion
@@ -4148,6 +4184,12 @@ func _hero_cam(full_body := false) -> Dictionary:
 	# original aim so the arm never drifts behind the navigation banner.
 	if screen == "main":
 		fov *= 43.0 / 38.0
+		if is_instance_valid(backdrop) and is_instance_valid(backdrop.hero):
+			# Leave room for a long spear while preserving this portrait's anchor.
+			var angle := preload("res://scripts/ui/portrait_pose.gd").frame_angle(backdrop.hero)
+			if angle > 43.0:
+				shift *= tan(deg_to_rad(angle * 0.5)) / tan(deg_to_rad(21.5))
+				fov *= angle / 43.0
 	return {"pos": eye, "look": centre - Vector3.UP.cross(dir) * shift, "fov": fov}
 
 var portrait_group := 0

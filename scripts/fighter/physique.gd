@@ -159,6 +159,8 @@ static func dress(f, style := "", staged := false) -> void:
 		if style == "strong":
 			p.set_look(PackedByteArray(), false)
 			_paint(p, style)
+			if f is Fighter and not f.trim.is_empty() and Fighter.Personal.AREAS.has(p.part_name):
+				_personal_paint(f, p)
 			if p == f.get("head"):
 				if f.get("is_bot"):
 					_face(p, hash(str(f.display_name)) ^ int(f.slot) * 7919)
@@ -455,6 +457,21 @@ static func _facing(p: VoxelPart, i: int) -> Vector3i:
 const LINEN := Color(0.85, 0.81, 0.71)
 const LINEN_FOLD := Color(0.72, 0.67, 0.53)
 const SAND := Color(0.62, 0.5, 0.35)
+
+static func _personal_paint(f: Fighter, p: VoxelPart) -> void:
+	var saved: Dictionary = p.get_meta("look_saved", {})
+	var rows := []
+	for i in p.fx.size():
+		if not p.alive[i] or p.kinds[i] > 2 or p.scarred.has(i) or _facing(p, i) == Vector3i.ZERO:
+			continue
+		var dye := Fighter.Personal.alternate(p, f.trim, i)
+		if dye != p.colors[i]:
+			_keep(saved, p, i)
+			p.colors[i] = dye
+			saved[i][2] = dye
+			rows.append(i)
+	p.set_meta("look_saved", saved)
+	_redraw(p, rows)
 
 static func _paint(p: VoxelPart, style: String) -> void:
 	var saved: Dictionary = p.get_meta("look_saved", {})
@@ -1113,7 +1130,7 @@ const FACES := {
 	"mouth_buck": "Buck teeth", "mouth_frown": "Frown", "mouth_gold": "Gold tooth", "mouth_grimace": "Grimace",
 	"face_freckles": "Freckles", "face_stubble": "Stubble", "face_scar_cheek": "Scarred cheek", "face_scar_lip": "Split lip",
 	"face_scar_brow": "Scar through the brow", "face_brows_thick": "Heavy brows", "face_unibrow": "One brow",
-	"face_woad": "Blue woad", "face_warpaint": "War stripes", "face_ochre": "Red ochre band", "face_tattoo": "Tattooed cheek",
+	"face_umber": "Burnt umber", "face_ash": "Ash veil", "face_woad": "Blue woad", "face_warpaint": "War stripes", "face_ochre": "Red ochre band", "face_tattoo": "Tattooed cheek",
 	"face_blush": "Rosy cheeks", "face_skull": "Skull paint", "face_clown": "Clown paint",
 	"nose_straight": "Straight nose", "nose_roman": "Roman nose", "nose_broken": "Broken nose", "nose_small": "Small nose",
 	"hc_black": "Black", "hc_dark": "Dark brown", "hc_brown": "Brown", "hc_auburn": "Auburn", "hc_ginger": "Ginger",
@@ -1135,6 +1152,8 @@ const IRISES := {
 	"iris_red": Color(0.85, 0.08, 0.06), "iris_violet": Color(0.5, 0.25, 0.75), "iris_gold": Color(0.95, 0.75, 0.2), "iris_white": Color(0.9, 0.92, 0.95),
 }
 const FRECKLE := Color(0.62, 0.36, 0.22)
+const UMBER := Color("724134")
+const ASH := Color("675e50")
 const WOAD := Color(0.17, 0.29, 0.62)
 const OCHRE := Color(0.6, 0.18, 0.09)
 const TATTOO := Color(0.1, 0.2, 0.3)
@@ -1249,6 +1268,10 @@ static func face_marks(id: String) -> Array:
 			return [[6, 10, VoxelPart.SCAR], [6, 9, VoxelPart.SCAR], [7, 8, VoxelPart.SCAR], [7, 5, VoxelPart.SCAR], [8, 4, VoxelPart.SCAR]]
 		"face_woad":
 			return _row(1, 8, 8, WOAD) + _row(1, 8, 5, WOAD) + [[1, 6, WOAD], [1, 7, WOAD], [4, 6, WOAD], [4, 7, WOAD], [5, 6, WOAD], [5, 7, WOAD], [8, 6, WOAD], [8, 7, WOAD]]
+		"face_umber":
+			return [[1, 6, UMBER], [2, 5, UMBER], [3, 4, UMBER], [2, 4, UMBER], [3, 3, UMBER]]
+		"face_ash":
+			return _row(0, 3, 5, ASH) + _row(6, 9, 5, ASH) + [[1, 4, ASH], [8, 4, ASH]]
 		"face_warpaint":
 			return [[1, 5, DARK], [1, 4, DARK], [3, 5, DARK], [3, 4, DARK], [6, 5, DARK], [6, 4, DARK], [8, 5, DARK], [8, 4, DARK], [1, 3, DARK], [8, 3, DARK]]
 		"face_ochre":
@@ -1501,6 +1524,9 @@ static func _faces(f) -> void:
 		at[Vector2i(head.fx[i], head.fy[i])] = i
 	if at.has(Vector2i(0, 5)):
 		skin_c = head.colors[at[Vector2i(0, 5)]]
+		# FineHead uses this cheek as its skin swatch. Remember it before
+		# a stripe or any other face detail can dye the reference voxel.
+		head.set_meta("face_base_skin", skin_c)
 	if at.has(Vector2i(2, 9)):
 		brow = head.colors[at[Vector2i(2, 9)]]
 	var saved: Dictionary = head.get_meta("look_saved", {})

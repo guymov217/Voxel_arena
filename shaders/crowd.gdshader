@@ -13,6 +13,9 @@ uniform float excitement : hint_range(0.0, 1.0) = 0.2;
 // and hand (tag .25 over the arm's), the lap, the bare shins (.25) and the sandals (.4), the lips
 // (.25 over the eyes').
 uniform bool fine = false;
+// xz on the floor, elapsed seconds, response type. Zero in a quiet seat.
+uniform vec4 response = vec4(0.0);
+uniform vec4 favourite : source_color = vec4(0.0);
 uniform float motion_rate = 1.0;
 varying vec3 col;
 
@@ -40,6 +43,36 @@ void vertex() {
 	hide = hide || (tag > 9.5 && tag < 10.5 && !woman);
 	hide = hide || (prop && !waves_sign) || (tag > 12.5 && !vendor);
 	float cheer = vendor ? 0.0 : smoothstep(0.22, 0.92, excitement) * keen;
+	float reply = 0.0;
+	float sway = 0.0;
+	float bow = 0.0;
+	if (response.w > 0.0 && !vendor) {
+		vec2 seat = MODEL_MATRIX[3].xz;
+		float dist = length(seat - response.xy);
+		float delay = dist * 0.028 + ph * 0.09;
+		float elapsed = response.z - delay;
+		float window = smoothstep(0.0, 0.18, elapsed) * (1.0 - smoothstep(0.83, 1.28, elapsed));
+		if (response.w == 6.0) {
+			cheer *= smoothstep(0.5, 1.6, response.z);
+		} else if (response.w == 5.0) {
+			reply = window * (1.0 - smoothstep(3.0, 9.0, dist));
+			bow = -0.6 * reply;
+			cheer *= 1.0 - reply;
+		} else if (response.w == 4.0) {
+			cheer = max(cheer, window * (1.0 - smoothstep(7.0, 30.0, dist)));
+		} else {
+			// A solo gesture is echoed locally. The paired wave reaches all seats.
+			float side = dot(normalize(seat + vec2(0.001)), normalize(response.xy + vec2(0.001)));
+			reply = window * (dot(response.xy,response.xy) < 0.01 ? 1.0 : smoothstep(-0.18,0.6,side));
+			if (response.w == 3.0) {
+				bow = 0.79 * reply;
+				cheer *= 1.0 - reply;
+			} else {
+				cheer = max(cheer, reply);
+				if (response.w == 2.0) { sway = sin(elapsed * 10.5) * reply; }
+			}
+		}
+	}
 	float lift = cheer * (0.11 + 0.05 * beat) + 0.008 * (1.0 + beat);
 	bool legs = tag > 3.5 && tag < 4.5;
 	if ((tag > 1.5 && tag < 3.5) || prop) {
@@ -47,6 +80,11 @@ void vertex() {
 		float side = tag > 2.5 ? 1.0 : -1.0;
 		float pulse = sin(t + side * (ph * 4.0));
 		float up = clamp(cheer * (0.85 + 0.3 * pulse) + excitement * 0.12, 0.0, 1.0);
+		if (response.w == 1.0) {
+			up = mix(up, side > 0.0 ? 1.0 : 0.16, reply);
+		} else if (response.w == 2.0) {
+			up = mix(up, 0.72 + 0.28 * side * sway, reply);
+		}
 		float angle = 0.16 + 0.14 * pulse + 2.84 * up;
 		float bend = (0.34 + 0.94 * fract(ph * 27.8)) * (1.0 - up);
 		if (waves_sign && side > 0.0) {
@@ -84,7 +122,9 @@ void vertex() {
 			NORMAL.xz = swing(NORMAL.xz, turn);
 		}
 		float lean = 0.05 + 0.15 * fract(ph * 13.17) - 0.15 * cheer + 0.028 * beat;
-		VERTEX.z += lean * (VERTEX.y - 0.13);
+		VERTEX.z += (lean + bow) * (VERTEX.y - 0.13);
+		VERTEX.x += sway * 0.32 * (VERTEX.y - 0.13);
+		VERTEX.y -= abs(bow) * max(0.0, VERTEX.y - 0.13) * 0.43;
 		VERTEX.y += lift;
 	}
 	if (hide) {
@@ -102,6 +142,7 @@ void vertex() {
 	} else if (tag > 11.5 && tag < 12.5) {
 		k = fract(ph * 53.61);
 		col = k < 0.3 ? vec3(0.7, 0.12, 0.08) : (k < 0.55 ? vec3(0.14, 0.26, 0.62) : (k < 0.75 ? vec3(0.18, 0.5, 0.2) : vec3(0.92, 0.88, 0.78)));
+		if (fract(ph * 12.56) < 0.45) { col = mix(col, favourite.rgb, favourite.a); }
 		if (tag > 12.1) { col = gilt; }
 	} else if (tag > 12.5) {
 		col = vec3(0.5, 0.34, 0.16);

@@ -103,6 +103,7 @@ var draw_with: Array = []
 ## look), kept in step with its voxels: shown and coloured with the one each lies over. Drawing only.
 var fine := {}
 var draw_scale := Vector3.ONE   # drawn this much fuller or smaller about its middle (a breath: Physique.live)
+var residue_kind := 0
 var campaign_dust := Vector4.ZERO   # Local contact point and the amount on the fine drawing.
 # FineBody hides the coarse boxes. Keep their last drawn pose locally until
 # boxes_back(), including interpolation, drawing offsets and breath.
@@ -153,11 +154,21 @@ func _draw_at(t: Transform3D) -> void:
 			n.global_transform = t
 	if campaign_dust.w > 0.0:
 		var coat := fine.get("mi") as MultiMeshInstance3D
-		if severed or missing or hp < 99.95:
+		if severed or missing or (hp < 99.95 and residue_kind != preload("res://scripts/fighter/campaign_wear.gd").SOOT):
 			campaign_dust = Vector4.ZERO
-		if is_instance_valid(coat):
-			var at := t * Vector3(campaign_dust.x, campaign_dust.y, campaign_dust.z)
-			coat.set_instance_shader_parameter("campaign_dust", Vector4(at.x, at.y, at.z, campaign_dust.w))
+			residue_kind = 0
+		var at := t * Vector3(campaign_dust.x, campaign_dust.y, campaign_dust.z)
+		var mark := Vector4(at.x, at.y, at.z, campaign_dust.w + float(residue_kind)) if campaign_dust.w > 0.0 else Vector4.ZERO
+		show_residue(coat, mark)
+
+func show_residue(coat: MultiMeshInstance3D, mark: Vector4) -> void:
+	if is_instance_valid(coat):
+		coat.set_instance_shader_parameter("campaign_dust", mark)
+	if has_meta("armor"):
+		for ad in get_meta("armor"):
+			var plate = ad.get("shell", {}).get("mi", ad.get("node"))
+			if is_instance_valid(plate) and (plate.visible or mark.w == 0.0):
+				plate.set_instance_shader_parameter("campaign_dust", mark)
 
 ## Seen through, `a` from 0 (solid) to 1 (gone), with all that is drawn with it (its armour): the
 ## fight camera fades its own fighter's part that stands between it and the blow (CameraRig).

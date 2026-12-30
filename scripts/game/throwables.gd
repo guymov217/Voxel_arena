@@ -900,6 +900,9 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 				m.crowd_add(owner_, 4, "disgusting")
 		"pot_honey":
 			add_zone("honey", Vector3(p.x, 0, p.z), 2.0, 12.0, owner_)
+			if hit_part is Weapon and hit_part.is_shield and hit_part.holder == hit_char and hit_char != null and not hit_part.has_meta(ShieldSwarm.CARGO):
+				bees_on(hit_char, owner_, p, BEES, hit_part)
+				return
 			# Bees love it: the man it broke on has a swarm on him, the thrower's, and whoever else
 			# the honey splashed over a few (bees_on).
 			for x in _near(p, 1.6):
@@ -1633,6 +1636,7 @@ func smoke_depth(p: Vector3) -> float:
 ## part of him and stings it: the game's own point hit where it lands (armour turns it), and a
 ## sting that goes in is a little venom in the blood. A blade, a fist or a foot going fast through
 ## a bee kills it (anyone's); they leave him when he dies, or tire after BEE_LIFE.
+const ShieldSwarm := preload("res://scripts/game/shield_swarm.gd")
 const BEES := 14
 const BEES_SPLASHED := 5
 const BEE_LIFE := 25.0
@@ -1642,15 +1646,18 @@ const BEE_VENOM := 0.35      # blood a sting that goes in costs (of 100)
 const BEE_SIZE := 0.045
 const BEE_CAP := 64
 
-func bees_on(c, owner_, at: Vector3, n := BEES) -> void:
+func bees_on(c, owner_, at: Vector3, n := BEES, shield: Weapon = null) -> void:
 	if c == null or not is_instance_valid(c) or not c.alive or m.role == "guest":
 		return
 	var bees := []
 	for i in n:
 		var a := randf() * TAU
 		bees.append({"p": at + Vector3(cos(a) * 0.15, 0.1 + randf() * 0.3, sin(a) * 0.15), "v": Vector3(cos(a), 1.2, sin(a)) * 2.0, "on": true, "cool": 0.8 + randf() * 1.8, "ph": randf() * TAU, "dive": 0.0, "at": Vector3.ZERO, "part": null})
-	hives.append({"target": c, "owner": owner_, "t": 0.0, "buzz": 0.0, "bees": bees})
-	if owner_ and owner_ != c:
+	var hive := {"target": c, "owner": owner_, "t": 0.0, "buzz": 0.0, "bees": bees}
+	hives.append(hive)
+	if shield != null:
+		ShieldSwarm.catch_pot(hive, shield)
+	elif owner_ and owner_ != c:
 		c.last_attacker = owner_
 
 ## The part of him a bee goes for: anywhere, the head and the arms the likeliest.
@@ -1673,7 +1680,7 @@ func _sting(hv: Dictionary, b: Dictionary) -> void:
 	var d: Vector3 = part.global_position - at
 	d = d.normalized() if d.length_squared() > 1e-6 else Vector3.DOWN
 	var res: Dictionary = c.apply_hit(part, {"impulse": BEE_STING_J, "type": "point", "hardness": 0.5, "sharpness": 1.0, "point": at, "dir": d, "axis": d})
-	if hv.owner and hv.owner != c:
+	if is_instance_valid(hv.owner) and hv.owner != c:
 		c.last_attacker = hv.owner
 	if res.get("armor", false):
 		return   # (on the plate: it turns the sting)
@@ -1708,6 +1715,12 @@ func _bees_update(dt: float) -> void:
 	if host:
 		for hv in hives.duplicate():
 			hv.t += dt
+			if hv.has("shield") and ShieldSwarm.ride(hv, dt):
+				hv.buzz -= dt
+				if hv.buzz <= 0.0:
+					hv.buzz = 0.5
+					m.sfx("buzz", hv.last, 0.55)
+				continue
 			var c = hv.target
 			var gone: bool = not is_instance_valid(c) or not c.alive or hv.t > BEE_LIFE
 			var head_at := Vector3.ZERO
@@ -2314,6 +2327,9 @@ func clear() -> void:
 		if sw.node and is_instance_valid(sw.node):
 			sw.node.queue_free()
 	swarms.clear()
+	for hv in hives:
+		if hv.has("shield"):
+			ShieldSwarm.detach(hv)
 	hives.clear()
 	_bee_guest = PackedVector3Array()
 	if _bee_mm and is_instance_valid(_bee_mm):

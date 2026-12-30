@@ -72,7 +72,8 @@ func build(vents: Array, radius: float) -> void:
 	_light = OmniLight3D.new()
 	_light.name = "Radiance"
 	_light.light_color = Color("#ff8736")
-	_light.omni_attenuation = 0.74
+	_light.omni_attenuation = 0.68
+	_light.light_specular = 0.82
 	_light.omni_range = radius * 2.12
 	_light.shadow_enabled = false
 	_eruption.add_child(_light)
@@ -155,7 +156,7 @@ func seek(left: float) -> void:
 		_light.position = _bomb.position
 		_light.light_energy = 0.82 if _reduced else 1.2 + u
 	else:
-		_light.position = IMPACT + Vector3.UP * 0.46
+		_light.position = IMPACT + Vector3.UP * (0.46 if _reduced else 0.35 + 0.26 * exp(-2.6 * elapsed))
 		var cooling := 1.0 - smoothstep(0.28, PHASE_SECONDS, elapsed)
 		_light.light_energy = cooling * (1.35 if _reduced else 3.18 + 1.8 * exp(-4.0 * elapsed))
 	_surface.set_shader_parameter("age", age)

@@ -29,6 +29,12 @@ const STAMP_CRUSH_MAX := 0.08
 
 static var current: Combat = null
 
+const Mouth := preload("res://scripts/beast/cerberus_shield.gd")
+const Swarm := preload("res://scripts/game/shield_swarm.gd")
+var mouthfuls: Array = []
+const ForgeContacts := preload("res://scripts/fighter/forge_contacts.gd")
+var forge_contacts: ForgeContacts
+
 var fighters: Array = []      # Fighter and Beast nodes in the match
 ## The beasts among them, picked out once a step (and again whenever the list's length changes): each man asks every step whether a beast has hold of
 ## him (Fighter._beast_has_me_now), and looked through the whole list for the beasts to ask: sixteen men, sixteen times sixteen, in a fight with no
@@ -206,6 +212,9 @@ func touch_notes() -> Array:
 	return out
 
 func _enter_tree() -> void:
+	var m := get_parent()
+	if m is Match and m.mode == "training" and m.role == "local" and not m.story_practice:
+		forge_contacts = ForgeContacts.new()
 	current = self
 	process_physics_priority = -100
 
@@ -391,6 +400,10 @@ func _physics_process(dt: float) -> void:
 	if canonical:
 		_settle()
 	time += dt
+	if not mouthfuls.is_empty():
+		Mouth.update(mouthfuls, dt)
+	if forge_contacts != null and not forge_contacts.held.is_empty():
+		forge_contacts.update(dt)
 	# Most steps outside the melee (and all guest steps) have no contact work.
 	if not pending.is_empty() or not world_hits.is_empty() or not prop_hits.is_empty():
 		for h in process_contacts(dt):
@@ -537,6 +550,11 @@ func process_contacts(_dt: float) -> Array:
 				previous = []   # a trap callback can change the bodies before the next point
 				_trap_struck(a, b, c[4])
 				continue
+			if forge_contacts != null and (a.holder == null) != (b.holder == null):
+				if a.holder != null:
+					forge_contacts.touch(a, b, c[4], c[2], c[3], time, _vel_at(a, c[4]))
+				else:
+					forge_contacts.touch(b, a, c[4], c[3], c[2], time, _vel_at(b, c[4]))
 			if cj <= 1.2:
 				continue
 			# A clash always has a weapon second, a blow always a body part.
@@ -560,6 +578,13 @@ func process_contacts(_dt: float) -> Array:
 		if a is Weapon and b is VoxelPart:
 			att = a; vic = b; att_shape = c[2]
 			check_sa = true
+			if a.is_shield:
+				if a.holder != null and b.def.get("bite", false):
+					Mouth.block(a, b, c[4], time)
+				elif a.has_meta(Swarm.CARGO) and not b.severed:
+					Swarm.land(a, b.fighter)
+			if not mouthfuls.is_empty():
+				Mouth.struck(mouthfuls, b, a, cj)
 		elif a is VoxelPart and b is VoxelPart and (a.severed or b.severed) and (_is_club(a) or _is_club(b)):   # (a club is cut off: two reads before the two calls)
 			# A severed limb swung or thrown like a club.
 			if _is_club(a) and not _is_club(b):
@@ -741,6 +766,14 @@ func _clang(g: Dictionary, out: Array) -> void:
 		return
 	var a: Weapon = g.a
 	var b: Weapon = g.b
+	if a.is_shield:
+		Swarm.bat(a, b, g.p)
+		if not mouthfuls.is_empty():
+			Mouth.struck(mouthfuls, a, b, g.J)
+	if b.is_shield:
+		Swarm.bat(b, a, g.p)
+		if not mouthfuls.is_empty():
+			Mouth.struck(mouthfuls, b, a, g.J)
 	# A solid parry or shield block connects without producing a body hit.
 	# Count it for the boss's combo decision. Resting contact is still a miss.
 	if g.J >= 4.0 and a.holder is Fighter and b.holder is Fighter and a.holder.team != b.holder.team:

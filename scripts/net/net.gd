@@ -1520,7 +1520,7 @@ static func sanitize_loadout(lo) -> Dictionary:
 	# host fought every guest bare: no armour, no look, nothing he had been taught.)
 	for k in ["look", "gear"]:
 		if lo.get(k) is Array:
-			out[k] = (lo[k] as Array).slice(0, 16).filter(func(x): return x is String).map(func(x): return str(x).left(40))
+			out[k] = (lo[k] as Array).slice(0, 17 if k == "look" else 16).filter(func(x): return x is String).map(func(x): return str(x).left(40))
 	if lo.get("gear_defs") is Dictionary:
 		var gd := {}
 		for k in lo.gear_defs:
@@ -1533,6 +1533,8 @@ static func sanitize_loadout(lo) -> Dictionary:
 	for k in ["gear_wear", "stats", "worn"]:
 		if lo.get(k) is Dictionary and var_to_bytes(lo[k]).size() <= 65536:
 			out[k] = (lo[k] as Dictionary).duplicate(true)
+	if lo.get("cloth") is int:
+		out.cloth = lo.cloth
 	if lo.get("skin") is int or lo.get("skin") is float:
 		out.skin = int(num(lo.skin))
 	if lo.get("build") is String:

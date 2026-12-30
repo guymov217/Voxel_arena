@@ -200,7 +200,7 @@ func build_lighting(q: String) -> void:
 		# Use the existing sky and sun so no extra lights or shadow passes are needed.
 		e.ambient_light_sky_contribution = 0.56
 		e.ambient_light_color = Color("e1d9ce")
-		e.ambient_light_energy = 0.97 if ludus else 0.77
+		e.ambient_light_energy = 0.97 if ludus else 0.81
 		e.adjustment_contrast = 1.012
 		e.adjustment_saturation = 0.985
 		e.fog_light_color = Color("b7c1c9")
@@ -208,7 +208,7 @@ func build_lighting(q: String) -> void:
 		e.fog_aerial_perspective = 0.52
 		sun.light_color = Color("ffedda")
 		sun.light_energy = 1.31 if ludus else 1.4
-		sun.shadow_opacity = 0.83 if ludus else 0.91
+		sun.shadow_opacity = 0.83 if ludus else 0.875
 
 func _build_visuals() -> void:
 	var day := theme != "night"
@@ -920,6 +920,7 @@ static func sky_material(day: bool) -> ShaderMaterial:
 	if day:
 		m.set_shader_parameter("night", 0.0)
 		m.set_shader_parameter("top_color", Color(0.28, 0.47, 0.78))
+		m.set_shader_parameter("ground_color", Color("987049"))
 		m.set_shader_parameter("horizon_color", Color(0.88, 0.8, 0.68))
 	else:
 		m.set_shader_parameter("night", 1.0)
@@ -1131,6 +1132,8 @@ func _build_walls() -> void:
 
 ## A crowd of voxel people in the stands (batched per visible section): heads,
 ## tunics, arms that go up when the fight is worth watching.
+const Response := preload("res://scripts/game/stand_response.gd")
+var response := Response.new()
 var crowd_mat: ShaderMaterial
 var excitement := 0.2
 
@@ -2068,7 +2071,8 @@ func _exit_tree() -> void:
 
 func _physics_process(_dt: float) -> void:
 	if crowd_mat:
-		Sfx.crowd(excitement)
+		var sound := response.advance(_dt, crowd_mat, crowd_far_mat)
+		Sfx.crowd(excitement * sound)
 		var cur: float = crowd_mat.get_shader_parameter("excitement")
 		crowd_mat.set_shader_parameter("excitement", lerpf(cur, excitement, 0.02))
 		if crowd_far_mat:

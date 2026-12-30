@@ -496,7 +496,7 @@ static func _look(f, p: VoxelPart) -> Dictionary:
 	var at := Physique._face_at(p)
 	var skin := Color(0.62, 0.42, 0.3)
 	if at.has(Vector2i(0, 5)):
-		skin = p.colors[at[Vector2i(0, 5)]]
+		skin = p.get_meta("face_base_skin", p.colors[at[Vector2i(0, 5)]])
 	var crown := -1
 	var g := p.grid
 	for i in p.fx.size():
@@ -981,6 +981,12 @@ static func _mark(feat: int, x: float, y: float, ex: float, ey: float, ids: Arra
 				# The Britons' blue over his eyes and his brow.
 				if not (feat == WHITE or feat == IRIS or feat == PUPIL) and dy > -2.6 and dy < 4.0:
 					return Physique.WOAD.lerp(Physique.WOAD.lightened(0.2), 0.3 * _speck(x, y))
+			"face_umber":
+				if not eye and x < -1.0 and dy < 1.0 and dy > -8.0 and absf(x + 8.0 + dy * 0.54) < 1.65:
+					return skin.lerp(Physique.UMBER, 0.68 + 0.13 * _speck(x, y))
+			"face_ash":
+				if not eye and absf(x) > 1.6 and dy < -1.5 and dy > -3.8 - 1.3 * _speck(x, y):
+					return skin.lerp(Physique.ASH, 0.64 + 0.13 * _speck(x, y))
 			"face_warpaint":
 				# Black stripes down his cheeks from under the eyes.
 				var ax3 := absf(absf(x) - ex)

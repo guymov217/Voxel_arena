@@ -1090,7 +1090,14 @@ func _build_crosshair() -> void:
 # ---------- Events ----------
 
 func add_feed(text: String) -> void:
+	# Suppress echoes of the same announcement arriving via two channels.
+	var now := Time.get_ticks_msec()
+	for row in feed_box.get_children():
+		if row.get_meta("event_text", "") == text and now - int(row.get_meta("at", 0)) < 1200:
+			return
 	var p := PanelContainer.new()
+	p.set_meta("event_text", text)
+	p.set_meta("at", now)
 	var announcer := text.contains("!") and (text.to_upper() == text or text.begins_with("FIRST") or text.contains("BOOM"))
 	var fst := _plate(Color(0.05, 0.045, 0.04, 0.72), Color(0, 0, 0, 0), 3, 0)
 	fst.shadow_size = 5

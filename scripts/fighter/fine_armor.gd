@@ -111,6 +111,8 @@ static func build(f, p: VoxelPart, ad: Dictionary, staged := false) -> void:
 	var of: Dictionary = L.of
 	var base: Array = L.base
 	var buf: PackedFloat32Array = (L.buf as PackedFloat32Array).duplicate()
+	if f is Fighter and f.trim.has("helm") and p == f.head and not Fighter._cosmetic(id):
+		Fighter.Personal.helmet(f.trim.helm, buf, L.xk, p.part_scale, PLUME)
 	var none := Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO)
 	var now := {}
 	for ci in ad.cells.size():

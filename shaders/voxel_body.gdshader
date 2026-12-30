@@ -160,7 +160,7 @@ void vertex() {
 		vec3 hw = abs(VERTEX);
 		float voxel = 2.0 * max(hw.x, max(hw.y, hw.z)) * length(MODEL_MATRIX[0].xyz);
 		float contact_dist = length(MODEL_MATRIX[3].xyz - campaign_dust.xyz);
-		dust_at = campaign_dust.w * (1.0 - smoothstep(voxel * 2.3, voxel * 8.5, contact_dist));
+		dust_at = fract(campaign_dust.w) * (1.0 - smoothstep(voxel * 2.3, voxel * 8.5, contact_dist));
 	}
 	float way_code = COLOR.a;
 	vec3 n_face = NORMAL;
@@ -650,10 +650,22 @@ void fragment() {
 		c *= OUTPUT_IS_SRGB ? scale : scale * scale;
 	}
 	float dust = 0.0;
-	if (dust_at > 0.0 && (k == 0 || k == 8 || k == 10) && status.x == 0.0 && status.y == 0.0) {
-		dust = dust_at * (0.23 + 0.16 * seed2);
-		vec3 powder = mix(c * vec3(1.14, 1.04, 0.90), vec3(0.25, 0.17, 0.093), 0.65);
-		c = mix(c, powder, dust);
+	float residue_rough = 0.88;
+	if (dust_at > 0.0 && (k == 0 || (k >= 3 && k <= 5) || k == 8 || k == 10) && status.x == 0.0 && status.y == 0.0) {
+		dust = dust_at * (0.48 + 0.36 * seed2);
+		vec3 residue_tint = vec3(0.59, 0.428, 0.266);
+		if (campaign_dust.w >= 3.0) {
+			// Sparse, bright abrasion only on metal.
+			residue_tint = vec3(0.8, 0.76, 0.68);
+			residue_rough = 0.41;
+			dust *= (k == 3 || k == 4) ? smoothstep(0.58, 0.93, seed2) : 0.0;
+		} else if (campaign_dust.w >= 2.0) {
+			residue_tint = vec3(0.113, 0.088, 0.073);
+		} else if (campaign_dust.w >= 1.0) {
+			residue_tint = vec3(0.241, 0.191, 0.115);
+			residue_rough = 0.28;
+		}
+		c = mix(c, OUTPUT_IS_SRGB ? residue_tint : residue_tint * residue_tint, dust);
 	}
 	ALBEDO = c;
 	ROUGHNESS = clamp(ROUGH[k] + 0.08 * (seed - 0.5) - 0.1 * hone, 0.02, 1.0);
@@ -737,7 +749,7 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.42, sweat);
 		SPECULAR = mix(SPECULAR, 0.55, sweat);
 	}
-	ROUGHNESS = mix(ROUGHNESS, 0.88, dust);
+	ROUGHNESS = mix(ROUGHNESS, residue_rough, dust);
 	if (status.x < 0.0) {
 		// Wet blood on it (Weapon.bloody: green below nought): glossy while it is fresh.
 		float wet = clamp(-status.x, 0.0, 1.0) * (blood ? 1.0 - dry : 1.0);
