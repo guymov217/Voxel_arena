@@ -45,9 +45,15 @@ func test_event_echo_is_suppressed_without_merging_distinct_calls() -> void:
 	hud.add_feed("B")
 	hud.add_feed("A")
 	t.eq(hud.feed_box.get_child_count(), 2,"one card for two identical recent messages")
-	hud.feed_box.get_child(0).set_meta("at",Time.get_ticks_msec()-1300)
+	var first := hud.feed_box.get_child(0)
+	m.time += 0.9
 	hud.add_feed("A")
-	t.eq(hud.feed_box.get_child_count(), 3,"the same event can happen again later")
+	t.eq(hud.feed_box.get_child(0), first, "echo keeps the original card")
+	m.time += 0.4
+	hud.add_feed("A")
+	t.eq(hud.feed_box.get_child_count(), 2,"a later repeat replaces the older card")
+	t.check(first.is_queued_for_deletion(), "old announcement is retired")
+	t.eq(hud.feed_box.get_child(1).get_meta("at"), m.time, "new event uses the match clock")
 	hud.free()
 	m.let_go()
 	m.free()

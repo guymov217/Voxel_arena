@@ -1090,11 +1090,17 @@ func _build_crosshair() -> void:
 # ---------- Events ----------
 
 func add_feed(text: String) -> void:
-	# Suppress echoes of the same announcement arriving via two channels.
-	var now := Time.get_ticks_msec()
+	# The cards fade in game time. A long frame or a pause must not expire
+	# the echo filter. A later repeat replaces the old, still-visible row.
+	var now := match_.time
 	for row in feed_box.get_children():
-		if row.get_meta("event_text", "") == text and now - int(row.get_meta("at", 0)) < 1200:
+		if row.get_meta("event_text", "") != text:
+			continue
+		var age := now - float(row.get_meta("at", 0.0))
+		if age >= 0.0 and age < 1.2 and not row.is_queued_for_deletion():
 			return
+		feed_box.remove_child(row)
+		row.queue_free()
 	var p := PanelContainer.new()
 	p.set_meta("event_text", text)
 	p.set_meta("at", now)
