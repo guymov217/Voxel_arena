@@ -16,7 +16,8 @@ var hud: Hud = null
 var screen := "main"
 const PANEL_MARGIN_Y := 40
 const Page = preload("res://scripts/ui/menu_page.gd")
-var panel: PanelContainer
+const WorkshopPanel := preload("res://scripts/ui/workshop_panel.gd")
+var panel: WorkshopPanel
 var world_root: Node3D
 var pause_layer: CanvasLayer
 var _focus_before_pause: Control
@@ -153,7 +154,7 @@ func _ready() -> void:
 	menu_side.add_child(menu_column)
 	menu_column.resized.connect(_fit_menu_side, CONNECT_DEFERRED)
 	menu_column.minimum_size_changed.connect(_fit_menu_side, CONNECT_DEFERRED)
-	panel = PanelContainer.new()
+	panel = WorkshopPanel.new()
 	panel.custom_minimum_size = Vector2(760, 0)
 	var ps := StyleBoxFlat.new()
 	ps.bg_color = Color("14110ff2")
@@ -594,6 +595,7 @@ func _layout_screen(id: String, v: VBoxContainer) -> void:
 		glass.shadow_size = 0
 		glass.set_border_width_all(0)
 		plate = glass
+	panel.dress(id, open, counter)
 	panel.add_theme_stylebox_override("panel", plate)
 	v.size_flags_vertical = panel.size_flags_vertical
 	v.size_flags_horizontal = panel.size_flags_horizontal
@@ -4098,10 +4100,11 @@ func _dress_hero() -> void:
 	backdrop.add_hero(pos, yaw, loadout, Color.hex(CLOTH[lk.cloth] << 8 | 0xff), Fighter.SKINS[lk.skin], dressing, FineBody.BUILDS[lk.build])
 	if dressing:
 		backdrop.set_hero_turn(hero_turn)
-	backdrop.hero_inp = {"main": {"x": 0.45, "y": -0.4}, "off": {"x": -0.6, "y": -0.3}} if dressing else {"main": {"x": 0.1, "y": 0.15}}
 	var fill := backdrop.get_node_or_null("HeroFill") as OmniLight3D
 	if fill:
-		fill.light_energy = 1.3 if dressing else 0.22
+		fill.light_energy = 1.06 if dressing else 0.16
+		fill.light_color = Color("fff0e0")
+		fill.light_specular = 0.42
 		if not dressing:
 			fill.position = pos + Vector3(0.35, 1.86, 1.5)
 
@@ -4141,6 +4144,10 @@ func _hero_cam(full_body := false) -> Dictionary:
 	var shift := (0.68 if reading else 0.41) * aspect * dist * tan(deg_to_rad(fov * 0.5))
 	var eye := -HERO_POS + dir * dist + Vector3.UP * 1.34
 	var centre := -HERO_POS + Vector3.UP * (1.27 if close else 1.04)
+	# Leave room for the lifted blade throughout the idle cycle. Keep the
+	# original aim so the arm never drifts behind the navigation banner.
+	if screen == "main":
+		fov *= 43.0 / 38.0
 	return {"pos": eye, "look": centre - Vector3.UP.cross(dir) * shift, "fov": fov}
 
 var portrait_group := 0
@@ -4197,7 +4204,15 @@ func _swatches(v: VBoxContainer, colors: Array, sel: int, cb: Callable, size := 
 		b.accessibility_name = "%d / %d" % [i + 1, colors.size()]
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color.hex(int(colors[i]) << 8 | 0xff)
-		st.set_corner_radius_all(size / 2)
+		# A pigment sample cut like a forge block. Keep the selected rim
+		# clear of the lit and shaded faces.
+		st.set_corner_radius_all(1)
+		b.draw.connect(func():
+			var edge := b.size - Vector2(8, 8)
+			b.draw_rect(Rect2(4, 4, edge.x, 4), Color("fff2d944"))
+			b.draw_rect(Rect2(4, 8, 3, edge.y - 7), Color("fff2d922"))
+			b.draw_rect(Rect2(4, b.size.y - 8, edge.x, 4), Color("150c073d"))
+			b.draw_rect(Rect2(b.size.x - 7, 8, 3, edge.y - 8), Color("150c0729")))
 		st.set_border_width_all(1)
 		st.border_color = Color(0, 0, 0, 0.6)
 		b.add_theme_stylebox_override("normal", st)

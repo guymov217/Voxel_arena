@@ -23,9 +23,12 @@ func build(menu) -> void:
 	menu.panel.custom_minimum_size = Vector2(clampf(view.x * 0.466, 490, 780), view.y - 80)
 	size_flags_vertical = SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 9 if compact else 16)
+	# Reserve the same height for the brocade header in every tab.
 	var title := Page.heading(self, "Your gladiator", 27 if compact else 40)
+	title.custom_minimum_size.y = 42 if compact else 54
 	var dice := Page.link("Random", _random)
 	StationKit.shrink(dice, 16 if compact else 20)
+	dice.add_theme_color_override("font_color", UIStyle.GOLD_LIGHT)
 	title.add_child(dice)
 	var who := HBoxContainer.new()
 	who.add_theme_constant_override("separation", 12)
@@ -90,7 +93,7 @@ func build(menu) -> void:
 	_show_group(host.portrait_group)
 
 func _choice(col: VBoxContainer, key: String) -> void:
-	var card := StationKit.card(Color("#74502f"), 1, 9 if compact else 14, 3, Color("#1c1511d8"))
+	var card := StationKit.card(Color("#815932"), 1, 9 if compact else 14, 1, Color("#100d0bbb"))
 	col.add_child(card)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
@@ -142,7 +145,10 @@ func _show_group(index: int) -> void:
 		groups[i].visible = i == index
 		buttons[i].set_pressed_no_signal(i == index)
 		buttons[i].add_theme_color_override("font_color", UIStyle.GOLD if i == index else UIStyle.TEXT)
-		buttons[i].add_theme_stylebox_override("pressed", StationKit.plate(UIStyle.GOLD, 1, TAB_PADDING, 3, Color("#55391d")))
+		var tab := StationKit.plate(Color("d69b50"), 0, TAB_PADDING, 1, Color("703122"))
+		tab.border_width_bottom = 3
+		buttons[i].add_theme_stylebox_override("pressed", tab)
+		buttons[i].add_theme_stylebox_override("hover_pressed", tab)
 	scroll.scroll_vertical = 0
 	host._frame_hero()
 

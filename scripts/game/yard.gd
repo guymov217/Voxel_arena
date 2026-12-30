@@ -28,6 +28,11 @@ static func stations() -> Dictionary:
 			out[id] = STATIONS[id]
 	return out
 
+static func furniture_at(station: Dictionary) -> Vector3:
+	# The furniture and its shade share a footprint behind the interaction area.
+	var p: Vector3 = station.p
+	return p + Vector3(p.x, 0, p.z).normalized() * (float(station.r) + 0.9)
+
 static func station_at(p: Vector3) -> String:
 	var st := stations()
 	for id in st:

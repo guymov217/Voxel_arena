@@ -577,8 +577,24 @@ static func _bot_ids(f) -> Array:
 static func _near(a: Color, b: Color, d: float) -> bool:
 	return absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) < d * 3.0
 
+## Tint the existing scalp under the locks. Smoothed corners can expose
+## slivers between adjacent hair cells. Keep the hairline and ears from
+## gen_fine_head._scalp, including exposed temples on receding cuts.
+static func _hair_root(c: Array, look: Dictionary) -> bool:
+	var bits := int(c[4])
+	if (bits & (CAP | NAPE | SIDE)) == 0 or look.style == "":
+		return false
+	if (bits & CAP_RECEDE_OFF) and look.ids.has("hair_receding"):
+		return false
+	if (bits & (CAP | SIDE)) or look.style == "hair_long":
+		return true
+	var z := float(c[2]) - 14.5
+	var drop := 1.5 if look.style == "hair_curly" else (1.0 if look.style == "hair_braids" else 0.0)
+	var line := -8.0 + 0.25 * z + 5.5 * clampf((z + 7.0) / 8.5, 0.0, 1.0) - drop
+	return float(c[1]) - 17.5 >= line
+
 static func _hairy(c: Array, look: Dictionary) -> bool:
-	if int(c[3]) == HAIR:
+	if int(c[3]) == HAIR or (int(c[3]) == SKIN and _hair_root(c, look)):
 		return true
 	return _beard_on(int(c[4]), int(look.beard))
 
@@ -658,12 +674,9 @@ static func _color(c: Array, look: Dictionary) -> Color:
 	elif feat == LIGHT:
 		# A relative highlight keeps a dark complexion on the bridge of the nose.
 		col = Color(skin.r * 1.05, skin.g * 1.04, skin.b * 1.03)
+	if feat == SKIN and _hair_root(c, look):
+		return (look.hair as Color).darkened(0.20)
 	if feat == SKIN and look.get("smooth", false):
-		# Shade the roots under the cropped cap. Smooth corners can part
-		# by a pixel above this layer. A receding hairline stays bare.
-		if int(c[1]) > 27 and bits & CAP and look.style == "hair_crop" \
-				and (not (bits & CAP_RECEDE_OFF) or not look.ids.has("hair_receding")):
-			return (look.hair as Color).darkened(0.24)
 		var x := float(c[0]) - 14.5
 		var y := float(c[1]) - 17.5
 		var z := float(c[2]) - 14.5

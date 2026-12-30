@@ -277,6 +277,46 @@ func test_bald_and_the_hairstyles_of_the_day() -> void:
 		styles[String(b.head.fine.look.style)] = true
 	t.check(styles.size() >= 4 and (styles.has("hair_crop") or styles.has("hair_curls_top")), "the bots' hair of the day, by name (%s)" % ", ".join(styles.keys()))
 
+## A smooth hairstyle can reveal the scalp between the corners of its
+## locks. The buried scalp must follow the dye, even low behind the ears.
+func test_hair_roots_cover_the_sides_and_nape_without_colouring_bare_skin() -> void:
+	var w := _world()
+	var skin := 0xe8b894
+	var saved := Physique.forced
+	Physique.forced = "human"
+	var f := w.fighter(Vector3.UP, 0.0, {"armor": ["hair_topknot", "hc_dark", "helmet"]}, {"skin": skin})
+	Physique.forced = saved
+	var h: VoxelPart = f.head
+	var look: Dictionary = h.fine.look.duplicate()
+	var dye: Color = Physique.HAIR_DYES.hc_dark
+	t.eq(look.hair, dye, "the hair colour carries under the helmet")
+	var bare := look.duplicate()
+	bare.style = ""
+	for style in FineHead.STYLES:
+		look.style = style
+		var covered := 0
+		var exposed := 0
+		var errors := 0
+		for c: Array in FineHead.template().cells:
+			if int(c[3]) != FineHead.SKIN:
+				continue
+			var bits := int(c[4])
+			if (bits & (FineHead.CAP | FineHead.SIDE)) or ((bits & FineHead.NAPE) and int(c[1]) >= 17):
+				covered += 1
+				if FineHead._color(c, look).r > dye.r:
+					errors += 1
+			elif bits == 0:
+				exposed += 1
+				if FineHead._color(c, look) != FineHead._color(c, bare):
+					errors += 1
+		t.check(covered > 500 and exposed > 50 and errors == 0, "%s covers its roots and keeps bare skin (%d errors)" % [style, errors])
+	look.ids = ["hair_receding"]
+	var bare_temples := 0
+	for c: Array in FineHead.template().cells:
+		if int(c[4]) & FineHead.CAP_RECEDE_OFF and FineHead._color(c, look) == FineHead._color(c, bare):
+			bare_temples += 1
+	t.check(bare_temples > 100, "receding hair leaves the temples bare")
+
 ## Under a helmet his hair stays on him, the helmet laid over it (user: tucked away, his bare scalp
 ## showed through the helmet, and would where a plate of it was knocked off): only what is tied up
 ## on his hair goes under it (the top of a fall, a topknot), what hangs below shows, and a knot

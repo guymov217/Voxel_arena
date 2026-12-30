@@ -6,6 +6,8 @@ extends Node3D
 const RADIUS := 15.0
 const SEGMENTS := 36
 
+var ludus := false   # Same ring and physics, private school between bouts.
+
 var theme := "colosseum"
 ## The map the last arena built is ("" for the colosseum's round): what the camera keeps inside of.
 static var map_id := ""
@@ -25,7 +27,7 @@ func build(theme_ := "colosseum", visuals := true, sky_ := "noon") -> void:
 	theme = theme_
 	time_of_day = clean_sky(sky_)
 	if visuals:
-		Sfx.ambience(not ArenaMap.is_evolution(theme))
+		Sfx.ambience(not ludus and not ArenaMap.is_evolution(theme))
 		_murmur_of = self
 	var ground := StaticBody3D.new()
 	ground.name = "Ground"
@@ -193,6 +195,20 @@ func build_lighting(q: String) -> void:
 	sun.rotation = Vector3(deg_to_rad(-38 if day else -48), deg_to_rad(35), 0)
 	add_child(sun)
 	apply_quality(e, sun, q)
+	if theme == "colosseum" or theme == "hippodrome":
+		# Cooler skylight in the shade, with warm light reflected from the sand.
+		# Use the existing sky and sun so no extra lights or shadow passes are needed.
+		e.ambient_light_sky_contribution = 0.56
+		e.ambient_light_color = Color("e1d9ce")
+		e.ambient_light_energy = 0.97 if ludus else 0.77
+		e.adjustment_contrast = 1.012
+		e.adjustment_saturation = 0.985
+		e.fog_light_color = Color("b7c1c9")
+		e.fog_density = 0.0072
+		e.fog_aerial_perspective = 0.52
+		sun.light_color = Color("ffedda")
+		sun.light_energy = 1.31 if ludus else 1.4
+		sun.shadow_opacity = 0.83 if ludus else 0.91
 
 func _build_visuals() -> void:
 	var day := theme != "night"
@@ -258,6 +274,13 @@ func _time_of_day(e: Environment, skym: ShaderMaterial, q: String) -> void:
 			e.fog_light_color = Color(0.92, 0.7, 0.5)
 			e.volumetric_fog_albedo = Color(0.95, 0.74, 0.52)
 			e.tonemap_exposure = 0.84
+			if theme == "colosseum" or theme == "hippodrome":
+				sun.light_color = Color("ffd5a6")
+				sun.light_energy = 1.51
+				e.ambient_light_color = Color("c9c8d5")
+				e.fog_light_color = Color("d9baa0")
+				e.fog_density = 0.008
+				e.tonemap_exposure = 0.81
 		"overcast":
 			# A grey day: the sun a pale glow behind the cloud, the shadows soft, the colours quiet.
 			sun.light_color = Color(0.93, 0.95, 1.0)
@@ -1457,7 +1480,8 @@ static func _seat_free(a: float, rr: float) -> bool:
 	return true
 
 func _build_crowd() -> void:
-	_seat_crowd(_bowl_seats())
+	if not ludus:
+		_seat_crowd(_bowl_seats())
 	_build_upper()
 
 func _bowl_seats() -> Array:

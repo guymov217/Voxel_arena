@@ -107,11 +107,11 @@ instance uniform vec4 limb_b0 = vec4(0.0);
 instance uniform vec4 limb_b1 = vec4(0.0);
 instance uniform vec4 campaign_dust = vec4(0.0);   // world anchor, amount on this fine part
 
-const float ROUGH[14] = float[](0.58, 0.97, 0.72, 0.34, 0.38, 0.8, 0.62, 0.1, 0.92, 0.3, 0.42, 0.22, 0.2, 0.86);
+const float ROUGH[14] = float[](0.58, 0.97, 0.72, 0.37, 0.45, 0.9, 0.62, 0.1, 0.92, 0.3, 0.42, 0.22, 0.2, 0.86);
 const float METAL[14] = float[](0.0, 0.0, 0.0, 0.85, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.12);
 // (Fur and hide, kind 8, take no shine of the sun: on a beast's flank turned from the sun, where the smooth light's way of a cell is no good (the gorilla's belly under its arms, drawn at rest with the arm
 // over it, seen as it rears), the sun's shine lit a net of bright lines along the cells, white dots on a black body, and the ape looked hollow, a mesh with the stands seen through it.)
-const float SPEC[14] = float[](0.38, 0.16, 0.3, 0.5, 0.5, 0.28, 0.4, 0.75, 0.0, 0.6, 0.55, 0.7, 0.5, 0.2);
+const float SPEC[14] = float[](0.38, 0.16, 0.3, 0.5, 0.44, 0.19, 0.4, 0.75, 0.0, 0.6, 0.55, 0.7, 0.5, 0.2);
 const float GRAIN[14] = float[](0.035, 0.035, 0.06, 0.06, 0.04, 0.09, 0.05, 0.03, 0.08, 0.08, 0.06, 0.04, 0.0, 0.08);
 
 varying vec3 box_pos;
@@ -489,7 +489,7 @@ vec3 worked_surface(vec3 c, int k, vec3 p, vec2 uv, float px, float facet) {
 	} else if (k == 5 || (k == 2 && cut == 2)) {
 		if (k == 5) {
 			float grain = u + 0.045 * sin(v * 1.5708 + 0.7 * sin(u * 3.14159)) + 0.017 * sin(v * 3.14159);
-			c *= 1.02 + (0.09 * sin(23.562 * grain) + 0.047 * cos(37.699 * grain)) * fine;
+			c *= vec3(0.9, 0.83, 0.77) + (0.112 * sin(23.562 * grain) + 0.057 * cos(37.699 * grain)) * fine;
 		}
 		if (cut == 2) {
 			// Wrapped grip. Keep the underlying material recognisable to the smith.
@@ -534,7 +534,7 @@ void fragment() {
 			// Keep sun-facing planes below clipping. A warm ground response
 			// on the undersides follows the normal through every pose.
 			float up = dot(NORMAL, VIEW_MATRIX[1].xyz);
-			vec3 response = vec3(0.965 - 0.07 * max(up, 0.0)) + vec3(0.12, 0.078, 0.036) * max(-up, 0.0);
+			vec3 response = vec3(0.955 - 0.085 * max(up, 0.0)) + vec3(0.15, 0.114, 0.071) * max(-up, 0.0);
 			c *= OUTPUT_IS_SRGB ? response : response * response;
 		}
 	} else if (k == 1) {
@@ -666,7 +666,9 @@ void fragment() {
 			// armour's roughness floor, even along the polished scratches.
 			float recess = cs * ao_strength;
 			ROUGHNESS = max(metal_rough, ROUGHNESS + 0.025 + 0.12 * recess - 0.09 * wear);
-			ALBEDO *= 0.96 - 0.12 * recess;
+			// Cool steel on a bright honed edge, warm satin on a bronze plate.
+			vec3 finish = k == 3 ? vec3(0.94, 0.981, 1.045) : vec3(1.0, 0.934, 0.873);
+			ALBEDO *= finish * (0.96 - 0.12 * recess + 0.075 * hone);
 			if (k == 3) {
 				METALLIC *= 1.0 + 0.44 * (1.0 - iron_metal);
 			}
@@ -684,8 +686,10 @@ void fragment() {
 		bool leather = held_item > 0.5 || force_kind == 2;
 #endif
 		if (leather) {
-			ROUGHNESS = 0.78 + 0.09 * seed - 0.14 * (1.0 - edge);
-			ALBEDO *= 0.97 + 0.1 * (1.0 - edge);
+			// Oiled hide picks up a soft sheen on its rubbed edges.
+			ROUGHNESS = 0.74 + 0.085 * seed - 0.20 * (1.0 - edge);
+			SPECULAR = 0.34;
+			ALBEDO *= vec3(0.958, 0.896, 0.853) + 0.125 * (1.0 - edge);
 		}
 	}
 	if (k == 10 && matte_scales && clean) {

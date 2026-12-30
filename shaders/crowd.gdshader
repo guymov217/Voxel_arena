@@ -135,10 +135,14 @@ void vertex() {
 	} else {
 		col = tag > 0.1 ? mix(tunic, gilt, 0.48) : tunic;
 	}
-	col *= shade;
+	// A little sky in the shadows of the stands. Compress the brightest
+	// linen and skin equally on both meshes so a seat never changes hue at LOD.
+	vec3 tint = OUTPUT_IS_SRGB ? vec3(0.31, 0.29, 0.27) : vec3(0.105, 0.093, 0.085);
+	col = mix(col * shade, tint, 0.31) * vec3(0.84, 0.86, 0.90);
 }
 
 void fragment() {
 	ALBEDO = col;
-	ROUGHNESS = 0.9;
+	ROUGHNESS = 0.98;
+	SPECULAR = 0.125;
 }

@@ -13,9 +13,9 @@ const KINDS := {
 	"stone": [0.07, 0.92, 0.0, 0.35, 0.0, 0.0],
 	"marble": [0.04, 0.5, 0.0, 0.55, 0.0, 0.0],
 	"plaster": [0.05, 0.88, 0.0, 0.3, 0.0, 0.0],
-	"wood": [0.1, 0.82, 0.0, 0.3, 0.0, 0.0],
-	"iron": [0.1, 0.45, 0.75, 0.5, 0.0, 0.0],
-	"bronze": [0.08, 0.36, 0.85, 0.5, 0.0, 0.0],
+	"wood": [0.072, 0.89, 0.0, 0.225, 0.0, 0.0],
+	"iron": [0.06, 0.48, 0.75, 0.5, 0.0, 0.0],
+	"bronze": [0.055, 0.42, 0.76, 0.46, 0.0, 0.0],
 	"gold": [0.05, 0.26, 1.0, 0.5, 0.0, 0.0],
 	"cloth": [0.06, 1.0, 0.0, 0.2, 0.0, 0.0],
 	"terracotta": [0.08, 0.78, 0.0, 0.35, 0.0, 0.0],
@@ -27,6 +27,7 @@ const KINDS := {
 
 static var _templates := {}
 static var _materials := {}
+static var _stand_materials := {}
 
 ## Retain imported resources for the selected court only. Godot shares them with
 ## the usual load() calls. Only the loader touches a worker, all scene creation
@@ -49,6 +50,7 @@ static func _clear() -> void:
 	for template in _templates.values():
 		template.free()
 	_templates.clear()
+	_stand_materials.clear()
 
 static func prefetch(models: Array, textures: Array) -> void:
 	_cleanup_on_exit()
@@ -148,7 +150,16 @@ static func _load(name_: String) -> Node3D:
 		var mesh: Mesh = mi.mesh
 		for i in mesh.get_surface_count():
 			var sm := mesh.surface_get_material(i)
-			mi.set_surface_override_material(i, material(sm.resource_name if sm else "stone@10"))
+			var surface := material(sm.resource_name if sm else "stone@10")
+			# The upper arcade recedes. Keep the shared stone and door
+			# materials intact for every other model in the world.
+			if name_ == "arena":
+				if not _stand_materials.has(surface):
+					var stand := surface.duplicate() as ShaderMaterial
+					stand.set_shader_parameter("terraces", true)
+					_stand_materials[surface] = stand
+				surface = _stand_materials[surface]
+			mi.set_surface_override_material(i, surface)
 		# Voxel silhouettes do not survive mesh simplification; keep the full model.
 		mi.lod_bias = 128.0
 	return root

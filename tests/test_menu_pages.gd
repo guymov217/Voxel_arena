@@ -32,6 +32,8 @@ func test_navigation_resets_margins_and_keeps_controls_reachable() -> void:
 				var canvas := panel.get_viewport_rect()
 				var where := "%s %s %s" % [size, lang, page]
 				t.check(canvas.grow(1.0).encloses(panel.get_global_rect()), "%s fits (%s)" % [where, panel.get_global_rect()])
+				t.eq(panel._framed, page not in Menu.OPEN_SCREENS, "%s resets frame" % where)
+				t.eq(panel._portrait, page == "gladiator", "%s resets portrait heading" % where)
 				if page in Menu.OPEN_SCREENS:
 					t.check(panel.get_global_rect().is_equal_approx(canvas), "%s fills canvas" % where)
 				for button: Button in panel.find_children("*", "Button", true, false):

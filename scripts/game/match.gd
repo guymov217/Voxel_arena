@@ -203,7 +203,6 @@ var _strike_t := {}    # weapon -> when it last threw the sand up
 var breaths: Array = []
 var attract := false            # the menu backdrop: bots only, an orbiting camera
 var hero: Fighter = null        # the menu's champion, posing in front of the fight
-var hero_inp := {}
 var hero_cam := {}              # {pos, look}: a fixed shot instead of the orbit
 var cam_aiming := false         # the camera was along a throw's or a draw's aim last frame
 var tags := {}                  # fighter -> Label3D: a player's name over his head
@@ -218,18 +217,10 @@ var last_hit_of := {}           # fighter -> the last hit it took (for the kill 
 var circus := {}                # {bout, day, bout_index, mods, fortune}
 
 ## The menu's champion: a fighter outside the fight (no bot, not a target) who just stands.
-## `still`: a mannequin for the dressing screen. He settles once, then stands frozen; dressed
-## again, the new body takes the old one's exact pose (parts and weapons) and stays frozen, so
-## nothing jitters, falls or flings its weapons when a choice changes.
+## Both menu portraits have a complete, grounded pose before their first frame.
+## A change of clothing keeps the current rotation and idle motion.
 func add_hero(pos: Vector3, yaw_: float, lo: Dictionary, color: Color, skin = null, still := false, build := "") -> Fighter:
-	var pose := {}
-	var old = hero if hero and is_instance_valid(hero) else null
-	if old and still and old.get_meta("frozen", false):
-		for p in old.parts:
-			pose[p.part_name] = p.global_transform
-		for side in old.weapons:
-			if old.weapons[side]:
-				pose["w" + side] = old.weapons[side].global_transform
+	var old := hero as PortraitHero if is_instance_valid(hero) else null
 	if old:
 		# His arms are not his children (they lie in the world beside him): put away with him,
 		# or every change on the dressing screen left a sword and a shield on the sand.
@@ -242,7 +233,10 @@ func add_hero(pos: Vector3, yaw_: float, lo: Dictionary, color: Color, skin = nu
 					w.chain_head.queue_free()
 				w.queue_free()
 		old.queue_free()
-	hero = PortraitHero.new() if still else Fighter.new()
+	var portrait := PortraitHero.new()
+	if old and still == bool(old.get_meta("still", false)):
+		portrait.pose = old.pose
+	hero = portrait
 	add_child(hero)
 	var o := {"name": "Champion", "slot": 7, "team": 9, "team_color": color}
 	if skin != null:
@@ -261,52 +255,21 @@ func add_hero(pos: Vector3, yaw_: float, lo: Dictionary, color: Color, skin = nu
 		fill.shadow_enabled = false
 		add_child(fill)
 	fill.position = pos + Vector3(1.5, 1.9, -1.9)
-	hero.set_meta("anchor", hero.torso.global_position)
 	hero.set_meta("still", still)
-	hero_still_t = 1.6 if still else -1.0
-	if not pose.is_empty():
-		for p in hero.parts:
-			if pose.has(p.part_name):
-				p.global_transform = pose[p.part_name]
-		for side in hero.weapons:
-			if hero.weapons[side] and pose.has("w" + side):
-				hero.weapons[side].global_transform = pose["w" + side]
-		for p in hero.parts:
-			p.snap_drawing()
-		for side in hero.weapons:
-			if hero.weapons[side]:
-				hero.weapons[side].snap_drawing()
-		_freeze_hero(true)
+	_freeze_hero(true)
 	return hero
 
-var hero_still_t := -1.0
-
-## Only the dressing room turns the drawing. Keep the physics pose intact,
-## even during the initial settling time. Apply one absolute rotation after
-## seating the joints, before computing the skin bends, caps and feet.
 class PortraitHero extends Fighter:
-	var turn := 0.0
+	var pose := preload("res://scripts/ui/portrait_pose.gd").new()
 
-	func _seat_drawing(interp := true, dt := 0.0) -> void:
-		super._seat_drawing(interp, dt)
-		if turn == 0.0:
-			return
-		var pivot := torso.get_global_transform_interpolated().origin if interp else torso.global_position
-		var rotation_y := Basis(Vector3.UP, turn)
-		var around := Transform3D(rotation_y, pivot - rotation_y * pivot)
-		for part: VoxelPart in parts:
-			part.draw_turn = around * part.draw_turn
-			part.draw_shift = rotation_y * part.draw_shift
-		for weapon in weapons.values():
-			if weapon:
-				for body in weapon.bodies():
-					if body is Weapon:
-						body.draw_turn = around * body.draw_turn
-						body.draw_shift = rotation_y * body.draw_shift
+	# Replace joint seating only on the frozen menu rig. Skin bends, feet
+	# and armour use the same drawing path as the arena.
+	func _seat_drawing(_interp := true, dt := 0.0) -> void:
+		pose.draw(self, dt)
 
 func set_hero_turn(angle: float) -> void:
 	if hero is PortraitHero:
-		hero.turn = angle
+		hero.pose.look_from(angle)
 
 ## The fight behind the menus begins again in place: the fighters (and what they dropped, cut
 ## off or threw) are cleared away and a fresh lot come in; the arena, the camera and the
@@ -372,6 +335,9 @@ func _freeze_hero(on: bool) -> void:
 	for b in bodies:
 		b.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 		b.freeze = on
+		b.collision_layer = 0
+		b.collision_mask = 0
+		b.reset_physics_interpolation()
 		b.linear_velocity = Vector3.ZERO
 		b.angular_velocity = Vector3.ZERO
 	hero.set_meta("frozen", on)
@@ -430,6 +396,7 @@ func _setup(opts: Dictionary) -> void:
 	fx = Fx.new(headless)
 	add_child(fx)
 	arena = Arena.new()
+	arena.ludus = mode == "yard"
 	add_child(arena)
 	# (The arena: the one the start names, a map for a campaign bout whose ladder entry names one, the colosseum otherwise; a map under its own sky.)
 	var arena_id := arena_for(mode, opts.get("arena", campaign_arena(stage, int(opts.get("bout", 0))) if mode == "campaign" and role != "guest" else ArenaMap.COLOSSEUM))
@@ -2572,18 +2539,6 @@ func _physics_process(dt: float) -> void:
 				drop_peer(e.peer)
 	if attract:
 		_attract_tick(dt)
-	if hero and is_instance_valid(hero) and hero.get_meta("frozen", false):
-		pass
-	elif hero and is_instance_valid(hero):
-		if hero_still_t > 0.0:
-			hero_still_t -= dt
-			if hero_still_t <= 0.0:
-				_freeze_hero(true)
-		hero.control(dt, hero_inp)
-		# He holds his mark: a soft spring on the torso, so the balance never walks him off.
-		var d: Vector3 = hero.get_meta("anchor") - hero.torso.global_position
-		var v: Vector3 = hero.torso.linear_velocity
-		hero.torso.apply_central_force(Vector3(d.x * 600.0 - v.x * 60.0, 0, d.z * 600.0 - v.z * 60.0) * hero.torso.mass)
 	if role == "guest":
 		_update_streams(dt)
 		throwables.update(dt)
@@ -7845,7 +7800,7 @@ func _process_frame(dt: float) -> void:
 				fx.mark("blood", Vector3(tp.x + randf_range(-0.2, 0.2), 0, tp.z + randf_range(-0.2, 0.2)), randf_range(0.08, 0.22) * f.S)
 	if cam and attract and not hero_cam.is_empty():
 		# The portrait has a fixed camera set by Menu._frame_hero.
-		if not hero is PortraitHero:
+		if not (hero is PortraitHero and hero.get_meta("still", false)):
 			var sway := Vector3(sin(time * 0.23) * 0.12, sin(time * 0.31) * 0.05, 0)
 			cam.global_position = cam.global_position.lerp(hero_cam.pos + sway, minf(1.0, dt * 3.0))
 			cam.look_at(hero_cam.look, Vector3.UP)

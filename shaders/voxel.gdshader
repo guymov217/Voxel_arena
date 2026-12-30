@@ -11,6 +11,7 @@ uniform float metallic : hint_range(0.0, 1.0) = 0.0;
 uniform float specular : hint_range(0.0, 1.0) = 0.4;
 uniform float emission = 0.0;
 uniform float flicker = 0.0;
+uniform bool terraces = false;
 
 varying vec3 local_pos;
 varying vec3 local_nrm;
@@ -25,6 +26,11 @@ vec2 grain_pair(vec3 p) {
 void vertex() {
 	local_pos = VERTEX;
 	local_nrm = NORMAL;
+	if (terraces) {
+		// Keep gates and doors distinct on the combat plane.
+		float tier = smoothstep(1.8, 5.0, (MODEL_MATRIX * vec4(VERTEX, 1.0)).y);
+		COLOR.rgb *= mix(vec3(1.0), vec3(0.68, 0.71, 0.76), tier);
+	}
 }
 
 void fragment() {

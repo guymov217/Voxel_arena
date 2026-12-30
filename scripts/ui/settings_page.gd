@@ -4,6 +4,7 @@ extends MarginContainer
 const Page = preload("res://scripts/ui/menu_page.gd")
 const Art = preload("res://scripts/ui/settings_art.gd")
 const Standard = preload("res://scripts/ui/arena_standard.gd")
+const Workshop = preload("res://scripts/ui/workshop_panel.gd")
 const IVORY := Color("fff0d4")
 const LOOK := {
 	"Language": ["Language", "Use the system language or choose your own."],
@@ -93,6 +94,7 @@ func setup(parent: VBoxContainer, section: String, name_: String, close: Callabl
 	gold.size = Vector2(68 if compact else 92, 3)
 	_rule.add_child(gold)
 	surface.add_child(column)
+	column.draw.connect(_draw_oak)
 	column.add_theme_constant_override("separation", 8)
 	# Keep rebind results inside the sheet, including errors and swaps.
 	for c in parent.get_children():
@@ -110,6 +112,19 @@ func setup(parent: VBoxContainer, section: String, name_: String, close: Callabl
 	column.minimum_size_changed.connect(_arrange, CONNECT_DEFERRED)
 	foot.minimum_size_changed.connect(_arrange, CONNECT_DEFERRED)
 	_arrange()
+
+# The list and the editor use the same oak. Keep the grain under the
+# entire sheet so it stays still when navigating the entries.
+func _draw_oak() -> void:
+	var area := Rect2(Vector2(_margin * 0.5, 0), column.size - Vector2(_margin, 0))
+	if not area.has_area():
+		return
+	column.draw_texture_rect(Workshop.oak(), area, false, Color(1, 1, 1, 0.77))
+	column.draw_rect(area, Color("845934"), false, 1.0)
+	for y in [area.position.y, area.end.y - 2]:
+		column.draw_rect(Rect2(area.position.x, y, area.size.x, 2), Color("b3824b"))
+		for x in [area.position.x, area.end.x - 12]:
+			column.draw_rect(Rect2(x, y, 12, 2), Color("ffd189"))
 
 static func _set_title(label: Label, caption: String, font: Font) -> void:
 	label.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED

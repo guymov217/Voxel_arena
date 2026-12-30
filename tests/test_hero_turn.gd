@@ -128,3 +128,34 @@ func test_frozen_portrait_rotates_every_frame_without_reversing() -> void:
 	t.check(peak < 0.0001, "the entire pose turns and holds together (max drift %.6f m)" % peak)
 	stage.queue_free()
 	await get_tree().process_frame
+
+func test_title_gladius_stays_inside_frame_during_idle_and_camera_sway() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	vp.disable_3d = true
+	add_child(vp)
+	var menu := Menu.new()
+	menu.backdrop_off = true
+	vp.add_child(menu)
+	var stage := Match.new()
+	vp.add_child(stage)
+	menu.backdrop = stage
+	menu._dress_hero()
+	var man := stage.hero
+	var w: Weapon = man.weapons.R
+	var tip := w.tip_world()
+	for size in [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(2520, 1080)]:
+		vp.size = size
+		var frame := menu._hero_cam()
+		var closest := 1.0
+		for i in 340:
+			man._seat_drawing(false, 0.1)
+			var time := i * 0.1
+			var eye: Vector3 = frame.pos + Vector3(sin(time * 0.23) * 0.12, sin(time * 0.31) * 0.05, 0)
+			var view := Transform3D(Basis.IDENTITY, eye).looking_at(frame.look).affine_inverse()
+			var pt: Vector3 = view * (w.draw_turn * tip + w.draw_shift)
+			var half_height := -pt.z * tan(deg_to_rad(frame.fov) / 2.0)
+			var margin := 0.5 - maxf(pt.y, pt.x / Vector2(size).aspect()) / (2.0 * half_height)
+			closest = minf(closest, margin)
+		t.check(closest > 0.02, "the blade tip keeps a margin on %s (%s)" % [size, closest])
+	vp.queue_free()

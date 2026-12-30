@@ -374,8 +374,8 @@ static func button(text: String, cb: Callable, primary := false) -> Button:
 		var s := _slab(RED, GOLD, 2)
 		s.border_width_bottom = 3
 		s.border_color = Color("eabc79")
-		s.set_corner_radius_all(6)
-		s.shadow_size = 5
+		s.set_corner_radius_all(2)
+		s.shadow_size = 4
 		s.content_margin_left = 18; s.content_margin_right = 18; s.content_margin_top = 11; s.content_margin_bottom = 11
 		b.add_theme_stylebox_override("normal", s)
 		var h := s.duplicate()

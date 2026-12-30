@@ -177,3 +177,38 @@ func test_circus_shares_detailed_spectators_without_sharing_animation_state() ->
 	for a in [court, other, low]:
 		a.queue_free()
 	await get_tree().process_frame
+
+func test_terrace_tint_is_cached_and_does_not_leak_into_other_models() -> void:
+	var first := VoxelArt.make("arena")
+	var second := VoxelArt.make("arena")
+	var gate := VoxelArt.make("ludus_gate")
+	var seats := VoxelArt._mesh_instances(first)
+	var other := VoxelArt._mesh_instances(second)
+	t.check(not seats.is_empty() and seats.size() == other.size(), "both bowls are drawable")
+	var separate := true
+	var shared := true
+	for i in seats.size():
+		for j in seats[i].mesh.get_surface_count():
+			var mat: ShaderMaterial = seats[i].get_surface_override_material(j)
+			separate = separate and mat.get_shader_parameter("terraces") == true
+			shared = shared and mat == other[i].get_surface_override_material(j)
+	for mi in VoxelArt._mesh_instances(gate):
+		for j in mi.mesh.get_surface_count():
+			var gate_mat: ShaderMaterial = mi.get_surface_override_material(j)
+			separate = separate and gate_mat.get_shader_parameter("terraces") != true
+	t.check(separate, "the stands can recede without changing the gate")
+	t.check(shared, "no new materials when revisiting the arena")
+	first.free()
+	second.free()
+	gate.free()
+
+func test_ludus_and_arena_keep_one_sun_and_separate_crowds() -> void:
+	for school in [false, true]:
+		var a := Arena.new()
+		a.ludus = school
+		a.voxel = true
+		a.build_lighting("high")
+		a._build_crowd()
+		t.eq(a.find_children("*", "Light3D", true, false).size(), 1, "no extra shadow lights")
+		t.eq(a.crowd_mat == null, school, "the school is empty of spectators only between bouts")
+		a.free()

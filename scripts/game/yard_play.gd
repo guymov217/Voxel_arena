@@ -119,6 +119,7 @@ func scenery() -> void:
 	for p in Yard.TARGETS:
 		_board(p)
 	_dress_stations()
+	preload("res://scripts/game/ludus_court.gd").dress(m)
 
 ## The gateway to the arena where the gate is: a stone arch to walk in under (E there takes him
 ## to the next fight), solid at its piers and over the arch, open through the middle, braziers
@@ -456,9 +457,7 @@ func _dress_stations() -> void:
 		if id == "board" and m.party_rules:
 			refresh_trophy_wall()
 			continue
-		var sp: Vector3 = Yard.STATIONS[id].p
-		var out := Vector3(sp.x, 0, sp.z).normalized()
-		var p := sp + out * (float(Yard.STATIONS[id].r) + 0.9)
+		var p := Yard.furniture_at(Yard.STATIONS[id])
 		var n := VoxelArt.place(m, STATION_PROPS[id], p, VoxelArt.facing_centre(p))
 		VoxelArt.solid(n)
 		if n and id == "smith":
