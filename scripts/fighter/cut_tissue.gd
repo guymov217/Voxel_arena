@@ -13,8 +13,8 @@ static func bind_part(p: VoxelPart, model: String) -> void:
 	if model.is_empty():
 		return
 	var key := model + "/" + String(p.part_name)
+	var human := model.begins_with("body_") or model.begins_with("head_")
 	if not _parsed.has(key):
-		var human := model.begins_with("body_") or model.begins_with("head_")
 		if human and _human.is_empty():
 			_human = JSON.parse_string(FileAccess.get_file_as_string(HUMAN_FILE))
 		elif not human and _library.is_empty():
@@ -33,6 +33,7 @@ static func bind_part(p: VoxelPart, model: String) -> void:
 	if data.is_empty() or data[0] != p.alive.size() + 1:
 		return
 	p.fine.tissue = data
+	p.fine.human_tissue = human
 	# The human skin already lies on the sculpt. Projecting these cells
 	# through the radial profile again would push them past the skin.
 	if model.begins_with("body_"):
@@ -138,6 +139,7 @@ static func _transform(p: VoxelPart, k: int) -> Transform3D:
 	return Transform3D(Basis.from_scale(sc * float(f.hs)), pivot + (center * sc - pivot) * float(f.hs))
 
 static func _write(p: VoxelPart, cells: Dictionary, buf: PackedFloat32Array, piece: bool) -> void:
+	var human: bool = p.fine.human_tissue
 	for k: int in cells:
 		var i: int = cells[k]
 		var xf := _transform(p, k)
@@ -145,14 +147,18 @@ static func _write(p: VoxelPart, cells: Dictionary, buf: PackedFloat32Array, pie
 			xf = FineBody._bent_of(p, i) * xf
 		var depth := k >> 24
 		var kind := 9
-		var col := FineBody.FAT if depth == 2 else FineBody.MUSCLE
-		col = col.darkened(float((k * 17 + i * 31) % 13) * .009)
-		if depth == 0:
+		var col: Color
+		# Both faces of the cut use their owner's material, including
+		# the skull and brain under the separate head sculpt.
+		if depth == 0 or (human and (p.bone[i] or p.organ[i] != Anatomy.NONE)):
 			var sub := (k & 1) | ((k >> 7) & 2) | ((k >> 14) & 4)
-			depth = 3 if p.fine.has("sculpt_tissue") else (int(p.fine.code[i]) >> (sub * 2)) & 3
+			depth = 3 if human else (int(p.fine.code[i]) >> (sub * 2)) & 3
 			col = FineBody.wound_color(p, i, sub, depth)
 			if depth == 3 and p.kinds[i] == 6:
 				kind = 6
+		else:
+			col = FineBody.FAT if depth == 2 else FineBody.MUSCLE
+			col = col.darkened(float((k * 17 + i * 31) % 13) * .009)
 		var cu := VoxelPart.kind_data(kind, 0, 0)
 		cu.g = -FineBody.WET_BONE if kind == 6 else -float(FineBody.WET[depth])
 		FineBody.put_cell(buf, xf, col, cu)

@@ -241,6 +241,8 @@ static func _wave_parts(f: Fighter, bn: String, size: float) -> Array:
 		if row.needed:
 			missing = true
 			row.lps = p.local_positions()
+			row.organ = p.organ
+			row.bone = p.bone
 		by_name[p.part_name] = row
 		parts.append(row)
 	return parts if missing else []
@@ -1478,10 +1480,19 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := []
 	var vxf := []
 	vxf.resize(fx.size())
 	var code := PackedInt32Array()
+	var gladiator := key.get_slice("|", 0) in BUILDS and not key.ends_with("|myth")
+	var organs: PackedByteArray = p.organ if gladiator else PackedByteArray()
+	var bones: PackedByteArray = p.bone if gladiator else PackedByteArray()
 	code.resize(fx.size())
 	for i in fx.size():
 		var c := sub[(fx[i] * g.y + fy[i]) * g.z + fz[i]]
+		# Depth is inferred from the sculpt alone. An internal organ or
+		# bone can reach the fat band, especially at the ribs. In each
+		# 2-bit pair change fat (10) to its actual tissue (11). Leave
+		# skin, empty cells and the original visibility mask untouched.
 		code[i] = c
+		if gladiator and (bones[i] or organs[i] != Anatomy.NONE):
+			code[i] |= (c & 0xAAAA) >> 1
 		if c == DEEP:
 			vxf[i] = Transform3D(Basis(), lps[i]) if beast else mapped(p, d, lps[i])
 		else:
