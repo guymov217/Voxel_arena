@@ -50,6 +50,7 @@ uniform float smooth_inset : hint_range(0.0, 3.0) = 1.0;
 // faces at the corner). A corner is moved the same for every cube it is a corner of.
 uniform sampler2D smooth_tex : filter_nearest, repeat_disable;
 uniform float smooth_geo : hint_range(0.0, 1.0) = 0.0;
+uniform bool matte_scales = false;
 uniform float grain_k : hint_range(0.0, 4.0) = 1.0;      // the grain voxel to voxel, of each kind's own (the smooth skin's tiles: more)
 uniform float patina : hint_range(0.0, 1.0) = 1.0;      // bronze gone green in its corners and spots (0: polished, the new look's armour)
 uniform float iron_metal : hint_range(0.0, 1.0) = 1.0;   // how much a mirror iron is (the new look's armour: less, so its bands read in the sun)
@@ -587,7 +588,11 @@ void fragment() {
 			ALBEDO *= 0.97 + 0.1 * (1.0 - edge);
 		}
 	}
-	if (k == 10) {
+	if (k == 10 && matte_scales && clean) {
+		// Broad highlights instead of individual bright points on the dragon.
+		ROUGHNESS = 0.68;
+		SPECULAR = 0.27;
+	} else if (k == 10) {
 		// Scales: a sheen of green and blue at a glancing look.
 		float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		ALBEDO += vec3(0.0, 0.05, 0.04) * fr;

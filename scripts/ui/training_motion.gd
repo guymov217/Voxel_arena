@@ -81,6 +81,8 @@ static func cue(t: float) -> float:
 const STEPS := 12
 func opening(step: int) -> void:
 	var amount := float(step) / STEPS
+	if fighter is Beast and fighter.species == "dragon":
+		amount = smoothstep(0.0, 1.0, amount)
 	_start_weight = amount
 	time = 0.32 * amount
 	_threat = 0.87 * amount
@@ -197,6 +199,7 @@ func _animal(f: Beast, phase: float, weight: float, threaten: float, answer: flo
 	var transforms := {}
 	var root: Transform3D = rest[f.torso]
 	var beat := sin(phase)
+	var dragon := f.species == "dragon"
 	var body := _turn(root.origin, Basis(axis, weight * (0.028 * beat + 0.047 * threaten - 0.038 * answer)))
 	# Lower the shoulders before the head darts out. Leave the paws planted.
 	var live := smoothstep(0.0, 0.36, _live_time)
@@ -227,7 +230,13 @@ func _animal(f: Beast, phase: float, weight: float, threaten: float, answer: flo
 				"trunk", "claw", "arm":
 					offset.x = wave * 0.07 - 0.12 * threaten
 				"wing":
-					offset.z = (-1.0 if p.part_name.ends_with("L") else 1.0) * (sin(phase * 2) * 0.12 + 0.13 * threaten)
+					# A smaller, slower roll at the shoulder keeps long tips steady.
+					var roll := sin(phase * 2) * 0.12 + 0.13 * threaten
+					if dragon:
+						roll = 0.058 * sin(phase - 0.9) + 0.045 * threaten
+					offset.z = (-1.0 if p.part_name.ends_with("L") else 1.0) * roll
+			if dragon and link.role in ["neck", "head"]:
+				offset *= 0.58
 			var pose: Transform3D = rest[p]
 			var local := pose.basis * Basis.from_euler(offset * weight) * pose.basis.inverse()
 			motion *= _turn(pose * p.ca, local)

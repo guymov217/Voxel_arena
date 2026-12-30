@@ -12,6 +12,10 @@ var home := Transform3D.IDENTITY
 var span := 1.0
 var offset := Vector2.ZERO
 var stage_size := CANVAS
+const LIGHT_BLEND := 0.22
+var _blend: TextureRect
+var _capture_frame := -1
+var _elapsed := 0.0
 
 func _ready() -> void:
 	name = "TrainingCourt"
@@ -27,6 +31,8 @@ func _ready() -> void:
 	hide()
 
 func arrange(canvas: Vector2) -> void:
+	if stage_size != canvas:
+		cancel_blend()
 	stage_size = canvas
 	size = canvas
 	position = Vector2(-520.0 - (size.x - CANVAS.x) * 0.5, 0)
@@ -42,6 +48,7 @@ func _projection() -> void:
 func select(id: String) -> void:
 	if arena and arena.theme == id:
 		return
+	cancel_blend()
 	if arena:
 		arena.free()
 	arena = Arena.new()
@@ -254,6 +261,60 @@ func place_opening(panel: TextureRect, shot: Dictionary) -> void:
 	var relative := (field.get_center() / height - offset) * Vector2(1, -1)
 	panel.scale = Vector2.ONE * portrait_height(field, panel.size) / height * CANVAS.y / panel.size.y
 	panel.position = CANVAS * 0.5 + relative * CANVAS.y - panel.size * panel.scale * 0.5 - Vector2(520, 0)
+
+# Capture the last opening pose together with the floor it actually shaded.
+# Fading the two transparent sprites separately would briefly double both
+# shadows. This one 2D pass stays on the GPU and doesn't render another rig.
+func capture_opening(shadow: TextureRect, fighter: TextureRect) -> void:
+	cancel_blend()
+	if not arena or not fighter.visible or not RenderingServer.render_loop_enabled:
+		return
+	_blend = TextureRect.new()
+	_blend.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_blend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_blend.size = size
+	add_child(_blend)
+	var plate := SubViewport.new()
+	plate.disable_3d = true
+	plate.size = world.size
+	plate.size_2d_override = Vector2i(size.round())
+	plate.size_2d_override_stretch = true
+	plate.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_blend.add_child(plate)
+	for item: TextureRect in [self, shadow, fighter]:
+		var copy := TextureRect.new()
+		copy.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		copy.texture = item.texture
+		copy.material = item.material
+		copy.position = item.position - position
+		copy.size = item.size
+		copy.scale = item.scale
+		plate.add_child(copy)
+	_blend.texture = plate.get_texture()
+	_capture_frame = Engine.get_frames_drawn()
+	_elapsed = 0.0
+	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+func cancel_blend() -> void:
+	if _blend:
+		_blend.hide()
+		_blend.queue_free()
+		_blend = null
+		world.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func light_weight(dt: float) -> float:
+	if not _blend:
+		return 1.0
+	if _capture_frame == Engine.get_frames_drawn():
+		# Keep the arena without the new rig until its image has been copied.
+		world.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return 0.0
+	_elapsed += dt
+	var weight := smoothstep(0.0, LIGHT_BLEND, _elapsed)
+	_blend.self_modulate.a = 1.0 - weight
+	if _elapsed >= LIGHT_BLEND:
+		cancel_blend()
+	return weight
 
 func advance(dt: float) -> void:
 	clock += dt

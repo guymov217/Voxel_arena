@@ -149,3 +149,61 @@ func test_rest_motion_does_not_advance_on_attack_warning_or_move_the_physical_jo
 	trunk.severed = true
 	t.check(not Motion._whole(trunk), "detached parts cannot receive an idle transform")
 	motion.free()
+
+func test_dragon_coat_changes_only_the_surface() -> void:
+	var style := Physique.forced
+	Physique.forced = "human"
+	Save.data.settings["campaignModelArt"] = false
+	var dragon := _actor("dragon")
+	var original := {}
+	for p: VoxelPart in dragon.parts:
+		original[p] = [_physical_state(p), p.fine.duplicate()]
+	Save.data.settings["campaignModelArt"] = true
+	FineBody.dress_beast(dragon)
+	for p: VoxelPart in dragon.parts:
+		var old: Dictionary = original[p][1]
+		var label := String(p.part_name)
+		t.eq(_physical_state(p), original[p][0], label + " physics and tissue")
+		t.eq(p.fine.par, old.par, label + " voxel ownership")
+		t.eq(p.fine.code, old.code, label + " wound depth")
+		t.check(_same_grid(p.fine.cells, old.cells), label + " geometry")
+		if label in ["beastBody", "neck", "legFL", "wingL", "tail"]:
+			t.check(p.fine.own != old.own, label + " new finish")
+			t.check(p.fine.d.get("matte_scales", false), label + " matte scales")
+		var kinds_ok := true
+		for i in range(8, old.cells.size(), FineBody.CELL):
+			var code: int = old.cells[i]
+			var painted: int = p.fine.cells[i]
+			if (code >> 24) != (painted >> 24) or ((code >> 24) & 63) == 12 and painted != code:
+				kinds_ok = false
+				break
+		t.check(kinds_ok, label + " preserve materials and fire")
+	t.check("dragon" not in Motion.TYPES, "dragon joint animation owns the idle pose")
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = style
+
+func test_classic_dragon_distinguishes_red_scales_from_later_blood() -> void:
+	var style := Physique.forced
+	Physique.forced = "strong"
+	Save.data.settings["campaignModelArt"] = true
+	var dragon := _actor("dragon")
+	var body: VoxelPart = dragon.torso
+	var coat: PackedColorArray = body.get_meta("dragon_coat", PackedColorArray())
+	var paints: Dictionary = body.get_meta("campaign_art", {})
+	var reds := []
+	for i in paints:
+		var c := coat[i]
+		if c.r > c.g * 2.2 and c.r > c.b * 2.2 and c.g < 0.18:
+			reds.append(i)
+	if t.check(reds.size() >= 2, "natural red scales receive the finish"):
+		var hit: int = reds[0]
+		var intact: int = reds[1]
+		body.colors[hit] = VoxelPart.SMEAR
+		Art.classic(body, "dragon", false, true)
+		t.eq(body.colors[hit], VoxelPart.SMEAR, "removing the surface preserves the mark")
+		t.eq(body.colors[intact], coat[intact], "unmarked scale returns to its natural shade")
+		Art.classic(body, "dragon", true, true)
+		t.eq(body.colors[hit], VoxelPart.SMEAR, "reapplying the surface leaves blood alone")
+		t.eq(body.colors[intact], paints[intact][1], "unmarked scale gets its new finish again")
+	Save.data.settings.erase("campaignModelArt")
+	Physique.forced = style

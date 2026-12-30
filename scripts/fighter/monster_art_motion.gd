@@ -2,7 +2,10 @@ extends Node
 ## Idle posing on interpolated drawing transforms. Warned attacks use the
 ## existing BossPose pass, including its original state and locked direction.
 
-const TYPES := ["dragon", "hydra", "cerberus", "elephant", "manticore", "griffin", "phoenix", "basilisk",
+# Beast._dragon_life already animates the dragon through its joints.
+# A second idle applied about the centre of each mesh made the neck and
+# wings snap back whenever the velocity crossed the idle threshold.
+const TYPES := ["hydra", "cerberus", "elephant", "manticore", "griffin", "phoenix", "basilisk",
 	"cyclops", "polyphemus", "minotaur", "titan", "medusa"]
 var actor: Node3D
 var species := ""
@@ -31,10 +34,6 @@ func _process(dt: float) -> void:
 	clock = fposmod(clock + dt * 1.65, TAU)
 	var wave := sin(clock)
 	match species:
-		"dragon":
-			_pose(actor.by_name.get("neck"), Vector3(0.022 + 0.022 * wave, 0, 0))
-			_pose(actor.head, Vector3(0.022 * wave, 0, 0))
-			_wings(0.032)
 		"hydra", "cerberus":
 			for i in actor.heads.size():
 				var head = actor.heads[i]

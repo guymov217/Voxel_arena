@@ -278,6 +278,8 @@ func _compose() -> void:
 			_project(1)
 
 func _retire(slot: int) -> void:
+	if stage:
+		stage.cancel_blend()
 	motions[slot] = null
 	if slot < views.size():
 		views[slot].render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -337,6 +339,12 @@ func _process(delta: float) -> void:
 	# The opening is projected from the resting camera. Start the small
 	# camera drift at zero once both figures are in the same viewport.
 	if stage and stage.arena:
+		# Ease out of the exact opening sample without moving a second
+		# silhouette across the live fighter during the light change.
+		var weight := stage.light_weight(dt)
+		if weight <= 0.0:
+			return
+		dt *= weight
 		stage.advance(dt if motions[1] or stamps[1] == "none" else 0.0)
 	for layer in _air:
 		layer.advance(_court, dt)
@@ -483,6 +491,8 @@ func _physics_process(dt: float) -> void:
 		if elapsed >= SETTLE:
 			f.get_parent().process_mode = Node.PROCESS_MODE_DISABLED
 			f.get_parent().visible = true
+			if stage and slot == 1 and motions[0] and not _shot.is_empty() and not covered:
+				stage.capture_opening(_cast[1], panels[1])
 			_frame(slot)
 			if motion_enabled and not render_opponents:
 				motions[slot] = Motion.new(f, slot)
@@ -496,7 +506,11 @@ func _physics_process(dt: float) -> void:
 					panels[slot].hide()
 					shadows[slot].hide()
 					f.get_parent().reparent(stage.world)
-					_compose()
+					if slot == 0 or _shot.is_empty():
+						stage.cancel_blend()
+						_compose()
+					elif not stage._blend:
+						stage.world.render_target_update_mode = SubViewport.UPDATE_ONCE
 				_project(slot)
 				_exchange = 0.0
 			continue

@@ -106,3 +106,39 @@ func _check_opening(duel: Duel, who: String) -> void:
 			var early := preview.position + camera.unproject_position(point) * preview.scale
 			var live: Vector2 = stage.position + stage.lens.unproject_position(point) * canvas / Vector2(stage.world.size)
 			t.check(early.distance_to(live) < 1.0, "%s %s projection: %s vs %s" % [who, canvas, early, live])
+
+func test_light_transition_is_one_shot_and_interruptible() -> void:
+	var stage := Duel.Stage.new()
+	add_child(stage)
+	stage.arena = Arena.new()
+	stage.world.add_child(stage.arena)
+	var shadow := TextureRect.new()
+	var actor := TextureRect.new()
+	add_child(shadow)
+	add_child(actor)
+	var rendering := RenderingServer.render_loop_enabled
+	RenderingServer.render_loop_enabled = true
+	stage.capture_opening(shadow, actor)
+	if t.check(stage._blend != null, "opening held for just this opponent"):
+		var plate: SubViewport = stage._blend.get_child(0)
+		t.check(plate.disable_3d and plate.get_child_count() == 3, "one image of court, shadow and figure")
+		t.eq(plate.render_target_update_mode, SubViewport.UPDATE_ONCE, "no ongoing second draw")
+		t.eq(stage.light_weight(0.01), 0.0, "no shadow change on the capture frame")
+		stage._capture_frame -= 1
+		var prior := 0.0
+		for i in 8:
+			var w := stage.light_weight(1.0 / 30.0)
+			t.check(w >= prior and w - prior < 0.25, "gradual light change")
+			prior = w
+		t.check(prior == 1.0 and not stage._blend, "only live stage remains")
+		stage.capture_opening(shadow, actor)
+		stage.cancel_blend()
+		t.check(not stage._blend and stage.light_weight(0.0) == 1.0, "another choice clears the previous image immediately")
+		stage.capture_opening(shadow, actor)
+		stage.arrange(Vector2(1800, 900))
+		t.check(not stage._blend, "resize discards the old frame")
+	RenderingServer.render_loop_enabled = rendering
+	actor.queue_free()
+	shadow.queue_free()
+	stage.queue_free()
+	await get_tree().process_frame

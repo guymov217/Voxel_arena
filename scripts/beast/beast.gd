@@ -249,6 +249,9 @@ func build_beast(species_: String, spawn: Vector3, yaw_: float, opts := {}) -> v
 		if species == "nemean":
 			# Share the untouched spawn palette. Dark red-brown fur can look like a wound.
 			p.set_meta("nemean_coat", have.packed.colors)
+		elif species == "dragon":
+			# Natural red scales and a smear can have the same hue.
+			p.set_meta("dragon_coat", have.packed.colors)
 		if String(sp.get("bleeds", "")) == "fire":
 			p.spurt_kind = "firespurt"   # (a body of flame: what comes out of a wound is embers, VoxelPart.POURS)
 		p.linear_damp = 0.3

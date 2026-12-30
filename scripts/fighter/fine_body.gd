@@ -1422,6 +1422,8 @@ static func _layout(p: VoxelPart, d: Dictionary, key: String, beast: bool) -> Di
 static func _finish_layout(p: VoxelPart, key: String, layout: Dictionary) -> Dictionary:
 	if layout.has("corners"):
 		layout.skin = FineSmooth.skin(layout.corners, FineHead.material())
+		if layout.get("matte_scales", false):
+			layout.skin.set_shader_parameter("matte_scales", true)
 		if not p.jaw_slot.is_empty():
 			layout.jaw_corners = layout.corners
 		layout.erase("corners")
@@ -1584,6 +1586,8 @@ static func _layout_data(p, d: Dictionary, key: String, beast: bool, parts := []
 	var L := {"n": n, "fsz": fsz, "par": par, "shade": shade, "xf": cxf, "of": of, "buf": buf, "hid": hid, "vxf": vxf, "code": code, "na": na, "skin": null, "jaw_corners": PackedFloat32Array(), "far_out": far_out, "over": over}
 	if not corners.is_empty():
 		L.corners = corners
+		if d.get("matte_scales", false):
+			L.matte_scales = true
 	return L
 
 ## Solids in a warm-up job come from a single lattice and sculpt per part.
@@ -1786,7 +1790,10 @@ static func _jaw_on(p: VoxelPart) -> void:
 			var s: int = idx[k]
 			for q in 32:
 				jcd[k * 32 + q] = hc[s * 32 + q]
-		mi.material_override = FineSmooth.skin(jcd, FineHead.material())
+		var jaw_skin := FineSmooth.skin(jcd, FineHead.material())
+		if fine.d.get("matte_scales", false):
+			jaw_skin.set_shader_parameter("matte_scales", true)
+		mi.material_override = jaw_skin
 	fine.jaw_mm = jm
 	fine.jaw_mi = mi
 	fine.jaw_cell = jc
