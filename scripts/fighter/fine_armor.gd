@@ -13,7 +13,7 @@ extends RefCounted
 ## and the plates are still worked out (hidden).
 
 const FineSmooth := preload("res://scripts/fighter/fine_smooth.gd")
-const Finish := preload("res://scripts/fighter/gladiator_finish.gd")
+const Finish := preload("res://scripts/fighter/armour_finish.gd")
 const THICK := 2.0          # the shell, fine voxels thick
 ## A piece of armour's shell in voxels this many times the fine ones each way, fewer and bigger, and
 ## closer on him (user): laid on a fine shell COARSE_THICK fine voxels thick, each of its voxels
@@ -184,10 +184,9 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 	var lit := FineSmooth.live() and not Fighter._cosmetic(id)
 	if lit:
 		lkey += "|lit"
-	var finished: bool = id in Finish.ARMOUR and (p.fine.has("wtab") or p.fine.get("build", "") in FineBody.BUILDS) \
-		and Physique.head_of(p.get_parent()).is_empty()
+	var finished := Finish.stock(id)
 	if finished:
-		lkey += "|gladiator"
+		lkey += "|stock"
 	if _shells.has(lkey):
 		var kept: Dictionary = _shells[lkey]
 		_shells.erase(lkey)   # (the last used kept the longest: a helmet a hairstyle, more of them)
@@ -333,6 +332,7 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 		# stands off the round of his shoulder as far as the arm does, or the arm's top came up
 		# through it.)
 		var lift := {}
+		var fitted := id in ["leatherJerkin", "scaleMail", "steelLorica"]
 		for kc in owner.keys():
 			var q: Vector3 = o + (Vector3(kc) + Vector3.ONE * 0.5) * sp
 			var ax := absf(q.x)
@@ -344,10 +344,15 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 			n3 = n3.normalized()
 			var reach := LIFT / kf * clampf((ax - (hb.x - cube * 2.0)) / cube, 0.0, 1.0)
 			var t := 0.5
+			var support: int = owner[kc]
 			while t <= reach:
 				var kc2 := Vector3i(((q + n3 * sp.x * t - o) / sp).floor())
 				if not owner.has(kc2) and not lift.has(kc2):
-					lift[kc2] = owner[kc]
+					lift[kc2] = support
+				elif fitted:
+					# When two shoulder plates meet, keep the raised lip on
+					# the plate directly under it, even after a neighbour cracks.
+					support = owner.get(kc2, lift.get(kc2))
 				t += 0.5
 		owner.merge(lift)
 	# A plate standing out from him (a crest, a brim): the fine voxels its tile holds. (A horn's
@@ -426,11 +431,25 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 		await _tidy(owner, extra, ground.within, skin_test(ground), pace, p)
 		if staged and not _still(p, pace):
 			return {}
+		if id == "steelGreaves":
+			# The outline follows the splay of his foot. Round the short
+			# sideways spurs off the steel shoe at the ankle.
+			for kc in owner.keys():
+				var q := _mid(kc, o, sp)
+				if q.y < -p.half_ext.y + cube and absf(q.x) > cube * 1.5:
+					owner.erase(kc)
 		_rim_round_limbs(owner, extra, rest_cones(p), o, sp)
+		if id in ["leatherJerkin", "scaleMail", "steelLorica", "lorica", "goldLorica"]:
+			# Beyond the shoulder's ground, allow just one row of overhang.
+			# A longer lip pokes through a raised arm's moving guard.
+			var outer := -o.x + sp.x
+			for kc in owner.keys():
+				if absf(o.x + (kc.x + 0.5) * sp.x) > outer:
+					owner.erase(kc)
 		if staged and not await _pace(p, pace):
 			return {}
 	if style.has("face"):
-		_keep_whole(owner, extra)
+		_keep_whole(owner, extra, finished)
 	if staged and not await _pace(p, pace):
 		return {}
 	# (A piece in bands: where each row of its plates lies on him, so the bands run straight and
@@ -642,12 +661,12 @@ static func _layout(p: VoxelPart, ad: Dictionary, id: String, bare: Color, pace 
 				rim = true
 				break
 		var col := _shade(pcol[ci], pkind[ci] == 3, rim, hair, kc, dark, bands)
-		if finished and pkind[ci] == 3:
-			col = Finish.plate(id, String(p.part_name), mid / p.part_scale, col, rim)
+		if finished:
+			col = Finish.plate(id, String(p.part_name), mid / p.part_scale, col, rim, kc.y - alo.y - 2)
 		xk[s] = int(extra.get(kc, 0))
 		match int(xk[s]):
 			CREST:
-				col = _lit(col, 1.1)
+				col = col.lerp(Finish.BRASS, 0.69) if id == "helmet" else _lit(col, 1.1)
 			PLUME:
 				# Dyed horsehair, in strands.
 				var pc: Color = style.get("plume", Color(0.6, 0.07, 0.05))
@@ -1556,9 +1575,9 @@ static func _style(id: String, p: VoxelPart) -> Dictionary:
 		return {"seams": false}
 	match id:
 		"helmet":
-			return {"seams": false, "crest": true, "plume": Color(0.62, 0.07, 0.05), "plume_h": 3.0, "brim": true, "brim_w": 1.0, "brim_arc": 0.45, "neck": 2.5, "face": "open", "rim": true}
+			return {"seams": false, "crest": true, "plume": Color("80211b"), "plume_h": 3.0, "brim": true, "brim_w": 1.0, "brim_arc": 0.45, "neck": 2.5, "face": "open", "rim": true}
 		"goldHelmet":
-			return {"seams": false, "crest": true, "crest_h": 1.5, "plume_h": 1.5, "griffin": true, "brim": true, "brim_w": 2.0, "brim_arc": 0.45, "neck": 2.0, "plume": Color(0.93, 0.9, 0.84), "face": "open", "rim": true}
+			return {"seams": false, "crest": true, "crest_h": 1.5, "plume_h": 1.5, "griffin": true, "brim": true, "brim_w": 2.0, "brim_arc": 0.45, "neck": 2.0, "plume": Color("d4c4a4"), "face": "open", "rim": true}
 		"murmilloHelm":
 			return {"seams": false, "crest": true, "crest_h": 3.0, "brim": true, "brim_w": 2.5, "brim_at": "brow", "face": "visor"}
 		"skullPlate":
@@ -1567,9 +1586,9 @@ static func _style(id: String, p: VoxelPart) -> Dictionary:
 			return {"seams": false, "face": "open", "rim": true, "panels": true}
 		"ironJaw":
 			return {"seams": false, "jaw": true, "dark": 0.8}
-		"goldLorica", "cape_short":
+		"goldLorica", "cape_short", "leatherJerkin", "scaleMail", "vambraces", "cuisses", "manica", "manicaL", "pauldrons":
 			return {"seams": false}
-		"lorica", "manica":
+		"lorica", "steelLorica":
 			return {"seams": true}
 		"greaves":
 			return {"seams": false, "boss": true}
@@ -1609,16 +1628,21 @@ static func _iron_cap(wc: Vector3, owner: Dictionary, extra: Dictionary, o: Vect
 		if edge:
 			var a := absf(atan2(d.x, d.z))   # (0 in front, PI behind: the same either side)
 			add[out] = [owner[kc], RIVET if fposmod(a + step * 0.5, step) < step * 0.3 else BAND]
-	# The knob on the crown: over the bowl's top in the middle.
-	var top := Vector3i.ZERO
-	var best := -INF
+	# A flat stud seated on the crown. Follow both centre columns of an
+	# even-width bowl instead of putting a spike on just one of them.
+	var crown := {}
+	var height := -INF
 	for kc in owner:
-		if cols.has(kc.x) and not extra.has(kc) and absf(float(kc.z) - fz) < 1.0 and kc.y > best:
-			best = kc.y
-			top = kc
-	if best > -INF:
-		for kk in [top + Vector3i(0, 1, 0), top + Vector3i(0, 2, 0)]:
-			add[kk] = [owner[top], KNOB]
+		if cols.has(kc.x) and not extra.has(kc) and absf(float(kc.z) - fz) < 1.0:
+			var column := Vector2i(kc.x, kc.z)
+			if not crown.has(column) or kc.y > crown[column].y:
+				crown[column] = kc
+				height = maxf(height, kc.y)
+	for top: Vector3i in crown.values():
+		if top.y == height:
+			extra[top] = KNOB
+		elif top.y == height - 1:
+			add[top + Vector3i.UP] = [owner[top], KNOB]
 	for kk in add:
 		if not owner.has(kk):
 			owner[kk] = add[kk][0]
@@ -1722,13 +1746,29 @@ static func _jaw(p: VoxelPart, ad: Dictionary, owner: Dictionary, extra: Diction
 		var who: int = nearest.call(q)
 		if who >= 0:
 			owner[kc] = who
+	# At the chin the lattice can skip a row between the lip of the
+	# guard and its underside. Close only through-holes below the vents.
+	for kc: Vector3i in owner.keys():
+		var gap := kc + Vector3i.UP
+		if owner.has(gap) or not owner.has(gap + Vector3i.UP):
+			continue
+		var q := _mid(gap, o, sp)
+		if q.z <= back or q.y >= mouth - cell * 1.6:
+			continue
+		if owner.has(gap + Vector3i.FORWARD) or owner.has(gap + Vector3i.BACK):
+			continue
+		if owner.has(gap + Vector3i.RIGHT) or owner.has(gap + Vector3i.LEFT):
+			owner[gap] = owner[kc]
 	# Under a helmet worn with it: none of it where the helmet's shell lies (its cheeks come down over
 	# his jaw, its back over his nape): two drawn in one place flicker.
 	var others := PackedVector3Array()
+	var galea := false
 	for od in p.get_meta("armor", []):
 		var oid := String(od.id)
 		if oid == String(ad.id) or Fighter._cosmetic(oid):
 			continue
+		if oid == "helmet":
+			galea = true
 		for ci in od.cells.size():
 			others.append(Physique.plate_xf(p, od.cells[ci], od.pts[ci] as Vector3, oid).origin)
 	var give := (cube * 0.5 + cell * 1.6) * (cube * 0.5 + cell * 1.6)
@@ -1740,6 +1780,17 @@ static func _jaw(p: VoxelPart, ad: Dictionary, owner: Dictionary, extra: Diction
 	if not others.is_empty():
 		for kc in owner.keys():
 			if not clear_of.call(_mid(kc, o, sp)):
+				owner.erase(kc)
+	if galea:
+		# A cheek guard can cut the last cell off the jaw at its hinge.
+		# Rolling the edge over that loose cell puts both it and the
+		# trim in the helmet's lattice, where the two faces flicker.
+		for kc: Vector3i in owner.keys():
+			if _mid(kc, o, sp).z >= back + cell:
+				continue
+			if not owner.has(kc + Vector3i.UP) and not owner.has(kc + Vector3i.DOWN) \
+					and not owner.has(kc + Vector3i.LEFT) and not owner.has(kc + Vector3i.RIGHT) \
+					and not owner.has(kc + Vector3i.FORWARD) and not owner.has(kc + Vector3i.BACK):
 				owner.erase(kc)
 	if owner.is_empty():
 		return
@@ -2054,6 +2105,10 @@ static func _open_face(p: VoxelPart, owner: Dictionary, o: Vector3, sp: Vector3,
 	for kc in owner:
 		var q := _mid(kc, o, sp)
 		var d := q - wc
+		if how == "visor" and q.y < brow - sp.y * 11.0:
+			# End on a full row instead of isolated teeth below the chin.
+			cut[kc] = true
+			continue
 		if d.z <= 0.0 or d.z < 0.3 * d.length():
 			continue   # (his face only: the back and the sides of his head stay)
 		if how == "open":
@@ -2068,8 +2123,13 @@ static func _open_face(p: VoxelPart, owner: Dictionary, o: Vector3, sp: Vector3,
 				hole = true
 		if hole:
 			cut[kc] = true
-		elif how == "visor" and q.y < brow - cell * 0.5 and d.z > 0.55 * d.length() and posmod(kc.x, 3) != 0 and posmod(kc.y, 3) != 0:
-			cut[kc] = true
+		elif how == "visor" and d.z > 0.55 * d.length():
+			# Lay the grille symmetrically about the nose. Stop the slots
+			# before the chin, where a cut through the rim left hanging bars.
+			var row := floori((brow - q.y) / sp.y)
+			var col := floori(absf(d.x) / sp.x)
+			if row in [6, 7] and col in [1, 2, 4, 5]:
+				cut[kc] = true
 	for kc in cut:
 		owner.erase(kc)
 
@@ -2564,9 +2624,17 @@ static func _bare(g: PackedInt32Array, at: int, o6: PackedInt32Array, d6: Array,
 			return true
 	return false
 
-## A helmet hangs together: what its face's cut left on its own (a voxel or two of a visor's grille
-## where the cheek turns) is left out of it (user: no armour voxels in the air).
-static func _keep_whole(owner: Dictionary, extra: Dictionary) -> void:
+## Rim and visor cells must share a face with the helmet. A corner or
+## edge contact alone reads as a floating fleck when the helmet turns.
+static func _keep_whole(owner: Dictionary, extra: Dictionary, fitted: bool) -> void:
+	var steps := [Vector3i.LEFT, Vector3i.RIGHT, Vector3i.UP, Vector3i.DOWN, Vector3i.FORWARD, Vector3i.BACK]
+	if not fitted:
+		# Cosmetic headgear uses its original, finer lattice.
+		for dx in [-1, 0, 1]:
+			for dy in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					if absi(dx) + absi(dy) + absi(dz) > 1:
+						steps.append(Vector3i(dx, dy, dz))
 	var seen := {}
 	var groups := []
 	var big := 0
@@ -2579,13 +2647,11 @@ static func _keep_whole(owner: Dictionary, extra: Dictionary) -> void:
 		while i < g.size():
 			var c: Vector3i = g[i]
 			i += 1
-			for dx in [-1, 0, 1]:
-				for dy in [-1, 0, 1]:
-					for dz in [-1, 0, 1]:
-						var nb := c + Vector3i(dx, dy, dz)
-						if owner.has(nb) and not seen.has(nb):
-							seen[nb] = true
-							g.append(nb)
+			for offset: Vector3i in steps:
+				var nb := c + offset
+				if owner.has(nb) and not seen.has(nb):
+					seen[nb] = true
+					g.append(nb)
 		groups.append(g)
 		big = maxi(big, g.size())
 	if groups.size() < 2:

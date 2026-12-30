@@ -2267,6 +2267,12 @@ func set_armor_pieces(ids: Array) -> void:
 			for p in parts:
 				if not p.severed:
 					_add_armor(p, id)
+	# A strap fitted before the helmet still has its old outline. Let the
+	# jaw's shell cache see the final headgear, including a removed helmet.
+	if ids.has("ironJaw") and is_instance_valid(head):
+		for ad in head.get_meta("armor", []):
+			if ad.id == "ironJaw" and ad.has("shell"):
+				FineArmor.build(self, head, ad)
 
 func hand_world(side: String) -> Vector3:
 	return arm[side].fore.global_transform * hand_point

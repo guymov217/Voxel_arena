@@ -7,8 +7,6 @@ const STRIDE := 9
 const OWN := 1 << 30
 const DYES := 12
 const TONES := 10
-const ARMOUR := ["manica", "manicaL", "greaves", "helmet", "murmilloHelm", "goldHelmet",
-	"skullPlate", "ironJaw", "lorica", "goldLorica"]
 static var _patterns := {}
 
 static func body(d: Dictionary, build: String, p: VoxelPart, dye: Color) -> Dictionary:
@@ -120,55 +118,3 @@ static func _pattern(part: String, q: Vector3, at: Vector3) -> int:
 	var center := 1.0 - smoothstep(0, 0.032, side)
 	var tone := (6.0 * chest + 4.0 * waist * folds + 4.0 * center) * smoothstep(0.03, 0.12, z)
 	return DYES + 1 + clampi(roundi(tone), 0, TONES - 1)
-
-## The existing cached shell carries the whole finish. Rim wear is brightest
-## on the rolled lip, leaving the original hinges, rivets and trim on top.
-static func plate(id: String, part: String, q: Vector3, col: Color, rim := false) -> Color:
-	var phi := atan2(q.x, q.z)
-	var greave := id == "greaves"
-	var u := q.y + (0.013 * cos(phi) if greave else 0.005 * sin(phi))
-	var patina := 0.48 + 0.15 * sin(4.7 * phi - 23.0 * q.y) + 0.24 * sin(8.0 * phi - 13.0 * q.y)
-	if part in ["torso", "head"]:
-		var gold := id.begins_with("gold")
-		var bronze := id in ["helmet", "murmilloHelm"]
-		var polish := Color("edcd85") if gold else (Color("d8ac72") if bronze else Color("beb7ab"))
-		var scuff := sin(q.x * 29.0 + 11.0 * q.y) * sin(q.y * 52.0 - 31.0 * q.z)
-		var cast := clampf(patina + 0.16 * scuff, 0.0, 1.0)
-		# Keep the authored variation between adjacent overlapping plates.
-		var shade := Color("9c652e") if gold else (Color("594229") if bronze else Color("343b40"))
-		var finish := col.lerp(shade, 0.31 - 0.22 * cast)
-		if rim:
-			return finish.lerp(polish, 0.28 + 0.16 * cast)
-		if part == "head":
-			# Rolled band over the brow and a dark line just under it.
-			var lip := q.y - 0.054 - 0.016 * cos(phi)
-			if absf(lip) < 0.011:
-				return finish.lerp(polish, 0.59)
-			if lip < -0.011 and lip > -0.031:
-				return finish.darkened(0.27)
-		else:
-			var edge := absf(q.x) - 0.056 - 0.29 * q.y
-			if gold and q.z > 0.06:
-				# Paired chased arcs rise from the buckle to the shoulders.
-				if absf(edge) < 0.012:
-					return finish.lerp(polish, 0.61)
-				if edge > 0.012 and edge < 0.033:
-					return finish.darkened(0.22)
-		return finish
-	if greave:
-		var high := smoothstep(0.08, 0.125, u)
-		var d := absf(absf(phi) - (0.14 + high * 0.51))
-		if d < 0.10 or absf(u - 0.149) < 0.013 or absf(u + 0.112) < 0.01:
-			return col.lerp(Color("d4a467"), 0.72)
-		if d < 0.21:
-			return col.lerp(Color("5a3522"), 0.8)
-		return col.lerp(Color("77462b").lerp(Color("b97d42"), patina), 0.79)
-	var edge := 0.14 if part.begins_with("upper") else 0.126
-	var h := fposmod(u + 0.003, 0.062)
-	if u > edge or u < -0.13 or absf(u - 0.05) < 0.01:
-		return col.lerp(Color("733d21").lerp(Color("c69e5b"), patina), 0.91)
-	if h < 0.016:
-		return col.lerp(Color("5e6565"), 0.8)
-	if h > 0.048:
-		return col.lerp(Color("a3a09a"), 0.8)
-	return col.lerp(Color("62676b").lerp(Color("888d8e"), patina), 0.78)

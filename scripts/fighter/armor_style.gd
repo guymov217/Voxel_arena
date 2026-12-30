@@ -8,6 +8,7 @@ extends RefCounted
 ## crown with red and blue stones; a cape in folds with a dark hem; plate armour in rows of
 ## plates with a bright rim and rivets.
 
+const Finish := preload("res://scripts/fighter/armour_finish.gd")
 const HAIR_FOR_SKIN := [Color8(0x4a, 0x2c, 0x18), Color8(0x2e, 0x1c, 0x10), Color8(0x1a, 0x12, 0x0c), Color8(0x12, 0x0d, 0x09), Color8(0x8a, 0x4a, 0x22), Color8(0x22, 0x18, 0x10), Color8(0x0e, 0x0a, 0x08), Color8(0x6a, 0x30, 0x16)]
 const SKIN_TONES := [0xe0b48c, 0xc68e5e, 0x9a6440, 0x6e4529, 0xf1c9a5, 0xb98a5e, 0x4f3220, 0xd9a07c]
 
@@ -29,6 +30,7 @@ static func base_color(id: String, a: Dictionary, skin: Color) -> Color:
 
 ## [colour, kind] for every cell of the piece on one part (kinds: shaders/voxel_body.gdshader).
 static func cells(id: String, a: Dictionary, cells_: Array, base: Color) -> Array:
+	var stock := Finish.stock(id)
 	var mat := str(a.get("mat", "iron"))
 	var kind := VoxelPart.kind_of_material(mat)
 	var ylo := 1 << 20
@@ -40,7 +42,7 @@ static func cells(id: String, a: Dictionary, cells_: Array, base: Color) -> Arra
 		ylo = mini(ylo, int(c[1]))
 		yhi = maxi(yhi, int(c[1]))
 		zhi = maxi(zhi, int(c[2]))
-		if int(c[2]) < 0:
+		if stock or int(c[2]) < 0:
 			xlo = mini(xlo, int(c[0]))
 			xhi = maxi(xhi, int(c[0]))
 	var span := float(maxi(1, yhi - ylo))
@@ -100,6 +102,9 @@ static func cells(id: String, a: Dictionary, cells_: Array, base: Color) -> Arra
 				k *= 0.8
 			elif x == xlo or x == xhi:
 				k *= 0.88
+		elif stock and c.size() == 3:
+			col = Finish.tile(id, x - (xlo + xhi) * 0.5, y - ylo, z, yhi - ylo, col)
+			k = 0.96 + 0.08 * n
 		elif metal:
 			# Plates in rows, the rim bright, rivets along it.
 			if y == ylo or y == yhi:
