@@ -65,6 +65,8 @@ func build(host) -> void:
 		duel = Duel.new()
 		duel.stage = Duel.Stage.new()
 		stage.add_child(duel)
+		# A same-aspect window resize can leave the design canvas unchanged.
+		get_viewport().size_changed.connect(_arrange)
 		# The thumbnail covers only the first load. Stop drawing it behind the court.
 		duel.stage.visibility_changed.connect(image.hide, CONNECT_ONE_SHOT)
 		visibility_changed.connect(_release_preview)
@@ -120,7 +122,7 @@ func _arrange() -> void:
 		var k := 900.0 / stage.size.y
 		shade.texture.gradient.offsets = PackedFloat32Array([0.58 * k, 0.69 * k, 0.82 * k, k])
 	if duel:
-		duel.position.x = front.position.x + 520
+		duel.position.x = (stage.size.x - 1600.0) * 0.5 + 520.0
 		duel.stage.arrange(stage.size)
 		_sync_ground()
 
@@ -269,6 +271,8 @@ func _toolbar() -> void:
 	var beasts: Array = Data.beasts.keys()
 	beasts.sort_custom(func(a, b): return beast_name.call(a) < beast_name.call(b))
 	var who: Array = (["none", "gladiator"] + foes + beasts).filter(func(k): return Edition.foe_open(k))
+	if duel:
+		duel.roster = who
 	if not who.has(training.get("enemy")):
 		training.enemy = "gladiator"
 	_selector("Opponent", "enemy", who, who.map(func(k): return "Nobody" if k == "none" else ("Gladiator" if k == "gladiator" else (Data.campaign.enemies[k.trim_prefix("foe:")].get("label", k) if k.begins_with("foe:") else beast_name.call(k)))), 199)

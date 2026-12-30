@@ -16,27 +16,58 @@ const LIGHT_BLEND := 0.22
 var _blend: TextureRect
 var _capture_frame := -1
 var _elapsed := 0.0
+var _focus := ShaderMaterial.new()
+var _focus_end := 6.5
+static var _floor_shader: Shader
+# Limit very large previews by pixel count, preserving the aspect ratio.
+const PIXEL_BUDGET := 2560.0 * 1440.0
 
 func _ready() -> void:
 	name = "TrainingCourt"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	world.own_world_3d = true
 	world.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	world.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(world)
 	world.add_child(lens)
+	if DisplayServer.get_name() != "headless":
+		var veil := MeshInstance3D.new()
+		veil.name = "FarFocus"
+		veil.mesh = QuadMesh.new()
+		veil.mesh.size = Vector2(2, 2)
+		veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		veil.extra_cull_margin = 100.0
+		_focus.shader = preload("res://shaders/training_focus.gdshader")
+		_focus.render_priority = -120
+		veil.material_override = _focus
+		lens.add_child(veil)
+		veil.position.z = -1.0
 	texture = world.get_texture()
 	arrange(stage_size)
 	hide()
 
+static func raster_size(canvas: Vector2, scale_factor: Vector2) -> Vector2i:
+	# The logical 1600x900 canvas also serves larger screens. Allocate the
+	# render target in physical pixels, including UI and window stretching.
+	var target := canvas * scale_factor.abs()
+	var density := minf(1.0, sqrt(PIXEL_BUDGET / maxf(1.0, target.x * target.y)))
+	return Vector2i((target * density).round()).maxi(2)
+
 func arrange(canvas: Vector2) -> void:
-	if stage_size != canvas:
+	var to_screen := get_viewport().get_final_transform() * get_global_transform_with_canvas()
+	var pixels := raster_size(canvas, to_screen.get_scale())
+	if stage_size != canvas or world.size != pixels:
 		cancel_blend()
 	stage_size = canvas
 	size = canvas
 	position = Vector2(-520.0 - (size.x - CANVAS.x) * 0.5, 0)
-	world.size = Vector2i((canvas * minf(1280.0 / canvas.x, 720.0 / canvas.y)).round())
+	world.size = pixels
+	# SubViewports don't inherit the window's 3D antialiasing.
+	world.msaa_3d = mini(get_viewport().msaa_3d, Viewport.MSAA_4X)
+	if RenderingServer.get_current_rendering_method() in ["forward_plus", "mobile"]:
+		world.screen_space_aa = get_viewport().screen_space_aa
 	_projection()
 
 func _projection() -> void:
@@ -58,15 +89,15 @@ func select(id: String) -> void:
 	world.add_child(arena)
 	arena.build_lighting("low")
 	ArenaMap.atmosphere(arena, id)
-	arena.env.sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	arena.sun.directional_shadow_max_distance = 16.0
 	if id in ["colosseum", "hippodrome"]:
 		arena.sun.rotation.y = deg_to_rad(-135.0)
 		arena.env.ambient_light_energy = 0.84
-		arena.env.tonemap_exposure = 0.68
+		arena.env.tonemap_exposure = 0.58 if id == "hippodrome" else 0.68
 	match id:
 		"colosseum":
 			arena.build_sand()
+			_preview_floor(arena.get_node("Sand"))
 			var bowl := VoxelArt.make("arena")
 			if bowl:
 				arena.voxel = true
@@ -83,8 +114,43 @@ func select(id: String) -> void:
 			_architecture(id)
 		_:
 			_landscape(id)
+	# These cameras face the setting sun. Bounce a little of it back
+	# from the camera side without creating a second cast shadow.
+	if id == "twilight_forest":
+		# Keep the tree's shadow to the side of the duel.
+		arena.sun.rotation.y = deg_to_rad(-116.0)
+		arena.sun.rotation.x = deg_to_rad(-32.0)
+		arena.sun.light_energy = 1.28
+	var bounce := {"temple": 4.2, "twilight_forest": 0.9, "marsh": 2.3,
+		"frozen_lake": 2.3, "dragon_lair": 2.1, "lava_cave": 2.6}
+	if bounce.has(id):
+		var fill := OmniLight3D.new()
+		arena.add_child(fill)
+		fill.global_position = Vector3(-2.35, 2.6, -1.25)
+		fill.light_color = Color({"temple": "ffe1bd", "lava_cave": "ffbc86"}.get(id, "fff1dc"))
+		fill.light_energy = bounce[id]
+		fill.light_specular = 0.25
+		fill.omni_attenuation = 0.8
+		fill.omni_range = 8.0
+	# The stands are dozens of metres away and only a few pixels per face.
+	for mat in [arena.crowd_mat, arena.crowd_far_mat]:
+		if mat:
+			mat.set_shader_parameter("motion_rate", 0.10)
 	show()
 	world.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+# Reuse the arena's textures and map-specific uniforms. Override only the
+# preview instance so leaving the menu never changes a match material.
+func _preview_floor(floor_mesh: MeshInstance3D) -> void:
+	var surface := floor_mesh.get_active_material(0) as ShaderMaterial
+	if not surface or surface.shader != preload("res://shaders/sand.gdshader"):
+		return
+	if not _floor_shader:
+		_floor_shader = Shader.new()
+		_floor_shader.code = "#define TRAINING_GROUND\n" + surface.shader.code
+	var preview := surface.duplicate() as ShaderMaterial
+	preview.shader = _floor_shader
+	floor_mesh.material_override = preview
 
 func _architecture(id: String) -> void:
 	var set_piece := Node3D.new()
@@ -106,16 +172,7 @@ func _architecture(id: String) -> void:
 			VoxelArt.place(set_piece, "colossus", Vector3(side * 12.2, 0, 8.3), PI)
 			ArenaMap._brazier(arena, set_piece, Vector3(side * 5.6, 0, 9.7), 91 + side, "brazier_tall", 3.45)
 		VoxelArt.place(set_piece, "altar", Vector3(0, 0, 6), 0)
-		var glow := OmniLight3D.new()
-		set_piece.add_child(glow)
-		# A low flame beside the camera lights the faces against the
-		# bright portico without brightening the far marble.
-		arena.env.tonemap_exposure = 0.86
-		glow.position = Vector3(-0.6, 2.25, -3.1)
-		glow.light_color = Color("ff994c")
-		glow.light_energy = 3.2
-		glow.omni_attenuation = 0.80
-		glow.omni_range = 8.0
+		arena.env.tonemap_exposure = 0.78
 	else:
 		for side in [-1, 1]:
 			VoxelArt.place(set_piece, "circus_east" if side == 1 else "circus_carceres", Vector3(side * (half.x + 0.5), 0, 0), -side * PI / 2)
@@ -132,6 +189,7 @@ func _landscape(id: String) -> void:
 	var land := Node3D.new()
 	arena.add_child(land)
 	Layout._ground(land, spec.half, id, spec.ground)
+	_preview_floor(land.get_node("CourtFloor"))
 	Layout._border(land, spec, id)
 	match id:
 		"twilight_forest":
@@ -241,6 +299,10 @@ func frame(hero: Fighter, foe: Fighter, solo: bool, shot: Dictionary = {}) -> vo
 	else:
 		home = _view(Vector3(0, 1.0, hero.torso.global_position.z if hero else HERO_Z), 1.0, points)
 	lens.transform = home
+	_focus_end = 6.5
+	include_in_focus(points)
+	if foe:
+		include_in_focus(bounds(foe))
 	var rect := _field(home, points)
 	if not shot.is_empty():
 		rect = rect.merge(shot.field)
@@ -252,6 +314,15 @@ func frame(hero: Fighter, foe: Fighter, solo: bool, shot: Dictionary = {}) -> vo
 	# Long tails widen the frame. Keep the floor near the bottom rail.
 	offset.y = minf(rect.position.y / height + 0.20, rect.get_center().y / height - 0.012)
 	_projection()
+
+# A baked camera can arrive before its live rig. Extend the sharp range
+# for a long tail or a giant weapon without recomputing the composition.
+func include_in_focus(points: PackedVector3Array) -> void:
+	var inverse := home.affine_inverse()
+	for point in points:
+		_focus_end = maxf(_focus_end, -(inverse * point).z + 1.25)
+	if _focus.shader:
+		_focus.set_shader_parameter("focus_end", _focus_end)
 
 # Put the opening on the same rays as the live model. Only the screen
 # crop changes when the player equips a longer weapon or resizes the UI.
@@ -318,5 +389,6 @@ func light_weight(dt: float) -> float:
 
 func advance(dt: float) -> void:
 	clock += dt
-	lens.transform = home.translated_local(Vector3(0.038 * sin(clock * 0.53), 0.011 * sin(clock * 0.84), 0.0))
+	# Keep the shot locked. Moving the camera by a fraction of a pixel
+	# makes every railing and every edge of the floor crawl at idle.
 	world.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -13,6 +13,7 @@ uniform float excitement : hint_range(0.0, 1.0) = 0.2;
 // and hand (tag .25 over the arm's), the lap, the bare shins (.25) and the sandals (.4), the lips
 // (.25 over the eyes').
 uniform bool fine = false;
+uniform float motion_rate = 1.0;
 varying vec3 col;
 
 // The same shoulder and elbow transforms move the arm and whatever it holds.
@@ -24,7 +25,7 @@ void vertex() {
 	float tag = UV2.x;
 	float shade = UV2.y;
 	float ph = INSTANCE_CUSTOM.a;
-	float t = TIME * (3.0 + ph * 2.5) + ph * 40.0;
+	float t = TIME * motion_rate * (3.0 + ph * 2.5) + ph * 40.0;
 	float beat = sin(t);
 	float keen = step(0.55 - excitement * 0.5, fract(ph * 7.31));
 	float role = COLOR.a;

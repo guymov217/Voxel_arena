@@ -150,6 +150,67 @@ func test_every_foe_moves_on_the_first_animation_tick() -> void:
 	duel.queue_free()
 	await get_tree().process_frame
 
+func test_opening_cache_evicts_together_and_ignores_retired_poses() -> void:
+	var duel := Duel.new()
+	duel.motion_enabled = true
+	add_child(duel)
+	duel.set_process(false) # Advance only the browsing ticks, without starting a rig.
+	var panel := duel.panels[1]
+	var recent := []
+	for who in ["rat", "dragon", "gladiator", "foe:titan"]:
+		duel._show_opponent(who)
+		recent.append(duel._portrait_path)
+		duel._process(1.0 / 120.0)
+	var first := duel._first_steps.get(recent[0]) as Texture2D
+	var clip := duel._clips.get(recent[0]) as Resource
+	duel._show_opponent("rat")
+	duel._process(1.0 / 120.0)
+	t.check(first != null and panel.texture == first, "returning to a recent opponent reuses the moving frame")
+	t.check(clip != null and duel._clips.get(recent[0]) == clip, "compressed opening retained")
+	duel._show_opponent("goat")
+	duel._process(1.0 / 120.0)
+	for cache in [duel._portraits, duel._clips, duel._first_steps]:
+		t.eq(cache.size(), Duel.CACHE_SIZE, "each browsing cache is bounded")
+		t.check(cache.has(recent[0]) and not cache.has(recent[1]) and cache.has(duel._portrait_path),
+			"revisiting the rat evicts the dragon instead")
+	# Let any in-flight next pose finish after we have returned to solo.
+	duel._show_opponent("none")
+	var deadline := Time.get_ticks_msec() + 10000
+	while duel._decoding and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+		OS.delay_msec(1)
+	t.check(not duel._decoding and duel._decoded.is_empty(), "no retired pose entered the current clip")
+	t.check(panel.texture == null and duel._cast[1].texture == null, "no old fighter or shadow reappeared")
+	duel.queue_free()
+	await get_tree().process_frame
+
+func test_stepping_through_roster_prepares_only_the_next_neighbor() -> void:
+	var duel := Duel.new()
+	duel.motion_enabled = true
+	duel.roster = ["rat", "dragon", "goat", "bull"]
+	add_child(duel)
+	duel.set_process(false)
+	duel._show_opponent("dragon")
+	duel._process(1.0 / 60.0)
+	for direction in [1,-1]:
+		var deadline := Time.get_ticks_msec() + 10000
+		while duel._prefetching and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+			OS.delay_msec(1)
+		var who := "goat" if direction == 1 else "bull"
+		var path := Duel.portrait_path(who, Physique.current())
+		t.eq(duel._ahead.get("path"), path, "neighbor follows browsing direction")
+		if direction == 1:
+			duel._show_opponent(who)
+			t.check(duel._first_steps.has(path) and duel._ahead.is_empty(), "consume prepared neighbor")
+			duel._show_opponent("dragon")
+			duel._show_opponent("rat")
+			duel._process(1.0 / 60.0)
+	duel._show_opponent("none")
+	t.check(duel._ahead.is_empty(), "solo releases lookahead")
+	duel.queue_free()
+	await get_tree().process_frame
+
 func test_exchange_has_distinct_probes_and_a_delayed_guard() -> void:
 	t.check(Duel._signal(1, 0.84) > 0.99, "opponent leads")
 	t.check(Duel._signal(0, 0.84) == 0.0, "opposite side does not attack in sync")

@@ -7,10 +7,15 @@ shader_type spatial;
 // the middle where the fights are and in patches about, raked rings of sand further out, damp
 // dark sand along the foot of the wall, paler dry drifts.
 
+#ifdef TRAINING_GROUND
+uniform sampler2D sand_alb : source_color, filter_nearest_mipmap, repeat_enable;
+uniform sampler2D earth_alb : source_color, filter_nearest_mipmap, repeat_enable;
+#else
 uniform sampler2D sand_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sand_nrm : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D earth_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D earth_nrm : filter_linear_mipmap_anisotropic, repeat_enable;
+#endif
 uniform float tile = 4.0;                // metres a map covers
 uniform float radius = 15.0;             // the arena's
 uniform float tint = 0.8;                // a shade down: bright sand under a high sun glared
@@ -59,6 +64,7 @@ mat2 rot(float a) {
 
 // One map sampled at a place in two ways (a size and an angle each), blended: its colour and
 // height (rgb, a) and its slope in the world's x and z.
+#ifndef TRAINING_GROUND
 vec4 layer(sampler2D alb, sampler2D nrm, vec2 xz, vec2 cxz, float mixw, out vec2 slope) {
 	mat2 r2 = rot(2.1);
 	vec2 uv1 = xz / tile;
@@ -80,6 +86,8 @@ vec4 layer(sampler2D alb, sampler2D nrm, vec2 xz, vec2 cxz, float mixw, out vec2
 	return a;
 }
 
+#endif
+
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -88,17 +96,27 @@ void fragment() {
 	vec2 p = wpos.xz;
 	float r = length(p);
 	float eye_distance = length(wpos - CAMERA_POSITION_WORLD);
-	float mixw = smoothstep(0.3, 0.7, fbm(p * 0.16 + 3.1));
-	vec2 gs;
-	vec2 ge;
 	// The game's voxels in the sand, as in its walls and bodies: each 5 cm cell one colour, a
 	// touch lighter or darker than the next, but no seams or bevels between them (those read as
 	// a floor of tiles). Far off they blend back into the smooth sand, where they would shimmer.
 	vec2 cell = floor(p / voxel);
 	float vk = (1.0 - smoothstep(voxel_fade * 0.6, voxel_fade, eye_distance)) * vox_on;
 	vec2 cp = mix(p, (cell + 0.5) * voxel, vk);
+#ifdef TRAINING_GROUND
+	// The locked preview sees the grain from one angle. Resolve each
+	// material once per cell without high-frequency slopes or a second
+	// rotated layer. Keep the court's scuffs, raking, pigments and shadows.
+	vec4 s = textureLod(sand_alb, cp / tile, 3.0);
+	vec4 e = textureLod(earth_alb, (cp + vec2(11.3, -7.9)) / tile, 3.0);
+	vec2 gs = vec2(0.0);
+	vec2 ge = vec2(0.0);
+#else
+	float mixw = smoothstep(0.3, 0.7, fbm(p * 0.16 + 3.1));
+	vec2 gs;
+	vec2 ge;
 	vec4 s = layer(sand_alb, sand_nrm, p, cp, mixw, gs);
 	vec4 e = layer(earth_alb, earth_nrm, p + vec2(11.3, -7.9), cp + vec2(11.3, -7.9), 1.0 - mixw, ge);
+#endif
 	// Each voxel its own shade: grains of a palette, a few darker or paler ones.
 	float hv = hash(cell);
 	float vj = mix(1.0, 0.92 + 0.14 * hv + (hv > 0.94 ? -0.1 : 0.0) + (hv < 0.04 ? 0.08 : 0.0), vk * jitter);

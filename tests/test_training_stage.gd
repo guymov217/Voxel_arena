@@ -3,6 +3,13 @@ extends Node
 const Duel := preload("res://scripts/ui/training_duel.gd")
 var t
 
+func test_preview_uses_display_pixels_without_upscaling_small_windows() -> void:
+	var canvas := Duel.Stage.CANVAS
+	for factor in [0.8,1.0,1.2,1.6]:
+		t.eq(Duel.Stage.raster_size(canvas, Vector2.ONE * factor), Vector2i(canvas * factor), "1:1 at " + str(factor))
+	t.eq(Duel.Stage.raster_size(Vector2(2560,1080), Vector2.ONE), Vector2i(2560,1080), "ultrawide")
+	t.eq(Duel.Stage.raster_size(canvas, Vector2.ONE * 2.4), Vector2i(2560,1440), "limit 4K without distortion")
+
 func test_preview_courts_do_not_start_a_match() -> void:
 	var screen := Duel.Stage.new()
 	add_child(screen)
@@ -64,7 +71,21 @@ func test_live_camera_and_switches() -> void:
 			court = duel.stage.arena
 		t.check(duel.stage.arena == court and duel.actors[0] == hero, who + " resident court and player")
 		t.check(duel.stage.home.origin.y < 1.0, who + " low viewpoint")
+		# Manual ticks below do not present a frame. Simulate completion
+		# of the one GPU copy, which correctly holds its initial pose.
+		if duel.stage._blend:
+			duel.stage._capture_frame -= 1
+		var stable := duel.stage.lens.transform
+		for tick in 24:
+			var previous := duel._exchange
+			duel._process(0.016 if tick % 2 else 0.01733333)
+			t.check(duel._exchange > previous, who + " fresh pose at 60 Hz with jitter")
+		t.eq(duel.stage.lens.transform, stable, who + " stationary background")
 		for slot in 2:
+			var farthest := 0.0
+			for point in Duel.Stage.bounds(duel.actors[slot]):
+				farthest = maxf(farthest, -(stable.affine_inverse() * point).z)
+			t.check(farthest < duel.stage._focus_end, who + " sharp through both rigs and weapons")
 			t.check(not duel.panels[slot].visible and not duel._cast[slot].visible, "no portrait over the live stage")
 			t.check(duel.actors[slot].get_viewport() == duel.stage.world, "shared world")
 			t.check(duel.views[slot].render_target_update_mode == SubViewport.UPDATE_DISABLED, "no duplicate draws")

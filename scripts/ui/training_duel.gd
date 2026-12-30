@@ -24,7 +24,6 @@ var _court := "colosseum"
 var _wait := 0.0
 var stage: Stage
 var _court_wait := 0.0
-var _clock := 0.0
 var _since_pose := 0.0
 var _exchange := 0.0
 var _browsing := 0.0
@@ -38,8 +37,19 @@ var _surface := ShaderMaterial.new()
 var _ground := ShaderMaterial.new()
 var _air: Array[Air] = []
 var covered := false
+# One LRU, keyed by portrait path (including the chosen physique). Keep
+# compressed clips and just their first moving texture between selections.
 var _portraits := {}
+var _clips := {}
+var _first_steps := {}
+var _decoding := false
 var _portrait_path := ""
+# One direction of travel, one spare pair of CPU images. Never enqueue
+# the whole roster when a key is held or the selected physique changes.
+var roster: Array = []
+var _direction := 1
+var _prefetching := false
+var _ahead := {}
 const CACHE_SIZE := 4
 var panels: Array[TextureRect] = []
 var shadows: Array[TextureRect] = []
@@ -218,11 +228,49 @@ static func clip_path(path: String) -> String:
 static func portrait_path(who: String, style: String) -> String:
 	return "res://art/training/foes/%s/%s.webp" % [style, who.replace(":", "_")]
 
+func _prepare_neighbor() -> void:
+	if _prefetching or roster.size() < 2 or not is_inside_tree():
+		return
+	var current: String = stamps[1]
+	var path := _portrait_path
+	var at := roster.find(current)
+	if at < 0:
+		return
+	var next: String = roster[posmod(at + _direction, roster.size())]
+	if next == "none":
+		return
+	var target := portrait_path(next, Physique.current())
+	if _portraits.has(target) or _ahead.get("path") == target:
+		return
+	# Resolve resources on the main thread. Only isolated image decoders
+	# run on workers, with no references to the scene or another selection.
+	var clip := load(clip_path(target)) as Resource
+	if not clip:
+		return
+	var frames: Array = clip.get_meta("frames", [])
+	if frames.is_empty():
+		return
+	_prefetching = true
+	var first := Image.new()
+	await FineBody.run_cpu(get_tree(), first.load_webp_from_buffer.bind(frames[0]))
+	var data := {"path": target, "clip": clip, "first": first}
+	if path == _portrait_path and is_inside_tree() and not Arena.imported(target) and FileAccess.file_exists(target):
+		var still := Image.new()
+		await FineBody.run_cpu(get_tree(), still.load_webp_from_buffer.bind(FileAccess.get_file_as_bytes(target)))
+		if not still.is_empty():
+			data.still = still
+	_prefetching = false
+	if path == _portrait_path and is_inside_tree() and not first.is_empty():
+		_ahead = data
+
 func _show_opponent(who: String) -> void:
 	var path := "" if who == "none" else portrait_path(who, Physique.current())
 	if stamps[1] == who and path == _portrait_path:
 		return
 	var solo_changed: bool = (stamps[1] == "none") != (who == "none")
+	if not roster.is_empty() and stamps[1] != null:
+		var step := posmod(roster.find(who) - roster.find(stamps[1]), roster.size())
+		_direction = -1 if step == roster.size() - 1 else 1
 	stamps[1] = who
 	_portrait_path = path
 	_browsing = 0.0
@@ -237,18 +285,31 @@ func _show_opponent(who: String) -> void:
 	_decoded.clear()
 	var panel := panels[1]
 	var portrait: Texture2D
+	var ready := _ahead if _ahead.get("path") == path else {}
+	_ahead = {}
 	if not path.is_empty():
 		# Bound the cache to a handful of recent selections, even when
 		# holding the arrow through the entire roster.
 		portrait = _portraits.get(path)
 		if portrait:
 			_portraits.erase(path)
-		else:
-			portrait = Arena.load_texture(path)
+		elif ready.has("still"):
+			portrait = ImageTexture.create_from_image(ready.still)
+		elif Arena.imported(path):
+			portrait = load(path) as Texture2D
+		elif FileAccess.file_exists(path):
+			# The raw cutout uses the same canvas sampler as the opening.
+			# Building a full mip chain on the click frame only delays it.
+			var img := Image.new()
+			if img.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) == OK:
+				portrait = ImageTexture.create_from_image(img)
 		if portrait:
 			_portraits[path] = portrait
 			if _portraits.size() > CACHE_SIZE:
-				_portraits.erase(_portraits.keys()[0])
+				var oldest: String = _portraits.keys()[0]
+				_portraits.erase(oldest)
+				_clips.erase(oldest)
+				_first_steps.erase(oldest)
 		else:
 			push_error("Missing training portrait " + path)
 	panel.scale = Vector2.ONE
@@ -257,8 +318,13 @@ func _show_opponent(who: String) -> void:
 	panel.visible = portrait != null
 	_project(1)
 	if motion_enabled and portrait:
-		var clip := load(clip_path(path)) as Resource
+		var clip: Resource = _clips.get(path, ready.get("clip"))
+		if ready.has("first"):
+			_first_steps[path] = ImageTexture.create_from_image(ready.first)
+		if not clip:
+			clip = load(clip_path(path)) as Resource
 		if clip:
+			_clips[path] = clip
 			_opening = clip.get_meta("frames", [])
 			if stage:
 				_shot = clip.get_meta("shot", {})
@@ -288,9 +354,22 @@ func _retire(slot: int) -> void:
 		actors[slot].get_parent().queue_free()
 		actors[slot] = null
 
-# Run immediately, even before the debounce for building a body. Decode
-# only the current selection, at most one WebP per frame. Slow machines
-# can repeat the guard without ever revealing a previous opponent.
+# Decode one pose ahead in a private image. FineBody joins the worker
+# even if the menu closes. Only publish textures on the main thread, and
+# discard a late result on a switch, on live handoff or after a cache miss.
+func _prepare_step(step: int) -> void:
+	if _decoding or step > Motion.STEPS or _decoded.has(step) or not is_inside_tree():
+		return
+	_decoding = true
+	var frames := _opening
+	var img := Image.new()
+	await FineBody.run_cpu(get_tree(), img.load_webp_from_buffer.bind(frames[step - 1]))
+	_decoding = false
+	if is_same(_opening, frames) and not _decoded.has(step) and not img.is_empty() and is_inside_tree():
+		_decoded[step] = ImageTexture.create_from_image(img)
+
+# The first tick must move, even before the debounce for building a body.
+# A fast switch or a skipped tick may need a sample we haven't prepared.
 func _advance_opening(delta: float) -> void:
 	_elapsed += delta
 	var next := roundi(pingpong(_elapsed * 24.0, float(Motion.STEPS)))
@@ -302,13 +381,20 @@ func _advance_opening(delta: float) -> void:
 	if next == 0:
 		panels[1].texture = _portraits[_portrait_path]
 	else:
+		if next == 1 and _first_steps.has(_portrait_path):
+			_decoded[1] = _first_steps[_portrait_path]
 		if not _decoded.has(next):
 			var img := Image.new()
 			if img.load_webp_from_buffer(_opening[next - 1]) != OK:
 				_opening = []
 				return
 			_decoded[next] = ImageTexture.create_from_image(img)
+			if next == 1:
+				_first_steps[_portrait_path] = _decoded[next]
 		panels[1].texture = _decoded[next]
+		_prepare_step(next + 1)
+		if next == 1:
+			_prepare_neighbor()
 	_project(1)
 
 func _process(delta: float) -> void:
@@ -328,16 +414,14 @@ func _process(delta: float) -> void:
 				_make_world(1)
 				light(_court)
 			_build(1, _partner(stamps[1]))
-	# Limit redraws to the menu. The match never runs in these worlds.
+	# Pick the nearest whole number of display frames to a 60 Hz tick.
+	# 60/75 Hz screens get every frame even with a little clock jitter,
+	# 120/144 Hz screens draw every second frame. Keep the elapsed time.
 	_since_pose += delta
-	_clock += delta
-	if _clock < 1.0 / 30.0 - 0.00001:
+	if _since_pose + 0.5 * delta + 0.00001 < 1.0 / 60.0:
 		return
 	var dt := minf(_since_pose, 0.08)
 	_since_pose = 0.0
-	_clock = fposmod(maxf(0, _clock - 1.0 / 30.0), 1.0 / 30.0)
-	# The opening is projected from the resting camera. Start the small
-	# camera drift at zero once both figures are in the same viewport.
 	if stage and stage.arena:
 		# Ease out of the exact opening sample without moving a second
 		# silhouette across the live fighter during the light change.
@@ -345,7 +429,7 @@ func _process(delta: float) -> void:
 		if weight <= 0.0:
 			return
 		dt *= weight
-		stage.advance(dt if motions[1] or stamps[1] == "none" else 0.0)
+		stage.advance(dt)
 	for layer in _air:
 		layer.advance(_court, dt)
 	var paired := motions[0] != null and motions[1] != null
@@ -518,8 +602,10 @@ func _physics_process(dt: float) -> void:
 					if slot == 0 or _shot.is_empty():
 						stage.cancel_blend()
 						_compose()
-					elif not stage._blend:
-						stage.world.render_target_update_mode = SubViewport.UPDATE_ONCE
+					else:
+						stage.include_in_focus(Stage.bounds(f))
+						if not stage._blend:
+							stage.world.render_target_update_mode = SubViewport.UPDATE_ONCE
 				_project(slot)
 				_exchange = 0.0
 			continue
