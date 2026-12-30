@@ -1,7 +1,9 @@
-"""Geometry checks on the shipped dragon. No renderer or NumPy required."""
+"""Geometry and surface checks on the shipped dragon. No renderer or NumPy required."""
 import base64
 import itertools
 import json
+import math
+import struct
 import unittest
 from pathlib import Path
 
@@ -59,3 +61,33 @@ class DragonSculpt(unittest.TestCase):
         # Otherwise the tip looks glued to the chin and moves with it.
         for x, y, z in fangs:
             self.assertNotIn((x, y - 1, z), chin)
+
+    def test_both_coats_match_their_lattices_and_keep_natural_materials(self):
+        rig = json.loads((DATA / "beasts.json").read_text())["dragon"]["parts"]
+        for part in rig:
+            name = part["name"]
+            with self.subTest(part=name):
+                layer = self.parts[name]
+                cells = self.cells[name]
+                fine = base64.b64decode(layer["scales"], validate=True)
+                classic = base64.b64decode(layer["classic_scales"], validate=True)
+                self.assertEqual(len(fine), 4*len(cells))
+                self.assertEqual(len(classic), 4*math.prod(part["grid"]))
+                self.assertFalse(any(fine[3::4]) or any(classic[3::4]))
+                for c, (rgb,) in zip(cells, struct.iter_unpack("<I", fine)):
+                    kind = (c[8] >> 24) & 63
+                    tooth = name == "beastHead" and kind == 6 and c[1] < 12
+                    claw = name.startswith("leg") and kind == 6
+                    if kind == 12 or tooth or claw:
+                        self.assertEqual(rgb, c[8] & 0xffffff)
+
+    def test_wing_membranes_mirror_one_another(self):
+        def membrane(name):
+            colors = base64.b64decode(self.parts[name]["scales"])
+            return {(79-x if name == "wingL" else x, y, z): rgb
+                    for (x, y, z, *_, paint), (rgb,) in zip(self.cells[name], struct.iter_unpack("<I", colors))
+                    if (paint >> 24) & 63 == 2 and 12 <= x < 68}
+        left, right = membrane("wingL"), membrane("wingR")
+        shared = left.keys() & right.keys()
+        self.assertGreater(len(shared), 3000)
+        self.assertTrue(all(left[key] == right[key] for key in shared))

@@ -869,6 +869,9 @@ def main(out_dir, only):
                     r["stiff"] = 1
                 parts[p["name"]] = r
                 total += len(r["cells"]) // CELL
+        if name == "dragon":
+            import dragon_coat
+            dragon_coat.bake(parts, sp)
         with open(os.path.join(out_dir, name + ".json"), "w") as fh:
             json.dump({"res": RES, "margin": MARGIN, "parts": parts}, fh, separators=(",", ":"))
         print(name, total, "cells", flush=True)

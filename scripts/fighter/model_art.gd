@@ -8,7 +8,6 @@ const EvolutionDebug = preload("res://scripts/game/evolution_debug.gd")
 const Motion = preload("res://scripts/fighter/monster_art_motion.gd")
 const BRONZE := 4
 const COAT := 8
-const STONE := 6
 const NO_PAINT := Color(0, 0, 0, 0)
 const HYDRA_COLORS := [Color("aec270"), Color("719bba"), Color("cfad65"), Color("b8755f"), Color("6cae9f")]
 const SKIN := [0, 2, 8, 10, 11]
@@ -55,18 +54,7 @@ static func _profile(species: String, part: String, beast: bool, detail: bool) -
 			"dragon":
 				if wing:
 					return "dragon_wing_left" if part.ends_with("L") else "dragon_wing_right"
-				if part in ["hornL", "hornR"]:
-					return "dragon_horn"
-				if part == "spines":
-					return "dragon_ridge"
-				if head:
-					return "dragon_jaw"
-				if part in ["beastBody", "neck", "tail"]:
-					return "dragon_" + part
-				if part.begins_with("leg"):
-					return "dragon_foot" if part.ends_with("Lo") else "dragon_leg"
-				if part == "tailFin":
-					return "dragon_tail"
+				return "dragon_hide"
 			"hydra":
 				if head:
 					return "hydra_head_" + ("0" if part == "beastHead" else part.right(1))
@@ -148,34 +136,6 @@ static func _paint(profile: String, q: Vector3) -> Color:
 			return Color("c5995d")
 		"nemean_tuft":
 			return Color("452c1e")
-		"dragon_horn":
-			return Color("633d2d").lerp(Color("d0a36e"), smoothstep(0.0, 1.0, y))
-		"dragon_ridge":
-			return Color("591924").lerp(Color("732225"), smoothstep(0.26, 1.0, y))
-		"dragon_jaw":
-			var crest := smoothstep(0.52, 0.75, y)
-			var cheek := Color("882b25").lerp(Color("491924"), crest)
-			var chin := smoothstep(0.48, 0.66, z) * (1.0 - smoothstep(0.015, 0.15, y))
-			return cheek.lerp(Color("91422c"), chin)
-		"dragon_leg", "dragon_foot":
-			# Keep the same red at the knee, then darken towards the claws.
-			var t := smoothstep(0.0, 0.96, y)
-			return Color("4b1b20").lerp(Color("872821"), t) if profile == "dragon_foot" else Color("872821").lerp(Color("992d22"), t)
-		"dragon_beastBody", "dragon_neck", "dragon_tail":
-			# A single continuous bib. Part-local +Z points out of the throat
-			# but along the belly, so the plates run on different axes.
-			var neck := profile == "dragon_neck"
-			var along := y if neck else z
-			var back := 1.0 - z if neck else y
-			var hide := Color("a23324").lerp(Color("581924"), smoothstep(0.33, 0.98, back))
-			var plate := 0.5 + 0.5 * cos(TAU * along * (6.0 if neck else 8.0))
-			var breast := Color("b97842").lerp(Color("cd9352"), plate)
-			var depth := z if neck else 1.0 - y
-			if profile == "dragon_beastBody":
-				depth = maxf(depth, z - 0.20 * y)
-			var width := 0.36 if neck else 0.24
-			var bib := smoothstep(0.65, 0.80, depth) * (1.0 - smoothstep(width - 0.08, width + 0.05, side))
-			return hide.lerp(breast, bib)
 		"cerberus_beastHead":
 			if y > 0.53 and z > 0.57 and absf(x - 0.28 - (y - 0.7) * 0.32) < 0.047:
 				return Color("d3a78c")
@@ -288,10 +248,7 @@ static func _paint(profile: String, q: Vector3) -> Color:
 	if profile.ends_with("_left") or profile.ends_with("_right"):
 		var reach := x if profile.ends_with("right") else 1.0 - x
 		var rib := fposmod(z * 3.1 + 0.66 * reach + 0.8 * reach * reach, 1.0)
-		if profile.begins_with("dragon"):
-			var membrane := Color("6f2528").lerp(Color("913429"), sin(PI * rib))
-			return Color("432029").lerp(membrane, smoothstep(0.01, 0.24, minf(rib, 1.0 - rib)))
-		elif profile.begins_with("griffin"):
+		if profile.begins_with("griffin"):
 			if rib < 0.16:
 				return Color("6b4d36")
 			if rib > 0.74:
@@ -337,13 +294,32 @@ static func paint_detail(d: Dictionary, species: String, part: String, grid: Vec
 	if cache.has(key):
 		return cache[key]
 	var cells: PackedInt32Array = (d.cells as PackedInt32Array).duplicate()
+	if species == "dragon":
+		# Each rest-pose swatch follows its own cell, even in the moving jaw.
+		# Keep the material and ownership bits of the original sculpture.
+		var scales: PackedInt32Array = d.get("scales", PackedInt32Array())
+		if scales.size() * CELL != cells.size():
+			return d
+		for index in scales.size():
+			var slot := index * CELL + 8
+			cells[slot] = (cells[slot] & ~0xffffff) | (scales[index] & 0xffffff)
+	else:
+		_paint_cells(cells, profile, grid, beast, species, d.get("palette", []))
+	var out := d.duplicate()
+	out.cells = cells
+	if species == "dragon":
+		out.matte_scales = true
+	if has_relief(profile):
+		out.relief = profile
+	cache[key] = out
+	return out
+
+static func _paint_cells(cells: PackedInt32Array, profile: String, grid: Vector3i, beast: bool, species: String, palette: Array) -> void:
 	var size := Vector3(grid) * 2.0
-	var palette: Array = d.get("palette", [])
-	var tint_stone := profile in ["dragon_ridge", "dragon_horn", "dragon_beastBody"] or profile.begins_with("dragon_wing_")
 	for i in range(0, cells.size(), CELL):
 		var old := cells[i + 8]
 		var kind := (old >> 24) & 63
-		if beast and kind not in [2, 8, 10, 11] and not (kind == STONE and tint_stone):
+		if beast and kind not in [2, 8, 10, 11]:
 			continue
 		if not beast and old != 0 and (old > palette.size() or int(palette[old - 1][4]) != 1):
 			continue
@@ -354,24 +330,10 @@ static func paint_detail(d: Dictionary, species: String, part: String, grid: Vec
 		if beast:
 			var source := Color8((old >> 16) & 255, (old >> 8) & 255, old & 255)
 			var coverage := 0.76 if profile.begins_with("hydra_head_") else 0.55
-			if species == "dragon":
-				# Retain just the sculpt's low-contrast variation. Do not
-				# layer a second high-frequency pattern over the scale relief.
-				if kind == 2 and profile == "dragon_jaw":
-					continue
-				coverage = 0.94
 			paint = source.lerp(paint, coverage)
 		else:
 			kind = BRONZE if species == "talos" else (COAT if species == "minotaur" else 0)
 		cells[i + 8] = OWN_COLOR | (kind << 24) | (paint.to_rgba32() >> 8)
-	var out := d.duplicate()
-	out.cells = cells
-	if species == "dragon":
-		out.matte_scales = true
-	if has_relief(profile):
-		out.relief = profile
-	cache[key] = out
-	return out
 
 ## A restyle must preserve wounds and scars. Only restore paint which is still present and only
 ## paint cells on the original surface (including when the switch first runs after a fight).
@@ -389,13 +351,20 @@ static func classic(p, species: String, on: bool, beast: bool) -> void:
 		var original: PackedInt32Array = p.cell_map()
 		var coat: PackedColorArray = p.get_meta("dragon_coat" if species == "dragon" else "nemean_coat", PackedColorArray())
 		var grid: Vector3i = p.grid
+		var scales := PackedInt32Array()
+		if species == "dragon":
+			scales = FineBody.beast_data(species, String(p.part_name)).get("classic_scales", scales)
+		var baked := scales.size() == grid.x * grid.y * grid.z
+		# Only the dedicated horn parts may tint the bone material.
+		# Exposed bone in a cut on any other part keeps its natural colour.
+		var horn := baked and String(p.part_name) in ["hornL", "hornR"]
 		var painted := {}
 		for i in p.fx.size():
 			if p.alive[i] == 0 or p.scarred.has(i):
 				continue
 			# The old lion mesh includes plain flesh on the intact outer hull.
 			# Only the original hull can take the coat. A fresh cut stays exposed.
-			if p.kinds[i] not in SKIN and not (species == "nemean" and i < coat.size() and p.kinds[i] == 9 and p.organ[i] == 0 and p.bone[i] == 0):
+			if p.kinds[i] not in SKIN and not (horn and p.kinds[i] == 6) and not (species == "nemean" and i < coat.size() and p.kinds[i] == 9 and p.organ[i] == 0 and p.bone[i] == 0):
 				continue
 			if saved.has(i) and p.colors[i] != saved[i][0]:
 				continue
@@ -406,7 +375,14 @@ static func classic(p, species: String, on: bool, beast: bool) -> void:
 			elif p.colors[i].r > p.colors[i].g * 2.2 and p.colors[i].r > p.colors[i].b * 2.2 and p.colors[i].g < 0.18:
 				continue  # blood
 			var cell := Vector3i(p.fx[i], p.fy[i], p.fz[i])
-			var color := _paint(profile, (Vector3(cell) + Vector3.ONE * 0.5) / Vector3(grid))
+			var color: Color
+			if baked:
+				var rgb := scales[(cell.x * grid.y + cell.y) * grid.z + cell.z]
+				color = Color.hex((rgb << 8) | 255)
+			elif species == "dragon":
+				continue
+			else:
+				color = _paint(profile, (Vector3(cell) + Vector3.ONE * 0.5) / Vector3(grid))
 			if color.a == 0.0 or not _outside(cell, grid, original):
 				continue
 			var before: Color = p.colors[i]

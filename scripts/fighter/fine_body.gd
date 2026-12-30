@@ -160,6 +160,9 @@ static func _decode_beast(tpl: Dictionary, part: String) -> Dictionary:
 			# (And its shape drawn on its hide under it, a tone a fine voxel: form_tones there.)
 			if pd.get("st") is String:
 				out["st"] = Marshalls.base64_to_raw(pd.st)
+		for layer in ["scales", "classic_scales"]:
+			if pd.get(layer) is String:
+				out[layer] = Marshalls.base64_to_raw(pd[layer]).to_int32_array()
 		if pd.get("jaw") is String:
 			out["jaw"] = Marshalls.base64_to_raw(pd.jaw)
 		if pd.get("contact") is String:

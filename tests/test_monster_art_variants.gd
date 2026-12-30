@@ -109,9 +109,12 @@ func test_classic_wing_has_readable_colors_and_restyles_without_painting_over_bl
 	Save.data.settings["campaignModelArt"] = false
 	var b := _actor("dragon")
 	var wing: VoxelPart = b.by_name.wingL
+	var horn: VoxelPart = b.by_name.hornL
+	var ivory := horn.colors.duplicate()
 	var physical := _physical_state(wing)
 	Save.data.settings["campaignModelArt"] = true
 	FineBody.dress_beast(b, false)
+	t.check(horn.colors != ivory, "classic horns get the same amber growth rings")
 	var painted: Dictionary = wing.get_meta("campaign_art", {})
 	t.check(painted.size() > 12, "classic voxels show the wing's ribs and membrane")
 	if painted.size() > 1:
@@ -120,6 +123,7 @@ func test_classic_wing_has_readable_colors_and_restyles_without_painting_over_bl
 		wing.colors[blood] = VoxelPart.SMEAR
 		Save.data.settings["campaignModelArt"] = false
 		FineBody.dress_beast(b, false)
+		t.eq(horn.colors, ivory, "the original horn material can be restored")
 		t.eq(wing.colors[blood], VoxelPart.SMEAR, "turning the art off preserves a wound smear")
 		t.eq(wing.colors[surface], painted[surface][0], "the unchanged patch restores its original color")
 	t.eq(_physical_state(wing), physical, "the economical look keeps the same wing collisions")
@@ -242,3 +246,23 @@ func test_dragon_sculpt_owns_its_teeth_and_jaw() -> void:
 	head.use_sculpted_teeth(false)
 	t.check(head.jaw_mouth.visible, "classic teeth return on a style change")
 	Physique.forced = style
+
+func test_dragon_coat_on_staged_and_direct_builds() -> void:
+	var staged := {}
+	for p in Data.beasts.dragon.parts:
+		var part := str(p.name)
+		var grid := Vector3i(int(p.grid[0]), int(p.grid[1]), int(p.grid[2]))
+		var d := FineBody.beast_data("dragon", part)
+		var source: PackedInt32Array = d.cells.duplicate()
+		var direct := Art.detail(d, "dragon", part, grid, true, "beast:dragon")
+		var worker := Art.paint_detail(d, "dragon", part, grid, true, "beast:dragon", staged)
+		t.eq(d.cells, source, part + " leaves the unpainted skin untouched")
+		t.eq(worker.cells, direct.cells, part + " staged paint agrees with direct paint")
+		var swatches: PackedInt32Array = d.scales
+		var ok := swatches.size() * FineBody.CELL == source.size()
+		for i in swatches.size():
+			var slot := i * FineBody.CELL + 8
+			if not ok or (worker.cells[slot] & 0xffffff) != swatches[i]:
+				ok = false
+				break
+		t.check(ok, part + " reads the baked coat in cell order")
