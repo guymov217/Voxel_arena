@@ -207,3 +207,38 @@ func test_classic_dragon_distinguishes_red_scales_from_later_blood() -> void:
 		t.eq(body.colors[intact], paints[intact][1], "unmarked scale gets its new finish again")
 	Save.data.settings.erase("campaignModelArt")
 	Physique.forced = style
+
+func test_dragon_sculpt_owns_its_teeth_and_jaw() -> void:
+	var style := Physique.forced
+	Physique.forced = "human"
+	var dragon := _actor("dragon")
+	var head := dragon.head
+	var d := FineBody.beast_data("dragon", "beastHead")
+	var jaw: PackedByteArray = d.jaw
+	var cells: PackedInt32Array = d.cells
+	t.eq(jaw.size(), cells.size() / FineBody.CELL, "one hinge flag per sculpted cell")
+	var teeth := 0
+	var wrong := 0
+	for i in jaw.size():
+		var kind := (cells[i * FineBody.CELL + 8] >> 24) & 63
+		if kind == 6 and cells[i * FineBody.CELL + 1] < head.grid.y:
+			teeth += 1
+		if jaw[i] and kind in [6,12]:
+			wrong += 1
+	t.check(teeth > 0 and jaw.has(1), "upper fangs and articulated chin present")
+	t.eq(wrong, 0, "upper teeth and glow stay with the skull")
+	var slots := head.jaw_slot.duplicate()
+	head.use_sculpted_teeth(true)
+	head.set_gape(0.45, 1.0)
+	var i: int = slots.keys()[0]
+	head.set_shown([i], false)
+	head.set_shown([i], true)
+	t.check(head.can_bite() and head.jaw_angle > 0.4, "normal jaw motion and bite remain")
+	t.eq(head.jaw_slot, slots, "drawing cannot modify jaw damage slots")
+	t.check(not head.jaw_mouth.visible, "upper fallback boxes stay hidden")
+	for child in head.jaw_pivot.get_children():
+		if child is MeshInstance3D and child.mesh is BoxMesh:
+			t.check(not child.visible, "no lower fallback box after repaint")
+	head.use_sculpted_teeth(false)
+	t.check(head.jaw_mouth.visible, "classic teeth return on a style change")
+	Physique.forced = style

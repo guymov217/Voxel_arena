@@ -160,6 +160,8 @@ static func _decode_beast(tpl: Dictionary, part: String) -> Dictionary:
 			# (And its shape drawn on its hide under it, a tone a fine voxel: form_tones there.)
 			if pd.get("st") is String:
 				out["st"] = Marshalls.base64_to_raw(pd.st)
+		if pd.get("jaw") is String:
+			out["jaw"] = Marshalls.base64_to_raw(pd.jaw)
 		if pd.get("contact") is String:
 			out["contact"] = Marshalls.base64_to_raw(pd.contact)
 		# Rounded caps that rotate with their part skip the joint shader.
@@ -1745,9 +1747,12 @@ static func _jaw_on(p: VoxelPart) -> void:
 	var jc := PackedInt32Array()
 	jc.resize(n)
 	var idx := []
+	var hinge: PackedByteArray = fine.d.get("jaw", PackedByteArray())
+	var sculpted := hinge.size() == n
 	for s in n:
 		jc[s] = -1
-		if par[s] >= 0 and p.jaw_slot.has(par[s]):
+		var moving := hinge[s] != 0 if sculpted else p.jaw_slot.has(par[s])
+		if par[s] >= 0 and moving:
 			jc[s] = idx.size()
 			idx.append(s)
 	if idx.is_empty():
@@ -1798,6 +1803,8 @@ static func _jaw_on(p: VoxelPart) -> void:
 	fine.jaw_mi = mi
 	fine.jaw_cell = jc
 	fine.jaw_off = off
+	if sculpted:
+		p.use_sculpted_teeth(true)
 	if p.jaw_mesh:
 		p.jaw_mesh.visible = false
 
@@ -1824,6 +1831,8 @@ static func clear(p: VoxelPart) -> void:
 		p.dangle_mesh.visible = true
 	if p.jaw_mesh:
 		p.jaw_mesh.visible = true
+		if p.sculpted_teeth:
+			p.use_sculpted_teeth(false)
 	# (What was not written to its own boxes while they were out of sight under this look.)
 	p.boxes_back()
 	if not p.skin_shapes.is_empty():

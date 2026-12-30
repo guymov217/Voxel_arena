@@ -553,26 +553,8 @@ def contact_mask(p, skin, sub):
     return base64.b64encode(mask.tobytes(order="F")).decode("ascii")
 
 
-def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None):
-    """`kin`: the parts it is jointed to, each with how many fine cells its skin reaches on into
-    theirs."""
-    gp = np.array(p["grid"], int)
-    v = 0.0275 * float(p["scale"])
-    h = v / RES
-    R = BS.quat_m(p["rot"])
-    pos = np.array(p["pos"], float)
-    n = gp * RES + 2 * MARGIN
-    ii = np.stack(np.meshgrid(np.arange(n[0]), np.arange(n[1]), np.arange(n[2]), indexing="ij"), -1).reshape(-1, 3)
-    local = -gp * v * 0.5 + (ii - MARGIN + 0.5) * h
-    w = pos + local @ R.T
-    dd = sample(d, g, w).reshape(tuple(n))
-    core = dd[tuple(slice(MARGIN, MARGIN + dim * RES) for dim in gp)]
-    inside = dd < 0
-    ni = nearest(g, w)
-    ow = own[ni[:, 0], ni[:, 1], ni[:, 2]].reshape(tuple(n))
+def _surface(inside, ow, pi, kin):
     mine = inside & (ow == pi)
-    if not mine.any():
-        return None
     # At a joint each of the two parts' skin reaches a little on into the other's (drawn twice
     # where they lie still, alike): turned at the joint, a knee or a neck shows no crack.
     over = np.zeros_like(mine)
@@ -590,11 +572,50 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None):
                 if reach == step:
                     over |= grow & (ow == k)
         over &= ~mine
-    skin = (mine | over) & boundary(inside)
+    return mine, (mine | over) & boundary(inside)
+
+
+def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
+    """`kin`: the parts it is jointed to, each with how many fine cells its skin reaches on into
+    theirs."""
+    gp = np.array(p["grid"], int)
+    v = 0.0275 * float(p["scale"])
+    h = v / RES
+    R = BS.quat_m(p["rot"])
+    pos = np.array(p["pos"], float)
+    n = gp * RES + 2 * MARGIN
+    ii = np.stack(np.meshgrid(np.arange(n[0]), np.arange(n[1]), np.arange(n[2]), indexing="ij"), -1).reshape(-1, 3)
+    local = -gp * v * 0.5 + (ii - MARGIN + 0.5) * h
+    w = pos + local @ R.T
+    dd = sample(d, g, w).reshape(tuple(n))
+    core = dd[tuple(slice(MARGIN, MARGIN + dim * RES) for dim in gp)]
+    inside = dd < 0
+    ni = nearest(g, w)
+    ow = own[ni[:, 0], ni[:, 1], ni[:, 2]].reshape(tuple(n))
+    mine, skin = _surface(inside, ow, pi, kin)
+    if not mine.any():
+        return None
     if _drop_loose:
         skin = drop_loose(skin, _drop_loose)
     physical_skin = skin
     field = d
+    if visual is not None:
+        # The dragon's clean skin stays on its local lattice. Use the
+        # original solid above for both contact and exposed tissue depth.
+        field = visual
+        dd = sample(field, g, w).reshape(tuple(n))
+        if p["name"] == "beastHead":
+            # At this resolution the very tips fall between samples. Snap
+            # each tip to the row under its root on the head's own grid,
+            # with at least one full air cell above the hinged lower lip.
+            for offset, z, bottom in ((4, 29, 7), (3, 38, 6)):
+                for x in (gp[0] - 1 - offset, gp[0] + offset):
+                    i, k = MARGIN + x, MARGIN + z
+                    dd[i-1:i+2, MARGIN+bottom-1:MARGIN+bottom+1, k-1:k+2] = h
+                    dd[i, MARGIN + bottom, k] = -0.45 * h
+        inside = dd < 0
+        mine, skin = _surface(inside, ow, pi, kin)
+        skin = drop_loose(skin, 16)
     if shell is not None:
         # The inner surfaces of the limbs must move with the limb itself.
         # Clipping them to what is visible at rest opens the armpits.
@@ -658,6 +679,20 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None):
         cx[theirs], cy[theirs], cz[theirs] = vox[best, 0], vox[best, 1], vox[best, 2]
     rgb = np.clip(np.round(col[nc[:, 0], nc[:, 1], nc[:, 2]] * 255.0), 0, 255).astype(np.int64)
     kd = kind[nc[:, 0], nc[:, 1], nc[:, 2]].astype(np.int64)
+    if visual is not None and p["name"] == "beastHead":
+        # Classify exposed enamel on the final lattice, after sampling.
+        # Sampling the surface just inside a thin fang can pick up lip
+        # pigment and vice versa. Horn roots also share the skull surface.
+        x, y, z = (idx - MARGIN).T
+        roots = (kd == BS.BONE) & (y >= 12)
+        rgb[roots] = (106, 64, 44)
+        enamel = (abs(x + 0.5 - gp[0]) >= 1.5) & (y <= 8) & (
+            ((abs(z - 30) <= 2) & (y >= 6)) | ((abs(z - 39) <= 2) & (y >= 5)))
+        lip = (kd == BS.BONE) & ~roots & ~enamel
+        rgb[lip] = (132, 42, 34)
+        kd[lip] = BS.SCALE_KIND
+        rgb[enamel] = (208, 166, 106)
+        kd[enamel] = BS.BONE
     paint = OWN | (kd << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
     cells = np.stack([idx[:, 0] - MARGIN, idx[:, 1] - MARGIN, idx[:, 2] - MARGIN, cx, cy, cz, shade[skin], ao[skin], paint], 1)
     # Each voxel's eight cells, how deep in the beast: 1 its hide, 2 the fat under it, 3 its flesh.
@@ -674,8 +709,14 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None):
     st = form_tones(dd, h, idx, ow, {pi} | set(kin.keys()), np.isin(kd, HIDE))
     result = {"cells": [int(x) for x in cells.reshape(-1)], "sub": [int(x) for x in sub.reshape(-1)], "sw": sw, "sn": sn, "sv": sv,
               "st": base64.b64encode(st.tobytes()).decode("ascii")}
-    if shell is not None:
+    if shell is not None or visual is not None:
         result["contact"] = contact_mask(p, physical_skin, sub)
+    if visual is not None and p["name"] == "beastHead":
+        # This dragon's lower gum follows the hinge from z=20. The coarse
+        # jaw also owns the bottom of the snout and tips of the upper fangs.
+        # Separate only the drawing, keeping the original damage parents.
+        jaw = (cells[:, 2] >= 20) & (cells[:, 1] <= 6) & ~np.isin(kd, [BS.BONE, BS.GLOW_KIND])
+        result["jaw"] = base64.b64encode(jaw.astype(np.uint8).tobytes()).decode("ascii")
     return result
 
 
@@ -791,6 +832,10 @@ def main(out_dir, only):
             d, col, kind = made[:3]
             # (What else a sculpt may say: the parts whose joints are not drawn as one skin, "stiff".)
             extra = made[3] if len(made) > 3 else {}
+        visual = None
+        if name == "dragon":
+            visual = d
+            d = BS.dragon(sp, g, contact=True)[0]
         if name in ADOPT_ISLANDS:
             own, vid, moved = adopt_islands(sp, g, d, own, vid, *ADOPT_ISLANDS[name])
             print(name, "loose pieces given to their neighbours:", moved, flush=True)
@@ -818,7 +863,7 @@ def main(out_dir, only):
                 if p["name"].startswith("neck") and p.get("parent") in names:
                     kin[names.index(p["parent"])] = fan[1]   # (the body its root is in)
             shell = extra.get("shells", {}).get(p["name"])
-            r = part_cells(pi, p, g, d, col, kind, own, vid, kin, shell)
+            r = part_cells(pi, p, g, d, col, kind, own, vid, kin, shell, visual)
             if r is not None:
                 if p["name"] in extra.get("stiff", ()):
                     r["stiff"] = 1

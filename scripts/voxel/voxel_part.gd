@@ -1006,6 +1006,7 @@ var jaw_mouth: Node3D = null
 var jaw_mm: MultiMesh = null
 var jaw_slot := {}               # voxel index -> its slot in jaw_mm
 var jaw_angle := 0.0
+var sculpted_teeth := false  # drawing only, unrelated to bite strength
 var jaw_teeth := true          # the teeth still there (a jaw hacked mostly away loses them)
 var bone := PackedByteArray()
 var organ := PackedByteArray()     # per voxel, the organ it is part of (Anatomy; 0 none)
@@ -3236,7 +3237,7 @@ func set_shown(indices: Array, on: bool) -> void:
 			jaw_teeth = keep
 			for c in jaw_pivot.get_children():
 				if c is MeshInstance3D:
-					c.visible = keep and (not c.name.begins_with("Tooth") or jaw_angle > 0.08)
+					c.visible = keep and not sculpted_teeth and (not c.name.begins_with("Tooth") or jaw_angle > 0.08)
 			if jaw_mouth:
 				for c in jaw_mouth.get_children():
 					c.visible = keep
@@ -3620,12 +3621,23 @@ func build_jaw(jw: Dictionary) -> void:
 		lo.visible = false
 		jaw_pivot.add_child(lo)
 
+# The fine dragon has teeth rooted in its own upper gum. The fallback
+# boxes must stay hidden on gape, damage and cosmetic changes.
+func use_sculpted_teeth(on: bool) -> void:
+	sculpted_teeth = on
+	jaw_mouth.visible = not on and jaw_teeth and jaw_angle > 0.08
+	for c in jaw_pivot.get_children():
+		if c is MeshInstance3D and c.mesh is BoxMesh:
+			c.visible = jaw_mouth.visible
+
 ## Opens the jaw toward `gape` radians (smoothly).
 func set_gape(gape: float, dt: float) -> void:
 	if jaw_pivot == null:
 		return
 	jaw_angle += (gape - jaw_angle) * minf(1.0, dt * 18.0)
 	jaw_pivot.basis = Basis(Vector3.RIGHT, jaw_angle)
+	if sculpted_teeth:
+		return
 	jaw_mouth.visible = jaw_angle > 0.08
 	for c in jaw_pivot.get_children():
 		if c is MeshInstance3D and c.name.begins_with("Tooth"):

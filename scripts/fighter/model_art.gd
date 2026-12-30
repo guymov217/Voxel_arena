@@ -55,7 +55,9 @@ static func _profile(species: String, part: String, beast: bool, detail: bool) -
 			"dragon":
 				if wing:
 					return "dragon_wing_left" if part.ends_with("L") else "dragon_wing_right"
-				if part in ["spines", "hornL", "hornR"]:
+				if part in ["hornL", "hornR"]:
+					return "dragon_horn"
+				if part == "spines":
 					return "dragon_ridge"
 				if head:
 					return "dragon_jaw"
@@ -146,12 +148,15 @@ static func _paint(profile: String, q: Vector3) -> Color:
 			return Color("c5995d")
 		"nemean_tuft":
 			return Color("452c1e")
+		"dragon_horn":
+			return Color("633d2d").lerp(Color("d0a36e"), smoothstep(0.0, 1.0, y))
 		"dragon_ridge":
-			return Color("3b2026").lerp(Color("ac7754"), smoothstep(0.26, 1.0, y))
+			return Color("591924").lerp(Color("732225"), smoothstep(0.26, 1.0, y))
 		"dragon_jaw":
 			var crest := smoothstep(0.52, 0.75, y)
 			var cheek := Color("882b25").lerp(Color("491924"), crest)
-			return cheek.lerp(Color("be8051"), 1.0 - smoothstep(0.14, 0.29, y))
+			var chin := smoothstep(0.48, 0.66, z) * (1.0 - smoothstep(0.015, 0.15, y))
+			return cheek.lerp(Color("91422c"), chin)
 		"dragon_leg", "dragon_foot":
 			# Keep the same red at the knee, then darken towards the claws.
 			var t := smoothstep(0.0, 0.96, y)
@@ -308,7 +313,9 @@ static func relief(profile: String, q: Vector3) -> Vector3:
 	if profile.begins_with("dragon_wing_"):
 		var tip := q.x if profile.ends_with("right") else 1.0 - q.x
 		var rib := 0.5 + 0.5 * cos(TAU * (q.z * 3.1 + 0.66 * tip + 0.8 * tip * tip))
-		return Vector3.DOWN * (0.28 * rib * smoothstep(0.06, 0.28, tip))
+		# Adjacent boxes overlap by 4%. Deeper per-cell displacement
+		# tears bright lines through the thin membrane under backlighting.
+		return Vector3.DOWN * (0.032 * rib * smoothstep(0.06, 0.28, tip))
 	if profile.begins_with("hydra_head_"):
 		var brow := smoothstep(0.58, 0.83, q.y) * smoothstep(0.40, 0.85, q.z)
 		return Vector3.DOWN * (0.16 * brow * (0.6 + 0.2 * float(profile.right(1).to_int())))
@@ -332,10 +339,11 @@ static func paint_detail(d: Dictionary, species: String, part: String, grid: Vec
 	var cells: PackedInt32Array = (d.cells as PackedInt32Array).duplicate()
 	var size := Vector3(grid) * 2.0
 	var palette: Array = d.get("palette", [])
+	var tint_stone := profile in ["dragon_ridge", "dragon_horn", "dragon_beastBody"] or profile.begins_with("dragon_wing_")
 	for i in range(0, cells.size(), CELL):
 		var old := cells[i + 8]
 		var kind := (old >> 24) & 63
-		if beast and kind not in [2, 8, 10, 11] and not (profile == "dragon_ridge" and kind == STONE):
+		if beast and kind not in [2, 8, 10, 11] and not (kind == STONE and tint_stone):
 			continue
 		if not beast and old != 0 and (old > palette.size() or int(palette[old - 1][4]) != 1):
 			continue

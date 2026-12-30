@@ -1286,8 +1286,15 @@ def _wing(g, J, s, c, Ls, Hc, thick, style, bone_k=1.0):
             mu, mv = (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5
             gap = math.hypot(a[0] - b[0], a[1] - b[1])
             # (Pushed out from the wing's middle, past the line between the two tips.)
-            cu, cv = mu - 0.15 * Ls, mv - 0.42 * gap
-            plane = np.maximum(plane, -(np.hypot(u - cu, v - cv) - 0.55 * gap))
+            if style == "arched":
+                # Both endpoints lie on the circle. A fixed offset along the
+                # span used to cut through a finger, leaving its tip hanging.
+                cu, cv = mu + 0.6 * (a[1] - b[1]), mv - 0.6 * (a[0] - b[0])
+                radius = math.hypot(0.5, 0.6) * gap
+            else:
+                cu, cv = mu - 0.15 * Ls, mv - 0.42 * gap
+                radius = 0.55 * gap
+            plane = np.maximum(plane, radius - np.hypot(u - cu, v - cv))
         mem = np.maximum(plane, np.abs(w) - thick)
     rb = max(thick * 1.6, 0.035 * Hc) * bone_k
     bones = cap(g, at(*root[0]), at(*wrist), rb * 1.5, rb * 1.1)
@@ -1678,23 +1685,44 @@ def _wyrm_head(S, g, R, pos, half, P):
     for zz, wx, wy in ((-0.1, 0.56, 0.36), (0.26, 0.48, 0.32), (0.58, 0.4, 0.28), (0.84, 0.31, 0.23)):
         sk = smin(sk, ell_o(sub, L(0, 0.1 - 0.12 * (zz + 0.1), zz), R, (wx * hx, wy * hy, 0.27 * hz)), 0.09 * hz)
     # The jaw, from its hinges under the cheeks to the chin, hung open; the throat between.
-    chin = L(0, -0.46 - gape, 0.7)
+    chin = L(0, -0.46 - gape, 0.82 if P.get("clean_jaw") else 0.7)
     jaw = None
     for s in (-1, 1):
         j = cap(sub, L(s * 0.44, -0.3, -0.5), chin + ax * (s * 0.08 * hx), 0.21 * m, 0.12 * m)
         jaw = j if jaw is None else smin(jaw, j, 0.08 * m)
     jaw = smin(jaw, ell_o(sub, L(0, -0.42 - 0.4 * gape, -0.05), R, (0.3 * hx, 0.13 * hy, 0.5 * hz)), 0.06 * m)
+    if P.get("clean_jaw"):
+        # A single broad chin and a raised arch above each eye.
+        jaw = smin(jaw, cap(sub, L(0, -0.68, 0), chin, 0.24 * m, 0.195 * m), 0.09 * m)
+        sk = smin(sk, cap(sub, L(0, 0.21, -0.14), L(0, 0.07, 0.8),
+                          0.43 * m, 0.27 * m), 0.07 * m)
+        for side in (-1, 1):
+            sk = smin(sk, cap(sub, L(side * 0.62, 0.63, -0.58), L(side * 0.38, 0.38, 0.13),
+                              0.214 * m, 0.145 * m), 0.105 * m)
+            sk = smin(sk, ell_o(sub, L(side * 0.47, -0.20, -0.44), R,
+                                (0.36 * hx, 0.41 * hy, 0.34 * hz)), 0.12 * m)
     sk = smin(sk, jaw, 0.05 * m)
     sk_fl = sk   # (the skull and the jaws: what the teeth stand out of)
     # The mouth inside (dark, wet: a dragon's glowing with its fire), set in between the jaws.
     mouth = ell_o(sub, L(0, -0.3 - 0.5 * gape, 0.12), R, (0.26 * hx, 0.11 * hy, 0.62 * hz))
+    if P.get("clean_jaw"):
+        # Anchor the glow in the throat, well behind the upper fangs.
+        mouth = ell_o(sub, L(0, -0.32, -0.16), R, (0.25 * hx, 0.15 * hy, 0.26 * hz))
     sk = np.minimum(sk, mouth)
     S.mark("mouth", mouth, sub)
     # Teeth: down from the snout's edges, up from the jaw's; the fangs longest. Real ones, pegs of whole cells (_peg), the fangs as long as six cells and the rest three: before they
     # were capsules thinner than a cell, sampled to dots, and the paint round them lay on the lips as white parts (user: the white round the dragon's mouth that is not clear what it is).
     # (`legacy_teeth`: the capsules as they were, for the hydra that is kept as it was.)
     nt = int(P.get("teeth", 7))
-    if P.get("legacy_teeth"):
+    if P.get("clean_jaw"):
+        # Root each tooth inside the lip. The large front pair frames
+        # the open mouth without crossing into the moving mandible.
+        for side in (-1, 1):
+            for zz, x, length in ((0.30, 0.295, 0.345), (0.67, 0.235, 0.412)):
+                tooth = cap(sub, L(side * x, -0.08, zz), L(side * x, -length, zz - 0.055), 0.143 * m, 0.018 * m)
+                S.add(tooth, 0.0, sub)
+                S.mark("tooth", np.where(sk_fl >= 0, tooth, INF), sub)
+    elif P.get("legacy_teeth"):
         for s in (-1, 1):
             for i in range(nt):
                 t = i / (nt - 1)
@@ -1751,6 +1779,8 @@ def _wyrm_head(S, g, R, pos, half, P):
         sk = smax(sk, -nst, 0.01)
         S.mark("nostril", nst, sub)
     S.add(sk, P.get("join", 0.0), sub)
+    if P.get("clean_jaw"):
+        return [L(s * 0.5, 0.24, -0.12) for s in (-1, 1)]
     # Horns swept back from the crown, curving up at their tips; spikes back from the cheeks.
     hk = P.get("horn_k", 1.0)
     if hk > 0:
@@ -1781,20 +1811,22 @@ def _wyrm_head(S, g, R, pos, half, P):
     return [L(s * 0.5, 0.24, -0.12) for s in (-1, 1)]
 
 
-def _wing_full(S, g, J, s, c, Ls, Hc, thick):
+def _wing_full(S, g, J, s, c, Ls, Hc, thick, arched=False):
     """A dragon's wing (_wing's), its bones and its membrane marked; a hooked claw at its wrist and
     at each finger's tip."""
     n = np.cross(s, c)
     n = n / max(np.linalg.norm(n), 1e-9)
     tip_pts = [J, J + s * Ls + c * 0.6 * Hc, J + s * 0.42 * Ls - c * 1.1 * Hc, J - c * Hc]
     sub = _around(g, tip_pts, Hc * 0.4)
-    w = _wing(sub, J, s, c, Ls, Hc, thick, "membrane", 1.4)
+    w = _wing(sub, J, s, c, Ls, Hc, thick, "arched" if arched else "membrane", 1.4)
     S.add(w, 0.06, sub)
     # (the membrane: where the wing is thin; the bones where it is not)
     rx, ry, rz = sub.X - J[0], sub.Y - J[1], sub.Z - J[2]
     across = np.abs(rx * n[0] + ry * n[1] + rz * n[2])
     S.mark("membrane", np.where(across < thick * 1.4, w, INF), sub)
     S.mark("wbone", np.where(across >= thick * 1.4, w, INF), sub)
+    if arched:
+        return
     wrist = J + s * 0.42 * Ls + c * 0.62 * Hc
     cl = cap(sub, wrist, wrist + c * 0.32 * Hc + n * 0.04 * Hc + s * 0.05 * Ls, 0.045 * Hc, 0.006)
     S.add(cl, 0.02, sub)
@@ -1873,7 +1905,9 @@ def _bands(g, d, where, idx, amp=1.02, pitch=3, wid=2):
     return d - amp * g.cell * blk, blk
 
 
-def dragon(sp, g):
+def dragon(sp, g, contact=False):
+    """Keep the original solid for damage depth and contact. The rendered
+    surface has broad connected features that read at combat distance."""
     info = _part_info(sp)
     K = parts_of(sp)
     _, body, bh = K["beastBody"]
@@ -1886,6 +1920,12 @@ def dragon(sp, g):
     S.add(ell(g, (0, cy - 0.1 * H, zc + 0.5 * Lz), (0.82 * W, 0.95 * H, 0.56 * Lz)))
     S.add(ell(g, (0, cy - 0.2 * H, zc - 0.05 * Lz), (0.68 * W, 0.78 * H, 0.62 * Lz)), 0.3)
     S.add(ell(g, (0, cy + 0.04 * H, zc - 0.56 * Lz), (0.7 * W, 0.7 * H, 0.42 * Lz)), 0.3)
+    if not contact:
+        S.add(ell(g, (0, cy + 0.10 * H, zc + 0.52 * Lz), (0.92 * W, 0.91 * H, 0.57 * Lz)), 0.23)
+        for side in (-1, 1):
+            shoulder = cap(g, (side * 0.62 * W, cy + 0.53 * H, zc + 0.38 * Lz),
+                           (side * 0.69 * W, cy - 0.26 * H, zc + 0.62 * Lz), W * 0.35, W * 0.31)
+            S.add(shoulder, 0.21)
     trunk = np.array(S.d, copy=True)
     S.add(ell(g, (0, cy + 0.42 * H, zc + 0.36 * Lz), (0.55 * W, 0.42 * H, 0.45 * Lz)), 0.25)
     for sx in (-1, 1):
@@ -1921,14 +1961,15 @@ def dragon(sp, g):
                 S.add(ell(g, (x * 1.03, kn[1] - 0.16, zj + 0.05), (r * 0.6, r * 0.85, r * 0.7)), 0.1)
                 S.add(cap(g, hk, ft + np.array([0, 0.25, 0]), r * 0.46, r * 0.4), 0.1)
                 wr = hk
-            # (spurs of bone at the joints: the elbow's and the wrist's out and back, the knee's forward and out, the hock's back)
-            if fb == "F":
-                _spike(S, g, el + np.array([sx * 0.12, 0.05, -0.08]), el + np.array([sx * 0.2, 0.16, -0.56]), r * 0.46)
-                _spike(S, g, wr + np.array([sx * 0.1, 0.1, 0.0]), wr + np.array([sx * 0.16, 0.2, -0.34]), r * 0.32)
-            else:
-                _spike(S, g, kn + np.array([sx * 0.12, 0.06, 0.1]), kn + np.array([sx * 0.2, 0.12, 0.56]), r * 0.46)
-                _spike(S, g, hk + np.array([0.0, 0.05, -0.1]), hk + np.array([sx * 0.08, 0.2, -0.56]), r * 0.38)
-            _clawed_foot(S, g, ft, np.array([sx * 0.12, 0.0, 1.0]), r * 0.55, tuple(sx * a for a in (-0.62, -0.2, 0.22, 0.64)) + (math.pi - sx * 0.5,), 1.2)
+            if contact:
+                # (spurs of bone at the joints: the elbow's and the wrist's out and back, the knee's forward and out, the hock's back)
+                if fb == "F":
+                    _spike(S, g, el + np.array([sx * 0.12, 0.05, -0.08]), el + np.array([sx * 0.2, 0.16, -0.56]), r * 0.46)
+                    _spike(S, g, wr + np.array([sx * 0.1, 0.1, 0.0]), wr + np.array([sx * 0.16, 0.2, -0.34]), r * 0.32)
+                else:
+                    _spike(S, g, kn + np.array([sx * 0.12, 0.06, 0.1]), kn + np.array([sx * 0.2, 0.12, 0.56]), r * 0.46)
+                    _spike(S, g, hk + np.array([0.0, 0.05, -0.1]), hk + np.array([sx * 0.08, 0.2, -0.56]), r * 0.38)
+            _clawed_foot(S, g, ft, np.array([sx * 0.12, 0.0, 1.0]), r * (0.55 if contact else 0.63), tuple(sx * a for a in (-0.62, -0.2, 0.22, 0.64)) + (math.pi - sx * 0.5,), 1.2)
     # The neck: out of the chest, rising in a curve to the back of the head.
     a, b = _limb_ends(info, "neck")
     Rn = K["neck"][0]
@@ -1939,11 +1980,13 @@ def dragon(sp, g):
     # (arched: its crest bowed up between the withers and the head)
     npts = [a - u * 0.35, a + u * 0.33 * ln - thr * 0.12, a + u * 0.68 * ln - thr * 0.14, b + u * 0.02]
     nrad = [rn * 1.45, rn * 1.15, rn * 0.95, rn * 0.8]
+    if not contact:
+        nrad = [rn * 1.50, rn * 1.26, rn * 1.03, rn * 0.89]
     neck = _chain(g, npts, nrad)
     S.add(neck, 0.3)
     # The head.
     Rh, hp, hh = K["beastHead"]
-    S.feat["_eyes"] = _wyrm_head(S, g, Rh, hp, hh, {"gape": 0.42, "teeth": 6, "horn_k": 0.0, "join": 0.18, "detail": True})
+    S.feat["_eyes"] = _wyrm_head(S, g, Rh, hp, hh, {"gape": 0.42 if contact else 0.55, "teeth": 6, "horn_k": 0.0, "join": 0.18, "detail": True, "clean_jaw": not contact, "skull_w": 1.0 if contact else 1.12})
     # Its horns, along their own parts: thick at the crown, swept back, curving up at their tips.
     for n in ("hornL", "hornR"):
         if n not in info:
@@ -1954,6 +1997,9 @@ def dragon(sp, g):
         rh = float(min(K[n][2][0], K[n][2][2]))
         sub = _around(g, [h0, tip], rh * 1.5)
         hn = smin(cap(sub, h0 - (h1 - h0) * 0.15, mid, rh * 0.8, rh * 0.5), cap(sub, mid, tip, rh * 0.5, 0.012), 0.03)
+        if not contact:
+            hn = smin(cap(sub, h0 - (h1 - h0) * 0.16, mid, rh, rh * 0.63),
+                      cap(sub, mid, tip, rh * 0.63, 0.043), 0.055)
         S.add(hn, 0.06, sub)
         S.mark("horn", hn, sub)
     # The tail: thick from the hips, tapering to a spade.
@@ -1985,7 +2031,7 @@ def dragon(sp, g):
         sv = sv / max(np.linalg.norm(sv), 1e-9)
         cv = R[:, chd] if float(R[:, chd][2]) >= 0 else -R[:, chd]
         Ls = float(np.linalg.norm(pos - j)) + float(half[spn])
-        _wing_full(S, g, j, sv, cv, Ls * 1.04, float(half[chd]) * 1.05, max(g.cell * 0.6, float(half[th]) * 0.4))
+        _wing_full(S, g, j, sv, cv, Ls * 1.04, float(half[chd]) * 1.05, max(g.cell * 0.6, float(half[th]) * 0.4), arched=not contact)
     # The spines: blades down the back from the withers, smaller down the tail, and up the neck.
     zs = np.linspace(zc + 0.62 * Lz, zc - 0.9 * Lz, 9)
     pts, ups, backs, hs = [], [], [], []
@@ -1997,33 +2043,40 @@ def dragon(sp, g):
         ups.append(np.array([0.0, 1.0, 0.0]))
         backs.append(np.array([0.0, 0.0, -1.0]))
         hs.append(0.42 * (1.0 - 0.3 * abs(i - 3) / 6.0))
-    for t in np.linspace(0.08, 0.85, 7):
-        p = ta + (tb - ta) * t
-        y = _top_line(S, g, float(p[2]))
-        if y is None:
-            continue
-        pts.append(np.array([0.0, y - 0.04, p[2]]))
-        ups.append(np.array([0.0, 1.0, 0.0]))
-        backs.append(np.array([0.0, 0.0, -1.0]))
-        hs.append(0.3 * (1.0 - 0.75 * t))
-    back_n = -thr
-    for t in np.linspace(0.1, 0.86, 6):
-        q = a + u * t * ln - thr * (0.14 * math.sin(t * math.pi))
-        r_here = rn * (1.25 - 0.5 * t)
-        pts.append(q + back_n * r_here * 0.8)
-        ups.append(back_n)
-        backs.append(-u)
-        hs.append(0.26 * (1.0 - 0.35 * t))
-    _spine_row(S, g, pts, ups, backs, hs, 0.045)
-    # The horns of the flanks: a row along each side from the shoulder to the haunch, longest at the middle.
-    yy = cy + 0.4 * H
-    for s_ in (-1, 1):
-        for i, z in enumerate(np.linspace(zc + 0.6 * Lz, zc - 0.62 * Lz, 8)):
-            xf = _flank_x(S, g, yy, float(z), s_)
-            if xf is None:
+    if not contact:
+        # One overlapping dorsal crest instead of isolated pins.
+        for point, height in zip(pts, hs):
+            crest = ell(g, point, (0.16, height * 0.84, 0.36))
+            S.add(crest, 0.11)
+            S.mark("spine", crest)
+    else:
+        for t in np.linspace(0.08, 0.85, 7):
+            p = ta + (tb - ta) * t
+            y = _top_line(S, g, float(p[2]))
+            if y is None:
                 continue
-            k = 1.0 - 0.35 * abs(i - 3.5) / 3.5
-            _spike(S, g, np.array([xf - s_ * 0.05, yy, float(z)]), np.array([xf + s_ * 0.24 * k, yy + 0.2 * k, float(z) - 0.2 * k]), 0.085 * k)
+            pts.append(np.array([0.0, y - 0.04, p[2]]))
+            ups.append(np.array([0.0, 1.0, 0.0]))
+            backs.append(np.array([0.0, 0.0, -1.0]))
+            hs.append(0.3 * (1.0 - 0.75 * t))
+        back_n = -thr
+        for t in np.linspace(0.1, 0.86, 6):
+            q = a + u * t * ln - thr * (0.14 * math.sin(t * math.pi))
+            r_here = rn * (1.25 - 0.5 * t)
+            pts.append(q + back_n * r_here * 0.8)
+            ups.append(back_n)
+            backs.append(-u)
+            hs.append(0.26 * (1.0 - 0.35 * t))
+        _spine_row(S, g, pts, ups, backs, hs, 0.045)
+        # The horns of the flanks: a row along each side from the shoulder to the haunch, longest at the middle.
+        yy = cy + 0.4 * H
+        for s_ in (-1, 1):
+            for i, z in enumerate(np.linspace(zc + 0.6 * Lz, zc - 0.62 * Lz, 8)):
+                xf = _flank_x(S, g, yy, float(z), s_)
+                if xf is None:
+                    continue
+                k = 1.0 - 0.35 * abs(i - 3.5) / 3.5
+                _spike(S, g, np.array([xf - s_ * 0.05, yy, float(z)]), np.array([xf + s_ * 0.24 * k, yy + 0.2 * k, float(z) - 0.2 * k]), 0.085 * k)
     # The belly and the throat in plates (ridges across them, one cell proud); everything else in scales, a cell proud, big on the body and the legs, smaller on the head; not the wings, nor
     # what stands out of the hide (the horns, the teeth, the claws), nor the eyes and the mouth.
     cell = g.cell
@@ -2059,6 +2112,9 @@ def dragon(sp, g):
     idx_z = np.floor((g.Z - g.lo[2]) / cell).astype(np.int64)
     idx_t = np.floor(tt * ln / cell).astype(np.int64) + 4000
     d, blk_p = _bands(g, d, bel_geo & ~excl & ~wing_zone & ~head_zone, np.where(throat, idx_t, idx_z), pitch=4, wid=3)
+    if not contact:
+        # Keep shallow relief instead of a voxel of noise at every scale.
+        d = S.d + 0.18 * (d - S.d)
     S.d = d
     occ = d < 0
     thr_c = 0.4 * cell
