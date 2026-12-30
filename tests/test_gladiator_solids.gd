@@ -61,4 +61,10 @@ func test_every_gladiator_has_tissue_throughout_every_part() -> void:
 				_audit(p, label + "/" + p.part_name, totals)
 			for organ in Anatomy.INFO:
 				t.check(f.organ_total.get(organ, 0) > 0, "%s missing %s" % [label, Anatomy.organ_name(organ)])
-			print("Gladiator %s %s" % [label, totals])
+				var part := f.head if organ in [Anatomy.SKULL, Anatomy.BRAIN] else f.torso
+				t.eq(part.organ.count(organ), f.organ_total.get(organ, 0),
+					"%s all %s cells belong to %s" % [label, Anatomy.organ_name(organ), part.part_name])
+			t.eq(f.head.organ.count(Anatomy.RIBS), 0, label + " no ribs in the head")
+			print("Gladiator %s %s head cells=%d skull=%d brain=%d ribs=%d" % [label, totals,
+				f.head.organ.size(), f.head.organ.count(Anatomy.SKULL), f.head.organ.count(Anatomy.BRAIN),
+				f.head.organ.count(Anatomy.RIBS)])
