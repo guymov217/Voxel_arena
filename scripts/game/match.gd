@@ -242,7 +242,7 @@ func add_hero(pos: Vector3, yaw_: float, lo: Dictionary, color: Color, skin = nu
 					w.chain_head.queue_free()
 				w.queue_free()
 		old.queue_free()
-	hero = Fighter.new()
+	hero = PortraitHero.new() if still else Fighter.new()
 	add_child(hero)
 	var o := {"name": "Champion", "slot": 7, "team": 9, "team_color": color}
 	if skin != null:
@@ -281,23 +281,32 @@ func add_hero(pos: Vector3, yaw_: float, lo: Dictionary, color: Color, skin = nu
 
 var hero_still_t := -1.0
 
-## The champion on the dressing screen turned round where he stands by `a` (radians), to be
-## seen from every side (user): every body of him and of what he holds turned about the upright
-## through his middle, held as he stands; and he faces that way from now on.
-func turn_hero(a: float) -> void:
-	if hero == null or not is_instance_valid(hero):
-		return
-	var piv: Vector3 = hero.torso.global_position
-	var r := Basis(Vector3.UP, a)
-	var bodies: Array = hero.parts.duplicate()
-	for side in hero.weapons:
-		if hero.weapons[side]:
-			bodies.append(hero.weapons[side])
-	for b in bodies:
-		var t: Transform3D = b.global_transform
-		b.global_transform = Transform3D(r * t.basis, piv + r * (t.origin - piv))
-		b.snap_drawing()
-	hero.yaw = wrapf(hero.yaw + a, -PI, PI)
+## Only the dressing room turns the drawing. Keep the physics pose intact,
+## even during the initial settling time. Apply one absolute rotation after
+## seating the joints, before computing the skin bends, caps and feet.
+class PortraitHero extends Fighter:
+	var turn := 0.0
+
+	func _seat_drawing(interp := true, dt := 0.0) -> void:
+		super._seat_drawing(interp, dt)
+		if turn == 0.0:
+			return
+		var pivot := torso.get_global_transform_interpolated().origin if interp else torso.global_position
+		var rotation_y := Basis(Vector3.UP, turn)
+		var around := Transform3D(rotation_y, pivot - rotation_y * pivot)
+		for part: VoxelPart in parts:
+			part.draw_turn = around * part.draw_turn
+			part.draw_shift = rotation_y * part.draw_shift
+		for weapon in weapons.values():
+			if weapon:
+				for body in weapon.bodies():
+					if body is Weapon:
+						body.draw_turn = around * body.draw_turn
+						body.draw_shift = rotation_y * body.draw_shift
+
+func set_hero_turn(angle: float) -> void:
+	if hero is PortraitHero:
+		hero.turn = angle
 
 ## The fight behind the menus begins again in place: the fighters (and what they dropped, cut
 ## off or threw) are cleared away and a fresh lot come in; the arena, the camera and the
@@ -7835,9 +7844,11 @@ func _process_frame(dt: float) -> void:
 				var tp: Vector3 = f.torso.global_position
 				fx.mark("blood", Vector3(tp.x + randf_range(-0.2, 0.2), 0, tp.z + randf_range(-0.2, 0.2)), randf_range(0.08, 0.22) * f.S)
 	if cam and attract and not hero_cam.is_empty():
-		var sway := Vector3(sin(time * 0.23) * 0.12, sin(time * 0.31) * 0.05, 0)
-		cam.global_position = cam.global_position.lerp(hero_cam.pos + sway, minf(1.0, dt * 3.0))
-		cam.look_at(hero_cam.look, Vector3.UP)
+		# The portrait has a fixed camera set by Menu._frame_hero.
+		if not hero is PortraitHero:
+			var sway := Vector3(sin(time * 0.23) * 0.12, sin(time * 0.31) * 0.05, 0)
+			cam.global_position = cam.global_position.lerp(hero_cam.pos + sway, minf(1.0, dt * 3.0))
+			cam.look_at(hero_cam.look, Vector3.UP)
 	elif cam and attract:
 		var c := Vector3.ZERO
 		var n := 0

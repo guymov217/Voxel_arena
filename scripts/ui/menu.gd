@@ -618,9 +618,12 @@ func show_screen(s: String, msg := "") -> void:
 			_end_match()
 		hub = false
 	screen = s
-	if s == "gladiator" and was != "gladiator":
+	if s != was and (was == "gladiator" or s == "gladiator"):
 		portrait_group = 0
 		hero_turn = 0.0
+		_drag_turn = false
+		_turn_left = 0.0
+		_turn_time = 0.0
 	if backdrop and backdrop.hero and (was == "gladiator" or s == "gladiator"):
 		_dress_hero()
 	visible = true
@@ -3735,7 +3738,7 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 			_drag_turn = e.pressed and not panel.get_global_rect().has_point(e.position)
 		elif e is InputEventMouseMotion and _drag_turn and (e.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-			_turn_hero(e.relative.x * 0.012)
+			_turn_hero(e.relative.x * 0.012, true)
 	_input_more(e)
 
 func _set_opt(k: String, val) -> void:
@@ -4086,12 +4089,15 @@ func _dress_hero() -> void:
 	var pos := HERO_POS if dressing else -HERO_POS
 	var yaw := 0.0
 	if dressing:
-		var cam_at: Vector3 = _hero_cam().pos
-		yaw = atan2(cam_at.x - pos.x, cam_at.z - pos.z) - 0.2 + hero_turn
+		# Switching to a face close-up should never change the starting pose.
+		var cam_at: Vector3 = _hero_cam(true).pos
+		yaw = atan2(cam_at.x - pos.x, cam_at.z - pos.z) - 0.2
 	else:
 		armor = ["helmet", "lorica", "greaves", "manica", "vambraces"] + armor
 	var loadout := {"main": "" if dressing else "gladius", "off": "", "armor": armor}
 	backdrop.add_hero(pos, yaw, loadout, Color.hex(CLOTH[lk.cloth] << 8 | 0xff), Fighter.SKINS[lk.skin], dressing, FineBody.BUILDS[lk.build])
+	if dressing:
+		backdrop.set_hero_turn(hero_turn)
 	backdrop.hero_inp = {"main": {"x": 0.45, "y": -0.4}, "off": {"x": -0.6, "y": -0.3}} if dressing else {"main": {"x": 0.1, "y": 0.15}}
 	var fill := backdrop.get_node_or_null("HeroFill") as OmniLight3D
 	if fill:
@@ -4105,17 +4111,16 @@ func _frame_hero() -> void:
 	var frame := _hero_cam()
 	backdrop.hero_cam = frame
 	backdrop.cam.fov = frame.fov
-	# Cut to the other side of the arena for the dressing room. The match
-	# still supplies its slow camera drift and the fighter's idle movement.
+	# Keep this exact frame while turning or redressing the portrait.
 	backdrop.cam.global_position = frame.pos
 	backdrop.cam.look_at(frame.look)
 	backdrop.cam.reset_physics_interpolation()
 
-func _hero_cam() -> Dictionary:
+func _hero_cam(full_body := false) -> Dictionary:
 	if screen == "gladiator":
 		# Use the same angle at both scales, keeping the character in the
 		# unobstructed right part of the screen even at large UI sizes.
-		var detail := portrait_group != 0
+		var detail := not full_body and portrait_group != 0
 		var height := (1.56 if portrait_group == 1 else 1.62) if detail else 0.94
 		var distance := 1.63 if detail else 2.84
 		var lens := 33.0 if detail else 45.0
@@ -4144,13 +4149,39 @@ func _gladiator(v: VBoxContainer) -> void:
 	v.add_child(page)
 	page.build(self)
 
-## The champion on the dressing screen turned round where he stands, by `a` (radians).
+## Collect mouse samples until the next draw. Only the displayed angle
+## wraps, so a fast drag past 180 degrees keeps its direction.
+const TURN_SECONDS := 0.18
 var hero_turn := 0.0
 var _drag_turn := false
-func _turn_hero(a: float) -> void:
-	hero_turn = wrapf(hero_turn + a, -PI, PI)
-	if backdrop and backdrop.hero and is_instance_valid(backdrop.hero):
-		backdrop.turn_hero(a)
+var _turn_left := 0.0
+var _turn_time := 0.0
+
+func _turn_hero(a: float, drag := false) -> void:
+	if is_zero_approx(a):
+		return
+	if drag and _turn_time > 0.0:
+		_turn_left = 0.0   # a new drag takes over from the button immediately
+	_turn_left += a
+	_turn_time = 0.0 if drag else TURN_SECONDS
+
+func _advance_hero_turn(dt: float) -> void:
+	if _turn_left == 0.0:
+		return
+	var before := _turn_left
+	if _turn_time > 0.0:
+		# Ease each button turn in and out, including rapid repeated clicks.
+		var weight := smoothstep(0.0, TURN_SECONDS, _turn_time)
+		_turn_time = maxf(0.0, _turn_time - dt)
+		_turn_left *= smoothstep(0.0, TURN_SECONDS, _turn_time) / weight
+	else:
+		# Short, frame-rate independent smoothing for uneven mouse samples.
+		_turn_left *= exp(-55.0 * dt)
+	if absf(_turn_left) < 0.00005:
+		_turn_left = 0.0
+	hero_turn = wrapf(hero_turn + (before - _turn_left), -PI, PI)
+	if is_instance_valid(backdrop):
+		backdrop.set_hero_turn(hero_turn)
 
 func _swatches(v: VBoxContainer, colors: Array, sel: int, cb: Callable, size := 44) -> void:
 	var group := ButtonGroup.new()
@@ -5256,6 +5287,8 @@ var _stall_beat := 0.0
 var _respawn_at := 0.0   # a guest's own count of the time until R can bring him up again (the host keeps the true one)
 
 func _process(dt: float) -> void:
+	if screen == "gladiator":
+		_advance_hero_turn(dt)
 	_centre_poll()
 	evo_skill_session.pulse()
 	var on := match_ != null and is_instance_valid(match_) and match_.mode == "yard" and visible and not over_match
