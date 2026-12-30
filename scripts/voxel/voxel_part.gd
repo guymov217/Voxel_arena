@@ -108,8 +108,19 @@ var campaign_dust := Vector4.ZERO   # Local contact point and the amount on the 
 # boxes_back(), including interpolation, drawing offsets and breath.
 var _parked_pose := Transform3D.IDENTITY
 var _pose_pending := false
+## Use the same frame for the jaw, the skin and the neck blend.
+func head_drawing(t: Transform3D) -> Transform3D:
+	if not severed and not jaw_off and fine.has("watch"):
+		var watch: Vector2 = fine.watch
+		var hinge := t * ca
+		t.basis = t.basis * Basis.from_euler(Vector3(watch.x, watch.y, 0.0))
+		t.origin += hinge - t * ca
+	return t
+
 func _draw_at(t: Transform3D) -> void:
 	t = draw_turn * t
+	if sculpted_teeth:
+		t = head_drawing(t)
 	t.origin += draw_shift
 	if draw_scale != Vector3.ONE:
 		t.basis = t.basis * Basis.from_scale(draw_scale)
@@ -125,7 +136,10 @@ func _draw_at(t: Transform3D) -> void:
 		jaw_mesh.global_transform = t * jaw_pivot.transform
 		var fj = fine.get("jaw_mi")
 		if fj != null:
-			fj.global_transform = jaw_mesh.global_transform
+			if fine.has("jaw_display"):
+				fj.global_transform = t * Transform3D(Basis(Vector3.RIGHT, fine.jaw_display), jaw_pivot.position)
+			else:
+				fj.global_transform = jaw_mesh.global_transform
 	if bone_out:
 		bone_out.global_transform = t * bone_xf
 	if dangle_mesh:
@@ -3244,6 +3258,11 @@ func set_shown(indices: Array, on: bool) -> void:
 				left += alive[i]
 			var keep := left > jaw_slot.size() * 0.35
 			jaw_teeth = keep
+			# A sculpted chin can share damage parents with the skull. Once
+			# the entire jaw falls, hide those last cells on the head too.
+			# Live slots also track replicas, regrowth and replay rewinds.
+			if sculpted_teeth and fine.has("jaw_mi"):
+				fine.jaw_mi.visible = left > 0
 			for c in jaw_pivot.get_children():
 				if c is MeshInstance3D:
 					c.visible = keep and not sculpted_teeth and (not c.name.begins_with("Tooth") or jaw_angle > 0.08)
@@ -3630,7 +3649,7 @@ func build_jaw(jw: Dictionary) -> void:
 		lo.visible = false
 		jaw_pivot.add_child(lo)
 
-# The fine dragon has teeth rooted in its own upper gum. The fallback
+# Sculpted jaws have teeth rooted in their own gums. The fallback
 # boxes must stay hidden on gape, damage and cosmetic changes.
 func use_sculpted_teeth(on: bool) -> void:
 	sculpted_teeth = on
@@ -3638,6 +3657,13 @@ func use_sculpted_teeth(on: bool) -> void:
 	for c in jaw_pivot.get_children():
 		if c is MeshInstance3D and c.mesh is BoxMesh:
 			c.visible = jaw_mouth.visible
+
+## Staged poses in Training and the arena entrance supply their own gaze.
+func stage_gape(gape: float) -> void:
+	if sculpted_teeth:
+		fine.erase("jaw_display")
+		fine.erase("watch")
+	set_gape(gape, 1.0)
 
 ## Opens the jaw toward `gape` radians (smoothly).
 func set_gape(gape: float, dt: float) -> void:

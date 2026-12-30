@@ -222,7 +222,14 @@ func _animal(f: Beast, phase: float, weight: float, threaten: float, answer: flo
 					offset = Vector3(0.075 * beat - 0.18 * threaten + 0.14 * answer, 0.12 * wave, 0)
 					offset.x += live * (0.26 * threaten - 0.15 * _drive)
 					offset.y += live * 0.08 * sin(phase * 0.56 + int(link.i))
-					p.set_gape(weight * (0.055 + 0.045 * beat + 0.35 * threaten + live * 0.17 * _drive), 1.0)
+					var gape := 0.055 + 0.045 * beat + 0.35 * threaten + live * 0.17 * _drive
+					if f.heads.size() > 1 and p.sculpted_teeth:
+						# Follow the neck ripple, with the lead head most alert.
+						gape *= 0.76 if p == f.head else 0.43 + 0.28 * wave
+						if f.species == "cerberus":
+							offset.y += 0.15 if p.part_name == "headL" else (-0.15 if p.part_name == "headR" else 0.0)
+							offset.x += 0.08
+					p.stage_gape(weight * gape)
 				"neck":
 					offset = Vector3(0.043 * beat - 0.05 * threaten, 0.053 * wave + 0.036 * answer, 0)
 				"tail", "coil":

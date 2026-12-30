@@ -1832,6 +1832,9 @@ static func _jaw_on(p: VoxelPart) -> void:
 	fine.jaw_cell = jc
 	fine.jaw_off = off
 	if sculpted:
+		# Rebuilding a damaged head must not bring back a detached chin.
+		if not p.jaw_teeth:
+			mi.visible = p.jaw_slot.keys().any(func(i): return p.alive[i] != 0)
 		p.use_sculpted_teeth(true)
 	if p.jaw_mesh:
 		p.jaw_mesh.visible = false

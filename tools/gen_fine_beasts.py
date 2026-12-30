@@ -575,7 +575,7 @@ def _surface(inside, ow, pi, kin):
     return mine, (mine | over) & boundary(inside)
 
 
-def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
+def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None, species=""):
     """`kin`: the parts it is jointed to, each with how many fine cells its skin reaches on into
     theirs."""
     gp = np.array(p["grid"], int)
@@ -599,12 +599,16 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
         skin = drop_loose(skin, _drop_loose)
     physical_skin = skin
     field = d
+    head = "head" in p["name"].lower()
     if visual is not None:
-        # The dragon's clean skin stays on its local lattice. Use the
-        # original solid above for both contact and exposed tissue depth.
+        # Preserve the original contact mask and exposed tissue independently
+        # of the new silhouettes, even where a lip crosses into a jaw cell.
         field = visual
         dd = sample(field, g, w).reshape(tuple(n))
-        if p["name"] == "beastHead":
+        if species == "hydra" and head:
+            import hydra_sculpt
+            dd = hydra_sculpt.refine(p["name"], ii-MARGIN, dd.ravel()/h).reshape(tuple(n))*h
+        if species == "dragon" and head:
             # At this resolution the very tips fall between samples. Snap
             # each tip to the row under its root on the head's own grid,
             # with at least one full air cell above the hinged lower lip.
@@ -615,6 +619,14 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
                     dd[i, MARGIN + bottom, k] = -0.45 * h
         inside = dd < 0
         mine, skin = _surface(inside, ow, pi, kin)
+        if species == "hydra" and p["name"].startswith("neck"):
+            # Keep all owned cells. The fan fills the spaces at the chest,
+            # but at full width a neck also drags up the far side of its
+            # neighbour when it lunges. Taper just the duplicated skin.
+            side = np.abs(ii[:, 0] - MARGIN + .5 - gp[0])
+            height = ii[:, 1] - MARGIN + .5
+            edge = np.clip(12.5 - .45 * height, 7., 15.)
+            skin &= mine | ((side <= edge) | (height > 1.6 * gp[1])).reshape(tuple(n))
         skin = drop_loose(skin, 16)
     if shell is not None:
         # The inner surfaces of the limbs must move with the limb itself.
@@ -679,7 +691,7 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
         cx[theirs], cy[theirs], cz[theirs] = vox[best, 0], vox[best, 1], vox[best, 2]
     rgb = np.clip(np.round(col[nc[:, 0], nc[:, 1], nc[:, 2]] * 255.0), 0, 255).astype(np.int64)
     kd = kind[nc[:, 0], nc[:, 1], nc[:, 2]].astype(np.int64)
-    if visual is not None and p["name"] == "beastHead":
+    if visual is not None and species == "dragon" and head:
         # Classify exposed enamel on the final lattice, after sampling.
         # Sampling the surface just inside a thin fang can pick up lip
         # pigment and vice versa. Horn roots also share the skull surface.
@@ -693,6 +705,12 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
         kd[lip] = BS.SCALE_KIND
         rgb[enamel] = (208, 166, 106)
         kd[enamel] = BS.BONE
+    jaw = None
+    if visual is not None and species == "hydra" and head:
+        jaw = hydra_sculpt.features(p["name"], idx-MARGIN, kd, rgb)
+    elif visual is not None and species == "cerberus" and head:
+        import cerberus_sculpt
+        cerberus_sculpt.enamel(p["name"], idx-MARGIN, kd, rgb)
     paint = OWN | (kd << 24) | (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
     cells = np.stack([idx[:, 0] - MARGIN, idx[:, 1] - MARGIN, idx[:, 2] - MARGIN, cx, cy, cz, shade[skin], ao[skin], paint], 1)
     # Each voxel's eight cells, how deep in the beast: 1 its hide, 2 the fat under it, 3 its flesh.
@@ -711,11 +729,14 @@ def part_cells(pi, p, g, d, col, kind, own, vid, kin, shell=None, visual=None):
               "st": base64.b64encode(st.tobytes()).decode("ascii")}
     if shell is not None or visual is not None:
         result["contact"] = contact_mask(p, physical_skin, sub)
-    if visual is not None and p["name"] == "beastHead":
+    if visual is not None and species == "dragon" and head:
         # This dragon's lower gum follows the hinge from z=20. The coarse
         # jaw also owns the bottom of the snout and tips of the upper fangs.
         # Separate only the drawing, keeping the original damage parents.
         jaw = (cells[:, 2] >= 20) & (cells[:, 1] <= 6) & ~np.isin(kd, [BS.BONE, BS.GLOW_KIND])
+    elif visual is not None and species == "cerberus" and head:
+        jaw = cerberus_sculpt.jaw_mask(p["name"], cells)
+    if jaw is not None:
         result["jaw"] = base64.b64encode(jaw.astype(np.uint8).tobytes()).decode("ascii")
     return result
 
@@ -836,6 +857,15 @@ def main(out_dir, only):
         if name == "dragon":
             visual = d
             d = BS.dragon(sp, g, contact=True)[0]
+        elif name == "hydra" and name not in remade:
+            import hydra_sculpt
+            visual, col, kind = BS.hydra(sp, g, finish=hydra_sculpt)
+        elif name == "cerberus":
+            import cerberus_sculpt
+            sculpt = cerberus_sculpt.sculpt(sp, g)
+            visual, col, kind = sculpt[:3]
+            if len(sculpt) > 3:
+                extra = sculpt[3]
         if name in ADOPT_ISLANDS:
             own, vid, moved = adopt_islands(sp, g, d, own, vid, *ADOPT_ISLANDS[name])
             print(name, "loose pieces given to their neighbours:", moved, flush=True)
@@ -863,7 +893,7 @@ def main(out_dir, only):
                 if p["name"].startswith("neck") and p.get("parent") in names:
                     kin[names.index(p["parent"])] = fan[1]   # (the body its root is in)
             shell = extra.get("shells", {}).get(p["name"])
-            r = part_cells(pi, p, g, d, col, kind, own, vid, kin, shell, visual)
+            r = part_cells(pi, p, g, d, col, kind, own, vid, kin, shell, visual, name)
             if r is not None:
                 if p["name"] in extra.get("stiff", ()):
                     r["stiff"] = 1

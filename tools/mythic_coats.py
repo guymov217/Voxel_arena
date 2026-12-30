@@ -39,46 +39,127 @@ def wyrm_face(x, y, z, accent, eye_z):
     return blend(skin, [142, 114, 66], ramp(5., 1., y)*ramp(9, 16, z))
 
 
+def hydra_plates(skin, edge, phase, weight):
+    """Golden ivory, recessed at the seam and brighter at the rolled lip."""
+    row = phase % 1
+    lip = ramp(.38, .77, row)*ramp(1.06, .83, row)
+    groove = ramp(.34, .01, row)
+    tawny = .25*edge + .24*ramp(.56, .91, edge) + .57*groove
+    shell = blend([209, 178, 122], [84, 59, 39], np.minimum(1, tawny))
+    shell += lip[:, None]*[24, 32, 35]
+    # A narrow channel of dark pine separates the scutes from the flanks.
+    channel = blend([30, 52, 41], shell, ramp(1.04, .79, edge))
+    return blend(skin, channel, weight*ramp(1.22, 1.01, edge))
+
+
+def hydra_mask(index, x, y, z):
+    """Five related faces. The centre has a gilded spear-point on the brow."""
+    side = abs(x-10)
+    # Follow the extra downturn of the outer heads in hydra_sculpt._viper.
+    rank = (index+1)//2
+    y = y + (.29 + .045*rank)*np.maximum(z-16, 0)
+    accent = [[187, 148, 83], [177, 136, 71], [165, 121, 65]][rank]
+    high = y + .14*(z-19)
+    skin = blend([47, 85, 63], [111, 158, 102], ramp(6, 14, high))
+    skin = blend(skin, [36, 70, 58], ramp(14, 20, high))
+    skin = scales(skin, .21*y+.08*side, -z/5.3, .56)
+    # Gold-edged cheek blades flare backwards from the eye to the hinge.
+    hinge = ramp(3, 7, side)*ramp(2, 7, z)*ramp(20, 14, z)
+    lower = y - 8.49 - .115*(z-12.6)
+    upper = y - 10.32 + .21*(z-14.2)
+    skin = blend(skin, [31, 57, 47], hinge*ramp(2.2, .7, abs(lower+1.25)))
+    skin = blend(skin, [139, 164, 97], hinge*ramp(1.6, .3, abs(lower)))
+    skin = blend(skin, accent, hinge*ramp(1.52, .28, abs(upper)))
+    # Keep the sockets dark right up against the amber pupil.
+    eye = y-12.3 + .2*(z-18.14) - .16*(side-5.56)
+    socket = np.hypot(eye/2.16, (z-18.14)/4.3)
+    outer = ramp(1.8, 4.7, side)
+    skin = blend(skin, [20, 29, 26], outer*ramp(1.44, .68, socket))
+    brow = ramp(8, 3, abs(z-18))*ramp(1.82, .45, abs(eye-2.27))
+    skin = blend(skin, [155, 175, 108], outer*brow)
+    bridge = ramp(8, 13, high)*ramp(10, 16, z)
+    ridge = side + .28*abs(z-17)
+    skin = blend(skin, [34, 65, 53], bridge*ramp(5.6, 3.6, ridge))
+    crest = accent if index == 0 else [137, 170, 104]
+    skin = blend(skin, crest, bridge*ramp(4.3, 2.4, ridge))
+    # Echo the throat under the jaw, and darken the lip facing the fangs.
+    mandible = y - 6.25 + .217*(z-11.2)
+    chin = ramp(.5, -1.3, mandible)*ramp(7, 16, z)
+    skin = blend(skin, [196, 160, 108], chin*ramp(7, 2, side))
+    rim = ramp(1.62, .39, abs(mandible-.83))*ramp(7, 16, z)
+    skin = blend(skin, [39, 50, 40], rim)
+    lip = y-8.28
+    return blend(skin, [39, 50, 40], ramp(14, 21, z)*ramp(1.7, .35, abs(lip)))
+
+
 def hydra(name, uvw, rig, world):
-    accents = [[143, 157, 65], [61, 119, 145], [185, 125, 50],
-               [152, 73, 49], [60, 141, 118]]
     x, y, z = local(world, rig["beastBody"]).T
     angle = np.arctan2(abs(x), y)
-    skin = blend([41, 92, 62], [19, 44, 42], ramp(1.9, .55, angle))
-    skin = scales(skin, angle*3.6, -z/5.3 + .56*np.sin(angle*2))
-    chest = np.maximum(-y, z-22-.3*y)
-    skin = plates(skin, x, (z+y*.64)/5.1, 9 + 5*ramp(18, 30, z), ramp(3, 10, chest))
+    skin = blend([38, 60, 55], [77, 125, 76], ramp(.25, 1.89, angle))
+    # Broad olive bars arc away from the central ridge towards the shoulders.
+    arch = (z + 9*np.sin(1.33*angle))/11.
+    stripe = ramp(.5, .04, abs(arch % 1 - .5))*ramp(2.18, .76, angle)
+    skin = blend(skin, [98, 145, 98], .67*stripe)
+    skin = scales(skin, angle*3.1, -z/6.3 + .49*np.sin(angle*2))
+    chest = np.maximum(-y, z-20-.32*y)
+    edge = abs(x)/(10 + 4*ramp(16, 29, z))
+    phase = (z+1.22*y)/6.8 - .41*edge - .18*edge**2
+    skin = hydra_plates(skin, edge, phase, ramp(2, 9, chest))
     if name.startswith("leg"):
-        a, _, b = (uvw - rig[name]["grid"]).T
-        leg = blend([23, 43, 38], [49, 96, 62], ramp(.07, .85, world[:, 1]))
-        leg = scales(leg, 1.7*np.arctan2(abs(a), b), -y/4.9, .75)
-        return blend(leg, skin, np.maximum(ramp(.76, 1.15, world[:, 1]), ramp(15, 9, abs(x))))
+        # One set of markings crosses both halves of a flexed leg.
+        a, _, b = local(world, rig[name[:5]]).T
+        arc = np.arctan2(abs(a), b)
+        height = world[:, 1]
+        leg = blend([32, 47, 42], [72, 120, 77], ramp(.04, .74, height))
+        shin = ramp(.12, .58, height)*ramp(1.14, .85, height)*ramp(1.48, .3, arc)
+        leg = blend(leg, [123, 155, 91], shin)
+        leg = scales(leg, 1.36*arc, -y/5.2 + .2*np.sin(arc*2), .82)
+        return blend(leg, skin, np.maximum(ramp(.76, 1.15, height), ramp(15, 9, abs(x))))
     if name == "tail":
         a, b, c = local(world, rig[name]).T
-        tail = scales(skin, 1.6*np.arctan2(abs(a), b), -c/4., .65)
-        return blend(tail, skin, ramp(9, 23, c))
-    # Select a throat by proximity, not ownership. The shoulders and throat
-    # share cells across the joint, even where the five bases overlap.
+        arc = np.arctan2(abs(a), b)
+        tail = blend([36, 59, 52], [82, 123, 75], ramp(.37, 1.94, arc))
+        tail = scales(tail, 1.43*arc, -c/5.+.27*np.sin(arc*2), ramp(-19, 5, c))
+        belly = abs(a)/np.clip(4.4+.17*c, 1, 6)
+        tail = hydra_plates(tail, belly, c/5.6-.36*belly**2, ramp(-2, -6, b))
+        return blend(tail, skin, ramp(9, 22, c))
+
+    # Select one neck by proximity to its curved centreline. Both sides of a
+    # shoulder joint then share the same painted scutes, regardless of owner.
     dist = np.full(len(world), np.inf)
-    for i, accent in enumerate(accents):
+    nearest = np.zeros((4, len(world)))
+    for i in range(5):
         nk = rig["neck"+str(i)]
         a, b, c = local(world, nk).T
         h = nk["grid"][1]
-        radius = np.hypot(a, c)
-        distance = np.hypot(radius, np.maximum(abs(b)-h, 0))
-        throat = np.arctan2(abs(a), -c)
-        nape = blend([18, 47, 40], [42, 87, 64], ramp(.45, 2, throat))
-        nape = blend(nape, accent, ramp(-h, h, b)*ramp(.9, .12, abs(throat-1.9)))
-        nape = scales(nape, throat*1.55, -b/4.8)
-        nape = plates(nape, a, b/4.8, np.clip(4.8-.084*b, 3., 7.), ramp(-.5, 3., c))
-        weight = ramp(-h-4, -h+6, b)*ramp(h+4, h-3, b)*ramp(15, 7, radius)
-        skin = blend(skin, nape, weight*(distance < dist))
-        dist = np.minimum(distance, dist)
+        t = np.clip((b+h)/(2*h-4), 0, 1)
+        c = c + 2.55*np.sin(np.pi*t)
+        d = a*a + c*c + np.maximum(abs(b+2)-h+2, 0)**2
+        take = d < dist
+        nearest[:3, take] = a[take], b[take], c[take]
+        nearest[3, take] = h
+        dist = np.minimum(d, dist)
+    a, b, c, h = nearest
+    arc = np.arctan2(abs(a), -c)
+    nape = blend([30, 56, 52], [83, 133, 88], ramp(.36, 2.14, arc))
+    nape = scales(nape, arc*1.38, -b/5.55 + .38*np.sin(arc*2))
+    # The chevrons under the jaw rise on the same course as the sculpt.
+    t = (b+h)/(2*h-4)
+    flare = ramp(.46, .94, t)*ramp(1.22, 1.01, t)*ramp(2, 5, abs(a))
+    rib = (b/5.8-.085*abs(a)) % 1
+    raised = ramp(.28, .78, rib)*ramp(1.05, .79, rib)
+    nape = blend(nape, [114, 158, 108], flare*raised*ramp(2.3, 1.53, arc))
+    border = abs(arc-1.88+.1*np.cos(.24*b))
+    nape = blend(nape, [141, 165, 97], .86*ramp(.33, .05, border))
+    edge = abs(a)/np.clip(5.2-.071*b, 4., 6.6)
+    phase = b/5.55 - .18*edge - .27*edge**2
+    nape = hydra_plates(nape, edge, phase, ramp(.4, 3.2, c))
+    weight = ramp(-h-4, -h+6, b)*ramp(h+4, h-3, b)*ramp(14, 7, np.hypot(a, c))
+    skin = blend(skin, nape, weight)
     if "head" in name.lower():
         i = 0 if name == "beastHead" else int(name[-1])
-        u, v, w = uvw.T
-        face = wyrm_face(u-10, v, w, accents[i], 14)
-        skin = blend(skin, face, ramp(-2, 7, w)*ramp(-3, 3, v))
+        face = hydra_mask(i, *uvw.T)
+        skin = blend(skin, face, ramp(1, 9, uvw[:, 2]+.42*uvw[:, 1]))
     return skin
 
 
@@ -198,42 +279,69 @@ def serpent(uvw, rig, name, rgb):
     return plates(hue, x, z/3.8, 4, ramp(101, 176, rgb[:, 0]))
 
 
+def hound_fur(rgb, across, along, strength=1.):
+    """Bring out overlapping bundles of guard hairs on the sculpted colour."""
+    # Keep the black around the eyes. Cool the dark coat above that value
+    # to separate it from the warm points when the arena sun is behind it.
+    r = rgb[:, 0]
+    mid = ramp(26, 56, r)*ramp(152, 76, r)
+    pigment = rgb + mid[:, None]*[17, 17, 16]
+    pigment += ramp(94, 163, r)[:, None]*[7, 9, 7]
+    u = across + .15*np.sin(2.6*along + 1.3*across)
+    v = along + .25*np.cos(u*2.1)
+    ridge = .5 + .5*np.cos(2*np.pi*u)
+    tuft = ridge*(.5 + .5*np.sin(2*np.pi*v))
+    # Broad dark roots, staggered highlights tapering at the tips.
+    shade = .19*ridge + .21*tuft - .14
+    lift = ramp(.35, 1, tuft)*strength*ramp(31, 68, r)
+    return value(pigment, 1 + shade*strength) + lift[:, None]*[17, 13, 8]
+
+
 def hellhound(name, uvw, rig, world, rgb, kinds):
-    x, y, z = uvw.T
+    x, y, z = (uvw-rig[name]["grid"]).T
     if "head" in name.lower():
-        side = abs(x - 14)
-        # Distinct masks for the three heads. Carbon around all three
-        # sockets keeps their hot eyes legible against the lighter markings.
-        accent = {"headL": [147, 130, 106], "headR": [95, 66, 48],
-                  "beastHead": [140, 66, 34]}[name]
-        jaw = ramp(16, 25, z) * ramp(14, 9, y)
-        face = blend([44, 33, 31], [74, 47, 37], ramp(8, 18, z))
-        if name == "headL":
-            mask = ramp(4., 1., abs(side-.35*(y-8)-2))
-        elif name == "beastHead":
-            mask = ramp(5.6, 2.8, side+.1*(y-16))
-        else:
-            mask = ramp(17, 12, y)
-        face = blend(face, accent, ramp(10, 19, z)*mask)
-        face = blend(face, [141, 89, 54], jaw)
-        eye = np.hypot((y-17.+.22*(z-21.))/3., (z-21.)/6.5)
-        face = blend(face, [26, 19, 22], ramp(1.38, .76, eye)*ramp(1, 4, side))
-        brow = ramp(2., .5, abs(y-20+.31*(z-21)))*ramp(9, 4, abs(z-21))
-        face = blend(face, accent, brow*ramp(1, 4, side))
-        face = blend(face, [32, 23, 22], ramp(28, 35, z)*ramp(10, 15, y))
-        return locks(face, side/5. + y*.07, z/10., .49)
-    if name == "tail":
-        return serpent(uvw, rig, name, rgb)
-    a, b, c = local(world, rig["beastBody"]).T
-    chest = abs(a) - .62*b + .18*c
-    fur = blend([38, 31, 31], [84, 47, 32], ramp(10, -12, b))
-    # A rust-red chevron broken by black guard hairs.
-    mark = ramp(5, 1, abs(chest-12))*ramp(11, 29, c)
-    fur = blend(fur, [143, 69, 36], mark)
-    fur = locks(fur, (abs(a)+.55*c)/5.7, b/12)
-    if name.startswith("leg"):
-        leg = blend([50, 35, 32], [138, 68, 33], ramp(.09, .58, world[:, 1]))
-        fur = blend(leg, fur, ramp(.74, 1.4, world[:, 1]))
+        # Hair fans out from the nose towards the three swept cheek tufts.
+        # The sculpt carries the different blaze, brow and ear markings.
+        side = abs(x)
+        arc = np.arctan2(side, y+1)
+        run = np.hypot(side, y+1) - .56*z
+        face = hound_fur(rgb, arc*2.23, run/9., .62)
+        sweep = (y-.22*z)/4.8 + .18*np.sin(.4*side)
+        cheek = hound_fur(rgb, sweep, (.41*side-z)/8.5)
+        fur = blend(face, cheek, ramp(5, 9, side)*ramp(8, 2, y))
+        # A warm plane below the eye and a fine catchlight above follow
+        # the carved brow. Do not brighten the coal-black eye surround.
+        brow = y - 6.98 - .42*(side-6.15)
+        ridge = ramp(2.3, .45, abs(brow))*ramp(6.6, 2.1, abs(z-2.7))
+        pad = ramp(5, 1, abs(y+.23*z))*ramp(1, 6, side)*ramp(17, 10, z)*ramp(2, 7, z)
+        light = (.94*ridge + .77*pad)*ramp(47, 132, rgb[:, 0])
+        fur += light[:, None]*[24, 21, 12]
+    elif name == "tail":
+        # A serpent in blackened bronze, picking up the copper of the ruff.
+        arc = np.arctan2(abs(x), y)
+        bronze = blend([48, 39, 43], [149, 83, 45], ramp(.72, 2.85, arc))
+        serpent_skin = scales(bronze, .95*arc, z/4.4, .84)
+        return blend(rgb, serpent_skin, kinds == 10)
+    elif name.startswith("neck"):
+        # Long, nearly vertical locks along each of the necks.
+        arc = np.arctan2(abs(x), z)
+        fur = hound_fur(rgb, arc*1.44+.028*y, y/10.)
+    else:
+        a, b, c = local(world, rig["beastBody"]).T
+        # Follow the ribcage back to the haunch, fanning apart at the breast.
+        arc = np.arctan2(abs(a), b)
+        body = hound_fur(rgb, arc*2.63-.053*c, c/12.-.17*arc)
+        bib = hound_fur(rgb, (abs(a)-.37*b)/5.6, (b+.4*c)/11.)
+        fur = blend(body, bib, ramp(11, 31, c))
+        if name.startswith("leg"):
+            u, _, v = local(world, rig[name[:5]]).T
+            shank = hound_fur(rgb, np.arctan2(abs(u), v)*1.12, b/9., .67)
+            fur = blend(shank, fur, ramp(.78, 1.39, world[:, 1]))
+    # Roll off the brightest copper and cream guards so they stay distinct
+    # from the ivory teeth in hard sunlight. Keep the dark roots intact.
+    fur -= np.maximum(fur - [118, 105, 80], 0)*[.33, .42, .45]
+    warm = ramp(120, 172, fur[:, 0])*ramp(138, 103, fur[:, 1])
+    fur += warm[:, None]*[0, 2, 5]
     return blend(rgb, fur, kinds == 8)
 
 
@@ -295,13 +403,13 @@ def paint(species, name, uvw, rig, rgb, kinds):
     part = rig[name]
     world = ((uvw-part["grid"]) @ quat_m(part["rot"]).T) * (.01375*part["scale"]) + part["pos"]
     if species == "hydra":
-        result = hydra(name, uvw, rig, world)
+        return blend(rgb, hydra(name, uvw, rig, world), kinds == 10)
     elif species == "basilisk":
         result = basilisk(name, uvw, rig, world, rgb, kinds)
     elif species in ("griffin", "phoenix"):
         result = bird(name, uvw, rig, world, rgb, kinds, species == "phoenix")
     elif species == "cerberus":
-        result = hellhound(name, uvw, rig, world, rgb, kinds)
+        return hellhound(name, uvw, rig, world, rgb, kinds)
     else:
         result = lion(species, name, uvw, rig, world, rgb, kinds)
     # Preserve carved nostrils, eyes, metal, mouth, horns and claws. Only

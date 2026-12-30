@@ -215,7 +215,7 @@ static func _gallop(f: Beast, at: Vector3, heading: float, phase: float, t: floa
 			var index := f.heads.find(p)
 			var snarl := call * sin(index * 2.4 + t * 4.)
 			pose *= Basis.from_euler(Vector3(-.21 * call, .16 * snarl, .04 * beat))
-			p.set_gape(.12 + .46 * call, 1.)
+			p.stage_gape(.12 + .46 * call)
 		elif f.wings.has(p):
 			var side := -1. if name_.ends_with("L") else 1.
 			pose *= Basis(Vector3.BACK, side * (.38 * beat + .18 * call))
@@ -310,7 +310,7 @@ func finish() -> void:
 		if is_instance_valid(member.f):
 			if member.f is Beast:
 				for head in member.f.heads:
-					head.set_gape(0., 1.)
+					head.stage_gape(0.)
 			member.f.draw_now()
 			for p in member.f.parts:
 				p.draw_now()

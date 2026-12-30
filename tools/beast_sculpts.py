@@ -2219,7 +2219,7 @@ def _belly_plates(g, col, mask, gold, dark_k=0.72, step=0.12):
     col[mask] = gold * np.where(plates[mask], dark_k, 1.0)[:, None]
 
 
-def hydra(sp, g):
+def hydra(sp, g, finish=None):
     info = _part_info(sp)
     K = parts_of(sp)
     _, body, bh = K["beastBody"]
@@ -2254,6 +2254,8 @@ def hydra(sp, g):
             S.add(cap(g, sh_, el, r * 1.0 * big, r * 0.78), 0.14)
             S.add(cap(g, el, wr, r * 0.78, r * 0.6), 0.1)
             _clawed_foot(S, g, ft, np.array([sx * 0.25, 0.0, 1.0]), r * 0.5, tuple(sx * a for a in (-0.75, -0.28, 0.2, 0.66)) + (math.pi - sx * 0.6,), 1.15)
+    if finish:
+        finish.chest(S, g, body)
     # The necks: thick at their roots in the shoulders, arched, up to the heads.
     necks = []
     for nk in sorted(n for n in K if n.startswith("neck")):
@@ -2269,6 +2271,8 @@ def hydra(sp, g):
         # its heads could not be cut off, user.)
         nrad = [rn * 1.45, rn * 1.0, rn * 0.92, rn * 0.9]
         nd = _chain(g, npts, nrad)
+        if finish:
+            nd = finish.neck(g, nd, Rn, a, b, K[nk][2][1]/g.cell)
         S.add(nd, 0.2)
         necks.append((nk, a, b, u, thr, ln, rn, nd))
     # The heads, each at the end of its neck.
@@ -2278,6 +2282,9 @@ def hydra(sp, g):
         if hd is None:
             continue
         Rh, hp, hh = K[hd]
+        if finish:
+            finish.head(S, g, Rh, hp, hd)
+            continue
         for e in _wyrm_head(S, g, Rh, hp, hh, {"gape": 0.36, "teeth": 5, "horn_k": 0.75, "join": 0.08}):
             eyes.append((e, Rh, hh))
     # The tail: thick from the hips, tapering to a point.
@@ -2300,6 +2307,8 @@ def hydra(sp, g):
         backs.append(np.array([0.0, 0.0, -1.0]))
         hs.append(0.2 * (1.0 - 0.6 * t) * (0.7 if i == 0 else 1.0))
     for nk, a, b, u, thr, ln, rn, nd in necks:
+        if finish:
+            continue  # the new neck has a continuous mantle instead of loose dorsal needles
         for t in np.linspace(0.22, 0.86, 5):
             q = a + u * t * ln - thr * (0.1 * math.sin(t * math.pi))
             r_here = rn * (1.6 - 0.65 * t)

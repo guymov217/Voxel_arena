@@ -926,8 +926,15 @@ func _bend_drawing(interp := true) -> void:
 			continue
 		var tp := par.draw_turn * (par.get_global_transform_interpolated() if interp else par.global_transform)
 		var tc := p.draw_turn * (p.get_global_transform_interpolated() if interp else p.global_transform)
+		if p.sculpted_teeth:
+			tc = p.head_drawing(tc)
+		# Five overlapping neck roots share ten cells with one another.
+		# Ease the throat into its pose over the full overlap on a lunge.
+		var fan := species == "hydra" and par == torso and p.part_name.begins_with("neck")
+		var over := 5.5 if fan else JOINT_OVER
+		var band := 10.0 if fan else JOINT_BAND
 		_joint_set(p, joint_of(tp.basis, tc.basis, p.get_meta("rest_on"), tc * p.ca + p.draw_shift, tc.origin + p.draw_shift,
-				JOINT_OVER * par.vf * par.part_scale * 0.5, JOINT_BAND * p.vf * p.part_scale * 0.5))
+				over * par.vf * par.part_scale * 0.5, band * p.vf * p.part_scale * 0.5))
 
 ## Separate surfaces already close around the joint. Bending the gorilla's
 ## rounded limb ends again folds them inside out during the overhead swing.
@@ -3111,13 +3118,57 @@ func _process(dt: float) -> void:
 		gape = 0.18   # a huff of smoke between the teeth
 	elif ai.get("mode", "") == "snarl" or ai.get("mode", "") == "breathe" or ai.get("mode", "") == "crouch":
 		gape = 0.35 if ai.mode != "breathe" else 0.6
-	for p in heads:
-		if not p.severed:
-			p.set_gape(gape, dt)
+	_pose_jaws(gape, dt)
 	_chest(dt)
 	if DisplayServer.get_name() != "headless":
 		_bend_drawing()
 		_foot_drawing()
+
+## Keep the shared jaw timer for combat, held objects and network snapshots.
+## Only the detailed mandibles respond separately to each head's wind-up.
+func _pose_jaws(gape: float, dt: float) -> void:
+	var many := heads.size() > 1
+	var attack := many and alive and heads.any(func(h): return strikes.has(h))
+	# Guests receive the lead head in the existing boss warning.
+	var warned: VoxelPart
+	if many and alive and not attack and boss_warn_t > 0.0 and boss_warn_kind == "bite":
+		warned = by_name.get(get_meta("cue_part", ""))
+		attack = warned != null and not warned.severed and heads.has(warned)
+	for i in heads.size():
+		var p: VoxelPart = heads[i]
+		if p.severed:
+			continue
+		p.set_gape(gape, dt)
+		if not many or not p.sculpted_teeth or p.jaw_off:
+			continue
+		# A spectator may only have the shared gape. Stagger the resting
+		# snarl instead of stretching every mouth to the full bite angle.
+		var pose := gape * (0.40 + 0.15 * sin(time * 3.5 + 2.4 * i))
+		if not alive:
+			pose = 0.22
+		elif attack and (strikes.has(p) or p == warned):
+			pose = 0.34 if wind.has(p) or p == warned else 0.65 * gape
+		elif attack:
+			pose *= 0.32
+		var prev := float(p.fine.get("jaw_display", 0.0))
+		p.fine.jaw_display = lerpf(prev, pose, minf(1.0, 18.0 * dt))
+		var hold := boss_warn_t if p == warned else float(wind.get(p, 0.0))
+		var focus := smoothstep(0.06, 0.24, hold) if p == warned or strikes.has(p) else 1.0
+		_watch_approach(p, focus, dt)
+
+## A high-set snout otherwise hides the eyes from an opponent on the ground.
+## Only angle the visible head while it watches. Return to the bite axis
+## during the wind-up so the lunge follows the physical head.
+func _watch_approach(p: VoxelPart, focus: float, dt: float) -> void:
+	var aim := Vector2.ZERO
+	if alive and focus > 0.0 and not p.hanging and not p.fractured and p.global_basis.y.y > 0.4:
+		var forward := p.global_basis.z
+		var dip := 0.29 if species == "hydra" else 0.23
+		aim.x = clampf(dip + forward.y, 0.0, 0.31)
+		if species == "cerberus" and p != head:
+			aim.y = clampf(-0.5 * forward.dot(torso.global_basis.x), -0.21, 0.21)
+	var prev: Vector2 = p.fine.get("watch", Vector2.ZERO)
+	p.fine.watch = prev.lerp(aim * focus, minf(1.0, 19.0 * dt))
 
 ## Its chest rises and falls, slow at rest and quick and deep when it has run (drawing only: the
 ## body's box, its mass and its voxels stay as they are).
