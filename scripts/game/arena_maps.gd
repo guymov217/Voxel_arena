@@ -929,7 +929,12 @@ static func _circus_crowd(arena: Arena, half: Vector2) -> void:
 					tun = tun.lerp(Color.from_hsv(rng.randf(), 0.4, 0.6), 0.1)
 					tun.a = 0.5 if rng.randf() < 0.06 else 1.0
 					var sk: Color = skins[rng.randi_range(0, skins.size() - 1)]
-					items.append([Transform3D(basis, wp), tun, Color(sk.r, sk.g, sk.b, rng.randf())])
+					# Keep the four traditional circus colours. Red and blue follow
+					# their fighters, white and green respond to either side.
+					var phase := rng.randf()
+					if fac == 0 or fac == 2:
+						tun = Arena._supporter(tun, 0 if fac == 0 else 1, phase, false)
+					items.append([Transform3D(basis, wp), tun, Color(sk.r, sk.g, sk.b, phase)])
 	arena._seat_crowd(items, true)
 
 ## What stands round the circus: the blocks of flats of the city behind the stands in two rows, the palaces of the hill, the aqueduct, the Sun's colossus, towers and obelisks, cypresses between.

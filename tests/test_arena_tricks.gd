@@ -102,6 +102,42 @@ func test_cerberus_accepts_a_shield_only_on_request() -> void:
 	t.check(m.combat.mouthfuls.is_empty() and not h.has_meta(Combat.Mouth.CHEW) and not second.has_meta(Combat.Mouth.CHEW), "a teammate frees it with one strike")
 	m.queue_free()
 
+func test_shield_pin_seats_a_live_voxel_on_the_fang_until_it_breaks() -> void:
+	var m := _match()
+	var c: Fighter = m.me.f
+	var dog: Beast = m.spawn_beast({"beast":"cerberus", "pos":Vector3(0,0.1,3), "yaw":PI, "team":1}).f
+	var h: VoxelPart = dog.heads[0]
+	var w: Weapon = c.weapons.L
+	var fang := Combat.Mouth.FANG * h.half_ext
+	var at := h.to_global(fang)
+	w.global_transform = Transform3D(h.global_basis, at - h.global_basis * w.local_box().get_center())
+	dog.strikes[h] = 0.3
+	Combat.Mouth.block(w, h, at, m.combat.time)
+	if not t.check(Combat.Mouth.give(m.combat, c, "L"), "a blocked bite can take the board"):
+		m.queue_free()
+		return
+	var state: Dictionary = w.bite_hold
+	var pin: PinJoint3D = state.pin
+	Combat.Mouth.update(m.combat.mouthfuls, 0.1)
+	var a := PhysicsServer3D.pin_joint_get_local_a(pin.get_rid())
+	var b := PhysicsServer3D.pin_joint_get_local_b(pin.get_rid())
+	t.check(a.is_equal_approx(fang) and b.is_equal_approx(state.lp), "physical pin joins the upper fang to the wood")
+	t.check(not w.freeze and w.holder == null, "shield stays dynamic")
+	t.check(w.alive[state.cell] and (w.voxel_places()[state.cell] * w.vs).is_equal_approx(state.lp), "bite anchor is a surviving voxel")
+	var body := w.global_transform
+	h.draw_shift = Vector3(0.01, 0.02, 0.03)
+	h.global_basis = Basis(Vector3.UP, 0.4) * h.global_basis
+	h.snap_drawing()
+	w._process(0.01)
+	var tip := h.to_global(fang) + h.draw_shift
+	t.check((w.vis.global_transform * b).distance_to(tip) < 0.001, "rotated drawing seats the same voxel on the tooth")
+	t.eq(w.global_transform, body, "aligning the drawing does not teleport the shield")
+	w.remove_voxels([state.cell])
+	Combat.Mouth.update(m.combat.mouthfuls, 1.0 / 120.0)
+	t.check(w.alive_count() > 0 and w.bite_hold.is_empty() and m.combat.mouthfuls.is_empty(), "loss of that voxel alone releases the rest")
+	t.check(pin.is_queued_for_deletion() and not h.has_meta(Combat.Mouth.CHEW), "pin and jaw state both go away")
+	m.queue_free()
+
 func test_release_on_head_loss_and_timeout() -> void:
 	for lost in [true, false]:
 		var m := _match()

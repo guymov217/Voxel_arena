@@ -90,7 +90,7 @@ func test_bowl_omits_only_always_collapsed_faces() -> void:
 			if tag <= 10.5 and (mesh == Arena._fine_no_props or tag < 5.5 or tag > 6.5):
 				expected.append(i)
 		t.check(expected == actual[Mesh.ARRAY_INDEX], "every visible triangle in the original order")
-	# A raised sign is possible even if the crowd is currently quiet. Include
+	# A supporter keeps their sign even while the crowd is quiet. Include
 	# the vendor role and phases immediately around both sides of fract().
 	for guard in [0.0001, 0.08]:
 		for phase in [0.0, 0.12 / 47.3, 0.999999 / 47.3, 1.000001 / 47.3]:

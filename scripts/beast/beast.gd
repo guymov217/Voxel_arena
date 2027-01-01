@@ -3147,7 +3147,7 @@ func _pose_jaws(gape: float, dt: float) -> void:
 		if not alive:
 			pose = 0.22
 		elif species == "cerberus" and p.has_meta(&"cerberus_chew"):
-			pose = 0.32 + 0.14 * sin(float(p.get_meta(&"cerberus_chew")) * 1.7)
+			pose = 0.10 + 0.055 * sin(float(p.get_meta(&"cerberus_chew")) * 1.7)
 		elif attack and (strikes.has(p) or p == warned):
 			pose = 0.34 if wind.has(p) or p == warned else 0.65 * gape
 		elif attack:
@@ -3156,6 +3156,10 @@ func _pose_jaws(gape: float, dt: float) -> void:
 		p.fine.jaw_display = lerpf(prev, pose, minf(1.0, 18.0 * dt))
 		var hold := boss_warn_t if p == warned else float(wind.get(p, 0.0))
 		var focus := smoothstep(0.06, 0.24, hold) if p == warned or strikes.has(p) else 1.0
+		# During a bite the teeth must follow the physics head, not turn
+		# independently towards the player while the shield stays behind.
+		if species == "cerberus" and p.has_meta(&"cerberus_chew"):
+			focus = 0.0
 		_watch_approach(p, focus, dt)
 
 ## A high-set snout otherwise hides the eyes from an opponent on the ground.

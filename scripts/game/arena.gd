@@ -1505,6 +1505,19 @@ func _build_crowd() -> void:
 		_seat_crowd(_bowl_seats())
 	_build_upper()
 
+## Encode allegiance in the unused parts of the role channel, once per seat.
+## The same record goes to the detailed, distant and shadow batches. A few
+## neighbours keep their own clothes and cheer for good play on either side.
+static func _supporter(tunic: Color, side: int, phase: float, dye := true) -> Color:
+	if side not in [0, 1] or tunic.a < 0.35 or phase < 0.21:
+		return tunic
+	var toga := tunic.a < 0.75
+	if dye and not toga:
+		var wool := Color("ad3c24") if side == 0 else Color("395f85")
+		tunic = tunic.lerp(wool, 0.68 + 0.24 * phase)
+	tunic.a = (0.6 if side == 0 else 0.4) if toga else (0.9 if side == 0 else 0.8)
+	return tunic
+
 func _bowl_seats() -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1234
@@ -1535,7 +1548,10 @@ func _bowl_seats() -> Array:
 				basis = basis.scaled(Vector3.ONE * 0.74)
 			var sk: Color = skins[rng.randi_range(0, skins.size() - 1)]
 			var seat_y := (2.6 if voxel else 2.55) + t * 0.7
-			list.append([Transform3D(basis, Vector3(sin(a) * (rr - 0.1), seat_y, cos(a) * (rr - 0.1))), tun, Color(sk.r, sk.g, sk.b, rng.randf())])
+			var phase := rng.randf()
+			# One red and one blue section meet halfway between the aisles.
+			tun = _supporter(tun, floori(a * 12.0 / TAU) & 1, phase)
+			list.append([Transform3D(basis, Vector3(sin(a) * (rr - 0.1), seat_y, cos(a) * (rr - 0.1))), tun, Color(sk.r, sk.g, sk.b, phase)])
 	# Vendors standing in the aisles' stairs with a basket on the head (alpha 0.25).
 	if voxel:
 		for k in 12:
@@ -1621,8 +1637,8 @@ func _seat_crowd(items: Array, circus := false) -> void:
 			sh.position = c
 			add_child(sh)
 
-## A sign can appear as excitement rises, so only test the immutable phase,
-## never today's cheer level. Leave both sides of each fract boundary to the
+## Sign ownership is fixed by the seat's phase. Keep the full mesh for any
+## phase that might carry one. Leave both sides of each fract boundary to the
 ## shader, including half precision custom data and arithmetic on mobile/GL.
 static func _bowl_mesh(role: float, phase: float, guard: float) -> ArrayMesh:
 	var sign_roll := fposmod(phase * 47.3, 1.0)

@@ -180,6 +180,7 @@ var decrees: Array = []
 var dec: Dictionary = Decrees.combine([])
 var lion_t := -1.0
 var loose_ids := {}              # net id -> loose weapon (host and guests alike)
+var _guest_bites := {}           # net id -> temporary anchors on two independently streamed bodies
 var next_wid := 1
 var hazard_specs: Array = []
 var _map_obs: Array = []   # the footprints of the map's cover (ArenaMap.obstacles_of), told to the bots with the world
@@ -2615,6 +2616,8 @@ func _physics_process(dt: float) -> void:
 		_send_guest_input(dt)
 		_drive_puppets()
 		_predict_own(dt)
+		if not _guest_bites.is_empty():
+			_draw_guest_bites()
 		if _evolution_terrain != null:
 			ArenaMap.tick(self, dt)
 		if yard:
@@ -2832,7 +2835,10 @@ func _physics_process(dt: float) -> void:
 			if is_instance_valid(lw0):
 				var lw: Weapon = lw0
 				var lq := lw.global_transform.basis.get_rotation_quaternion()
-				ls.append([id, snappedf(lw.global_position.x, 0.001), snappedf(lw.global_position.y, 0.001), snappedf(lw.global_position.z, 0.001), snappedf(lq.x, 0.001), snappedf(lq.y, 0.001), snappedf(lq.z, 0.001), snappedf(lq.w, 0.001)])
+				var row := [id, snappedf(lw.global_position.x, 0.001), snappedf(lw.global_position.y, 0.001), snappedf(lw.global_position.z, 0.001), snappedf(lq.x, 0.001), snappedf(lq.y, 0.001), snappedf(lq.z, 0.001), snappedf(lq.w, 0.001)]
+				if not lw.bite_hold.is_empty():
+					_append_shield_bite(row, lw)
+				ls.append(row)
 		for part in lsnap_messages(ls, hazards.snapshot()):
 			Net.send_all("lsnap", part, false)
 	if role == "host" and tick % SNAP_EVERY == 1:
@@ -3577,6 +3583,81 @@ static func lsnap_messages(rows: Array, haz) -> Array:
 	out[0]["h"] = haz
 	return out
 
+# The last field is optional: older guests still see the loose weapon.
+# Send both local contact points in millimetres for the duration of a bite.
+func _append_shield_bite(row: Array, w: Weapon) -> void:
+	var bite := w.bite_hold
+	if not is_instance_valid(bite.head) or not is_instance_valid(bite.head.fighter):
+		return
+	var h: VoxelPart = bite.head
+	var dog: Beast = h.fighter
+	var e = entity_of(dog)
+	if e == null:
+		return
+	var tooth: Vector3 = h.to_local(w.to_global(bite.lp)) if bite.t < Combat.Mouth.CLOSE_TIME else bite.tooth
+	var a := Vector3i((tooth * 1000.0).round())
+	var b := Vector3i(((bite.lp as Vector3) * 1000.0).round())
+	row.append(PackedInt32Array([e.id, dog.heads.find(h), dog.heads.find(bite.second), roundi(bite.t * 1000.0),
+			a.x, a.y, a.z, b.x, b.y, b.z]))
+
+func _clear_guest_bite(id: int) -> void:
+	if _guest_bites.has(id):
+		var bite: Dictionary = _guest_bites[id]
+		var w = loose_ids.get(id)
+		if is_instance_valid(w) and is_same(w.bite_hold, bite):
+			w.bite_hold = {}
+		for h in [bite.head, bite.second]:
+			if is_instance_valid(h):
+				h.remove_meta(Combat.Mouth.CHEW)
+		_guest_bites.erase(id)
+
+func _receive_shield_bite(id: int, w: Weapon, data) -> void:
+	_clear_guest_bite(id)
+	if not w.is_shield or not w.freeze or w.holder != null or not data is PackedInt32Array or data.size() != 10:
+		return
+	var e = entity_by_id(data[0])
+	if e == null or not is_instance_valid(e.f) or not e.f is Beast or e.f.species != "cerberus":
+		return
+	var heads: Array = e.f.heads
+	if data[1] < 0 or data[1] >= heads.size() or data[2] < -1 or data[2] >= heads.size() or data[2] == data[1]:
+		return
+	var h = heads[data[1]]
+	var elapsed: float = data[3] / 1000.0
+	var tooth := Vector3(data[4], data[5], data[6]) / 1000.0
+	var lp := Vector3(data[7], data[8], data[9]) / 1000.0
+	if elapsed < 0.0 or elapsed > Combat.Mouth.DURATION or not is_instance_valid(h):
+		return
+	if tooth.length() > 2.0 * h.half_ext.length() or not w.local_box().grow(0.01).has_point(lp):
+		return
+	w.bite_hold = {"head": h, "second": heads[data[2]] if data[2] >= 0 else null,
+			"tooth": tooth, "lp": lp, "received": time, "elapsed": elapsed, "t": elapsed}
+	_guest_bites[id] = w.bite_hold
+	# A rendered frame need not include a physics step after packet receipt.
+	_pose_guest_bite(w.bite_hold, elapsed)
+
+static func _pose_guest_bite(bite: Dictionary, elapsed: float) -> void:
+	bite.t = elapsed
+	var phase := elapsed * Combat.Mouth.CHEW_RATE
+	bite.head.set_meta(Combat.Mouth.CHEW, phase)
+	if is_instance_valid(bite.second):
+		bite.second.set_meta(Combat.Mouth.CHEW, phase + PI)
+
+# Body and weapon packets are staggered. Keep the interpolated orientation
+# of the frozen guest board and seat the bitten voxel on the interpolated
+# head after both have moved. All impulses and release decisions stay on the host.
+func _draw_guest_bites() -> void:
+	for id in _guest_bites.keys():
+		var bite: Dictionary = _guest_bites[id]
+		var w = loose_ids.get(id)
+		var h = bite.head
+		var age: float = time - bite.received
+		var elapsed: float = bite.elapsed + age
+		if age > 0.25 or elapsed >= Combat.Mouth.DURATION or not is_instance_valid(w) or not w.freeze or w.holder != null or not is_instance_valid(h) or h.severed or h.jaw_off:
+			_clear_guest_bite(id)
+			continue
+		_pose_guest_bite(bite, elapsed)
+		w.global_position = h.to_global(bite.tooth) - w.global_basis * bite.lp
+
 static func _loose_spawn_record(w: Weapon) -> Dictionary:
 	var key := Combat._preset_key(w.design)
 	var msg := {"w": w.net_id, "key": key, "p": [w.global_position.x, w.global_position.y, w.global_position.z]}
@@ -3906,6 +3987,7 @@ func guest_message(type: String, data) -> void:
 			var e2 = entity_by_id(int(data.get("id", -1))) if data is Dictionary else null
 			var w2 = loose_ids.get(int(data.get("w", -1)) if data is Dictionary else -1)
 			if e2 and w2 and (data.side == "R" or data.side == "L"):
+				_clear_guest_bite(int(data.w))
 				e2.f.weapons[data.side] = w2
 				w2.holder = e2.f
 				loose_ids.erase(int(data.w))
@@ -3915,6 +3997,8 @@ func guest_message(type: String, data) -> void:
 					var lw = loose_ids.get(int(r[0])) if r is Array and r.size() >= 8 else null
 					if lw and is_instance_valid(lw):
 						_puppet_to(lw, _xf(r, 1))
+						if r.size() > 8 or _guest_bites.has(int(r[0])):
+							_receive_shield_bite(int(r[0]), lw, r[8] if r.size() > 8 else null)
 				if data.has("h"):   # (only the first part of a snapshot carries them)
 					hazards.apply_snapshot(data.h)
 		"isnap":
@@ -4067,9 +4151,12 @@ func guest_message(type: String, data) -> void:
 							if gturned:
 								hide_fx(fp, fd, fj)
 							if not gturned or gopened > 0:
-								hit_fx(fp, fd, fj, str(data.get("t", "blunt")), bool(data.get("s", false)), bool(data.get("a", false)), wv.f if wv else null, gopened)
+								hit_fx(fp, fd, fj, str(data.get("t", "blunt")), bool(data.get("s", false)), bool(data.get("a", false)), wv.f if wv else null, gopened, int(data.get("side", -1)), bool(data.get("ko", false)))
 							if bool(data.get("pl", false)):
 								plug_fx(fp, fd)
+						elif bool(data.get("ko", false)):
+							var fallen = entity_by_id(int(data.get("v", -1)))
+							_stand_impact(fp, fallen.f if fallen else null, int(data.get("side", -1)), true)
 						if me != null and data.get("b") != null and int(clampf(float(data.get("b", -1)), -1.0, 100000.0)) == int(me.id):
 							_guest_my_hit(fp, int(clampf(float(data.get("v", -1)), -1.0, 100000.0)))
 						if data.get("sn") is Array:
@@ -4430,12 +4517,18 @@ func crowd_add(f, n: float, why: String) -> void:
 func has_gadget(e: Dictionary, id: String) -> bool:
 	return e.get("gadgets", []).has(id)
 
+func _stand_impact(p: Vector3, victim, attacker_team: int, knockout: bool) -> void:
+	if headless or not arena.crowd_mat:
+		return
+	var hurt := int(victim.team) if is_instance_valid(victim) and victim is Fighter else -1
+	arena.response.impact(p, hurt, knockout, attacker_team)
+
 ## Blood, sparks and marks for a blow at `p` (host and guests alike): a cut sprays, a thrust
 ## spurts, a blunt blow bruises with little blood; a limb coming off opens the floodgates. As much
 ## blood as the wound is big (`opened`: the voxels the blow took out of him; -1 not known, then as
 ## hard as the blow was): a nick spits a little, a gash throws a spray, a limb off a fountain. What
 ## it throws comes down on the sand and lands on whoever stands close in its way (`victim` not).
-func hit_fx(p: Vector3, dir: Vector3, J: float, type: String, severed := false, artery := false, victim = null, opened := -1) -> void:
+func hit_fx(p: Vector3, dir: Vector3, J: float, type: String, severed := false, artery := false, victim = null, opened := -1, attacker_team := -1, knockout := false) -> void:
 	if headless:
 		return
 	var bronze := is_bronze(victim)
@@ -4446,8 +4539,8 @@ func hit_fx(p: Vector3, dir: Vector3, J: float, type: String, severed := false, 
 		if not bronze and not fiery:
 			fx.blood_at(Vector3(p.x - dir.x * 0.6, 0, p.z - dir.z * 0.6), 0.6)
 	arena.set_excitement(maxf(arena.excitement, minf(1.0, J / 45.0 + (0.6 if severed else 0.0))))
-	if arena.crowd_mat and (J >= 26.0 or severed):
-		arena.response.start(Arena.Response.IMPACT, p)
+	if J >= 26.0 or severed or knockout:
+		_stand_impact(p, victim, attacker_team, knockout)
 	# (A gladius's nick on a chest takes some fifty voxels, a deep cut a hundred and twenty.)
 	var w := clampf(opened / 120.0, 0.0, 2.5) if opened >= 0 else clampf(J / 28.0, 0.15, 2.0)
 	if bronze:
@@ -5895,6 +5988,10 @@ func _on_hit(h: Dictionary) -> void:
 		for rm in h.res.get("removed", []):
 			if rm is Dictionary and rm.get("indices") != null:
 				opened += (rm.indices as Array).size()
+		# Carry the side with existing hit FX so guests can cheer the right
+		# team even when the attacker isn't another player.
+		var attacker_team := int(source.team) if is_instance_valid(source) and source is Fighter else -1
+		var finish := bool(h.get("killed", false))
 		# A blow that skidded off a plate throws sparks along the way it went, and no blood.
 		var skid = null
 		if h.res.get("glance_n") is Vector3:
@@ -5909,11 +6006,18 @@ func _on_hit(h: Dictionary) -> void:
 				if turned:
 					hide_fx(h.p, dir, jn)   # (the Nemean Lion's hide turned the blade: it rang)
 				if not turned or opened > 0:
-					hit_fx(h.p, dir, jn, String(h.get("type", "blunt")), not h.res.get("severed", []).is_empty(), art, h.get("char"), opened)
+					hit_fx(h.p, dir, jn, String(h.get("type", "blunt")), not h.res.get("severed", []).is_empty(), art, h.get("char"), opened, attacker_team, finish)
 				if h.res.get("plug", false):
 					plug_fx(h.p, dir)   # (the nail from Talos' heel)
+		elif finish:
+			# A light finishing blow need not spawn blood to be noticed.
+			_stand_impact(h.p, victim, attacker_team, true)
 		if role == "host":
 			var msg := {"k": "hit", "p": [snappedf(h.p.x, 0.01), snappedf(h.p.y, 0.01), snappedf(h.p.z, 0.01)], "d": [snappedf(dir.x, 0.01), snappedf(dir.y, 0.01), snappedf(dir.z, 0.01)], "J": snappedf(jn, 0.1), "t": h.get("type", "blunt"), "s": not h.res.get("severed", []).is_empty(), "a": art, "sn": snd, "o": opened}
+			if finish:
+				msg.ko = true
+			if finish or jn >= 26.0 or msg.s:
+				msg.side = attacker_team
 			# (Who was struck: the blood thrown lands on the others round him on every screen.)
 			var ev = entity_of(h.get("char")) if h.get("char") != null else null
 			if ev:

@@ -1416,6 +1416,7 @@ func snap_drawing() -> void:
 
 var draw_shift := Vector3.ZERO   # drawn this much off (world): with the hand that holds it
 var draw_turn := Transform3D()    # and turned so (a hand below a broken bone swings)
+var bite_hold: Dictionary = {}  # Local tooth and board anchors, only during a Cerberus hold.
 var _soil := 0.0
 var _mud := false
 
@@ -1440,7 +1441,18 @@ func _process(_dt: float) -> void:
 		var t := global_transform if Engine.get_physics_frames() < _snap_until else get_global_transform_interpolated()
 		t = draw_turn * t
 		t.origin += draw_shift
-		if stuck != null and stuck.has("wedge") and is_instance_valid(stuck.part):
+		if not bite_hold.is_empty() and holder == null and is_instance_valid(bite_hold.head):
+			# A pin and a skull rotating about different centres are interpolated
+			# independently. Seat the board on the *drawn* canine as well.
+			var h: VoxelPart = bite_hold.head
+			var pose := h.global_transform if Engine.get_physics_frames() < h._snap_until else h.get_global_transform_interpolated()
+			var skull := h.draw_turn * pose
+			if h.sculpted_teeth:
+				skull = h.head_drawing(skull)
+			var at := skull * (h.draw_scale * (bite_hold.tooth as Vector3)) + h.draw_shift
+			var closing := smoothstep(0.0, Combat.Mouth.CLOSE_TIME, bite_hold.get("t", Combat.Mouth.CLOSE_TIME))
+			t.origin += (at - t * (bite_hold.lp as Vector3)) * closing
+		elif stuck != null and stuck.has("wedge") and is_instance_valid(stuck.part):
 			# Each fighter seats their own drawing at the joints. Match
 			# the two drawings at the wound, pivoting about the grip.
 			var part: VoxelPart = stuck.part

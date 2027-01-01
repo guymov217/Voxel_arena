@@ -221,7 +221,7 @@ class FeedbackMatch extends Match:
 	var heard := []
 	var calls := []
 	var wear := {}
-	func hit_fx(_p: Vector3, _dir: Vector3, _J: float, _type: String, _severed := false, _artery := false, _victim = null, _opened := -1) -> void:
+	func hit_fx(_p: Vector3, _dir: Vector3, _J: float, _type: String, _severed := false, _artery := false, _victim = null, _opened := -1, _attacker_team := -1, _knockout := false) -> void:
 		splashes += 1
 	func sfx(kind: String, _at: Vector3, _gain := 1.0) -> void:
 		heard.append(kind)

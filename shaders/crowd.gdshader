@@ -6,7 +6,8 @@ shader_type spatial;
 // shadow, darker toward each box's foot). INSTANCE_CUSTOM: skin colour (rgb) and a phase (a),
 // which also picks each one's hair, and who wears a hat or a sash, who is a woman (long hair,
 // a long dress) and who waves a sign. COLOR: the tunic, and in its alpha who he is (1 the common
-// crowd, 0.5 a citizen in a toga, 0.25 a vendor with his basket). At the height of the fight the
+// crowd, 0.5 a citizen in a toga, 0.25 a vendor with his basket). Nearby codes
+// reserve red or blue allegiance without more per-seat data. At the height of the fight the
 // keen ones stand up.
 uniform float excitement : hint_range(0.0, 1.0) = 0.2;
 // The spectator in fine voxels (Arena._spectator_mesh_fine): an arm's sleeve and its bare forearm
@@ -15,6 +16,8 @@ uniform float excitement : hint_range(0.0, 1.0) = 0.2;
 uniform bool fine = false;
 // xz on the floor, elapsed seconds, response type. Zero in a quiet seat.
 uniform vec4 response = vec4(0.0);
+// Red, blue. Positive cheers a blow, negative recoils from it.
+uniform vec2 support = vec2(0.0);
 uniform vec4 favourite : source_color = vec4(0.0);
 uniform float motion_rate = 1.0;
 varying vec3 col;
@@ -36,8 +39,14 @@ void vertex() {
 	float role = COLOR.a;
 	bool toga = role > 0.35 && role < 0.75;
 	bool vendor = role < 0.35;
+	// Alpha stays inside the original costume bands at all mesh distances.
+	bool red = abs(role - 0.9) < 0.035 || abs(role - 0.6) < 0.035;
+	bool blue = abs(role - 0.8) < 0.035 || abs(role - 0.4) < 0.035;
+	vec3 dye = red ? vec3(0.68, 0.16, 0.105) : vec3(0.21, 0.37, 0.54);
 	bool woman = !vendor && fract(ph * 23.91) < 0.3;
-	bool waves_sign = !vendor && keen > 0.5 && fract(ph * 47.3) < 0.12;
+	// A supporter keeps the same pennant from the first frame. Excitement
+	// moves the arm but never spawns or removes a prop halfway through.
+	bool waves_sign = !vendor && fract(ph * 7.31) > 0.43 && fract(ph * 47.3) < 0.12;
 	bool wreath = fract(ph * 19.3) < 0.24 && !vendor;
 	bool sash = (fract(ph * 36.7) < 0.4 || toga) && !vendor;
 	bool prop = tag > 10.5 && tag < 12.5;
@@ -48,6 +57,8 @@ void vertex() {
 	float reply = 0.0;
 	float sway = 0.0;
 	float bow = 0.0;
+	float rally = 0.0;
+	float dismay = 0.0;
 	if (response.w > 0.0 && !vendor) {
 		vec2 seat = MODEL_MATRIX[3].xz;
 		float dist = length(seat - response.xy);
@@ -61,7 +72,26 @@ void vertex() {
 			bow = -0.6 * reply;
 			cheer *= 1.0 - reply;
 		} else if (response.w == 4.0) {
-			cheer = max(cheer, window * (1.0 - smoothstep(7.0, 30.0, dist)));
+			float cause = red ? support.x : (blue ? support.y : 0.0);
+			if (cause == 0.0) {
+				cheer = max(cheer, window * (1.0 - smoothstep(7.0, 30.0, dist)));
+			} else {
+				// First the front row, then their neighbours. Keep some late
+				// responders, and let the final blow linger in the stands.
+				// Bound the delay so even the back rows settle before expiry.
+				float local = response.z - min(delay, 0.63) - fract(ph * 13.21) * 0.13;
+				float hold = abs(cause) > 1.5 ? 1.22 : 0.76;
+				float reaction = smoothstep(0.0, 0.22, local) * (1.0 - smoothstep(hold, hold + 0.42, local));
+				if (cause > 0.0) {
+					rally = reaction;
+					cheer = max(cheer, rally);
+					sway = sin(local * 9.0 + ph * 2.0) * rally * 0.35;
+				} else {
+					dismay = reaction;
+					cheer *= 1.0 - dismay;
+					bow = dismay * (0.27 + 0.24 * fract(ph * 8.35));
+				}
+			}
 		} else {
 			// A solo gesture is echoed locally. The paired wave reaches all seats.
 			float side = dot(normalize(seat + vec2(0.001)), normalize(response.xy + vec2(0.001)));
@@ -91,16 +121,28 @@ void vertex() {
 		float rest = 0.14 + 0.29 * fract(ph * 53.7 + 0.37 * side);
 		float angle = mix(rest + 0.10 * pulse, 3.0, up);
 		float bend = (0.37 + 1.08 * fract(ph * 27.8 + side * 0.1)) * (1.0 - up);
+		// Supporters punch one fist into the air, or slump onto their
+		// knees and clutch their temples. Keep the sign arm straight.
+		float clutch = dismay * step(0.32, fract(ph * 4.11));
 		if (waves_sign && side > 0.0) {
-			angle = 2.85 + 0.18 * beat;
+			angle = 2.85 + 0.18 * beat + 0.21 * rally * pulse - 0.62 * dismay;
 			bend = 0.0;
+			clutch = 0.0;
+		} else if (rally > 0.0) {
+			float pump = 0.5 + 0.5 * sin(t * 2.9 + side);
+			float forward = step(0.0, side * (fract(ph * 19.11) - 0.5));
+			angle = mix(angle, 2.92 - pump * (0.28 + 1.26 * forward), rally);
+			bend += rally * forward * (0.56 + 0.49 * pump);
+		} else if (clutch > 0.0) {
+			angle = mix(angle, fine ? 2.18 : 2.88, clutch);
+			bend = mix(bend, 1.64, clutch);
 		}
 		vec2 pivot = vec2(fine ? 0.405 : 0.435, 0.0);
 		// Open the foreshortened seated pose into a full reach. Keep the
 		// shoulder anchored and carry the sign with the hand.
 		float reach = waves_sign && side > 0.0 ? 1.0 : up;
 		float forearm = max(0.0, pivot.x - VERTEX.y);
-		VERTEX.x += side * min(0.05, forearm * 0.22) * reach;
+		VERTEX.x += side * (min(0.05, forearm * 0.22) * reach - clutch * 0.054 * smoothstep(0.09, 0.24, forearm));
 		if (fine && VERTEX.y < 0.285) {
 			vec2 elbow = vec2(0.285, 0.0);
 			vec2 rot = vec2(cos(bend), sin(bend));
@@ -161,9 +203,8 @@ void vertex() {
 	} else if (tag > 10.5 && tag < 11.5) {
 		col = vec3(0.36, 0.24, 0.12);
 	} else if (tag > 11.5 && tag < 12.5) {
-		k = fract(ph * 53.61);
-		col = k < 0.3 ? vec3(0.7, 0.12, 0.08) : (k < 0.55 ? vec3(0.14, 0.26, 0.62) : (k < 0.75 ? vec3(0.18, 0.5, 0.2) : vec3(0.92, 0.88, 0.78)));
-		if (fract(ph * 12.56) < 0.45) { col = mix(col, favourite.rgb, favourite.a); }
+		// Independent spectators can adopt the current favourite's colours.
+		col = (red || blue) ? dye : mix(vec3(0.27, 0.39, 0.21), favourite.rgb, favourite.a);
 		if (tag > 12.1) { col = gilt; }
 	} else if (tag > 12.5) {
 		col = vec3(0.5, 0.34, 0.16);
@@ -205,7 +246,7 @@ void vertex() {
 				: mix(INSTANCE_CUSTOM.rgb * vec3(0.82, 0.57, 0.49), vec3(0.15, 0.059, 0.038), shout);
 		}
 	} else if (tag > 8.5) {
-		col = toga ? vec3(0.55, 0.105, 0.14) : vec3(0.96, 0.83, 0.61);
+		col = toga ? ((red || blue) ? dye : vec3(0.55, 0.36, 0.11)) : vec3(0.96, 0.83, 0.61);
 	} else {
 		col = tag > 0.2 ? mix(tunic, gilt, 0.5) : tunic;
 		if (tag > 0.1 && tag < 0.2) {

@@ -114,3 +114,98 @@ func test_forged_tip_is_relative_to_the_surviving_handle() -> void:
 	w.reach = 0.4
 	t.check(w.contact_tip().is_equal_approx(Vector3(0.12,0.25,0)), "reversed and broken design leaves dirt on its far end")
 	w.free()
+
+func test_supporters_are_neighbours_with_their_own_side_even_on_other_tiers() -> void:
+	var bowl := Arena.new()
+	bowl.voxel = true
+	var red := 0
+	var blue := 0
+	var unaligned := 0
+	for row in bowl._bowl_seats():
+		var origin: Vector3 = row[0].origin
+		var phase: float = row[2].a
+		var code := roundi(row[1].a * 10.0)
+		if code < 4:
+			continue  # vendors
+		if phase < 0.21:
+			t.check(code in [5, 10], "uncommitted spectator keeps their role")
+			unaligned += 1
+		elif floori(atan2(origin.x, origin.z) * 12.0 / TAU) & 1:
+			t.check(code in [4, 8], "blue bay keeps both togas and tunics")
+			blue += 1
+		else:
+			t.check(code in [6, 9], "red bay keeps both togas and tunics")
+			red += 1
+	t.check(red > 200 and blue > 200 and unaligned > 100, "both teams have supporters and independents")
+	bowl.free()
+
+func test_same_colour_hits_and_finishes_reach_near_and_far_together() -> void:
+	var r := Reaction.new()
+	var near := ShaderMaterial.new()
+	near.shader = preload("res://shaders/crowd.gdshader")
+	var far := near.duplicate() as ShaderMaterial
+	t.check(r.impact(Vector3.ONE, 1, false, 0), "red fighter hits a blue")
+	r.advance(0.31, near, far)
+	for mat in [near, far]:
+		t.eq(mat.get_shader_parameter("support"), Vector2(1, -1), "red cheers and blue folds")
+	t.check(not r.impact(Vector3.RIGHT, 0, false, 1), "a tap cannot restart a response")
+	t.check(r.impact(Vector3.RIGHT, 1, true, 0), "the follow-up knockout is felt")
+	t.check(r.event.z > 0.30, "the supporters don't drop their arms to start over")
+	r.advance(0.01, near, far)
+	t.eq(near.get_shader_parameter("support"), Vector2(2, -2), "stronger, longer finish")
+	r.advance(Reaction.DURATION, near, far)
+	for mat in [near, far]:
+		t.eq(mat.get_shader_parameter("support"), Vector2.ZERO, "allegiance response clears on both materials")
+	t.check(r.impact(Vector3.ONE, 0, false, 4), "another faction hits red")
+	r.advance(0.01, near, far)
+	t.eq(near.get_shader_parameter("support"), Vector2(-1, 0), "no credit to blue")
+	t.check(r.start(Reaction.SALUTE, Vector3.ZERO, 7), "fighter can still salute")
+	t.check(not r.impact(Vector3.ONE, 1, true, 0), "preserve the salute")
+	r.advance(0.01, near, far)
+	t.eq(far.get_shader_parameter("support"), Vector2.ZERO, "salute clears the hit")
+
+func test_guest_uses_the_existing_hit_packet_for_fan_reactions() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"training", "training":{"enemy":"none"}, "headless":true, "seed":2})
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/crowd.gdshader")
+	m.arena.crowd_mat = mat
+	# Keep Fx headless, but allow the match to forward the event to the shader.
+	m.headless = false
+	var hit := {"k":"hit", "p":[1,1,1], "d":[0,0,1], "v":m.me.id, "J":12.0, "side":1, "o":0}
+	m.guest_message("fx", hit)
+	t.eq(m.arena.response.event, Vector4.ZERO, "ordinary glancing taps don't wake the stands")
+	hit.J = 27.0
+	m.guest_message("fx", hit)
+	m.arena.response.advance(0.1, mat, null)
+	t.eq(mat.get_shader_parameter("support"), Vector2(-1, 1), "guest sees the same attacking and defending sides")
+	hit.ko = true
+	hit.J = 4.0  # Below the body FX threshold, but still a finishing blow.
+	m.guest_message("fx", hit)
+	m.arena.response.advance(0.1, mat, null)
+	t.eq(mat.get_shader_parameter("support"), Vector2(-2, 2), "finishing hit travels on the hit message")
+	m.headless = true
+	m.let_go()
+	m.free()
+
+func test_local_finisher_is_not_lost_below_the_particle_threshold() -> void:
+	var m := Match.new()
+	add_child(m)
+	m.setup({"mode":"training", "training":{"enemy":"none"}, "headless":true, "seed":2})
+	var foe = m.spawn_fighter({"kind":"bot", "team":Match.ENEMY_TEAM, "pos":Vector3(0,0.1,3), "name":"Opponent", "loadout":{"main":"gladius"}})
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/crowd.gdshader")
+	m.arena.crowd_mat = mat
+	m.headless = false
+	var blow := {"kind":"hit", "attacker":m.me.f, "char":foe.f, "part":foe.f.torso,
+		"p":Vector3(0,1,3), "dir":Vector3.BACK, "J":4.0, "type":"blunt", "res":{}, "killed":false}
+	m.combat.hit.emit(blow)
+	t.eq(m.arena.response.event, Vector4.ZERO, "a light hit has no wave")
+	blow.killed = true
+	m.combat.hit.emit(blow)
+	m.arena.response.advance(0.1, mat, null)
+	t.eq(mat.get_shader_parameter("support"), Vector2(2,-2), "both sections notice a light finisher")
+	m.headless = true
+	m.let_go()
+	m.free()
