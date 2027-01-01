@@ -39,10 +39,16 @@ const ZONE_COLORS := {"sand": Color(0.85, 0.75, 0.54, 0.45), "fire": Color(1.0, 
 var m: Node
 var zones: Array = []
 var drops: Array = []
-var swarms: Array = []   # bees out of a broken hive on their way to a man: {pos, target, owner, t, node}
+var swarms: Array = []   # bees out of a broken hive on their way to a man: {pos, target, owner, t}
 var hives: Array = []    # a honey pot's bees on a man: {target, owner, t, buzz, bees: [{p, v, on, cool, ph, dive, at, part}]}
 var _bee_mm: MultiMeshInstance3D = null
 var _bee_send := 0.0
+var _bee_sent := false
+var _guest_honey := 0
+var _guest_flying := 0
+var _bee_clock := 0.0
+var _bee_previous := PackedVector3Array()
+var _bee_age := 0.0
 var _bee_guest := PackedVector3Array()   # on a guest: where the host last said the bees are
 var next_zone := 1
 var headless := false
@@ -504,13 +510,19 @@ func set_wet(cells: Array) -> void:
 		if r is Array and r.size() == 6:
 			wet[Vector3i(int(r[0]), int(r[1]), int(r[2]))] = {"y": float(r[3]) / 100.0, "f": clampf(float(r[4]) / 100.0, 0.0, 20.0), "k": "fire" if int(r[5]) == 0 else "acid", "owner": null}
 
-func _mm(color_mesh: Mesh, cap: int) -> MultiMeshInstance3D:
+func _mm(color_mesh: Mesh, cap: int, custom := false) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
+	mm.use_custom_data = custom
 	mm.mesh = color_mesh
 	mm.instance_count = cap
+	if custom:
+		# GLES can read the first custom floats as a colour if that attribute
+		# is absent. White preserves the mesh paint through every wing stroke.
+		for i in cap:
+			mm.set_instance_color(i, Color.WHITE)
 	mm.visible_instance_count = 0
 	mi.multimesh = mm
 	mi.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(80, 12, 80))
@@ -851,16 +863,7 @@ func explode(type: String, p: Vector3, owner_ = null, dir = null, hit_char = nul
 					best = x.c
 					break
 				if best != null:
-					var sw := {"pos": p + Vector3(0, 0.4, 0), "target": best, "owner": owner_, "t": 0.0, "node": null}
-					if not headless and m.fx:
-						var node := Node3D.new()
-						m.add_child(node)
-						node.global_position = sw.pos
-						var em = m.fx.emitter("bees", node, 160, 0.4)
-						if em:
-							em.local_coords = false
-						sw.node = node
-					swarms.append(sw)
+					swarms.append({"pos": p + Vector3(0, 0.4, 0), "target": best, "owner": owner_, "t": 0.0})
 					m.feed.emit(Loc.t("The hive breaks open: the swarm goes for %s!") % best.display_name)
 		"pot_goat":
 			# (Brought in over the frames that follow where the game can, Match.bring_in: made
@@ -1643,8 +1646,10 @@ const BEE_LIFE := 25.0
 const BEE_SPEED := 5.0
 const BEE_STING_J := 4.0
 const BEE_VENOM := 0.35      # blood a sting that goes in costs (of 100)
-const BEE_SIZE := 0.045
+const BeeArt := preload("res://scripts/game/bee_art.gd")
 const BEE_CAP := 64
+const CLOUD_CAP := 64   # separate budget for purely visual mystery-hive bees
+const BEE_PERIOD := 0.1
 
 func bees_on(c, owner_, at: Vector3, n := BEES, shield: Weapon = null) -> void:
 	if c == null or not is_instance_valid(c) or not c.alive or m.role == "guest":
@@ -1784,63 +1789,127 @@ func _bees_update(dt: float) -> void:
 			if live <= 0:
 				hives.erase(hv)
 		_bee_send -= dt
-		if m.role == "host" and _bee_send <= 0.0 and (not hives.is_empty() or _bee_guest.size() > 0):
-			_bee_send = 0.1
-			var flat := []
-			for hv in hives:
-				for b in hv.bees:
-					if b.on and flat.size() < BEE_CAP * 3:
-						flat.append_array([roundi(b.p.x * 100.0), roundi(b.p.y * 100.0), roundi(b.p.z * 100.0)])
-			Net.send_all("bees", {"b": flat}, false)
-			_bee_guest = PackedVector3Array() if flat.is_empty() else PackedVector3Array([Vector3.ONE])   # (a word that there were some: the empty list goes out once)
+		if m.role == "host" and _bee_send <= 0.0:
+			_bee_send = BEE_PERIOD
+			var packet := _bee_packet()
+			if not packet.is_empty():
+				Net.send_all("bees", packet, false)
 	_draw_bees(dt)
 
-## A guest is told where the host's bees are (they hover about that a little between words).
-func set_bees(flat: Array) -> void:
+func _mystery_centers() -> PackedVector3Array:
+	var centers := PackedVector3Array()
+	for sw in swarms:
+		centers.append(sw.pos)
+	for e in m.entities:
+		var bc = e.f
+		if is_instance_valid(bc) and bc.bee_timer > 0.0 and bc.alive and is_instance_valid(bc.torso):
+			centers.append(bc.torso.global_position)
+	return centers
+
+## Honey's point list stays compatible. Only mystery hives add "c": the
+## travelling cloud count followed by centres in cm, travelling ones first.
+## Keep the orbit cosmetic and never send individual mystery insects.
+func _bee_packet() -> Dictionary:
+	var centers := _mystery_centers()
+	if not _bee_sent and centers.is_empty() and hives.is_empty():
+		return {}
+	var flat := []
+	for hv in hives:
+		for b in hv.bees:
+			if b.on and flat.size() < BEE_CAP * 3:
+				flat.append_array([roundi(b.p.x * 100.0), roundi(b.p.y * 100.0), roundi(b.p.z * 100.0)])
+	var packet := {"b":flat}
+	if not centers.is_empty():
+		var clouds := [mini(swarms.size(), CLOUD_CAP)]
+		for i in mini(centers.size(), CLOUD_CAP):
+			var p := centers[i]
+			clouds.append_array([roundi(p.x * 100.0), roundi(p.y * 100.0), roundi(p.z * 100.0)])
+		packet.c = clouds
+	if not _bee_sent and centers.is_empty() and flat.is_empty():
+		return {}
+	_bee_sent = not (centers.is_empty() and flat.is_empty())   # one empty final snapshot
+	return packet
+
+static func _valid_bee_rows(rows: Array, start: int, limit: int) -> bool:
+	if rows.size() < start or rows.size() > start + limit * 3 or (rows.size() - start) % 3 != 0:
+		return false
+	for x in rows:
+		if not (x is int or x is float) or not is_finite(x) or absf(x) > 100000.0:
+			return false
+	return true
+
+## Smooth the guest drawing while two snapshots have corresponding rows.
+func set_bees(flat: Array, clouds = null) -> void:
 	var out := PackedVector3Array()
-	for i in range(0, mini(flat.size(), BEE_CAP * 3) - 2, 3):
-		out.append(Vector3(float(flat[i]), float(flat[i + 1]), float(flat[i + 2])) / 100.0)
+	if _valid_bee_rows(flat, 0, BEE_CAP):
+		for i in range(0, flat.size(), 3):
+			out.append(Vector3(flat[i], flat[i+1], flat[i+2]) / 100.0)
+	var honey := out.size()
+	var flying := 0
+	if clouds is Array and _valid_bee_rows(clouds, 1, CLOUD_CAP):
+		flying = clampi(int(clouds[0]), 0, (clouds.size()-1) / 3)
+		for i in range(1, clouds.size(), 3):
+			out.append(Vector3(clouds[i], clouds[i+1], clouds[i+2]) / 100.0)
+	if _bee_guest.size() == out.size() and honey == _guest_honey and flying == _guest_flying:
+		for i in out.size():
+			_bee_previous[i] = _guest_bee_position(i)
+	else:
+		_bee_previous = out
 	_bee_guest = out
+	_guest_honey = honey
+	_guest_flying = flying
+	_bee_age = 0.0
+
+func _guest_bee_position(i: int) -> Vector3:
+	var prev := _bee_previous[i]
+	var goal := _bee_guest[i]
+	# A discontinuity, e.g. a new hive in a vacated slot, snaps as puppets do.
+	if prev.distance_squared_to(goal) > 9.0:
+		return goal
+	return prev.lerp(goal, minf(1.0, _bee_age / BEE_PERIOD))
 
 func _draw_bees(dt: float) -> void:
 	if headless:
 		return
-	var pts := PackedVector3Array()
-	var vel := PackedVector3Array()
-	if m.role != "guest":
+	var guest: bool = m.role == "guest"
+	var centers := PackedVector3Array()
+	if guest:
+		_bee_age += dt
+		if _bee_age > 0.8 and not _bee_guest.is_empty():
+			set_bees([])   # a dropped final snapshot must not leave a swarm behind
+		for i in range(_guest_honey, _bee_guest.size()):
+			centers.append(_guest_bee_position(i))
+	else:
+		centers = _mystery_centers()
+	if centers.is_empty() and (_bee_guest.is_empty() if guest else hives.is_empty()):
+		if _bee_mm and _bee_mm.multimesh.visible_instance_count != 0:
+			_bee_mm.multimesh.visible_instance_count = 0
+		return
+	if not is_instance_valid(_bee_mm):
+		_bee_mm = _mm(BeeArt.mesh(), BEE_CAP + CLOUD_CAP, true)
+	var mm := _bee_mm.multimesh
+	_bee_clock += dt
+	var n := 0
+	if guest:
+		for i in _guest_honey:
+			var v := (_bee_guest[i] - _bee_previous[i]) / BEE_PERIOD
+			BeeArt.pose(mm, n, _guest_bee_position(i), v, _bee_clock)
+			n += 1
+		if n > 0 and fposmod(m.time, 0.5) < dt:
+			m.sfx("buzz", _bee_guest[0], 0.5)
+	else:
 		for hv in hives:
 			for b in hv.bees:
-				if b.on:
-					pts.append(b.p)
-					vel.append(b.v)
-	else:
-		var tt: float = m.time
-		for i in _bee_guest.size():
-			var q: Vector3 = _bee_guest[i]
-			pts.append(q + Vector3(sin(tt * 11.0 + i), cos(tt * 13.0 + i * 1.7), sin(tt * 9.0 + i * 2.3)) * 0.04)
-			vel.append(Vector3(cos(tt * 11.0 + i), 0.0, -sin(tt * 9.0 + i)))
-		if _bee_guest.size() > 0 and fposmod(tt, 0.5) < dt:
-			m.sfx("buzz", _bee_guest[0], 0.5)
-	if _bee_mm == null or not is_instance_valid(_bee_mm):
-		if pts.is_empty():
-			return
-		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE * BEE_SIZE
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.roughness = 0.7
-		bm.material = mat
-		_bee_mm = _mm(bm, BEE_CAP * 2)
-	var mm := _bee_mm.multimesh
-	var n := mini(pts.size(), BEE_CAP)
-	for i in n:
-		# A bee: its yellow body and, along the way it flies, its black hind stripe.
-		var d: Vector3 = vel[i].normalized() if vel[i].length_squared() > 1e-6 else Vector3.FORWARD
-		mm.set_instance_transform(i * 2, Transform3D(Basis(), pts[i]))
-		mm.set_instance_color(i * 2, Color(0.95, 0.74, 0.12))
-		mm.set_instance_transform(i * 2 + 1, Transform3D(Basis().scaled(Vector3(1.05, 1.05, 0.5)), pts[i] - d * BEE_SIZE * 0.55))
-		mm.set_instance_color(i * 2 + 1, Color(0.08, 0.06, 0.04))
-	mm.visible_instance_count = n * 2
+				if b.on and n < BEE_CAP:
+					BeeArt.pose(mm, n, b.p, b.v, _bee_clock)
+					n += 1
+	if not centers.is_empty():
+		var flying := _guest_flying if guest else swarms.size()
+		var count := clampi(CLOUD_CAP / centers.size(), 1, 16)
+		for i in mini(centers.size(), CLOUD_CAP):
+			BeeArt.cloud(mm, n, count, centers[i], 0.35 if i < flying else 0.57, _bee_clock)
+			n += count
+	mm.visible_instance_count = n
 
 ## Bots in the cloud of sand and smoke, or covered in bees, cannot fight properly.
 func impaired(c) -> bool:
@@ -2265,8 +2334,6 @@ func update(dt: float) -> void:
 		for sw in swarms.duplicate():
 			var tgt = sw.target
 			if not is_instance_valid(tgt) or not tgt.alive or sw.t > 6.0:
-				if sw.node and is_instance_valid(sw.node):
-					sw.node.queue_free()
 				swarms.erase(sw)
 				continue
 			sw.t += dt
@@ -2274,32 +2341,13 @@ func update(dt: float) -> void:
 			var to: Vector3 = goal - sw.pos
 			var step := minf(to.length(), 5.5 * dt)
 			sw.pos += to.normalized() * step + Vector3(sin(sw.t * 9.0), cos(sw.t * 7.0), sin(sw.t * 11.0)) * 0.6 * dt
-			if sw.node and is_instance_valid(sw.node):
-				sw.node.global_position = sw.pos
 			if to.length() < 0.7 * float(tgt.S):
 				if m.role != "guest":
 					tgt.bee_timer = maxf(float(tgt.bee_timer), 5.0)
 					if sw.owner:
 						tgt.last_attacker = sw.owner
 				m.feed.emit(Loc.t("%s is covered in bees!") % tgt.display_name)
-				if sw.node and is_instance_valid(sw.node):
-					sw.node.queue_free()
 				swarms.erase(sw)
-	# A swarm of voxel bees round whoever they cover (only the look; drawn wherever the timer runs).
-	if not headless and m.fx:
-		for e in m.entities:
-			var bc = e.f
-			if not is_instance_valid(bc) or bc.torso == null:
-				continue
-			var swarm = bc.get_meta("bee_swarm") if bc.has_meta("bee_swarm") else null
-			var want: bool = bc.bee_timer > 0.0 and bc.alive
-			if want and swarm == null:
-				swarm = m.fx.emitter("bees", bc.torso, 140, 0.55)
-				if swarm:
-					swarm.local_coords = true
-					bc.set_meta("bee_swarm", swarm)
-			if swarm and is_instance_valid(swarm):
-				swarm.emitting = want
 	# Weapons and items lying in a fire or a pool of acid look it (only the look).
 	if not headless and m.fx and not zones.is_empty():
 		_show_burning()
@@ -2323,15 +2371,13 @@ func clear() -> void:
 		if z.node:
 			z.node.queue_free()
 	zones.clear()
-	for sw in swarms:
-		if sw.node and is_instance_valid(sw.node):
-			sw.node.queue_free()
 	swarms.clear()
 	for hv in hives:
 		if hv.has("shield"):
 			ShieldSwarm.detach(hv)
 	hives.clear()
-	_bee_guest = PackedVector3Array()
+	_bee_clock = 0.0
+	set_bees([])
 	if _bee_mm and is_instance_valid(_bee_mm):
 		_bee_mm.multimesh.visible_instance_count = 0
 	drops.clear()

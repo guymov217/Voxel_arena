@@ -1137,31 +1137,39 @@ var response := Response.new()
 var crowd_mat: ShaderMaterial
 var excitement := 0.2
 
+static func _spectator_box(c: Vector3, h: Vector3, tag: float, shade: float, st: SurfaceTool) -> void:
+	var faces := [[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)], [Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)], [Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)]]
+	for f in faces:
+		var n: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var o := c + n * h
+		var du := u * h
+		var dv := v * h
+		var q := [o - du - dv, o + du - dv, o + du + dv, o - du + dv]
+		# A baked shade (UV2.y): lit from above, shadowed below, darker toward the box's foot.
+		var face := 1.0 if n.y > 0.5 else (0.6 if n.y < -0.5 else 0.86)
+		# Wound clockwise, Godot's front face (the other way round every box was inside out:
+		# its near faces culled, the crowd looked see-through).
+		for idx in [0, 2, 1, 0, 3, 2]:
+			var low: float = 0.82 if (q[idx] as Vector3).y < c.y else 1.0
+			st.set_normal(n)
+			st.set_color(Color(1, 1, 1))
+			st.set_uv2(Vector2(tag, face * low * shade))
+			st.add_vertex(q[idx])
+
+## Two courses keep the seats in the same batch as the spectators. The top
+## meets the underside of the lap (0.045 + 0.132 m) in crowd.gdshader.
+static func _seat_ledge(st: SurfaceTool) -> void:
+	_spectator_box(Vector3(0, 0.061, -0.026), Vector3(0.149, 0.08, 0.126), 4.46, 0.75, st)
+	_spectator_box(Vector3(0, 0.159, -0.026), Vector3(0.166, 0.018, 0.141), 4.49, 1.0, st)
+
 static func _spectator_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var box := func(c: Vector3, h: Vector3, tag: float, shade: float) -> void:
-		var faces := [[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)], [Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
-			[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
-			[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)], [Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)]]
-		for f in faces:
-			var n: Vector3 = f[0]
-			var u: Vector3 = f[1]
-			var v: Vector3 = f[2]
-			var o := c + n * h
-			var du := u * h
-			var dv := v * h
-			var q := [o - du - dv, o + du - dv, o + du + dv, o - du + dv]
-			# A baked shade (UV2.y): lit from above, shadowed below, darker toward the box's foot.
-			var face := 1.0 if n.y > 0.5 else (0.6 if n.y < -0.5 else 0.86)
-			# Wound clockwise, Godot's front face (the other way round every box was inside out:
-			# its near faces culled, the crowd looked see-through).
-			for idx in [0, 2, 1, 0, 3, 2]:
-				var low: float = 0.82 if (q[idx] as Vector3).y < c.y else 1.0
-				st.set_normal(n)
-				st.set_color(Color(1, 1, 1))
-				st.set_uv2(Vector2(tag, face * low * shade))
-				st.add_vertex(q[idx])
+	var box := _spectator_box.bind(st)
 	box.call(Vector3(0, 0.3, 0), Vector3(0.14, 0.17, 0.09), 0.0, 1.0)            # tunic
 	box.call(Vector3(0, 0.585, 0), Vector3(0.09, 0.12, 0.09), 1.0, 1.0)          # head
 	# Arms sunk a little into the tunic at the shoulder (a centimetre off it, they hung in the air;
@@ -1186,6 +1194,7 @@ static func _spectator_mesh() -> ArrayMesh:
 	box.call(Vector3(0.175, 0.02, 0.0), Vector3(0.012, 0.15, 0.012), 11.0, 1.0)
 	box.call(Vector3(0.175, -0.21, 0.0), Vector3(0.14, 0.09, 0.01), 12.0, 1.0)
 	box.call(Vector3(0, 0.79, 0), Vector3(0.12, 0.05, 0.12), 13.0, 1.0)
+	_seat_ledge(st)
 	st.index()
 	return st.commit()
 
@@ -1288,12 +1297,20 @@ static func _spectator_mesh_fine() -> ArrayMesh:
 	var mouth: Vector3i = front.call(0.0, 0.54)
 	if mouth.z > -999:
 		cells[mouth] = 8.25
+		for x in [-1, 1]:
+			var cheek: Vector3i = front.call(x * V, 0.54)
+			if cheek.z > -999:
+				cells[cheek] = 8.35
 	# Alternate clean cheeks and beards in the material, without extra geometry.
 	for c: Vector3i in cells:
 		if cells[c] == 1.0 and c.y == 18 and c.z >= 0 and abs(c.x) > 0:
 			cells[c] = 1.25
+		elif cells[c] == 1.0 and c.y == 19 and c.z >= 1 and absi(c.x) == 2:
+			cells[c] = 1.35  # sideburns on some beards
 		elif cells[c] == 0.0 and c.y == 14 and c.z > 0 and abs(c.x) <= 2:
 			cells[c] = 0.25  # woven collar
+		elif cells[c] == 0.0 and c.y == 7 and c.z > 0:
+			cells[c] = 0.15  # narrow woven border above the belt
 	# The arms, hanging from the shoulders where the shader turns them up: a sleeve on the upper
 	# arm, the bare forearm below it and the hand.
 	for side in [-1.0, 1.0]:
@@ -1303,7 +1320,7 @@ static func _spectator_mesh_fine() -> ArrayMesh:
 		fill.call(Vector3(ox - 0.07, 0.34, -0.07), Vector3(ox + 0.07, 0.46, 0.07), ell.call(Vector3(side * 0.142, 0.39, 0), Vector3(0.064, 0.064, 0.067)), 0.0, false)
 		fill.call(Vector3(ox - 0.05, 0.3, -0.05), Vector3(ox + 0.05, 0.42, 0.05), cyl_y.call(Vector3(ox, 0, 0), 0.05, 0.3, 0.42), tag, true)
 		fill.call(Vector3(ox - 0.045, 0.19, -0.045), Vector3(ox + 0.045, 0.3, 0.045), cyl_y.call(Vector3(ox, 0, 0.004), 0.036, 0.19, 0.3), tag + 0.25, true)
-		fill.call(Vector3(ox - 0.045, 0.13, -0.045), Vector3(ox + 0.045, 0.2, 0.05), ell.call(Vector3(ox, 0.165, 0.008), Vector3(0.033, 0.042, 0.04)), tag + 0.25, true)
+		fill.call(Vector3(ox - 0.045, 0.13, -0.045), Vector3(ox + 0.045, 0.2, 0.05), ell.call(Vector3(ox, 0.165, 0.008), Vector3(0.036, 0.044, 0.041)), tag + 0.25, true)
 	# Sitting: the thighs out in front, the shins down to the step, sandals.
 	for sx in [-1.0, 1.0]:
 		var lx: float = sx * 0.062
@@ -1312,10 +1329,10 @@ static func _spectator_mesh_fine() -> ArrayMesh:
 		var shin := func(p: Vector3) -> bool:
 			return Vector2(p.x - lx, p.z - 0.165).length() <= 0.042
 		var sole := func(p: Vector3) -> bool:
-			return absf(p.x - lx) <= 0.04 and p.z >= 0.12 and p.z <= 0.235
+			return absf(p.x - lx) <= 0.035 and p.z >= 0.12 and p.z <= 0.235
 		fill.call(Vector3(lx - 0.06, 0.06, -0.06), Vector3(lx + 0.06, 0.17, 0.18), thigh, 4.0, true)
 		fill.call(Vector3(lx - 0.05, 0.02, 0.12), Vector3(lx + 0.05, 0.12, 0.21), shin, 4.25, true)
-		fill.call(Vector3(lx - 0.05, -0.005, 0.11), Vector3(lx + 0.05, 0.025, 0.25), sole, 4.4, true)
+		fill.call(Vector3(lx - 0.05, -0.005, 0.11), Vector3(lx + 0.05, 0.012, 0.25), sole, 4.4, true)
 	# Optional pieces (the shader folds them away on those without): never in the body's place.
 	# A sash across the chest from the left shoulder to the right hip, laid on the tunic.
 	var sash := func(p: Vector3) -> bool:
@@ -1323,7 +1340,7 @@ static func _spectator_mesh_fine() -> ArrayMesh:
 		if absf(p.x - line_x) > 0.032:
 			return false
 		var below: Vector3i = at.call(p - Vector3(0, 0, V))
-		return cells.has(below) and cells[below] == 0.0
+		return cells.has(below) and cells[below] < 0.5
 	fill.call(Vector3(-0.17, 0.18, 0.0), Vector3(0.17, 0.46, 0.13), sash, 9.0, false)
 	# Long hair down the back.
 	var long_hair := func(p: Vector3) -> bool:
@@ -1429,6 +1446,7 @@ static func _voxel_crowd_mesh(cells: Dictionary, V: float) -> ArrayMesh:
 					st.set_color(Color(1, 1, 1))
 					st.set_uv2(Vector2(float(key[0]), float(key[1])))
 					st.add_vertex(q[idx])
+	_seat_ledge(st)
 	st.index()
 	# Keep the same vertices, baked shade and triangle order. Only skip indices
 	# which crowd.gdshader always collapses to a point for the selected seats.

@@ -132,3 +132,23 @@ func test_bowl_omits_only_always_collapsed_faces() -> void:
 	print("Bowl near pass (all %d seats), triangles %d -> %d, draws %d -> %d" % [seats.size(), original / 3, submitted / 3, sections.size(), draws])
 	t.check(submitted < original and draws <= sections.size() * 3, "fewer triangles, at most two extra draws per visible near section")
 	arena.free()
+
+func test_both_crowd_meshes_keep_the_seat_under_the_lap_and_sandals_on_the_step() -> void:
+	var fine := Arena._spectator_mesh_fine()
+	for mesh: ArrayMesh in [Arena._spectator_mesh(), fine]:
+		var surface := mesh.surface_get_arrays(0)
+		var tags: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV2]
+		var points: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+		var rim := -INF
+		var sole_top := -INF
+		var sole_bottom := INF
+		for i in tags.size():
+			if absf(tags[i].x - 4.49) < 0.005:
+				rim = maxf(rim, points[i].y)
+			elif absf(tags[i].x - 4.4) < 0.005:
+				sole_bottom = minf(sole_bottom, points[i].y)
+				sole_top = maxf(sole_top, points[i].y)
+		t.check(absf(rim - 0.177) < 0.001, "both distances have a seat at the same height")
+		if mesh == fine:
+			t.check(sole_bottom <= 0.0 and sole_top > 0.0, "sandals meet the step")
+			t.check(sole_top <= Arena.CROWD_V * 0.5 + 0.0001, "sole stays below the shader's knee lift")

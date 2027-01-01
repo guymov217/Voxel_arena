@@ -148,7 +148,6 @@ const KINDS := {
 	"petals": {"color": Color(0.62, 0.05, 0.06), "life": 6.0, "speed": [0.2, 0.6], "spread": 180.0, "gravity": -0.35, "size": [0.025, 0.045], "tex": "", "drag": 1.6},
 	"sandgrain": {"color": Color(0.86, 0.74, 0.52), "life": 1.4, "speed": [0.8, 2.6], "spread": 70.0, "gravity": -5.0, "size": [0.022, 0.045], "tex": "", "drag": 0.9, "shrink": true},
 	"sandcloud": {"color": Color(0.88, 0.8, 0.64), "life": 2.6, "speed": [0.2, 0.9], "spread": 180.0, "gravity": -0.15, "size": [0.03, 0.07], "tex": "", "drag": 0.4, "swirl": true},
-	"bees": {"color": Color(0.95, 0.75, 0.1), "life": 1.0, "speed": [1.2, 2.8], "spread": 180.0, "gravity": 0.0, "size": [0.055, 0.075], "tex": "", "drag": 2.5, "buzz": true},
 	"ash": {"color": Color(0.16, 0.15, 0.14), "life": 2.4, "speed": [0.3, 0.9], "spread": 40.0, "gravity": 0.7, "size": [0.015, 0.03], "tex": "", "drag": 0.8, "swirl": true},
 	"lowfire": {"color": Color(1.0, 0.55, 0.15), "life": 0.35, "speed": [0.1, 0.45], "spread": 30.0, "gravity": 1.4, "size": [0.025, 0.045], "tex": "", "emit": 3.0, "shrink": true},
 	"fumes": {"color": Color(0.45, 0.8, 0.25, 0.35), "life": 1.8, "speed": [0.1, 0.4], "spread": 30.0, "gravity": 0.5, "size": [0.08, 0.2], "tex": "soft", "drag": 0.8, "grow": 2.2, "shade": true},
@@ -196,13 +195,6 @@ static func _process_mat(kind: String) -> ParticleProcessMaterial:
 		var cts := CurveTexture.new()
 		cts.curve = cs
 		pm.scale_curve = cts
-	if k.get("buzz", false):
-		pm.turbulence_enabled = true
-		pm.turbulence_noise_strength = 6.0
-		pm.turbulence_noise_scale = 0.8
-		pm.turbulence_noise_speed_random = 1.0
-		pm.turbulence_influence_min = 0.4
-		pm.turbulence_influence_max = 0.8
 	if k.get("flare", false):
 		var cf := Curve.new()
 		cf.add_point(Vector2(0, 0.5))
@@ -261,16 +253,6 @@ static func _process_mat(kind: String) -> ParticleProcessMaterial:
 		g.set_color(0, Color(0.9, 0.4, 0.12))
 		g.add_point(0.15, Color(0.2, 0.18, 0.16))
 		g.set_color(g.get_point_count() - 1, Color(0.4, 0.38, 0.35, 0.0))
-	if kind == "bees":
-		g.set_color(0, Color(0.95, 0.75, 0.1))
-		g.set_color(1, Color(0.95, 0.75, 0.1))
-		var stripes := Gradient.new()
-		stripes.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
-		stripes.set_color(0, Color(0.95, 0.75, 0.1))
-		stripes.add_point(0.6, Color(0.08, 0.06, 0.04))
-		var bt := GradientTexture1D.new()
-		bt.gradient = stripes
-		pm.color_initial_ramp = bt
 	if kind == "sandgrain" or kind == "sandcloud":
 		g.set_color(0, Color(0.9, 0.79, 0.57))
 		g.set_color(1, Color(0.7, 0.58, 0.4, 0.0))

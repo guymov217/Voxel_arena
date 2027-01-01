@@ -10,7 +10,7 @@ shader_type spatial;
 // keen ones stand up.
 uniform float excitement : hint_range(0.0, 1.0) = 0.2;
 // The spectator in fine voxels (Arena._spectator_mesh_fine): an arm's sleeve and its bare forearm
-// and hand (tag .25 over the arm's), the lap, the bare shins (.25) and the sandals (.4), the lips
+// and hand (tag .25 over the arm's), the lap, the bare shins (.25) the sandals (.4), the two stone courses (.46 / .49), the lips
 // (.25 over the eyes').
 uniform bool fine = false;
 // xz on the floor, elapsed seconds, response type. Zero in a quiet seat.
@@ -26,6 +26,8 @@ vec2 swing(vec2 p, vec2 cs) {
 
 void vertex() {
 	float tag = UV2.x;
+	float seat_y = VERTEX.y;
+	bool ledge = tag > 4.43 && tag < 4.5;
 	float shade = UV2.y;
 	float ph = INSTANCE_CUSTOM.a;
 	float t = TIME * motion_rate * (3.0 + ph * 2.5) + ph * 40.0;
@@ -73,7 +75,7 @@ void vertex() {
 			}
 		}
 	}
-	float lift = cheer * (0.11 + 0.05 * beat) + 0.008 * (1.0 + beat);
+	float lift = smoothstep(0.22, 0.96, cheer) * (0.108 + 0.042 * beat);
 	bool legs = tag > 3.5 && tag < 4.5;
 	if ((tag > 1.5 && tag < 3.5) || prop) {
 		// Reach towards the arena instead of swinging into adjacent spectators.
@@ -85,8 +87,10 @@ void vertex() {
 		} else if (response.w == 2.0) {
 			up = mix(up, 0.72 + 0.28 * side * sway, reply);
 		}
-		float angle = 0.16 + 0.14 * pulse + 2.84 * up;
-		float bend = (0.34 + 0.94 * fract(ph * 27.8)) * (1.0 - up);
+		// Elbows rest at different heights on the lap, then unfold together.
+		float rest = 0.14 + 0.29 * fract(ph * 53.7 + 0.37 * side);
+		float angle = mix(rest + 0.10 * pulse, 3.0, up);
+		float bend = (0.37 + 1.08 * fract(ph * 27.8 + side * 0.1)) * (1.0 - up);
 		if (waves_sign && side > 0.0) {
 			angle = 2.85 + 0.18 * beat;
 			bend = 0.0;
@@ -111,11 +115,23 @@ void vertex() {
 	// Small differences in posture and gaze break up a line of identical faces.
 	// Stay attached to the steps as the spectators rise to cheer.
 	if (legs) {
-		VERTEX.y += lift * smoothstep(0.02, 0.135, VERTEX.y);
+		if (!ledge) {
+			// Only extend the shins. At the belt the two meshes receive
+			// exactly the same lean, rise and lateral motion as the torso.
+			float knee = smoothstep(0.015, 0.045, seat_y);
+			float hip = smoothstep(0.06, 0.135, seat_y);
+			float lean = 0.05 + 0.15 * fract(ph * 13.17) - 0.15 * cheer + 0.028 * beat;
+			VERTEX.z += (lean + bow) * (seat_y - 0.13) * hip;
+			VERTEX.x += sway * 0.32 * (seat_y - 0.13) * hip;
+			VERTEX.y += lift * knee + 0.132 * knee;
+		}
 	} else {
 		bool head = (tag > 0.5 && tag < 1.5) || (tag > 4.5 && tag < 6.5)
 			|| (tag > 7.5 && tag < 8.5) || (tag > 9.5 && tag < 10.5) || tag > 12.5;
 		if (head) {
+			// Vary the crown and the jaw subtly. Accessories follow the hair.
+			VERTEX.y += max(0.0, seat_y - 0.65) * (fract(ph * 16.73) - 0.45) * 0.58;
+			VERTEX.x *= 0.96 + (fract(ph * 61.37) - 0.46) * 0.15;
 			float gaze = (fract(31.7 * ph) - 0.5) * 0.46 + 0.11 * sin(t * 0.28);
 			vec2 turn = vec2(cos(gaze), sin(gaze));
 			VERTEX.xz = swing(VERTEX.xz, turn);
@@ -125,7 +141,12 @@ void vertex() {
 		VERTEX.z += (lean + bow) * (VERTEX.y - 0.13);
 		VERTEX.x += sway * 0.32 * (VERTEX.y - 0.13);
 		VERTEX.y -= abs(bow) * max(0.0, VERTEX.y - 0.13) * 0.43;
-		VERTEX.y += lift;
+		VERTEX.y += lift + 0.132;
+	}
+	if (!ledge) {
+		// Vary build without separating a hand, sign, wreath or shoulder.
+		VERTEX.x *= 0.91 + 0.15 * fract(ph * 61.4);
+		VERTEX.y += max(0.0, VERTEX.y - 0.26) * 0.155 * (fract(ph * 38.32) - 0.5);
 	}
 	if (hide) {
 		VERTEX = vec3(0.0, 0.3, 0.0);
@@ -148,10 +169,13 @@ void vertex() {
 		col = vec3(0.5, 0.34, 0.16);
 	} else if (tag > 0.5 && tag < 1.5) {
 		bool beard = !woman && fract(ph * 93.7) < 0.44;
-		col = tag > 1.1 && beard ? hair : INSTANCE_CUSTOM.rgb;
+		bool whiskers = tag > 1.1 && (tag < 1.3 || fract(ph * 9.21) < 0.55);
+		col = whiskers && beard ? hair : INSTANCE_CUSTOM.rgb;
 	} else if (tag > 3.5 && tag < 4.5) {
 		float sub = fract(tag + 0.001);
-		if (!fine) {
+		if (ledge) {
+			col = tag > 4.475 ? vec3(0.58, 0.46, 0.33) : vec3(0.36, 0.27, 0.20);
+		} else if (!fine) {
 			col = woman ? tunic * 0.85 : tunic * 0.45;
 		} else if (sub > 0.3) {
 			col = vec3(0.3, 0.19, 0.1);
@@ -167,23 +191,37 @@ void vertex() {
 	} else if (tag > 5.5 && tag < 6.5) {
 		col = fract(ph * 11.89) < 0.55 ? vec3(0.45, 0.55, 0.19) : gilt;
 	} else if (tag > 6.5 && tag < 7.5) {
-		col = vec3(0.2, 0.12, 0.06);
+		col = vec3(0.31, 0.19, 0.105);
 	} else if (tag > 7.5 && tag < 8.5) {
 		// The eyes; the lips (.25) a darker red of the skin.
-		col = fract(tag + 0.001) > 0.1 ? INSTANCE_CUSTOM.rgb * vec3(0.66, 0.42, 0.38) : vec3(0.04, 0.03, 0.03);
+		if (tag < 8.1) {
+			col = vec3(0.076, 0.053, 0.041);
+		} else {
+			bool beard = !woman && fract(ph * 93.7) < 0.44;
+			vec3 cheek = beard ? hair : INSTANCE_CUSTOM.rgb;
+			float shout = smoothstep(0.22, 0.78, cheer);
+			vec3 lip = INSTANCE_CUSTOM.rgb * vec3(0.70, 0.45, 0.39);
+			col = tag > 8.3 ? mix(cheek, lip, 0.22 + shout * 0.43)
+				: mix(INSTANCE_CUSTOM.rgb * vec3(0.82, 0.57, 0.49), vec3(0.15, 0.059, 0.038), shout);
+		}
 	} else if (tag > 8.5) {
 		col = toga ? vec3(0.55, 0.105, 0.14) : vec3(0.96, 0.83, 0.61);
 	} else {
-		col = tag > 0.1 ? mix(tunic, gilt, 0.48) : tunic;
+		col = tag > 0.2 ? mix(tunic, gilt, 0.5) : tunic;
+		if (tag > 0.1 && tag < 0.2) {
+			col = mix(tunic, toga ? vec3(0.52, 0.16, 0.12) : gilt, 0.36);
+		}
 	}
 	// A little sky in the shadows of the stands. Compress the brightest
 	// linen and skin equally on both meshes so a seat never changes hue at LOD.
 	vec3 tint = OUTPUT_IS_SRGB ? vec3(0.31, 0.29, 0.27) : vec3(0.105, 0.093, 0.085);
-	col = mix(col * shade, tint, 0.31) * vec3(0.84, 0.86, 0.90);
+	col = mix(col * shade, tint, 0.20) * vec3(0.86, 0.88, 0.91);
 }
 
 void fragment() {
 	ALBEDO = col;
+	// Soft reflected light from the sand reaches the shaded rows.
+	EMISSION = col * (OUTPUT_IS_SRGB ? 0.147 : 0.038);
 	ROUGHNESS = 0.98;
 	SPECULAR = 0.125;
 }
